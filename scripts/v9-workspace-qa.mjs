@@ -7,6 +7,7 @@ import ts from 'typescript';
 import { chromium } from 'playwright';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
 import { emptyEarningsCalendarFixture, researchSnapshotFixture } from './harness/research-read-fixture.mjs';
+import { fulfillEarningsCalendarRead } from './qa-earnings-calendar-fixture.mjs';
 
 // Local fixture only: block external requests and unexpected writes.
 const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000';
@@ -100,7 +101,7 @@ async function scenario(name, fn) {
     try { await fn(); report.checks.push(name); console.log(`PASS ${name}`); }
     catch (error) { report.failures.push({ name, error: error.stack }); console.error(`FAIL ${name}: ${error.message}`); }
 }
-async function setup(width, theme, owner = false) {
+async function setup(width, theme, owner = false, freshnessCase = null) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const page = await context.newPage(); page.setDefaultTimeout(12000);
     page.on('pageerror', error => report.errors.push(error.message));
@@ -110,13 +111,21 @@ async function setup(width, theme, owner = false) {
         const req = route.request(), url = new URL(req.url());
         if (url.origin !== new URL(base).origin) return route.abort();
         if (!url.pathname.startsWith('/api/')) return route.continue();
+        if (await fulfillEarningsCalendarRead(route)) return;
         report.requests.push(`${req.method()} ${url.pathname}`);
         if (url.pathname === '/api/signals/intraday' && req.method() === 'GET') return route.fulfill({ json: intradayFixture(url) });
         if (url.pathname === '/api/signals/v2' && req.method() === 'GET') {
             const key = `${url.searchParams.get('market') || 'US'}:${url.searchParams.get('mode') || 'standard'}:${url.searchParams.get('enableSocial') || 'true'}`;
             report.requests.push({ signal: key });
             assert.ok(seeds[key], `No signal fixture for ${key}`);
-            return route.fulfill({ json: seeds[key] });
+            const payload = structuredClone(seeds[key]);
+            if (freshnessCase && url.searchParams.get('market') === freshnessCase.market) {
+                const indicator = payload.data.components[freshnessCase.market === 'MY' ? 'news' : 'vix'];
+                assert.ok(indicator, `Missing ${freshnessCase.market} freshness fixture`);
+                indicator.last_updated = freshnessCase.unknown ? '2026-09-12T00:15:00.000Z' : '2026-09-11T22:00:00.000Z';
+                indicator.metadata = { ...indicator.metadata, timestamp_basis: freshnessCase.unknown ? 'retrieved' : 'observed', retrieved_at: '2026-09-12T00:15:00.000Z', evaluated_at: '2026-09-12T00:00:00.000Z' };
+            }
+            return route.fulfill({ json: payload });
         }
         if (url.pathname === '/api/owner/session' && req.method() === 'GET') return route.fulfill({ json: { success: true, data: { configured: owner, unlocked: owner } } });
         if (url.pathname === '/api/research/watchlist' && req.method() === 'GET') return route.fulfill({ json: { success: true, data: owner ? [createResearchRecord({ symbol: 'AAPL', market: 'US', companyName: 'Fixture Apple' })] : [], archivedSymbols: [] } });
@@ -141,6 +150,40 @@ async function setup(width, theme, owner = false) {
     return { context, page };
 }
 try {
+    for (const market of ['US', 'MY']) for (const width of [1280, 375]) for (const unknown of [false, true]) {
+        const { context, page } = await setup(width, 'light', false, { market, unknown });
+        await scenario(`V9 ${market} freshness ${unknown ? 'unknown' : 'observed'} ${width}`, async () => {
+            await page.goto(`${base}/v9?market=${market}&mode=standard&enableSocial=true`, { waitUntil: 'domcontentloaded' });
+            const evidence = page.getByRole('region', { name: 'Explore indicators' });
+            await evidence.waitFor();
+            const row = evidence.locator(`button[data-indicator="${market === 'MY' ? 'news' : 'vix'}"]`);
+            await row.waitFor();
+            const text = await row.innerText();
+            assert.match(text, market === 'US' ? /Next expected: Cboe trading session/ : /Next update: on refresh/);
+            if (unknown) {
+                assert.match(text, /Observation time unknown/);
+                assert.equal(await row.getByRole('meter', { name: 'Age against freshness limit' }).count(), 0);
+            } else {
+                assert.match(text, /Observed/);
+                assert.match(text, /Within freshness limit/);
+                await row.getByRole('meter', { name: 'Age against freshness limit' }).waitFor();
+            }
+            await row.click();
+            const detail = page.getByRole(width <= 900 ? 'dialog' : 'complementary', { name: width <= 900 ? 'Indicator detail' : 'Selected indicator' });
+            await detail.waitFor();
+            const detailText = await detail.innerText();
+            assert.match(detailText, /Retrieved/);
+            assert.match(detailText, /12 Sept? 2026, 00:15:00 UTC/);
+            if (unknown) assert.equal(await detail.locator('dt', { hasText: /^Observed$/ }).locator('..').locator('dd').innerText(), 'Observation time unknown');
+            else {
+                assert.match(detailText, /Observed/);
+                assert.match(detailText, /11 Sept? 2026, 22:00:00 UTC/);
+            }
+            if (market === 'MY') assert.match(detailText, /Evaluated/);
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
+        });
+        await context.close();
+    }
     if (process.env.SIGNAL_QA_PALETTE_REFERENCE) {
         const referenceContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
         const referencePage = await referenceContext.newPage();

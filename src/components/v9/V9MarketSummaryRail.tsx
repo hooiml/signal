@@ -198,8 +198,9 @@ export function V9MarketSummaryRail({
             : marketEvidenceDay(receivedAt)
                 ? <>Checked <time dateTime={receivedAt}>{marketTimestampLabel(receivedAt)}</time></>
                 : undefined;
-    const brief = buildMarketBrief(signal, referenceDay ?? referenceDate);
-    const coverage = marketEvidenceCoverage(signal, referenceDay ?? referenceDate);
+    const evidenceReference = snapshotDay ?? referenceDate ?? receivedAt;
+    const brief = buildMarketBrief(signal, evidenceReference);
+    const coverage = marketEvidenceCoverage(signal, evidenceReference);
     const scoredWeightPct = coverage.observedPct ?? Math.round((signal.metadata.coverage_adjustment?.active_weight ?? 1) * 100);
     const delta = signal.metadata.score_delta?.delta;
     const prevDate = signal.metadata.score_delta?.previous_date;

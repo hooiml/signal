@@ -31,7 +31,11 @@ export function marketRequestFixture({ allowSchema = false, signalSource, provid
         },
         reddit: { fetchMultipleSubreddits: provider('fetchMultipleSubreddits', () => []), getRedditOAuthConfiguration: () => sourceConfiguration.reddit ? { clientId: 'fixture', clientSecret: 'fixture', userAgent: 'fixture' } : null },
         'rss-feeds': { fetchMarketNews: provider('fetchMarketNews', () => []) },
-        stocktwits: { fetchTrendingTwits: provider('fetchTrendingTwits', () => []), calculateStockTwitsSentiment: () => 0, isStockTwitsEnabled: () => Boolean(sourceConfiguration.stockTwits) },
+        stocktwits: {
+            fetchTrendingTwits: provider('fetchTrendingTwits', () => []),
+            calculateStockTwitsSentiment: posts => load('src/lib/stocktwits.ts').calculateStockTwitsSentiment(posts),
+            isStockTwitsEnabled: () => Boolean(sourceConfiguration.stockTwits),
+        },
         'market-context': { fetchMarketContext: provider('fetchMarketContext', context) },
     };
     const raw = async (market) => {
@@ -40,7 +44,7 @@ export function marketRequestFixture({ allowSchema = false, signalSource, provid
         if (failure === 'providers') throw new Error('Fixture providers unavailable');
         return {
             vixData: { price: 20, change: 0 }, fearGauge: { value: 20, isFxProxy: false }, marketIndices: [], popularStocks: [], activeStocks: [],
-            redditPosts: [], stockTwits: [], newsItems: [],
+            redditPosts: [], stockTwits: [], newsItems: [], socialEvidenceCapturedAt: fixedTime,
             putCallRatio: providerReadings.putCallRatio ?? null, naaimExposure: providerReadings.naaimExposure ?? null,
             buffettIndicator: null,
             marketContext: market === 'US' ? { market, yield_curve: null, financial_conditions: null, breadth: null } : { market, malaysia_rates: null },
@@ -86,6 +90,7 @@ export function marketRequestFixture({ allowSchema = false, signalSource, provid
         }
         const resolve = id => {
             if (id === 'next/server') return createRequire(absolute)(id);
+            if (id === 'node:https') return { get: () => { throw new Error('Unexpected StockTwits provider access'); } };
             const resolved = id.startsWith('@/') ? path.resolve('src', id.slice(2)) : path.resolve(path.dirname(absolute), id);
             const name = path.basename(resolved);
             if (name === 'db') return { sql };

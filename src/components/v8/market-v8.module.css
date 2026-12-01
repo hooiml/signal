@@ -271,6 +271,10 @@
 .indicatorHistory .chart { padding: 0; }
 .observationTimes > div { align-items: start; }
 .observationTimes dd { font-weight: 500; }
+.indicatorAgeMeter { display: block; width: min(100%, 8rem); height: .5rem; }
+.indicatorAgeMeter::-webkit-meter-bar { height: .35rem; background: var(--surface-muted); border: 0; }
+.indicatorAgeMeter::-webkit-meter-optimum-value { background: var(--brand); }
+.indicatorAgeMeter[data-stale=true]::-webkit-meter-optimum-value { background: var(--caution); }
 .accountingTotals > div { font-size: var(--text-base); }
 .accountingTotals dd, .metricNumber { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .accountingTotals > div:last-child { border-top: 1px solid var(--line); padding-top: 12px; }

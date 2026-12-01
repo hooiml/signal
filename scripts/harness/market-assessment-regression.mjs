@@ -124,14 +124,19 @@ assert.match(ringHtml, /Social Sentiment<small>stale<\/small>/);
 assert.match(ringHtml, /News Sentiment<small>freshness unverified<\/small>/);
 assert.match(ringHtml, /MY news: eligible article count unavailable · 1 dated within 24h of an unavailable evidence-check time · aggregate sentiment observation timestamp unknown\./);
 const observedNewsSignal = { ...ringSignal, components: {
-    ...ringSignal.components, news: { ...ringSignal.components.news, last_updated: '2026-10-20', metadata: { timestamp_basis: 'observed' } },
+    ...ringSignal.components, news: {
+        ...ringSignal.components.news,
+        name: 'news',
+        last_updated: '2026-10-20T11:00:00Z',
+        metadata: { timestamp_basis: 'observed', evaluated_at: '2026-10-20T12:00:00Z', retrieved_at: '2026-10-20T12:01:00Z' },
+    },
 }, metadata: { market: 'MY', news_evidence: knownNewsEvidence } };
 const observedNewsRing = renderToStaticMarkup(createElement(MarketCoverageRing, {
     signal: observedNewsSignal, coverage: { observedPct: 90, fallbackPct: 10, freshKeys: ['vix'], staleKeys: ['social'] },
     onSelect: () => assert.fail('Rendering must not select an input'),
 }));
 assert.match(observedNewsRing, /aggregate sentiment observed 20 Oct 2026/,
-    'An observed aggregate timestamp is shown when its basis is explicitly observed');
+    'An observed aggregate timestamp is shown when the evaluation window verifies it');
 const absentNewsSignal = { ...ringSignal, components: { vix: ringSignal.components.vix }, metadata: {
     market: 'MY', news_evidence: knownNewsEvidence,
 } };

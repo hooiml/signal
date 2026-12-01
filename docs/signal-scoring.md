@@ -142,14 +142,9 @@ The dashboard may still use `confidence` as an internal data-field name for back
 
 ## Freshness Rules
 
-Current stale warning behavior treats a component as stale when `last_updated` is more than 14 days old. This is acceptable for weekly AAII but should be tightened per source later:
+Market Pulse uses the indicator registry's age limit and release cadence when displaying scored evidence. For example, a two-day-old AAII survey is within its 14-day limit. A Cboe put/call reading has a two-day limit. The service also retains its general 14-day component warning. The expected publisher schedule describes when another reading usually becomes available. Holiday schedules, delayed feeds and manually entered values can leave the next release time unknown. A retrieval by itself cannot reset an observation's age. [Indicator registry](../src/lib/indicator-registry.ts)
 
-- VIX and index breadth: live/request-time or clearly timestamped.
-- Put/call ratio: daily.
-- Social feeds: live to 15 minutes.
-- AAII: weekly, normally Thursday release.
-- NAAIM: weekly.
-- Buffett Indicator: quarterly / strategic context.
+For US social and MY news, the observation instant is the newest publication among the items used for that score, provided every contributing sample has a verifiable timestamp within the 24 hours ending at evaluation. US social uses Reddit and sentiment-tagged StockTwits posts. US RSS headlines are reading context. MY news uses up to the first ten eligible headlines and the eligible Bursa-focused Reddit posts. The response records evaluation and retrieval separately. A fresh contextual headline, a later refresh or an older snapshot without this evidence leaves the aggregate observation unknown. Publication evidence can change freshness coverage while the same inputs retain their scoring weights.
 
 ## Article Feed Role
 
@@ -159,7 +154,7 @@ The article/feed section is reading context (`Context · not scored`). Fresh RSS
 
 Malaysia news queries request Google News items from the past day. Returned entries are validated, deduplicated, ordered by publication date, and capped only after ordering. Only news with a valid publication timestamp from the previous 24 hours is eligible for MY sentiment; undated, malformed, older, and future-dated items do not contribute. Bursa-focused Reddit uses the same 24-hour window based on `created_utc`. Those freshness checks apply to the score inputs as well as the displayed eligibility counts.
 
-The MY social sentiment component retains its 80% news / 20% Reddit blend. If one source has no eligible items, that source contributes no sentiment; the blend weights are not redistributed. The component is enabled only when at least one fresh source has eligible items. Returned but ineligible items remain visible as source context when their publication date is unknown or within the existing article display window. US feeds and US scoring are unchanged.
+The MY social sentiment component retains its 80% news / 20% Reddit blend. If one source has no eligible items, that source contributes no sentiment; the blend weights are not redistributed. The component is enabled only when at least one fresh source has eligible items. A Reddit post with a missing creation time stays undated and cannot qualify for the MY blend. US social can still score its content, but that input leaves the aggregate observation unknown. The retrieved RSS feed remains available as reading context.
 
 New MY snapshots record `my_news_eligibility_version: 1` in metadata alongside the existing scoring model version. Previously stored snapshots are not rewritten; their scores and metadata remain as recorded and can be distinguished from snapshots using this eligibility rule.
 `source_availability.news` reports `no-results` when neither source returned items and `no-fresh-evidence` when items arrived but none met the window; `news_evidence.evaluated_at` records the timestamp used for the shared cutoff.

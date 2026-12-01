@@ -36,13 +36,17 @@ function payload(market, mode, state = 'complete') {
     const keys = market === 'US' ? ['vix', 'social', 'put_call', 'aaii', 'naaim', 'bofa'] : ['vix', 'news', 'aaii'];
     const date = state === 'persistence' ? new Date().toISOString().slice(0, 10) : '2026-09-12';
     const inputs = keys.map((name, index) => ({ name, display_name: names[name], value: name === 'vix' ? 20 : 0.8, score: index % 2 ? 35 : 75,
-        enabled: true, weight: 0, signal: 'neutral', last_updated: state === 'stale' && index === 0 ? '2026-08-01' : date,
-        metadata: { timestamp_basis: state === 'unavailable' || (state === 'unknown' && index === 0) ? 'retrieved' : 'observed', unit: 'fixture units' } }));
+        enabled: true, weight: 0, signal: 'neutral', last_updated: state === 'stale' && index === 0 ? '2026-08-01' : (name === 'social' || name === 'news') ? `${date}T00:00:00.000Z` : date,
+        metadata: { timestamp_basis: state === 'unavailable' || (state === 'unknown' && index === 0) ? 'retrieved' : 'observed', unit: 'fixture units', ...((name === 'social' || name === 'news') ? { evaluated_at: `${date}T01:00:00.000Z`, retrieved_at: `${date}T01:05:00.000Z` } : {}) } }));
     const selected = state === 'missing' ? inputs.slice(0, 1) : state === 'no-input' ? [] : inputs;
     const current = calculateCompositeScoreV2(selected, { market, mode });
     const data = { ...structuredClone(seeds[market]), ...current, metadata: { ...structuredClone(seeds[market].metadata), ...current.metadata,
         score_delta: state === 'persistence' ? null : { snapshot_date: date, previous_date: null, previous_score: null, delta: null, label: 'No comparison' },
         score_history: [], driver_changes: [], driver_changes_available: false, change_reconciliation: null } };
+    if (state === 'rolling-ambiguous') {
+        Object.assign(data.components.social, { last_updated: '2026-09-11T22:00:00.000Z', metadata: { ...data.components.social.metadata,
+            evaluated_at: '2026-09-11T23:00:00.000Z', retrieved_at: '2026-09-11T23:05:00.000Z' } });
+    }
     if (state === 'comparison') {
         const readings = Object.values(current.components).map(item => ({ key: item.name, name: item.display_name, score: item.score, weight: item.weight,
             raw_value: item.value, last_updated: item.last_updated, timestamp_basis: item.metadata.timestamp_basis, unit: item.metadata.unit }));
@@ -154,6 +158,27 @@ try {
         await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'hidden' });
         assert.equal(await watch.evaluate(element => document.activeElement === element), true, 'Watch link restores keyboard focus');
         report.checks.push({ scenario: 'keyboard evidence, watch and qualification' });
+        await context.close();
+    }
+    {
+        const sample = payload('US', 'standard', 'rolling-ambiguous').data;
+        assert.equal(sample.metadata.score_delta.snapshot_date, '2026-09-12');
+        assert.equal(sample.components.social.metadata.timestamp_basis, 'observed');
+        assert.equal(sample.components.social.last_updated, '2026-09-11T22:00:00.000Z');
+        assert.equal(sample.components.social.metadata.evaluated_at, '2026-09-11T23:00:00.000Z');
+        assert.equal(sample.components.social.metadata.retrieved_at, '2026-09-11T23:05:00.000Z');
+        const { context, page } = await open('US', 'standard', 'rolling-ambiguous', 1280, 'light');
+        const evidence = page.getByRole('region', { name: 'Explore indicators' });
+        const expand = evidence.getByRole('button', { name: /Show all .* observed inputs/ });
+        if (await expand.isVisible()) await expand.click();
+        const row = evidence.locator('button[data-indicator="social"]');
+        await row.waitFor({ state: 'visible' });
+        assert.match(await row.innerText(), /Freshness unknown/i, 'Date-only reference cannot establish a rolling 24-hour age');
+        await row.click();
+        const detail = page.getByRole('complementary', { name: 'Selected indicator' });
+        await detail.waitFor();
+        assert.match(await detail.innerText(), /Freshness unknown/i, 'Inspector agrees with the evidence row');
+        report.checks.push({ scenario: 'date-only rolling freshness remains unknown in row and inspector' });
         await context.close();
     }
     {

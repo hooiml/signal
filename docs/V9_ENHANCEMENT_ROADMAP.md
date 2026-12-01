@@ -206,7 +206,7 @@ Derive a news/social observation date only from the eligible articles or posts t
 
 - **Current V9 gap:** Historical calibration includes backfilled/gap-repaired rows and marks out-of-sample status unavailable ([`docs/signal-scoring.md`](signal-scoring.md#L121)).
 - **Enhancement:**
-  1. **PR-5 (E4)** Preserve the earlier six-input US scorer approval as a historical record. Write a separate, versioned contract for [v2.2.0](signal-scoring.md), including its volatility ramp, enabled inputs, eligible markets/modes/source settings, cadence, 7D/30D horizons, benchmarks (VOO/KLCI as applicable), missing data, corrections, sample thresholds and drift rules. Record source and benchmark feasibility. The earlier approval covers its original scorer only.
+  1. **PR-5 (E4)** The [v2.2.0 prospective evaluation policy](FORWARD_VALIDATION_V220.md) defines the four-input US cohort, volatility ramp, attempt window, source eligibility, benchmark and outcome rules. Its historical approval record identifies the earlier six-input scorer. The new policy awaits owner approval and source/benchmark feasibility evidence.
   2. **PR-8 (E5)** Require explicit sign-off on the v2.2.0 contract and commit it in-repo before enrolling observations. Register the approved configuration before its first observation. Keep prospective records distinct from backfills and historical calibration, and show immature or missing benchmark outcomes as unresolved. A model change starts a separate cohort. The historical dots and rewind can proceed independently. See [the forward-validation criteria](NEXT_PRODUCT_ROADMAP.md#task-6--forward-validation-lab).
 
 ---

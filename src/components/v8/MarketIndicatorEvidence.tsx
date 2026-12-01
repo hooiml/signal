@@ -2,7 +2,8 @@ import { hasRetrievalTimestamp, marketEvidenceDay } from '@/lib/market-evidence-
 import { useMemo, useState } from 'react';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { getIndicatorDisplayName } from '@/lib/indicator-registry';
-import { computeScoreAnatomy, indicatorCadenceInfo } from '@/lib/market-score-anatomy';
+import { computeScoreAnatomy } from '@/lib/market-score-anatomy';
+import { marketIndicatorClock } from '@/lib/market-indicator-clock';
 import { marketReadingLabel } from '@/lib/market-display';
 import { formatRawValue } from '@/components/v2/cockpit-utils';
 import { fullDate, indicatorReadingLabel, indicatorStatus } from './MarketV8ConnectedData';
@@ -148,8 +149,8 @@ function IndicatorMiniSpark({
     );
 }
 
-export function MarketIndicatorEvidence({ signal, inputKeys, configured, date, referenceLabel, sourceEnabled, seriesByKey, compactCards, onSelect }: {
-    signal: MarketSignal; inputKeys: string[]; configured: Record<string, number>; date: string;
+export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshnessReference, referenceLabel, sourceEnabled, seriesByKey, compactCards, onSelect }: {
+    signal: MarketSignal; inputKeys: string[]; configured: Record<string, number>; freshnessReference: string;
     referenceLabel?: string;
     sourceEnabled: boolean;
     seriesByKey?: Readonly<Record<string, readonly IndicatorSeriesPoint[]>>;
@@ -158,7 +159,8 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, date, r
 }) {
     const [expanded, setExpanded] = useState(false);
     const [anatomyOpen, setAnatomyOpen] = useState(false);
-    const signalScopeKey = `${signal.metadata.market}:${signal.mode}:${signal.composite_score}:${date}`;
+    const date = marketEvidenceDay(freshnessReference);
+    const signalScopeKey = `${signal.metadata.market}:${signal.mode}:${signal.composite_score}:${date ?? ''}`;
     const [excludedState, setExcludedState] = useState<{ scope: string; keys: string[] }>({ scope: signalScopeKey, keys: [] });
     const excludedKeys = useMemo(
         () => new Set(excludedState.scope === signalScopeKey ? excludedState.keys : []),
@@ -192,7 +194,7 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, date, r
         <div className={base.sectionHeading}>
             <div>
                 <h2>Current indicator evidence</h2>
-                <p>{referenceLabel ?? (marketEvidenceDay(date) ? fullDate(date) : 'Snapshot date unavailable')} · select an observation for details</p>
+                <p>{referenceLabel ?? (date ? fullDate(date) : 'Snapshot date unavailable')} · select an observation for details</p>
             </div>
             {canExploreAnatomy && (
                 <button
@@ -273,7 +275,8 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, date, r
                 const disabled = item?.enabled === false || ((key === 'social' || key === 'news') && !sourceEnabled);
                 const scored = !!item && !disabled && item.weight > 0;
                 const conflict = scored && (signal.confidence.conflicting_indicators.includes(key) || signal.confidence.conflicting_indicators.includes(item.display_name));
-                const status = disabled ? 'Disabled' : item ? indicatorStatus(signal, key, date) : 'Current observation unavailable';
+                const clock = compactCards ? marketIndicatorClock(signal, key, freshnessReference) : null;
+                const status = disabled ? 'Disabled' : clock?.status ?? indicatorStatus(signal, key, freshnessReference);
                 const direction = !scored ? 'unavailable' : indicatorReadingLabel(item.signal);
                 const series = compactCards ? (seriesByKey?.[key] ?? []) : [];
                 const changeRow = compactCards ? changeComponents.find(row => row.key === key) : undefined;
@@ -282,13 +285,15 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, date, r
                     && changeRow.previous_raw_value !== null
                     && changeRow.current_raw_value !== null
                     && changeRow.previous_raw_value !== changeRow.current_raw_value;
-                const cadence = compactCards ? indicatorCadenceInfo(key) : null;
                 return <MetricGlossary key={key} metric={metricForIndicator(key)} onInspect={element => onSelect(key, element)} buttonProps={{ type: 'button', 'data-indicator': key, 'data-overflow': index >= 3, 'data-available': !!item && !disabled, className: styles.evidenceRow, 'aria-label': item?.display_name ?? getIndicatorDisplayName(key) }}>
                     <span>
                         <b>{item?.display_name ?? getIndicatorDisplayName(key)}</b>
-                        <small className={status.startsWith('Stale') ? styles.caution : ''}>{status}</small>
-                        {item && <V8FreshnessLine as="small" label={hasRetrievalTimestamp(item) ? 'Retrieved' : 'Dated'} separator=" " value={fullDate(marketEvidenceDay(item.last_updated))} />}
-                        {cadence && <small className={styles.v9CadenceHint} title={cadence.scheduleHint}>{cadence.shortLabel}</small>}
+                        {(!clock || clock.observedAt || disabled) && <small className={status.startsWith('Stale') ? styles.caution : ''}>{status}</small>}
+                        {clock ? <>
+                            <small>{clock.observedAt ? `Observed ${fullDate(marketEvidenceDay(clock.observedAt))}` : 'Observation time unknown'}</small>
+                            <small className={styles.v9CadenceHint}>{clock.release?.expectation ?? 'Release schedule unverified'}</small>
+                            {!disabled && clock.ageFraction !== null && <meter className={base.indicatorAgeMeter} aria-label="Age against freshness limit" value={clock.ageFraction} data-stale={clock.stale} />}
+                        </> : item && <V8FreshnessLine as="small" label={hasRetrievalTimestamp(item) ? 'Retrieved' : 'Dated'} separator=" " value={fullDate(marketEvidenceDay(item.last_updated))} />}
                     </span>
                     <span>
                         <strong>{item ? formatRawValue(item, signal.metadata.market) : 'Unavailable'}</strong>
@@ -316,6 +321,7 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, date, r
             })}
             {compactCards && missing.map(key => {
                 const configuredPct = (configured[key] ?? 0) * 100;
+                const clock = marketIndicatorClock(signal, key, freshnessReference);
                 return (
                     <MetricGlossary
                         key={key}
@@ -338,6 +344,7 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, date, r
                                 ? `${configuredPct.toFixed(1)}% configured weight · excluded from score, not treated as neutral.`
                                 : 'No current observation · excluded from score, not treated as neutral.'}
                         </span>
+                        <small className={styles.v9CadenceHint}>{clock.release?.expectation ?? 'Release schedule unverified'}</small>
                         <span className={styles.v9MissingLink}>Select for details ▸</span>
                     </MetricGlossary>
                 );

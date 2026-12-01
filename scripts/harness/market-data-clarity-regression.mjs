@@ -10,6 +10,7 @@ import { marketRequestFixture } from './market-request-fixture.mjs';
 
 const modules = new Map();
 let rssItems = [];
+let redditEntries = [];
 function load(file) {
     const absolute = path.resolve(file);
     if (modules.has(absolute)) return modules.get(absolute).exports;
@@ -38,7 +39,13 @@ function load(file) {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
         fileName: absolute,
     }).outputText;
-    new Function('require', 'module', 'exports', code)(require, compiled, compiled.exports);
+    const fixtureProcess = { env: { REDDIT_CLIENT_ID: 'fixture', REDDIT_CLIENT_SECRET: 'fixture', REDDIT_USER_AGENT: 'Fixture' } };
+    const fixtureFetch = async url => {
+        if (url === 'https://www.reddit.com/api/v1/access_token') return Response.json({ access_token: 'fixture', expires_in: 300 });
+        assert.match(url, /^https:\/\/oauth\.reddit\.com\/r\/bursabets\/hot/);
+        return Response.json({ data: { children: redditEntries.map(data => ({ data })) } });
+    };
+    new Function('require', 'module', 'exports', 'process', 'fetch', code)(require, compiled, compiled.exports, fixtureProcess, fixtureFetch);
     return compiled.exports;
 }
 
@@ -100,6 +107,16 @@ assert.equal(rss[0].title, 'Recent headline 0');
 
 const eligibility = load('src/lib/source-indicator.ts');
 const now = Date.parse('2026-09-12T00:00:00.000Z');
+const { fetchSubredditPosts } = load('src/lib/reddit.ts');
+redditEntries = [
+    { title: 'Fresh', created_utc: (now - 3_600_000) / 1000 },
+    { title: 'Missing' },
+    { title: 'Malformed', created_utc: String(now / 1000) },
+    { title: 'Zero', created_utc: 0 },
+];
+const adapterPosts = await fetchSubredditPosts('bursabets');
+assert.deepEqual(adapterPosts.map(post => post.created_utc), [(now - 3_600_000) / 1000, null, null, null],
+    'Missing or invalid provider clocks stay undated through the Reddit adapter.');
 const mixedEvidence = eligibility.getEligibleMyEvidence([
     { pubDate: '2026-09-11T23:00:00.000Z' },
     { pubDate: '2026-09-10T22:00:00.000Z' },
@@ -189,6 +206,88 @@ const oldRedditRaw = await oldRedditFixture.signal.fetchRawMarketData('MY', true
 assert.equal(oldRedditRaw.redditSentiment, 0, 'A stale Reddit post cannot affect the MY blended score.');
 assert.equal(oldRedditRaw.combinedSentiment, oldRedditRaw.newsSentiment * 0.8, 'Missing eligible Reddit evidence keeps its documented 20% contribution at zero.');
 
+const stamp = hoursBefore => new Date(now - hoursBefore * 3_600_000).toISOString();
+const article = (title, pubDate) => ({ title, pubDate, source: 'Fixture', link: 'https://example.test/feed' });
+const redditPost = (title, date) => ({ title, selftext: '', created_utc: typeof date === 'string' ? Date.parse(date) / 1000 : null, subreddit: 'bursabets' });
+const twit = (created_at, sentiment) => ({ body: 'Fixture post', created_at, sentiment });
+const contributorTimes = marketRequestFixture({ providerOverrides: {
+    fetchMarketNews: () => [
+        ...Array.from({ length: 10 }, (_, index) => article(`profit ${index}`, stamp(8 + index))),
+        article('Excluded by scoring cap', stamp(1)),
+        article('Unscored future headline', stamp(-2)),
+        article('Unscored stale headline', stamp(25)),
+    ],
+    fetchMultipleSubreddits: () => [redditPost('Retained neutral input', stamp(6)), ...adapterPosts.slice(1)],
+} });
+const datedMy = await request(contributorTimes, 'market=MY&enableSocial=true');
+assert.equal(datedMy.components.news.last_updated, stamp(6), 'MY observation uses the scoring cap and can be dated by an eligible neutral Reddit sample.');
+assert.equal(datedMy.components.news.metadata.evaluated_at, stamp(0));
+assert.equal(datedMy.components.news.metadata.retrieved_at, stamp(0));
+assert.equal(datedMy.components.news.metadata.timestamp_basis, 'observed');
+assert.equal(datedMy.metadata.news_evidence.newest_published_at, stamp(-2), 'The raw newest article does not date the score.');
+assert.equal(datedMy.metadata.source_availability.news.eligible_reddit_count, 1, 'Undated adapter posts cannot enable MY evidence.');
+const independentClocks = await request(marketRequestFixture({ rawMarketData: {
+    socialEvidenceCapturedAt: stamp(2),
+    newsItems: [article('Already published at evaluation', stamp(3)), article('Published after evaluation', stamp(1))],
+} }), 'market=MY&enableSocial=true');
+assert.equal(independentClocks.metadata.news_evidence.newest_published_at, stamp(1));
+assert.equal(independentClocks.components.news.last_updated, stamp(3), 'Observation comes from evidence available at evaluation.');
+assert.equal(independentClocks.components.news.metadata.evaluated_at, stamp(2));
+assert.equal(independentClocks.components.news.metadata.retrieved_at, stamp(0), 'Later retrieval cannot extend the scored publication window.');
+const undatedMy = await request(marketRequestFixture({ providerOverrides: {
+    fetchMultipleSubreddits: () => adapterPosts.slice(1),
+} }), 'market=MY&enableSocial=true');
+assert.equal(undatedMy.components.news, undefined);
+
+const freshUsFixture = (reddit = [redditPost('Bull call', stamp(8))], stocktwits = [twit(stamp(6), 'Bearish'), twit(stamp(1))]) => marketRequestFixture({
+    sourceConfiguration: { reddit: true, stockTwits: true },
+    providerOverrides: {
+        fetchMarketNews: () => [article('Unscored context', stamp(0.1))],
+        fetchMultipleSubreddits: () => reddit,
+        fetchTrendingTwits: () => stocktwits,
+    },
+});
+const datedUs = await request(freshUsFixture(), 'market=US&enableSocial=true');
+assert.equal(datedUs.components.social.last_updated, stamp(6), 'US scores Reddit and rated StockTwits. Fresh context and unrated posts cannot advance its observation.');
+assert.equal(datedUs.components.social.metadata.timestamp_basis, 'observed');
+for (const date of [stamp(25), stamp(-1), null]) {
+    const mixedUs = await request(freshUsFixture([redditPost('Bull call', date)]), 'market=US&enableSocial=true');
+    assert.equal(mixedUs.components.social.metadata.timestamp_basis, 'retrieved', 'A mixed-age or undated contributing post leaves observation unknown.');
+    assert.equal(mixedUs.components.social.last_updated, mixedUs.components.social.metadata.retrieved_at);
+    assert.equal(mixedUs.composite_score, datedUs.composite_score, 'Dating leaves US v2.2.0 scoring intact.');
+    assert.equal(mixedUs.components.social.value, datedUs.components.social.value);
+}
+const undatedTwit = await request(freshUsFixture(undefined, [twit(undefined, 'Bearish')]), 'market=US&enableSocial=true');
+assert.equal(undatedTwit.components.social.metadata.timestamp_basis, 'retrieved');
+const unratedUs = await request(freshUsFixture(undefined, [twit(stamp(1))]), 'market=US&enableSocial=true');
+assert.equal(unratedUs.components.social.metadata.timestamp_basis, 'retrieved', 'An available unrated-only source has no dated scoring sample.');
+const emptyUs = await request(freshUsFixture([], []), 'market=US&enableSocial=true');
+assert.equal(emptyUs.components.social, undefined, 'US contextual RSS cannot activate or date the social score.');
+
+const { marketEvidenceCoverage, marketIndicatorFreshness } = load('src/lib/market-evidence-coverage.ts');
+assert.ok(marketEvidenceCoverage(datedMy, stamp(0)).freshKeys.includes('news'));
+assert.equal(marketIndicatorFreshness(datedMy.components.news, stamp(-18)), 'fresh', 'Precisely 24 hours is within the freshness window.');
+assert.equal(marketIndicatorFreshness(datedMy.components.news, stamp(-18.01)), 'stale', 'Hours, not reporting calendar dates, determine rolling freshness.');
+assert.equal(marketIndicatorFreshness(datedMy.components.news, stamp(0.1)), 'unknown', 'An evaluation cannot substantiate a reference that predates it.');
+const wrongClock = structuredClone(datedMy);
+wrongClock.components.news.metadata.evaluated_at = '2026-02-30T05:00:00Z';
+const accepted = contributorTimes.parseSignal({ success: true, data: wrongClock }, 'MY', 'standard');
+assert.equal(accepted.components.news.metadata.timestamp_basis, null);
+assert.equal(accepted.components.news.metadata.evaluated_at, undefined);
+assert.equal(accepted.components.news.metadata.retrieved_at, stamp(0));
+assert.ok(marketEvidenceCoverage(accepted, stamp(0)).unknownDateKeys.includes('news'));
+const { parseStoredComponentReadings } = load('src/lib/signal-change.ts');
+const write = contributorTimes.calls.find(call => call.query.startsWith('INSERT INTO signal_snapshots'));
+const archive = write.values.flatMap(value => {
+    if (typeof value !== 'string') return [];
+    try { return [JSON.parse(value)]; } catch { return []; }
+}).find(value => value?.news?.timestamp_basis === 'observed');
+assert.equal(archive.news.evaluated_at, stamp(0));
+assert.equal(archive.news.retrieved_at, stamp(0));
+assert.equal(parseStoredComponentReadings(archive).find(item => item.key === 'news').timestamp_basis, 'observed');
+delete archive.news.evaluated_at;
+assert.equal(parseStoredComponentReadings(archive).find(item => item.key === 'news').timestamp_basis, null, 'An older archived clock without evaluation proof is not an observation.');
+
 const usFixture = marketRequestFixture({ sourceConfiguration: { reddit: false, stockTwits: false } });
 const us = await request(usFixture, 'market=US&enableSocial=true');
 assert.deepEqual(us.metadata.source_availability.reddit, { status: 'unconfigured', count: 0 });
@@ -196,7 +295,29 @@ assert.deepEqual(us.metadata.source_availability.stocktwits, { status: 'disabled
 assert.equal(us.metadata.source_availability.naaim.status, 'no-current-reading');
 assert.equal(us.metadata.source_availability.bofa.status, 'manual-reading-unavailable');
 
-const { ConnectedIndicator } = load('src/components/v8/MarketV8ConnectedPanels.tsx');
+const { ConnectedIndicator, ConnectedPanels, emptyScenario } = load('src/components/v8/MarketV8ConnectedPanels.tsx');
+const { MarketIndicatorEvidence } = load('src/components/v8/MarketIndicatorEvidence.tsx');
+const emptyHistory = { loading: false, error: '', loaded: 0, pending: 0, failed: 0, unavailable: 0, total: 0 };
+const rollingSignal = { ...datedMy, components: { news: datedMy.components.news }, metadata: { ...datedMy.metadata, score_drivers: [] } };
+function renderClassicFreshness(signal, freshnessReference) {
+    const props = { signal, freshnessReference, onSelect: () => {} };
+    return [
+        createElement(MarketIndicatorEvidence, { ...props, inputKeys: ['news'], configured: {}, sourceEnabled: true }),
+        createElement(ConnectedIndicator, { ...props, indicatorKey: 'news', onClose: () => {}, historyState: emptyHistory, onRetryHistory: () => {} }),
+        createElement(ConnectedPanels, { ...props, tab: 'Evidence', advanced: true, scenario: emptyScenario(), setScenario: () => {} }),
+    ].map(element => renderToStaticMarkup(element));
+}
+for (const markup of renderClassicFreshness(rollingSignal, stamp(-18.01))) {
+    assert.match(markup, /Stale · included by service/, 'All classic evidence surfaces honor the exact rolling limit.');
+}
+const dateOnlySignal = { ...rollingSignal, components: { news: { ...datedMy.components.news,
+    last_updated: '2026-09-12T16:00:00.000Z',
+    metadata: { timestamp_basis: 'observed', evaluated_at: '2026-09-12T18:00:00.000Z', retrieved_at: '2026-09-12T18:01:00.000Z' },
+} } };
+for (const markup of renderClassicFreshness(dateOnlySignal, '2026-09-13')) {
+    assert.match(markup, /Freshness unknown/, 'An ambiguous date-only reference stays unknown in all classic evidence surfaces.');
+    assert.doesNotMatch(markup, /Stale · included by service|>Included(?: by service)?</);
+}
 const unavailableSignal = {
     mode: 'standard', components: {},
     metadata: {
@@ -205,8 +326,8 @@ const unavailableSignal = {
     },
 };
 const renderMissing = indicatorKey => renderToStaticMarkup(createElement(ConnectedIndicator, {
-    signal: unavailableSignal, indicatorKey, onClose: () => {}, history: [],
-    historyState: { loading: false, error: '', loaded: 0, pending: 0, failed: 0, unavailable: 0, total: 0 },
+    signal: unavailableSignal, freshnessReference: '', indicatorKey, onClose: () => {}, history: [],
+    historyState: emptyHistory,
     onRetryHistory: () => {}, sourceEnabled: true,
 }));
 assert.match(renderMissing('social'), /15\.0% · held as neutral reserve/);

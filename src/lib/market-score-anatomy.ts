@@ -1,34 +1,6 @@
-import { INDICATOR_REGISTRY, getIndicatorDisplayName } from './indicator-registry';
+import { getIndicatorDisplayName } from './indicator-registry';
 import { tierForMarketScore } from './market-sensitivity';
 import type { MarketSignal, SignalTier } from './types/signal-v2';
-
-export type IndicatorCadenceInfo = {
-    readonly shortLabel: string;
-    readonly scheduleHint: string;
-};
-
-const INDICATOR_CADENCE: Readonly<Record<string, IndicatorCadenceInfo>> = {
-    vix: { shortLabel: 'Live · daily', scheduleHint: 'Updates during trading sessions' },
-    put_call: { shortLabel: 'Daily · EOD', scheduleHint: 'Publishes after US market close' },
-    social: { shortLabel: 'Daily · rolling', scheduleHint: 'Aggregates recent social posts' },
-    klci_trend: { shortLabel: 'Daily · EOD', scheduleHint: 'Updates after Bursa close' },
-    my_breadth: { shortLabel: 'Daily · EOD', scheduleHint: 'Updates after Bursa close' },
-    news: { shortLabel: 'Daily · rolling', scheduleHint: 'Aggregates recent market feeds' },
-    aaii: { shortLabel: 'Weekly · Thu', scheduleHint: 'AAII survey publishes Thursdays' },
-    naaim: { shortLabel: 'Weekly · Thu', scheduleHint: 'NAAIM survey publishes Thursdays' },
-    bofa: { shortLabel: 'Monthly', scheduleHint: 'Updated monthly when published' },
-};
-
-export function indicatorCadenceInfo(key: string): IndicatorCadenceInfo | null {
-    const known = INDICATOR_CADENCE[key];
-    if (known) return known;
-    const def = INDICATOR_REGISTRY[key];
-    if (!def) return null;
-    if (def.frequency === 'live') return { shortLabel: 'Live', scheduleHint: 'Updates during trading sessions' };
-    if (def.frequency === 'daily') return { shortLabel: 'Daily', scheduleHint: 'Updates each trading day' };
-    if (def.frequency === 'weekly') return { shortLabel: 'Weekly', scheduleHint: 'Updates on a weekly cycle' };
-    return { shortLabel: 'Periodic', scheduleHint: 'Updated when new reports publish' };
-}
 
 export type ScoreAnatomyItem = {
     readonly key: string;

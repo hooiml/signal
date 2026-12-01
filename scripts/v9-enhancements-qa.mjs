@@ -268,7 +268,7 @@ try {
                 const body = (await page.locator('main:visible').first().innerText().catch(() => '')).slice(0, 500);
                 throw new Error(`${err.message} | MAIN: ${body}`);
             }
-            await evidence.getByText('Live · daily').first().waitFor();
+            await evidence.getByText('Next expected: Cboe trading session').first().waitFor();
             await evidence.getByRole('button', { name: 'Explore score anatomy' }).click();
             const anatomy = page.getByTestId('market-score-anatomy');
             await anatomy.waitFor();

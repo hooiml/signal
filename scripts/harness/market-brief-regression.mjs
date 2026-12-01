@@ -29,7 +29,10 @@ const { reconcileScoreChange } = load('src/lib/signal-change.ts');
 const { buildMarketBrief } = load('src/lib/market-brief.ts');
 
 const referenceDate = '2026-10-20';
-const input = (name, score, options = {}) => ({
+const input = (name, score, options = {}) => {
+    const date = options.last_updated ?? referenceDate;
+    const rolling = name === 'social' || name === 'news';
+    return {
     name,
     display_name: options.display_name ?? name.toUpperCase(),
     enabled: options.enabled ?? true,
@@ -38,9 +41,14 @@ const input = (name, score, options = {}) => ({
     score,
     weight: 0,
     signal: 'neutral',
-    last_updated: options.last_updated ?? referenceDate,
-    metadata: options.metadata ?? { timestamp_basis: 'observed' },
-});
+    last_updated: rolling ? `${date}T12:00:00.000Z` : date,
+    metadata: options.metadata ?? (rolling ? {
+        timestamp_basis: 'observed',
+        evaluated_at: `${date}T13:00:00.000Z`,
+        retrieved_at: `${date}T13:01:00.000Z`,
+    } : { timestamp_basis: 'observed' }),
+    };
+};
 
 function inputs(market, scores = {}, options = {}) {
     const names = market === 'US'

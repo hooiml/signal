@@ -9,8 +9,9 @@ const out = '.tmp/my-data-quality';
 await mkdir(out, { recursive: true });
 const report = { base, capturedAt: new Date().toISOString(), liveResearch: [], browser: [], errors: [] };
 const snapshots = new Map();
+const marketOnly = process.argv.includes('--market-only');
 // Real provider reads: no quote, share count or annual financial fixture in these checks.
-for (const symbol of ['5347', '1155', '5183']) {
+if (!marketOnly) for (const symbol of ['5347', '1155', '5183']) {
     const response = await fetch(`${base}/api/research/symbol/${symbol}?market=MY&benchmark=defer`, { signal: AbortSignal.timeout(60000) });
     assert.equal(response.status, 200, `${symbol}: real Research endpoint`);
     const payload = await response.json();
@@ -28,7 +29,7 @@ for (const symbol of ['5347', '1155', '5183']) {
 }
 
 // Deterministic Market boundary: synthetic source records and isolated SQL, labelled below.
-const captured = '2026-09-12T12:00:00.000Z';
+const captured = '2026-09-11T22:00:00.000Z';
 const freshNews = [{ title: 'Market QA: earnings grow', source: 'Test fixture', link: 'https://example.com/market', pubDate: captured }];
 const fixture = marketRequestFixture({ rawMarketData: { newsItems: freshNews, redditPosts: [], socialEvidenceCapturedAt: captured } });
 const marketResponse = await fixture.route.GET(fixture.request('market=MY&mode=standard&enableSocial=true'));
@@ -55,6 +56,7 @@ try {
             await page.screenshot({ path: `${out}/${name}-viewport-${width}.png` });
             report.browser.push({ name, width, scope, metrics });
         }
+        if (!marketOnly) {
         await page.goto(`${base}/research-v8?ticker=5347&market=MY&tab=valuation`);
         await page.getByTestId('reported-share-limitation').waitFor();
         await page.locator('summary').filter({ hasText: /^Source notices and limitations/ }).waitFor();
@@ -77,6 +79,7 @@ try {
         assert.match(await page.getByRole('region', { name: 'Valuation availability' }).innerText(), /diluted average shares are not substituted/);
         assert.equal(await page.getByTestId('reported-share-limitation').count(), 0);
         await capture('fixture-missing-shares', 'Synthetic missing-share boundary');
+        }
 
         await context.route('**/api/signals/**', route => {
             const url = new URL(route.request().url());
@@ -86,8 +89,8 @@ try {
         });
         await page.goto(`${base}/main-v8?market=MY`);
         await page.getByTestId('connected-score').waitFor();
-        await page.locator('[data-indicator="news"]').click();
-        await page.locator('p:visible').filter({ hasText: /1 eligible news items;/ }).first().waitFor();
+        await page.getByRole('region', { name: 'Explore indicators' }).locator('button[data-indicator="news"]').click();
+        await page.locator('p:visible').filter({ hasText: /1 eligible dated news item/ }).first().waitFor();
         await page.locator('p:visible').filter({ hasText: /same 24-hour rule/ }).first().waitFor();
         await capture('fixture-my-news-eligibility', 'Synthetic Market source fixture; no real database');
         await context.close();

@@ -9,6 +9,13 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+For V9 Market Pulse freshness, run `npm run test:scoring`, `npm run test:social-sentiment`,
+the full harness, and `node scripts/harness/market-score-anatomy-regression.mjs`.
+The fixture checks cover the scored 24-hour window, missing publication times, older
+snapshots and the independent evaluation and retrieval clocks. Run the V9 workspace
+and enhancements browser suites against the production build. Check the same US
+and MY inputs in the evidence row and inspector, including a retrieval-only reading.
+
 For cross-market Calendar and Alerts, run `node scripts/v9-pr3-qa.mjs` and
 `node scripts/v9-pr4-discover-qa.mjs` against the local production server at
 `SIGNAL_QA_URL`. The dual-listing fixture checks both Calendar request entries,

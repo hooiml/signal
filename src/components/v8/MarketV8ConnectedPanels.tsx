@@ -1,17 +1,17 @@
 'use client';
 
-import { hasRetrievalTimestamp } from '@/lib/market-evidence-coverage';
 import { useMemo, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { getIndicatorBaseWeights, INDICATOR_REGISTRY } from '@/lib/indicator-registry';
 import { simulateMarketScore } from '@/lib/market-sensitivity';
 import { marketReadingLabel, marketTimestampLabel } from '@/lib/market-display';
+import { marketIndicatorClock } from '@/lib/market-indicator-clock';
 import { formatRawValue, getIndicatorCadence } from '@/components/v2/cockpit-utils';
 import type { IndicatorData, MarketSignal } from '@/lib/types/signal-v2';
 import styles from './market-v8.module.css';
 import { missingInputExplanation, newsEvidenceText } from './MarketV8Coverage';
 import { MetricGlossary } from './MetricGlossary';
 import { metricForIndicator } from '@/lib/learn/metric-links';
-import { fullDate, formatMarketDates } from './MarketV8ConnectedData';
+import { fullDate, formatMarketDates, indicatorStatus } from './MarketV8ConnectedData';
 
 type Point = { date: string; value: number };
 export type ScenarioState = { overrides: Record<string, number>; baseline: MarketSignal | null; selectedKey: string };
@@ -35,6 +35,8 @@ type ConnectedPanelsProps = {
     readonly scenario: ScenarioState;
     readonly setScenario: Dispatch<SetStateAction<ScenarioState>>;
     readonly contextExtra?: ReactNode;
+    readonly freshnessReference: string;
+    readonly showFreshnessClock?: boolean;
 };
 
 type ConnectedIndicatorProps = {
@@ -47,6 +49,8 @@ type ConnectedIndicatorProps = {
     readonly historyState: IndicatorHistoryState;
     readonly onRetryHistory: () => void;
     readonly sourceEnabled?: boolean;
+    readonly freshnessReference: string;
+    readonly showFreshnessClock?: boolean;
 };
 
 const unavailableText = 'Unavailable · the current signal does not supply this record.';
@@ -142,19 +146,6 @@ function configuredWeightLabel(signal: MarketSignal): string {
     return usesHighVolatilityWeights(signal) ? 'Elevated-volatility model weight' : 'Normal registry weight';
 }
 
-function freshnessStatus(signal: MarketSignal, indicator: IndicatorData | undefined, key: string): string {
-    if (!indicator) return 'No supplied input';
-    if (hasRetrievalTimestamp(indicator)) return 'Observation date unavailable';
-    if (indicator.enabled === false) return 'Disabled';
-    if (indicator.metadata?.timestamp_basis !== 'observed') return 'Observation freshness unknown';
-    const staleAfterDays = INDICATOR_REGISTRY[key]?.staleAfterDays;
-    const snapshotDate = signal.metadata.score_delta?.snapshot_date;
-    if (!snapshotDate) return 'Freshness unavailable';
-    const age = Date.parse(snapshotDate.slice(0,10)) - Date.parse(indicator.last_updated.slice(0,10));
-    if (!finiteNumber(staleAfterDays) || !Number.isFinite(age) || age < 0) return 'Freshness unavailable';
-    return age / 86_400_000 > staleAfterDays ? 'Stale · included by service' : 'Included by service';
-}
-
 function modeText(signal: MarketSignal, key?: string): string {
     if (key) {
         const driver = signal.metadata.score_drivers?.find((item) => item.key === key);
@@ -216,7 +207,23 @@ function IndicatorHistory({ groups, state, onRetry, unit }: { groups: readonly (
     </section>;
 }
 
-export function ConnectedIndicator({ signal, indicatorKey, onClose, history, historyState, onRetryHistory, sourceEnabled = true, advanced = false }: ConnectedIndicatorProps) {
+function IndicatorClockDetails({ clock }: { clock: ReturnType<typeof marketIndicatorClock> }) {
+    return <>
+        <dl className={`${styles.keyValues} ${styles.observationTimes}`}>
+            <div><dt>Observed</dt><dd>{clock.observedAt ? marketTimestampLabel(clock.observedAt) : 'Observation time unknown'}</dd></div>
+            {clock.retrievedAt && <div><dt>Retrieved</dt><dd>{marketTimestampLabel(clock.retrievedAt)}</dd></div>}
+            {clock.evaluatedAt && <div><dt>Evaluated</dt><dd>{marketTimestampLabel(clock.evaluatedAt)}</dd></div>}
+        </dl>
+        {clock.ageFraction !== null && <meter className={styles.indicatorAgeMeter} aria-label="Age against freshness limit" value={clock.ageFraction} data-stale={clock.stale} />}
+        {clock.limitLabel && <p className={styles.muted}>Freshness limit: {clock.limitLabel}. Age is assessed at the current reading.</p>}
+        <p><strong>{clock.release?.expectation ?? 'Release schedule unverified'}</strong></p>
+        {clock.release && <p className={styles.muted}>{clock.release.detail}{' '}
+            {clock.release.sourceUrl && <a className={styles.textButton} href={clock.release.sourceUrl} target="_blank" rel="noreferrer">Source schedule</a>}
+        </p>}
+    </>;
+}
+
+export function ConnectedIndicator({ signal, indicatorKey, onClose, history, historyState, onRetryHistory, sourceEnabled = true, advanced = false, freshnessReference, showFreshnessClock }: ConnectedIndicatorProps) {
     const indicator = signal.components[indicatorKey];
     const driver = signal.metadata.score_drivers?.find((item) => item.key === indicatorKey);
     const registry = INDICATOR_REGISTRY[indicatorKey];
@@ -229,7 +236,8 @@ export function ConnectedIndicator({ signal, indicatorKey, onClose, history, his
     const sourceBlend = indicator?.metadata?.source_breakdown;
     const sourceAvailability = signal.metadata.source_availability;
     const newsEvidence = signal.metadata.news_evidence;
-    const status = freshnessStatus(signal, indicator, indicatorKey);
+    const clock = showFreshnessClock ? marketIndicatorClock(signal, indicatorKey, freshnessReference) : null;
+    const status = clock?.status ?? indicatorStatus(signal, indicatorKey, freshnessReference);
     const historyPanel = <IndicatorHistory groups={historyGroups} state={historyState} onRetry={onRetryHistory} unit={indicator?.metadata?.unit} />;
     const interpretationNotes = [modeText(signal, indicatorKey), advanced ? driver?.detail : undefined, indicator?.metadata?.mode_note]
         .filter((text): text is string => !!text)
@@ -242,7 +250,7 @@ export function ConnectedIndicator({ signal, indicatorKey, onClose, history, his
             <Unavailable title={(indicatorKey === 'social' || indicatorKey === 'news') && !sourceEnabled ? 'Input switched off' : 'Current value unavailable'} detail={missingInputExplanation(indicatorKey, sourceEnabled, sourceAvailability)} />
             <dl className={styles.keyValues}><div><dt>Configured model weight</dt><dd>{finiteNumber(configuredWeight) && configuredWeight > 0 ? `${(configuredWeight * 100).toFixed(1)}% · held as neutral reserve` : 'No configured scoring weight'}</dd></div></dl>
             {indicatorKey === 'news' && newsEvidence && <p className={styles.muted}>{newsEvidenceText(newsEvidence)}</p>}
-            <p className={styles.muted}>The current raw value, normalized score and observation date remain unavailable.</p>
+            {clock ? <IndicatorClockDetails clock={clock} /> : <p className={styles.muted}>The current raw value, normalized score and observation date remain unavailable.</p>}
             {rawHistory.length > 0 && <p className={styles.muted}>Historical readings only · these snapshots do not supply a current value.</p>}
             {historyPanel}<p className={styles.muted}>Review source coverage for the existing model’s missing-input accounting.</p>
         </>;
@@ -251,13 +259,13 @@ export function ConnectedIndicator({ signal, indicatorKey, onClose, history, his
     return <>
         <div className={styles.railHeading}><span className={styles.eyebrow}>Indicator detail</span><button onClick={onClose} aria-label="Close indicator detail" className={styles.closeButton}>×</button></div>
         <h2><MetricGlossary metric={metricForIndicator(indicatorKey)}>{indicator?.display_name ?? driver?.name ?? registry?.displayName ?? indicatorKey}</MetricGlossary></h2>
-        <div className={styles.tagLine}><span className={styles.tag}>{status}</span><span className={styles.muted}>{registry?.category ?? 'Unclassified'}</span></div>
+        <div className={styles.tagLine}>{status !== 'Observation time unknown' && <span className={styles.tag}>{status}</span>}<span className={styles.muted}>{registry?.category ?? 'Unclassified'}</span></div>
         <div className={styles.rawValue}>{rawValue(indicator, driver, signal.metadata.market)} <small>{indicator ? '' : 'raw value'}</small></div>
-        <dl className={`${styles.keyValues} ${styles.observationTimes}`}>
+        {clock ? <IndicatorClockDetails clock={clock} /> : <dl className={`${styles.keyValues} ${styles.observationTimes}`}>
             <div><dt>{indicator.metadata?.timestamp_basis === 'observed' ? 'Observed' : indicator.metadata?.timestamp_basis === 'retrieved' ? 'Retrieved' : 'Recorded time · basis unavailable'}</dt><dd>{marketTimestampLabel(indicator.last_updated)}</dd></div>
             {indicator.metadata?.timestamp_basis !== 'retrieved' && indicator.metadata?.retrieved_at && <div><dt>Retrieved</dt><dd>{marketTimestampLabel(indicator.metadata.retrieved_at)}</dd></div>}
-        </dl>
-        <p className={styles.muted}>{cadence(indicator, indicatorKey)} · horizon {horizon(indicator)}</p>
+        </dl>}
+        <p className={styles.muted}>{clock ? 'Horizon' : `${cadence(indicator, indicatorKey)} · horizon`} {horizon(indicator)}</p>
         {historyPanel}
 
         <details className={styles.disclosure} open={advanced}><summary>Scoring details</summary><p><MetricGlossary metric={metricForIndicator(indicatorKey)}>{indicator?.display_name ?? driver?.name ?? registry?.displayName ?? indicatorKey}</MetricGlossary></p><dl className={styles.keyValues}>
@@ -430,7 +438,7 @@ function configuredRows(signal: MarketSignal) {
     }).filter((row) => row.configuredWeight !== 0 || row.indicator || row.driver).sort((a, b) => Math.abs(b.contribution ?? 0) - Math.abs(a.contribution ?? 0));
 }
 
-function EvidencePanel({ signal, onSelect, advanced }: { signal: MarketSignal; onSelect: ConnectedPanelsProps['onSelect']; advanced: boolean }) {
+function EvidencePanel({ signal, onSelect, advanced, freshnessReference, showFreshnessClock }: Pick<ConnectedPanelsProps, 'signal' | 'onSelect' | 'freshnessReference' | 'showFreshnessClock'> & { advanced: boolean }) {
     const rows = configuredRows(signal);
     const coverage = signal.metadata.coverage_adjustment;
     const active = Object.values(signal.components).filter((component) => component.enabled);
@@ -444,7 +452,18 @@ function EvidencePanel({ signal, onSelect, advanced }: { signal: MarketSignal; o
             const name = row.indicator?.display_name ?? row.driver?.name ?? row.registry?.displayName ?? row.key;
             const isActive = row.indicator?.enabled === true;
             const status = !row.indicator ? 'Reserve' : isActive ? 'Active' : 'Disabled';
-            const button = <MetricGlossary metric={metricForIndicator(row.key)} onInspect={element => onSelect(row.key, element)} buttonProps={{ className: styles.evidenceButton, 'data-indicator': row.key, 'aria-label': name }}><span><b>{name}</b><small>{advanced ? `${status} · ${configuredWeightLabel(signal)} ${row.configuredWeight === null ? 'Unavailable' : `${(row.configuredWeight * 100).toFixed(1)}%`} · applied ${row.appliedWeight === null ? 'Unavailable' : `${(row.appliedWeight * 100).toFixed(1)}%`}` : freshnessStatus(signal, row.indicator, row.key)} · {cadence(row.indicator, row.key)}</small><small>{isActive ? `Reading: ${rawValue(row.indicator, row.driver, signal.metadata.market)}${advanced ? ` · contribution ${finiteNumber(row.contribution) ? `${signed(row.contribution)} pts` : 'Unavailable'}` : ''}` : 'No included observation'}</small></span><span className={styles.evidenceScore}>{advanced && isActive ? <>{scoreLabel(row.indicator?.score ?? row.driver?.score)}<small>{row.indicator ? marketReadingLabel(row.indicator.signal) : 'Direction unavailable'}</small></> : 'Details'} <span aria-hidden="true">↗</span></span></MetricGlossary>;
+            const clock = showFreshnessClock ? marketIndicatorClock(signal, row.key, freshnessReference) : null;
+            const freshness = clock?.status ?? indicatorStatus(signal, row.key, freshnessReference);
+            const button = <MetricGlossary metric={metricForIndicator(row.key)} onInspect={element => onSelect(row.key, element)} buttonProps={{ className: styles.evidenceButton, 'data-indicator': row.key, 'aria-label': name }}>
+                <span>
+                    <b>{name}</b>
+                    <small>{advanced ? `${status} · ${configuredWeightLabel(signal)} ${row.configuredWeight === null ? 'Unavailable' : `${(row.configuredWeight * 100).toFixed(1)}%`} · applied ${row.appliedWeight === null ? 'Unavailable' : `${(row.appliedWeight * 100).toFixed(1)}%`}` : freshness}{!clock && ` · ${cadence(row.indicator, row.key)}`}</small>
+                    <small>{isActive ? `Reading: ${rawValue(row.indicator, row.driver, signal.metadata.market)}${advanced ? ` · contribution ${finiteNumber(row.contribution) ? `${signed(row.contribution)} pts` : 'Unavailable'}` : ''}` : 'No included observation'}</small>
+                    {clock ? <small>{advanced && `${freshness} · `}{clock.release?.expectation ?? 'Release schedule unverified'}</small>
+                        : advanced && row.indicator && <small>{freshness}</small>}
+                </span>
+                <span className={styles.evidenceScore}>{advanced && isActive ? <>{scoreLabel(row.indicator?.score ?? row.driver?.score)}<small>{row.indicator ? marketReadingLabel(row.indicator.signal) : 'Direction unavailable'}</small></> : 'Details'} <span aria-hidden="true">↗</span></span>
+            </MetricGlossary>;
             return row.indicator || row.driver ? <span key={row.key}>{button}</span> : <div key={row.key} className={styles.evidenceButton}><span><b>{name}</b><small>Registry configured · reserve</small></span><span className={styles.muted}>No supplied input</span></div>;
         })}</div>
         <details className={styles.disclosure}><summary>Coverage, active weight and neutral reserve</summary><dl className={styles.keyValues}><div><dt>Configured registry entries</dt><dd>{rows.filter((row) => (row.configuredWeight ?? 0) > 0).length}</dd></div><div><dt>Active payload inputs</dt><dd>{active.length}</dd></div><div><dt>Active configured weight</dt><dd>{coverage && finiteNumber(coverage.active_weight) ? `${(coverage.active_weight * 100).toFixed(1)}%` : 'Unavailable'}</dd></div><div><dt>Reserve weight</dt><dd>{coverage && finiteNumber(coverage.missing_weight) ? `${(coverage.missing_weight * 100).toFixed(1)}%` : 'Unavailable'}</dd></div><div><dt>Neutral reserve points</dt><dd>{finiteNumber(reserve) ? reserve.toFixed(2) : 'Unavailable'}</dd></div></dl><p>{finiteNumber(reserve) ? `The composite is calculated from ${drivers.length} payload driver${drivers.length === 1 ? '' : 's'} plus ${reserve.toFixed(2)} neutral-reserve points.` : 'The payload does not include neutral-reserve accounting.'} Reserve points are accounting for missing or ineligible configured weight, not market evidence.</p></details>
@@ -500,14 +519,14 @@ function ScenarioPanel({ signal, scenario, setScenario }: Pick<ConnectedPanelsPr
     </>;
 }
 
-export function ConnectedPanels({ signal, tab, onSelect, scenario, setScenario, advanced = false, explainSnapshotComparison, contextExtra }: ConnectedPanelsProps) {
+export function ConnectedPanels({ signal, tab, onSelect, scenario, setScenario, advanced = false, explainSnapshotComparison, contextExtra, freshnessReference, showFreshnessClock }: ConnectedPanelsProps) {
     const normalizedTab = tab.trim().toLowerCase();
     const panel = useMemo(() => {
         if (normalizedTab === 'what changed') return <ChangePanel signal={signal} onSelect={onSelect} explainSnapshotComparison={explainSnapshotComparison} />;
-        if (normalizedTab === 'evidence') return <EvidencePanel advanced={advanced} signal={signal} onSelect={onSelect} />;
+        if (normalizedTab === 'evidence') return <EvidencePanel advanced={advanced} signal={signal} onSelect={onSelect} freshnessReference={freshnessReference} showFreshnessClock={showFreshnessClock} />;
         if (normalizedTab === 'context') return <ContextPanel signal={signal} contextExtra={contextExtra} />;
         if (normalizedTab === 'scenarios') return <ScenarioPanel signal={signal} scenario={scenario} setScenario={setScenario} />;
         return <Unavailable title="Panel unavailable" detail={`No connected V8 panel is defined for “${tab}”.`} />;
-    }, [normalizedTab, onSelect, signal, tab, scenario, setScenario, advanced, explainSnapshotComparison, contextExtra]);
+    }, [normalizedTab, onSelect, signal, tab, scenario, setScenario, advanced, explainSnapshotComparison, contextExtra, freshnessReference, showFreshnessClock]);
     return <div data-testid={`market-v8-connected-${normalizedTab.replace(/\s+/g, '-')}`}>{panel}</div>;
 }

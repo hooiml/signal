@@ -6,7 +6,7 @@ export interface RedditPost {
     num_comments: number;
     url: string;
     permalink: string;
-    created_utc: number;
+    created_utc: number | null;
     subreddit: string;
 }
 
@@ -187,7 +187,8 @@ export const fetchSubredditPosts = async (subreddit: string, limit = 10): Promis
             num_comments: child.data.num_comments || 0,
             url: child.data.url || '',
             permalink: child.data.permalink || '',
-            created_utc: child.data.created_utc || Date.now() / 1000,
+            created_utc: typeof child.data.created_utc === 'number' && Number.isFinite(child.data.created_utc) && child.data.created_utc > 0
+                ? child.data.created_utc : null,
             subreddit: child.data.subreddit_name_prefixed || `r/${subreddit}`
         }));
 

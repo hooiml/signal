@@ -1,8 +1,9 @@
 import { getIndicatorBaseWeights, INDICATOR_REGISTRY } from './indicator-registry';
+import { isScoredSentimentIndicator, marketClockTime, parseMarketReportDate, scoredSentimentObservationAt, SCORED_SENTIMENT_WINDOW_MS } from './market-observation-date';
 import type { IndicatorData, MarketSignal } from './types/signal-v2';
 
 export function hasRetrievalTimestamp(indicator: IndicatorData | undefined): boolean {
-    // signal.ts creates social/news timestamps at retrieval. Older responses omit the basis.
+    // Older news and social responses omitted the basis on retrieval timestamps.
     return indicator?.metadata?.timestamp_basis === 'retrieved'
         || (indicator?.metadata?.timestamp_basis === undefined && (indicator?.name === 'social' || indicator?.name === 'news'));
 }
@@ -31,15 +32,42 @@ export function marketEvidenceDay(value: string | null | undefined): string | nu
     return new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day ? day : null;
 }
 
-function freshness(date: string, snapshot: string | null | undefined, basis: 'observed' | 'retrieved' | undefined, days: number | undefined): 'fresh' | 'stale' | 'unknown' {
-    if (basis !== 'observed' || !snapshot || days === undefined) return 'unknown';
-    const observedDay = marketEvidenceDay(date);
-    const referenceDay = marketEvidenceDay(snapshot);
-    if (!observedDay || !referenceDay) return 'unknown';
-    const observed = Date.parse(observedDay + 'T00:00:00Z');
-    const compared = Date.parse(referenceDay + 'T00:00:00Z');
-    if (!Number.isFinite(observed) || !Number.isFinite(compared) || observed > compared) return 'unknown';
-    return (compared - observed) / 86400000 > days ? 'stale' : 'fresh';
+export function verifiedScoredObservationAt(indicator: IndicatorData): string | null {
+    const metadata = indicator.metadata;
+    return isScoredSentimentIndicator(indicator.name) && metadata?.timestamp_basis === 'observed'
+        ? scoredSentimentObservationAt(indicator.last_updated, metadata.evaluated_at, metadata.retrieved_at) : null;
+}
+
+export function marketIndicatorAgeMs(indicator: IndicatorData, reference: string | null | undefined): number | null {
+    if (indicator.metadata?.timestamp_basis !== 'observed' || !reference) return null;
+    if (isScoredSentimentIndicator(indicator.name)) {
+        const observation = verifiedScoredObservationAt(indicator);
+        if (!observation) return null;
+        const observed = marketClockTime(observation);
+        const evaluated = marketClockTime(indicator.metadata.evaluated_at);
+        const compared = marketClockTime(reference);
+        if (Number.isFinite(compared)) return compared >= evaluated ? compared - observed : null;
+        if (!parseMarketReportDate(reference)) return null;
+        if (reference === new Date(evaluated).toISOString().slice(0, 10)) return evaluated - observed;
+        const earliestAge = Date.parse(reference) - observed;
+        // A calendar date alone only proves staleness once its entire day is beyond the window.
+        return earliestAge > SCORED_SENTIMENT_WINDOW_MS ? earliestAge : null;
+    }
+    const observedDay = marketEvidenceDay(indicator.last_updated);
+    const referenceDay = marketEvidenceDay(reference);
+    if (!observedDay || !referenceDay || observedDay > referenceDay) return null;
+    return Date.parse(referenceDay) - Date.parse(observedDay);
+}
+
+export function marketIndicatorFreshness(
+    indicator: IndicatorData,
+    reference: string | null | undefined,
+    staleAfterDays = INDICATOR_REGISTRY[indicator.name]?.staleAfterDays,
+): 'fresh' | 'stale' | 'unknown' {
+    const age = marketIndicatorAgeMs(indicator, reference);
+    const limit = isScoredSentimentIndicator(indicator.name) ? SCORED_SENTIMENT_WINDOW_MS
+        : staleAfterDays === undefined ? null : staleAfterDays * 86_400_000;
+    return age === null || limit === null ? 'unknown' : age > limit ? 'stale' : 'fresh';
 }
 
 export function marketEvidenceCoverage(signal: MarketSignal, snapshotDate: string | null | undefined): MarketEvidenceCoverage {
@@ -69,7 +97,7 @@ export function marketEvidenceCoverage(signal: MarketSignal, snapshotDate: strin
     const unknownDateKeys: string[] = [];
     for (const key of scored) {
         const item = signal.components[key];
-        const state = freshness(item.last_updated, snapshotDate, hasRetrievalTimestamp(item) ? 'retrieved' : item.metadata?.timestamp_basis, INDICATOR_REGISTRY[key]?.staleAfterDays);
+        const state = marketIndicatorFreshness(item, snapshotDate, INDICATOR_REGISTRY[key]?.staleAfterDays);
         if (state === 'fresh') { freshWeight += item.weight; freshKeys.push(key); }
         else if (state === 'stale') { staleWeight += item.weight; staleKeys.push(key); }
         else unknownDateKeys.push(key);
