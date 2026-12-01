@@ -24,14 +24,15 @@ export function useV9MarketSignal(
     saved?: SavedMarketPulse,
 ): SignalSlot {
     const key = `${market}:${mode}:${enableSocial}`;
-    const [readings, setReadings] = useState<Record<string, SignalSlot>>({});
+    const request = `${key}:${revision}`;
+    const [state, setState] = useState<{ request: string; readings: Record<string, SignalSlot> }>({ request: '', readings: {} });
 
     useEffect(() => {
         if (!enabled) return;
         const controller = new AbortController();
         const update = (change: (previous: SignalSlot) => SignalSlot) => {
-            if (!controller.signal.aborted) setReadings(previous => ({
-                ...previous, [key]: change(previous[key] ?? emptySlot),
+            if (!controller.signal.aborted) setState(previous => ({
+                request, readings: { ...previous.readings, [key]: change(previous.readings[key] ?? emptySlot) },
             }));
         };
         update(previous => ({ ...previous, loading: true, error: '' }));
@@ -55,8 +56,9 @@ export function useV9MarketSignal(
                 ...previous, loading: false, error: cause instanceof Error ? cause.message : 'Data could not be loaded.',
             })));
         return () => controller.abort();
-    }, [market, mode, enableSocial, key, enabled, revision, saved]);
+    }, [market, mode, enableSocial, key, enabled, request, saved]);
 
-    const current = readings[key];
-    return { ...(current ?? emptySlot), loading: enabled && (current?.loading ?? true) };
+    const current = state.readings[key];
+    // A cached setting can render once before its new fetch effect starts.
+    return { ...(current ?? emptySlot), loading: enabled && (state.request !== request || (current?.loading ?? true)) };
 }

@@ -6,7 +6,7 @@ import { getHomeSessionContext } from '../../src/lib/home-schedule';
 import { buildBreadthContext, buildFinancialConditionsContext, buildYieldCurveContext, parseFredSeriesObservation, parseMalaysiaBenchmarkPage } from '../../src/lib/market-context';
 import { getSourceIndicatorCount, shouldEnableSourceIndicator } from '../../src/lib/source-indicator';
 import { calculateMarketCalibration, getCalibrationZone, selectHistoricalValidationCases, selectSimilarScoreOutcomes } from '../../src/lib/market-calibration';
-import { getOutcomePeriods } from '../../src/components/v8/market-v8-outcome-distribution';
+import { describeOutcomeRateComparison, getOutcomePeriodDetails } from '../../src/components/v8/market-v8-outcome-distribution';
 import { marketEvidenceCoverage } from '../../src/lib/market-evidence-coverage';
 import { reconstructUsMarketScores } from '../../src/lib/market-score-reconstruction';
 import { recalculateUsScoreV220 } from '../../src/lib/market-score-history';
@@ -539,10 +539,11 @@ function runMarketCalibrationTests() {
     const outcomeWithoutPlot = selectSimilarScoreOutcomes(70, malformedObservations)[0];
     assertEqual(outcomeWithoutPlot?.state, 'established', 'malformed plot data does not hide a valid current-zone outcome');
     assertEqual(outcomeWithoutPlot?.observations.length, 0, 'malformed plot observations are withheld as one inconsistent distribution');
-    assertEqual(getOutcomePeriods(outcomeWithoutPlot), null, 'invalid detail records do not show individual periods');
-    assertEqual(getOutcomePeriods(insufficientOutcomes[0]), null, 'periods retain the minimum sample gate');
+    assertEqual(getOutcomePeriodDetails(outcomeWithoutPlot), null, 'invalid detail records do not show individual periods');
+    assertEqual(getOutcomePeriodDetails(insufficientOutcomes[0]), null, 'periods retain the minimum sample gate');
 
     const dateAt = (day: number) => new Date(Date.UTC(2026, 0, day)).toISOString().slice(0, 10);
+    const monthlyReturns = [6, -4, 0, 10, 2, -2];
     const distributionCalibration = calculateMarketCalibration({
         mode: 'standard', benchmarkSymbol: 'VOO', benchmarkName: 'Vanguard S&P 500 ETF',
         snapshots: [
@@ -555,18 +556,38 @@ function runMarketCalibrationTests() {
             { date: dateAt(9), score: 70, tier: 'buy', validationEligible: false },
             { date: dateAt(14), score: 70, tier: 'buy' },
         ],
-        prices: Array.from({ length: 40 }, (_, index) => ({ date: dateAt(index + 1), close: 100 })),
+        prices: Array.from({ length: 40 }, (_, index) => ({ date: dateAt(index + 1), close: 100 + (monthlyReturns[index - 30] ?? 0) })),
     });
     const [weekOutcome, monthOutcome] = selectSimilarScoreOutcomes(70, distributionCalibration);
-    const weekPeriods = getOutcomePeriods(weekOutcome);
-    const monthPeriods = getOutcomePeriods(monthOutcome);
+    const weekDetails = getOutcomePeriodDetails(weekOutcome);
+    const monthDetails = getOutcomePeriodDetails(monthOutcome);
+    const weekPeriods = weekDetails?.periods;
+    const comparison = (similar: number, all: number) => describeOutcomeRateComparison({
+        ...weekOutcome,
+        cohort: { ...weekOutcome.cohort!, positive_return_rate_pct: similar },
+        baseline: { ...weekOutcome.baseline!, positive_return_rate_pct: all },
+    }, 'VOO');
+    assertEqual(comparison(68.8, 69.2), 'VOO rose equally often after similar scores and across all scores in this sample (both round to 69%).', 'up rates that display equally are described as equal');
+    assertTrue(comparison(72, 69)?.includes('rose more often after similar scores (72%) than across all scores (69%)') ?? false, 'higher similar-score frequency is descriptive');
+    assertTrue(comparison(63, 69)?.includes('rose less often after similar scores (63%) than across all scores (69%)') ?? false, 'lower similar-score frequency is descriptive');
+    assertEqual(describeOutcomeRateComparison(outcomeWithoutBaseline, 'VOO'), null, 'an invalid baseline withholds the comparison');
+    assertEqual(describeOutcomeRateComparison(insufficientOutcomes[0], 'VOO'), null, 'small cohorts withhold the comparison');
+    assertEqual(monthDetails?.middleRange?.[0], -1.5, 'the middle range interpolates the 25th percentile of unsorted returns');
+    assertEqual(monthDetails?.middleRange?.[1], 5, 'the middle range interpolates the 75th percentile of unsorted returns');
+    assertEqual(weekDetails?.middleRange?.[0], 0, 'the middle range includes flat returns');
+    const inconsistentReturns = getOutcomePeriodDetails({
+        ...monthOutcome,
+        observations: monthOutcome.observations.map(row => row.date === dateAt(2) ? { ...row, forward_return_pct: -40 } : row),
+    });
+    assertEqual(inconsistentReturns?.periods.length, 6, 'a return mismatch retains the count-reconciled individual records');
+    assertEqual(inconsistentReturns?.middleRange, null, 'matching counts and origins cannot establish a range when return statistics disagree');
     const repeatedDate = weekPeriods![0].date;
     const otherDate = weekPeriods![1].date;
-    assertEqual(getOutcomePeriods({ ...weekOutcome, observations: weekOutcome.observations.map(row =>
+    assertEqual(getOutcomePeriodDetails({ ...weekOutcome, observations: weekOutcome.observations.map(row =>
         row.date === otherDate ? { ...row, date: repeatedDate } : row) }), null, 'duplicate dates cannot stand in for distinct similar days');
     assertEqual(weekOutcome.observations.length, 9, 'seven-day detail still includes all eligible score zones');
     assertEqual(weekPeriods?.length, 7, 'seven-day plot uses only observations inside the selected score boundaries');
-    assertEqual(monthPeriods?.length, 6, 'thirty-day plot excludes the observation without a mature thirty-day outcome');
+    assertEqual(monthDetails?.periods.length, 6, 'thirty-day plot excludes the observation without a mature thirty-day outcome');
     assertEqual(weekPeriods?.at(-1)?.origin, 'reconstructed', 'the oldest period retains its provenance');
     assertEqual(weekPeriods?.[0].date, dateAt(14), 'periods are listed newest first');
     assertEqual(weekOutcome.cohort?.positive_return_rate_pct, 0, 'flat returns belong to the flat or down share');
@@ -574,8 +595,8 @@ function runMarketCalibrationTests() {
     distributionCalibration.horizons[0].observations[0].score = 64;
     const [inconsistentWeek, intactMonth] = selectSimilarScoreOutcomes(70, distributionCalibration);
     assertEqual(inconsistentWeek.cohort?.sample_count, 7, 'a detail mismatch preserves the valid seven-day summary');
-    assertEqual(getOutcomePeriods(inconsistentWeek), null, 'a zone count mismatch withholds only the inconsistent distribution');
-    assertEqual(getOutcomePeriods(intactMonth)?.length, 6, 'an inconsistent week leaves the thirty-day plot usable');
+    assertEqual(getOutcomePeriodDetails(inconsistentWeek), null, 'a zone count mismatch withholds only the inconsistent distribution');
+    assertEqual(getOutcomePeriodDetails(intactMonth)?.periods.length, 6, 'an inconsistent week leaves the thirty-day plot usable');
 
     const validationCases = calculateMarketCalibration({
         mode: 'standard', benchmarkSymbol: 'VOO', benchmarkName: 'Vanguard S&P 500 ETF',

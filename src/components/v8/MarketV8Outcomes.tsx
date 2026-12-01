@@ -3,7 +3,7 @@
 import { selectSimilarScoreOutcomes, type SimilarScoreOutcome } from '@/lib/market-calibration';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import styles from './market-v8-outcomes.module.css';
-import { getOutcomePeriods } from './market-v8-outcome-distribution';
+import { describeOutcomeRateComparison, getOutcomePeriodDetails } from './market-v8-outcome-distribution';
 import { MarketMobileSection } from './MarketMobileSection';
 import { fullDate } from './MarketV8ConnectedData';
 import { V8EmptyState } from './V8Primitives';
@@ -22,23 +22,26 @@ function DirectionBar({ days, up }: { days: number; up: number }) {
     </div>;
 }
 
-function Horizon({ outcome, showDistribution }: { outcome: SimilarScoreOutcome; showDistribution: boolean }) {
-    const { cohort, baseline } = outcome;
-    const periods = showDistribution ? getOutcomePeriods(outcome) : null;
-    return <article data-testid={`similar-score-outcome-${outcome.days}`}>
-        <header><h3>{outcome.days === 7 ? 'One week later' : 'One month later'}</h3><span className={styles.tag} data-state={outcome.state}>Evidence: {evidence[outcome.state]}</span></header>
+function Horizon({ outcome, benchmark, showDistribution }: { outcome: SimilarScoreOutcome; benchmark: string; showDistribution: boolean }) {
+    const { days, cohort, baseline } = outcome;
+    const { periods, middleRange } = (showDistribution ? getOutcomePeriodDetails(outcome) : null) ?? {};
+    const comparison = showDistribution ? describeOutcomeRateComparison(outcome, benchmark) : null;
+    return <article data-testid={`similar-score-outcome-${days}`}>
+        <header><h3>{days === 7 ? 'One week later' : 'One month later'}</h3><span className={styles.tag} data-state={outcome.state}>Evidence: {evidence[outcome.state]}</span></header>
         {outcome.state === 'unavailable' || !cohort ? <V8EmptyState message="No usable comparable score periods with benchmark returns are available for this horizon." />
             : outcome.state === 'insufficient' ? <V8EmptyState message={<>Only {cohort.sample_count} comparable {cohort.sample_count === 1 ? 'period is' : 'periods are'} available; {outcome.minimumSampleSize} are needed before outcomes are summarised.</>} />
                 : <>
                     {showDistribution && cohort.positive_return_rate_pct !== null ? <>
-                        <DirectionBar days={outcome.days} up={cohort.positive_return_rate_pct} />
+                        <DirectionBar days={days} up={Math.round(cohort.positive_return_rate_pct)} />
+                        {comparison && <p data-testid={`outcome-comparison-${days}`}>{comparison}</p>}
                         <p>Median return <strong>{percent(cohort.median_forward_return_pct)}</strong></p>
-                        {baseline && <small>Across all scores, {baseline.positive_return_rate_pct}% went up. Median return {percent(baseline.median_forward_return_pct)}.</small>}
+                        {baseline && <small>Median return across all scores {percent(baseline.median_forward_return_pct)}.</small>}
                     </> : <dl>
                         <div><dt>Median return</dt><dd data-direction={tone(cohort.median_forward_return_pct)}>{percent(cohort.median_forward_return_pct)}</dd>{baseline && <small>all scores {percent(baseline.median_forward_return_pct)} · {points((cohort.median_forward_return_pct ?? 0) - (baseline.median_forward_return_pct ?? 0), 1)}</small>}</div>
                         <div><dt>Positive periods</dt><dd>{cohort.positive_return_rate_pct === null ? '—' : `${cohort.positive_return_rate_pct}%`}</dd>{baseline && <small>all scores {baseline.positive_return_rate_pct === null ? '—' : `${baseline.positive_return_rate_pct}%`} · {points((cohort.positive_return_rate_pct ?? 0) - (baseline.positive_return_rate_pct ?? 0), 0)}</small>}</div>
                     </dl>}
                     <details className={styles.sample}><summary>{cohort.sample_count} similar-score periods</summary><p>{cohort.observed_count} observed · {cohort.reconstructed_count} reconstructed{baseline ? ` · compared with ${baseline.sample_count} all-score periods` : ' · all-score baseline unavailable'}. Overlapping observations, before costs.</p>
+                        {middleRange && <p data-testid={`outcome-middle-range-${days}`}>Middle 50% of returns ranged from <strong>{plotPercent(middleRange[0])} to {plotPercent(middleRange[1])}</strong> (25th to 75th percentile).</p>}
                         {showDistribution && (periods ? <ul className={styles.periods} aria-label="Individual past periods" tabIndex={0}>
                             {periods.map(row => <li key={row.date}><time dateTime={row.date}>{fullDate(row.date)}</time><b>{plotPercent(row.forward_return_pct)}</b><span>{row.origin === 'observed' ? 'Observed' : 'Reconstructed'}</span></li>)}
                         </ul> : <p>Individual returns unavailable.</p>)}
@@ -57,7 +60,7 @@ export function MarketV8Outcomes({ signal, onHistory, compactWhenEmpty = false, 
     const range = (week.cohort ?? outcomes[1].cohort)?.label;
     const summary = !week.cohort || week.state === 'unavailable' ? 'One-week outcomes unavailable'
         : week.state === 'insufficient' ? `One-week evidence insufficient · ${week.cohort.sample_count}/${week.minimumSampleSize} periods needed`
-            : `${showDistribution ? `Up after one week in ${week.cohort.positive_return_rate_pct}% of periods` : `One-week median ${percent(week.cohort.median_forward_return_pct)}`} · ${week.cohort.sample_count} periods · ${evidence[week.state].toLowerCase()} evidence`;
+            : `${showDistribution && week.cohort.positive_return_rate_pct !== null ? `Up after one week in ${Math.round(week.cohort.positive_return_rate_pct)}% of periods` : `One-week median ${percent(week.cohort.median_forward_return_pct)}`} · ${week.cohort.sample_count} periods · ${evidence[week.state].toLowerCase()} evidence`;
     if (compactWhenEmpty && allEmpty) {
         return <section className={styles.card} data-testid="similar-score-outcomes" aria-label="Historical outcomes">
             <div className={styles.heading}>
@@ -78,7 +81,7 @@ export function MarketV8Outcomes({ signal, onHistory, compactWhenEmpty = false, 
         <p className={styles.meta}>{showDistribution
             ? <>{calibration.benchmark_name} returns after past scores in the same range{range && ` (${range})`}. Each bar represents all comparable periods for that timeframe.</>
             : <>{calibration.benchmark_name} returns after comparable past scores, compared with all eligible scores. Descriptive history, not a prediction.</>}</p>
-        <div className={styles.horizons} data-empty={allEmpty}>{outcomes.map(outcome => <Horizon key={outcome.days} outcome={outcome} showDistribution={showDistribution} />)}</div>
+        <div className={styles.horizons} data-empty={allEmpty}>{outcomes.map(outcome => <Horizon key={outcome.days} outcome={outcome} benchmark={calibration.benchmark_name} showDistribution={showDistribution} />)}</div>
         </div>
     </MarketMobileSection>;
 }

@@ -61,7 +61,7 @@ const usContrarianSignal = await (await marketFixture.route.GET(marketFixture.re
 const mySignal = await (await marketFixture.route.GET(marketFixture.request('market=MY&mode=standard&enableSocial=false'))).json();
 assert.ok(usSignal.success && Object.keys(usSignal.data?.components ?? {}).length >= 2, 'US fixture needs >= 2 indicators');
 
-async function readSocialSignal(available) {
+async function readSocialSignal(available, enabled = true) {
     const market = marketRequestFixture({
         sourceConfiguration: { reddit: available },
         providerReadings: {
@@ -77,14 +77,16 @@ async function readSocialSignal(available) {
         },
     });
     const mode = available ? 'contrarian' : 'standard';
-    const result = await market.route.GET(market.request(`market=US&mode=${mode}&enableSocial=true`));
+    const result = await market.route.GET(market.request(`market=US&mode=${mode}&enableSocial=${enabled}`));
     const response = await result.json();
     market.parseSignal(response, 'US', mode);
-    assert.equal(Boolean(response.data.components.social), available);
+    assert.equal(Boolean(response.data.components.social), available && enabled);
     return response;
 }
 
 const socialSignals = socialOnly ? await Promise.all([readSocialSignal(false), readSocialSignal(true)]) : null;
+const socialOffSignal = socialOnly ? await readSocialSignal(true, false) : null;
+const mySignals = socialOnly ? Object.fromEntries(await Promise.all(['standard', 'contrarian'].flatMap(mode => [true, false].map(async enabled => [`${mode}:${enabled}`, await (await marketFixture.route.GET(marketFixture.request(`market=MY&mode=${mode}&enableSocial=${enabled}`))).json()])))) : null;
 if (accessibilityOnly) {
     mySignal.data.metadata.score_history = [
         { date: '2026-09-10', score: 42, tier: 'neutral', origin: 'observed' },
@@ -266,7 +268,7 @@ async function runCheck(name, fn) {
     }
 }
 
-async function createPage(width, theme, owner = false, existingContext) {
+async function createPage(width, theme, owner = false, existingContext, options = {}) {
     const context = existingContext ?? await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const page = context.pages()[0] ?? await context.newPage();
     page.setDefaultTimeout(12000);
@@ -295,7 +297,12 @@ async function createPage(width, theme, owner = false, existingContext) {
         if (url.pathname === '/api/signals/v2') {
             const mkt = url.searchParams.get('market');
             const mode = url.searchParams.get('mode');
-            if (mkt === 'MY') return route.fulfill({ json: mySignal });
+            if (options.signal && mkt === 'US') {
+                const enabled = url.searchParams.get('enableSocial') === 'true';
+                if (!enabled && options.delay) await options.delay;
+                return route.fulfill({ json: options.signal(enabled) });
+            }
+            if (mkt === 'MY') return route.fulfill({ json: mySignals?.[`${mode}:${url.searchParams.get('enableSocial') === 'true'}`] ?? mySignal });
             if (socialSignals && url.searchParams.get('enableSocial') === 'true') return route.fulfill({ json: socialSignals[mode === 'contrarian' ? 1 : 0] });
             return route.fulfill({ json: mode === 'contrarian' ? usContrarianSignal : usSignal });
         }
@@ -329,6 +336,11 @@ try {
                 const evidence = page.getByRole('region', { name: 'Explore indicators' });
                 const social = evidence.getByRole('button', { name: 'Social Sentiment', exact: true });
                 await social.getByText('15% weight · counted at 50/100 (neutral)', { exact: true }).waitFor();
+                const checkbox = page.getByRole('checkbox', { name: 'Include social in score' });
+                const comparison = page.locator('#v9-social-comparison');
+                assert.match(await checkbox.getAttribute('aria-describedby'), /v9-social-comparison/);
+                await comparison.getByText(/No usable social reading/).waitFor();
+                assert.match(await comparison.innerText(), /neutral fallback/i);
                 assert.equal(await social.getAttribute('data-available'), 'false');
                 assert.match(await social.innerText(), /Reddit: OAuth is not configured\s+StockTwits: disabled by configuration/);
                 assert.equal(await social.getByText('Next update: on refresh').count(), 0);
@@ -363,12 +375,64 @@ try {
                 await availableSocial.waitFor({ state: 'attached' });
                 if (width <= 900) await evidence.getByRole('button', { name: /Show all 4 observed inputs/ }).click();
                 await availableSocial.waitFor();
+                const pair = socialSignals[1].data.metadata.counterfactuals.source_toggle;
+                await comparison.getByText(`Score with social ${Math.round(pair.with_source_score)}/100. Without social ${Math.round(pair.without_source_score)}/100.`, { exact: false }).waitFor();
+                assert.match(await comparison.innerText(), /This score includes the social reading/);
+                await comparison.locator('..').screenshot({ path: `${output}/social-comparison-${width}-${theme}.png` });
                 assert.equal(await social.getByText('Unavailable').count(), 0);
                 await page.getByRole('checkbox', { name: 'Include social in score' }).uncheck();
                 await evidence.locator('button[data-indicator="social"]').waitFor({ state: 'detached' });
             });
             await context.close();
         }
+        const makeSignal = (enabled, kind = 'normal') => {
+            const payload = structuredClone(enabled ? socialSignals[1] : socialOffSignal);
+            const data = payload.data, pair = data.metadata.counterfactuals.source_toggle;
+            if (kind === 'equal') {
+                pair.with_source_score = pair.without_source_score;
+                data.composite_score = pair.current_score = pair.without_source_score;
+            }
+            if (kind === 'incomplete') pair.without_source_score = null;
+            return payload;
+        };
+        for (const kind of ['normal', 'equal', 'incomplete']) {
+            const test = await createPage(1280, 'light', false, undefined, { signal: enabled => makeSignal(enabled, kind) });
+            await runCheck(`social comparison ${kind}`, async () => {
+                await test.page.goto(`${base}/v9?view=market&market=US&mode=contrarian&enableSocial=true`, { waitUntil: 'domcontentloaded' });
+                const comparison = test.page.locator('#v9-social-comparison');
+                if (kind === 'incomplete') {
+                    await test.page.getByRole('region', { name: 'Explore indicators' }).waitFor();
+                    assert.equal(await comparison.count(), 0);
+                } else {
+                    await comparison.waitFor();
+                    if (kind === 'equal') assert.match(await comparison.innerText(), /Both settings give the same rounded score/);
+                    await test.page.getByRole('checkbox', { name: 'Include social in score' }).uncheck();
+                    await comparison.getByText(/Social is available and excluded from the current score/).waitFor();
+                    assert.match(await comparison.innerText(), /Score with social .* Without social/);
+                }
+                await test.page.getByRole('button', { name: 'Malaysia · Bursa', exact: true }).click();
+                await test.page.waitForURL(url => url.searchParams.get('market') === 'MY');
+                await test.page.getByRole('checkbox', { name: 'Include news in score' }).waitFor();
+                await test.page.getByRole('region', { name: 'Explore indicators' }).waitFor();
+                assert.equal(await test.page.getByText('No usable observations returned.').count(), 0);
+                assert.equal(await test.page.locator('#v9-social-comparison').count(), 0);
+            });
+            await test.context.close();
+        }
+        let release;
+        const delay = new Promise(resolve => { release = resolve; });
+        const changing = await createPage(1280, 'light', false, undefined, { signal: enabled => makeSignal(enabled), delay });
+        await runCheck('social comparison withheld while setting changes', async () => {
+            await changing.page.goto(`${base}/v9?view=market&market=US&mode=contrarian&enableSocial=true`, { waitUntil: 'domcontentloaded' });
+            const comparison = changing.page.locator('#v9-social-comparison');
+            await comparison.getByText(/Score with social/).waitFor();
+            await changing.page.getByRole('checkbox', { name: 'Include social in score' }).uncheck();
+            await comparison.waitFor({ state: 'detached' });
+            release();
+            await comparison.getByText(/Social is available and excluded from the current score/).waitFor();
+        });
+        release();
+        await changing.context.close();
     } else if (accessibilityOnly) {
         const zoom = await accessibilityContext();
         try {

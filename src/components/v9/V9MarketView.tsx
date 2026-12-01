@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { MarketInternalsPayload } from '@/app/api/signals/internals/route';
-import { getLivePulseSnapshot, isCompletePulse } from '@/lib/v9-live-market-pulse';
+import { getLivePulseSnapshot, isCompletePulse, socialScoreExplanation } from '@/lib/v9-live-market-pulse';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import { EmbeddedMarketView } from '@/components/v8/MarketV8Connected';
 import { marketSourceToggleStatus } from '@/components/v8/MarketV8ConnectedData';
@@ -51,6 +51,7 @@ export function V9MarketView({
 }) {
     const { signal, loading, error, receivedAt } = activeSlot;
     const hasLiveReading = isCompletePulse(signal, { market, mode, enableSocial: social }, savedPulse);
+    const socialExplanation = signal && hasLiveReading && !loading && !error ? socialScoreExplanation(signal, social) : null;
     const observation = hasLiveReading ? getLivePulseSnapshot(signal)?.snapshotDate : savedPulse?.snapshotDate;
     const [compareOpen, setCompareOpen] = useState(false);
     const compareTrigger = useRef<HTMLButtonElement>(null);
@@ -165,7 +166,7 @@ export function V9MarketView({
                     />
                     <span className={styles.v9ToggleWithStatus}>
                         <label className={styles.v9LiquidSwitch} data-checked={social ? 'true' : 'false'}>
-                            <input type="checkbox" className={styles.v9LiquidInput} checked={social} onChange={event => onSocialChange(event.target.checked)} />
+                            <input type="checkbox" className={styles.v9LiquidInput} aria-describedby={!rewound && socialExplanation ? 'v9-social-comparison' : undefined} checked={social} onChange={event => onSocialChange(event.target.checked)} />
                             <span className={styles.v9LiquidTrack} aria-hidden="true">
                                 <span className={styles.v9LiquidThumb} />
                             </span>
@@ -174,6 +175,7 @@ export function V9MarketView({
                         {!rewound && social && !loading && signal && (market === 'US' ? !signal.components.social : !signal.components.news) && (
                             <span className={styles.v9MissingToolbarPill}>unavailable</span>
                         )}
+                        {!rewound && socialExplanation && <span id="v9-social-comparison" className={styles.socialComparison}>{socialExplanation}</span>}
                     </span>
                     <details>
                         <summary>About these settings</summary>
