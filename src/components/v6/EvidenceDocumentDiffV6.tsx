@@ -8,6 +8,7 @@ import {
     type EvidenceDocumentChangeKind,
 } from '@/lib/research/evidence-document-diff';
 import { enqueueResearchWorkflowTaskClient } from '@/lib/research/workflow-queue-client';
+import type { SecDiscoveryFiling } from '@/lib/research/sec-filings';
 import type { ResearchRecord } from '@/lib/types/research';
 import { getThemeV6, type ResearchThemeV6 } from './research-v6';
 import { PrimaryDocumentEvidenceV6 } from './PrimaryDocumentEvidenceV6';
@@ -32,9 +33,10 @@ const categoryLabels: Readonly<Record<EvidenceDocumentCategory, string>> = {
     other: 'Other evidence',
 };
 
-export const EvidenceDocumentDiffV6 = ({ records, initialSymbol = null, theme, saving, saveError, onSave, onOpen }: {
+export const EvidenceDocumentDiffV6 = ({ records, initialSymbol = null, initialFiling, theme, saving, saveError, onSave, onOpen }: {
     readonly records: readonly ResearchRecord[];
     readonly initialSymbol?: string | null;
+    readonly initialFiling?: SecDiscoveryFiling;
     readonly theme: ResearchThemeV6;
     readonly saving: boolean;
     readonly saveError: string | null;
@@ -62,7 +64,7 @@ export const EvidenceDocumentDiffV6 = ({ records, initialSymbol = null, theme, s
     if (!record || !diff) return <section className="min-w-0 flex-1 p-8 text-center"><h1 className={'text-lg font-bold ' + styles.textPrimary}>Filing and earnings evidence diff</h1><p className={'mt-2 text-sm ' + styles.textMuted}>Add a saved research record to compare evidence versions.</p></section>;
 
     return <section data-testid="evidence-document-diff" aria-labelledby="evidence-document-diff-title" className="min-w-0 flex-1">
-        <PrimaryDocumentEvidenceV6 key={record.symbol} record={record} theme={theme} saving={saving} saveError={saveError} onSave={onSave} />
+        <PrimaryDocumentEvidenceV6 key={`${record.market}:${record.symbol}`} record={record} initialFiling={record.symbol === initialSymbol && record.market === 'US' ? initialFiling : undefined} theme={theme} saving={saving} saveError={saveError} onSave={onSave} />
         <div className="mt-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-3xl">

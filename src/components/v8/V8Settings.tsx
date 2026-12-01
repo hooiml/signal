@@ -1,6 +1,9 @@
 'use client';
 
 import { useContext, useEffect, useId, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import type { ResearchRecord } from '@/lib/types/research';
+import type { ResearchThemeV6 } from '@/components/v6/research-v6';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import { DEFAULT_SIGNAL_CONFIG, readSignalConfig, writeSignalConfig, type SignalConfig } from '@/lib/signal-config';
 import { clearGuestWorkspace, exportGuestWorkspace, readGuestDraftRecovery } from '@/lib/research/guest-workspace';
@@ -9,13 +12,26 @@ import { restartFirstVisit } from '@/lib/v8-first-visit';
 import { V8ThemeControl } from './V8ThemeControl';
 import styles from './v8-settings.module.css';
 
+const EncryptedBackup = dynamic(() => import('@/components/v6/EncryptedResearchBackupV6').then(module => module.EncryptedResearchBackupV6),
+    { loading: () => <p role="status">Loading encrypted backup…</p> });
+
 /** Shared modal stays beside the page, so opening it never unmounts an editor. */
-export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved }: { hasUnsavedGuestNotes?: boolean; onDefaultsSaved?: () => void }) {
+export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, ownerBackup }: {
+    hasUnsavedGuestNotes?: boolean;
+    onDefaultsSaved?: () => void;
+    ownerBackup?: {
+        records: readonly ResearchRecord[];
+        theme: ResearchThemeV6;
+        onRestored: (restored: readonly ResearchRecord[]) => void;
+    };
+}) {
     const dialog = useRef<HTMLDialogElement>(null);
     const v9 = useContext(V9Navigation);
     const trigger = useRef<HTMLButtonElement>(null);
     const title = useId();
     const [open, setOpen] = useState(false);
+    const [showBackup, setShowBackup] = useState(false);
+    const [restoring, setRestoring] = useState(false);
     const [config, setConfig] = useState<SignalConfig>(DEFAULT_SIGNAL_CONFIG);
     const [preferenceError, setPreferenceError] = useState('');
     const [saved, setSaved] = useState('');
@@ -81,10 +97,10 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved }: { 
 
     return <>
         <button ref={trigger} type="button" className={styles.trigger} aria-haspopup="dialog" aria-expanded={open} onClick={show}>Settings</button>
-        <dialog ref={dialog} className={styles.dialog} aria-labelledby={title}
+        <dialog ref={dialog} className={styles.dialog} data-backup={showBackup && !!ownerBackup} aria-labelledby={title}
             onKeyDown={event => {
                 if (event.key !== 'Tab') return;
-                const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], select:not(:disabled), input:not([type="radio"]):not(:disabled), input[type="radio"]:checked:not(:disabled)'));
+                const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], select:not(:disabled), textarea:not(:disabled), input:not([type="radio"]):not(:disabled), input[type="radio"]:checked:not(:disabled)'));
                 const first = controls[0];
                 const last = controls.at(-1);
                 if (event.shiftKey && document.activeElement === first && last) {
@@ -93,9 +109,9 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved }: { 
                     event.preventDefault(); first.focus();
                 }
             }}
-            onCancel={event => { if (busy) event.preventDefault(); }}
-            onClose={() => { setOpen(false); trigger.current?.focus({ preventScroll: true }); }}>
-            <div className={styles.heading}><h2 id={title}>Settings</h2><button type="button" aria-label="Close settings" disabled={busy} onClick={() => dialog.current?.close()}>Close</button></div>
+            onCancel={event => { if (busy || restoring) event.preventDefault(); }}
+            onClose={() => { setOpen(false); setShowBackup(false); trigger.current?.focus({ preventScroll: true }); }}>
+            <div className={styles.heading}><h2 id={title}>Settings</h2><button type="button" aria-label="Close settings" disabled={busy || restoring} onClick={() => dialog.current?.close()}>Close</button></div>
             <section className={styles.section} aria-label="Appearance">
                 <h3>Appearance</h3><p>Auto follows your device.</p>
                 <V8ThemeControl />
@@ -123,7 +139,12 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved }: { 
                 <div className={styles.actions}><button type="button" disabled={busy} onClick={() => void guestAction('export')}>Export guest research</button><button type="button" className={styles.danger} disabled={busy} onClick={() => void guestAction('clear')}>{busy ? 'Clearing…' : 'Clear guest research'}</button></div>
                 {guestError && <p role="alert">{guestError}</p>}{guestStatus && <p role="status">{guestStatus}</p>}
             </section>
-            <section className={styles.section} aria-label="Owner workspace"><h3>Owner workspace</h3><p>Guest data is never merged into it.</p><a href={unlockHref} target="_blank" rel="noopener noreferrer">Open owner workspace (new tab) ↗</a></section>
+            <section className={styles.section} aria-label="Owner workspace"><h3>Owner workspace</h3>
+                {ownerBackup ? <>
+                    <button type="button" aria-expanded={showBackup} disabled={restoring} onClick={() => setShowBackup(value => !value)}>Backup and restore</button>
+                    {open && showBackup && <EncryptedBackup {...ownerBackup} recordsLoadState="ready" showPrivateSync={false} onRestoring={setRestoring} />}
+                </> : <><p>Guest data is never merged into it.</p><a href={unlockHref} target="_blank" rel="noopener noreferrer">Open owner workspace (new tab) ↗</a></>}
+            </section>
         </dialog>
     </>;
 }

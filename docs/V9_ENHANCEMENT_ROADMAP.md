@@ -159,6 +159,19 @@ PR-2 merged the `Revenue & FCF`, `Margins %` and `Cushion & Shares` modes in the
 
 #### V9-E13 [PR-7] · `Filings` Direct Citation, Synced `Peers` Overlay & Side-by-Side Stock Compare (`W2`)
 
+PR-7a and PR-7b share a [local browser verification suite](TESTING.md#standard-verification).
+In V9 Research, use Filings to start a citation, Peers to send a comparison to the
+Overview chart, or Compare to read two saved stocks in their respective currencies.
+Open Insights from the watchlist for changes, evidence quality and outcomes. Open
+the decision packet from a saved stock. Owners can transfer encrypted research in
+Settings → Backup and restore. Guests can preview owner tools from Overview.
+
+Backup and restore identify each listing by market and symbol. A replacement
+requires confirmation and refreshes the matching open editor. Add-only preserves
+existing records and their drafts. An owner save includes the listing market.
+Older PATCH requests without a market still work for unambiguous symbols. A
+symbol-only PATCH or DELETE returns a conflict when both markets contain it.
+
 - **Current V9 gap:**
   - In [`ResearchFilingsV8.tsx`](../src/components/v8/ResearchFilingsV8.tsx#L53-L56), each official SEC filing row links out to SEC EDGAR, but has no `"Cite this filing →"` button pre-filling accession number, form, filing date, and URL in the `Cited evidence` tab.
   - In [`V9ResearchView.tsx`](../src/components/v9/V9ResearchView.tsx#L825-L836), chart peer overlay suggestions fall back to a hardcoded list (`MSFT`, `NVDA`, `AAPL`, `VOO`) instead of preferring same-sector saved stocks, and the `Peers` tab (`ResearchPeersV8`) cannot pin a peer onto the Overview chart.

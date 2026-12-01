@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { buildResearchOutcomeAnalytics, type ResearchOutcomeGroup } from '@/lib/research/outcome-analytics';
-import type { ResearchRecord } from '@/lib/types/research';
+import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { getThemeV6, type ResearchThemeV6 } from './research-v6';
 import { trackProductAnalyticsEvent } from '@/lib/product-analytics-client';
 import { PaperDecisionTrackerV6 } from './PaperDecisionTrackerV6';
@@ -54,10 +55,11 @@ const OutcomeTable = ({ title, rows, theme }: {
     );
 };
 
-export const ResearchOutcomeAnalyticsV6 = ({ records, theme, onOpen }: {
+export const ResearchOutcomeAnalyticsV6 = ({ records, theme, onOpen, reviewHref }: {
     readonly records: readonly ResearchRecord[];
     readonly theme: ResearchThemeV6;
-    readonly onOpen: (symbol: string) => void;
+    readonly onOpen: (symbol: string, market: ResearchMarket) => void;
+    readonly reviewHref?: (symbol: string, market: ResearchMarket) => string;
 }) => {
     const [breakdown, setBreakdown] = useState<'decision' | 'confidence' | 'market'>('decision');
     const analytics = useMemo(() => buildResearchOutcomeAnalytics(records), [records]);
@@ -131,8 +133,9 @@ export const ResearchOutcomeAnalyticsV6 = ({ records, theme, onOpen }: {
                 {analytics.assessments.length === 0 ? <p className={'mt-3 text-xs ' + styles.textMuted}>Resolved assessments will appear here.</p> : (
                     <ul className={'mt-2 divide-y ' + styles.divider}>
                         {analytics.assessments.slice(0, 10).map((assessment) => (
-                            <li key={assessment.assessmentReviewId} className="grid gap-2 py-3 min-[700px]:grid-cols-[90px_minmax(0,1fr)_auto] min-[700px]:items-center">
-                                <button type="button" onClick={() => onOpen(assessment.symbol)} className={'min-h-10 text-left font-mono text-sm font-bold ' + styles.textPrimary}>{assessment.symbol}</button>
+                            <li key={`${assessment.market}:${assessment.symbol}:${assessment.assessmentReviewId}`} className="grid gap-2 py-3 min-[700px]:grid-cols-[90px_minmax(0,1fr)_auto] min-[700px]:items-center">
+                                {reviewHref ? <Link href={reviewHref(assessment.symbol, assessment.market)} className={'inline-flex min-h-10 items-center font-mono text-sm font-bold underline ' + styles.textPrimary}>{assessment.symbol} · {assessment.market}</Link>
+                                    : <button type="button" onClick={() => onOpen(assessment.symbol, assessment.market)} className={'min-h-10 text-left font-mono text-sm font-bold ' + styles.textPrimary}>{assessment.symbol}</button>}
                                 <div>
                                     <p className={'text-sm font-semibold ' + styles.textSecondary}>{assessment.decision} · {titleCase(assessment.confidence)} confidence · <span className={assessment.outcome === 'correct' ? styles.positive : assessment.outcome === 'incorrect' ? styles.risk : styles.textSecondary}>{titleCase(assessment.outcome)}</span></p>
                                     <p className={'mt-1 text-xs leading-5 ' + styles.textMuted}>Reviewed {formatDate(assessment.reviewedAt)} · assessed after {assessment.daysToAssessment} days · checklist {assessment.checklistCompletionPercent}%{assessment.assessedOnTime === null ? '' : assessment.assessedOnTime ? ' · on time' : ' · after scheduled date'}</p>
@@ -146,7 +149,7 @@ export const ResearchOutcomeAnalyticsV6 = ({ records, theme, onOpen }: {
                 )}
             </section>
 
-            <PaperDecisionTrackerV6 records={records} theme={theme} onOpen={onOpen} />
+            <PaperDecisionTrackerV6 records={records} theme={theme} onOpen={onOpen} reviewHref={reviewHref} />
 
             <p className={'mt-4 text-xs leading-5 ' + styles.textMuted}>Price change uses the two user-observed prices saved with the linked reviews. It excludes dividends, fees, cash flows, and benchmark-relative performance, so it is context—not a backtest or recommendation.</p>
         </section>

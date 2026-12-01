@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
     addPaperDecision,
     buildDecisionReviewAnalytics,
@@ -15,8 +16,9 @@ import {
     type PaperDecisionAction,
 } from '@/lib/research/paper-decisions';
 import { loadPaperDecisions, savePaperDecisions } from '@/lib/research/paper-decisions-client';
+import { researchListingKey } from '@/lib/research/listing-identity';
 import { parseResearchChartResponse, parseResearchQuoteResponse } from '@/lib/research/snapshot-input';
-import type { ResearchRecord } from '@/lib/types/research';
+import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchChartPoint } from '@/lib/types/research-snapshot';
 import { getThemeV6, type ResearchThemeV6 } from './research-v6';
 
@@ -52,13 +54,14 @@ const fetchChartHistory = async (
     return parseResearchChartResponse(payload).points;
 };
 
-export const PaperDecisionTrackerV6 = ({ records, theme, onOpen }: {
+export const PaperDecisionTrackerV6 = ({ records, theme, onOpen, reviewHref }: {
     readonly records: readonly ResearchRecord[];
     readonly theme: ResearchThemeV6;
-    readonly onOpen: (symbol: string) => void;
+    readonly onOpen: (symbol: string, market: ResearchMarket) => void;
+    readonly reviewHref?: (symbol: string, market: ResearchMarket) => string;
 }) => {
     const [decisions, setDecisions] = useState<readonly PaperDecision[]>([]);
-    const [symbol, setSymbol] = useState(records[0]?.symbol ?? '');
+    const [listing, setListing] = useState('');
     const [action, setAction] = useState<PaperDecisionAction>('act');
     const [horizon, setHorizon] = useState<DecisionReviewHorizon>('3M');
     const [price, setPrice] = useState('');
@@ -68,7 +71,8 @@ export const PaperDecisionTrackerV6 = ({ records, theme, onOpen }: {
     const [reviewClock] = useState(() => Date.now());
     const attemptedReviewIds = useRef(new Set<string>());
     const styles = getThemeV6(theme);
-    const selectedRecord = records.find((record) => record.symbol === symbol) ?? records[0];
+    const listingKey = (record: ResearchRecord) => reviewHref ? researchListingKey(record.market, record.symbol) : record.symbol;
+    const selectedRecord = records.find((record) => listingKey(record) === listing) ?? records[0];
     const analytics = useMemo(() => buildDecisionReviewAnalytics(decisions), [decisions]);
     const resultById = useMemo(() =>
         new Map(analytics.results.map((result) => [result.decision.id, result])), [analytics.results]);
@@ -177,13 +181,13 @@ export const PaperDecisionTrackerV6 = ({ records, theme, onOpen }: {
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h2 id="paper-decisions-title" className={'text-sm font-bold ' + styles.textPrimary}>Decision Review Lab</h2>
-                    <p className={'mt-1 max-w-2xl text-xs leading-5 ' + styles.textMuted}>Record an act-or-pass decision with a measurement horizon. When it becomes due, Signal freezes the first available candidate and benchmark sessions, then reports the path and decision effect without claiming a trade return.</p>
+                    <p className={'mt-1 max-w-2xl text-xs leading-5 ' + styles.textMuted}>Paper decisions are saved in this browser. Record an act-or-pass decision with a measurement horizon. When it becomes due, Signal freezes the first available candidate and benchmark sessions, then reports the path and decision effect without claiming a trade return.</p>
                 </div>
                 {records.length > 0 ? (
                     <div className="grid w-full gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:w-auto xl:grid-cols-[7rem_7rem_6rem_8rem_minmax(10rem,1fr)_auto]">
                         <label className={'text-xs font-semibold ' + styles.textMuted}>Ticker
-                            <select aria-label="Paper decision ticker" value={selectedRecord?.symbol ?? ''} onChange={(event) => setSymbol(event.target.value)} className={'mt-1 min-h-10 w-full rounded-md border px-2 ' + styles.panelSolid}>
-                                {records.map((record) => <option key={record.symbol} value={record.symbol}>{record.symbol}</option>)}
+                            <select aria-label="Paper decision ticker" value={selectedRecord ? listingKey(selectedRecord) : ''} onChange={(event) => setListing(event.target.value)} className={'mt-1 min-h-10 w-full rounded-md border px-2 ' + styles.panelSolid}>
+                                {records.map((record) => <option key={researchListingKey(record.market, record.symbol)} value={listingKey(record)}>{record.symbol}{reviewHref ? ` · ${record.market}` : ''}</option>)}
                             </select>
                         </label>
                         <label className={'text-xs font-semibold ' + styles.textMuted}>Decision
@@ -233,7 +237,8 @@ export const PaperDecisionTrackerV6 = ({ records, theme, onOpen }: {
                         const due = reviewClock >= Date.parse(dueAt);
                         return (
                             <li key={decision.id} className="grid gap-3 py-4 lg:grid-cols-[7rem_minmax(0,1fr)_minmax(13rem,18rem)_auto] lg:items-center">
-                                <button type="button" onClick={() => onOpen(decision.symbol)} className={'min-h-10 text-left font-mono text-sm font-bold ' + styles.textPrimary}>{decision.symbol}</button>
+                                {reviewHref ? <Link href={reviewHref(decision.symbol, decision.market)} className={'inline-flex min-h-10 items-center font-mono text-sm font-bold underline ' + styles.textPrimary}>{decision.symbol} · {decision.market}</Link>
+                                    : <button type="button" onClick={() => onOpen(decision.symbol, decision.market)} className={'min-h-10 text-left font-mono text-sm font-bold ' + styles.textPrimary}>{decision.symbol}</button>}
                                 <div>
                                     <p className={'text-sm font-semibold ' + styles.textSecondary}>{decision.action === 'act' ? 'Acted on paper' : 'Passed on paper'} at {decision.decisionPrice.toFixed(2)} · {decision.horizon} horizon · {formatDate(decision.recordedAt)}</p>
                                     <p className={'mt-1 text-xs leading-5 ' + styles.textMuted}>{decision.note || 'No rationale recorded.'}</p>
@@ -273,7 +278,7 @@ export const PaperDecisionTrackerV6 = ({ records, theme, onOpen }: {
                 <section className={'mt-4 rounded-lg border p-3 ' + styles.panelUtility} aria-labelledby="decision-review-cohorts">
                     <h3 id="decision-review-cohorts" className={'text-sm font-bold ' + styles.textPrimary}>Evidence-gated cohorts</h3>
                     <p className={'mt-1 text-xs leading-5 ' + styles.textMuted}>Statistics remain hidden below five resolved observations. Preliminary means 5–19; established means 20 or more. These overlapping, user-recorded observations are descriptive and not out-of-sample validation.</p>
-                    <div className="mt-3 grid gap-3 xl:grid-cols-3">
+                    <div className="mt-3 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))]">
                         {([
                             ['Action', analytics.byAction],
                             ['Confidence', analytics.byConfidence],

@@ -1,40 +1,31 @@
 'use client';
 
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useId, useState } from 'react';
 import Link from 'next/link';
-import type { SecDiscoveryFiling } from '@/lib/research/sec-filings';
+import { readRecentSecFilings, type SecFilingDiscoveryResult } from '@/lib/research/sec-filing-selection';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { date, researchHref } from './research-v8-connected-data';
 import styles from './research-v8-modules.module.css';
 import { researchPanelCoverage } from '@/lib/research/reading-display';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 
-type Discovery = { status: 'loading' } | { status: 'ready'; issuer: string; filings: readonly SecDiscoveryFiling[] } | { status: 'degraded'; message: string; retryable: boolean };
-
-const isFiling = (value: unknown): value is SecDiscoveryFiling => !!value && typeof value === 'object'
-    && ['accessionNumber', 'form', 'filingDate', 'title', 'sourceUrl'].every(key => typeof (value as Record<string, unknown>)[key] === 'string')
-    && /^https:\/\/www\.sec\.gov\//.test((value as Record<string, string>).sourceUrl);
-
-function readDiscovery(payload: unknown): Discovery {
-    const body = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
-    if (body.success !== true) return { status: 'degraded', message: typeof body.error === 'string' ? body.error : 'SEC filing discovery is temporarily unavailable.', retryable: body.reason !== 'configuration' };
-    const data = body.data && typeof body.data === 'object' ? body.data as Record<string, unknown> : {};
-    if (!Array.isArray(data.filings)) return { status: 'degraded', message: 'SEC filing discovery returned an invalid response.', retryable: true };
-    return { status: 'ready', issuer: typeof data.issuer === 'string' ? data.issuer : '', filings: data.filings.filter(isFiling) };
-}
-
 // Recent official filings for the open security, plus excerpts the owner has already cited from them.
-export function ResearchFilingsV8({ symbol, market, record }: { symbol: string; market: ResearchMarket; record?: ResearchRecord }) {
+export function ResearchFilingsV8({ symbol, market, record, citationAction }: {
+    symbol: string;
+    market: ResearchMarket;
+    record?: ResearchRecord;
+    citationAction?: (accessionNumber: string) => { href: string; label: string };
+}) {
     const v9Href = useContext(V9Navigation);
-    const [discovery, setDiscovery] = useState<Discovery>({ status: 'loading' });
+    const rowId = useId();
+    const [discovery, setDiscovery] = useState<SecFilingDiscoveryResult | { status: 'loading' }>({ status: 'loading' });
     const [attempt, setAttempt] = useState(0);
     useEffect(() => {
         if (!researchPanelCoverage(market).secFilings) return;
         const controller = new AbortController();
-        fetch(`/api/research/filings/${encodeURIComponent(symbol)}`, { signal: controller.signal })
-            .then(response => response.json())
-            .then(payload => setDiscovery(readDiscovery(payload)))
-            .catch(() => { if (!controller.signal.aborted) setDiscovery({ status: 'degraded', message: 'SEC filing discovery is temporarily unavailable.', retryable: true }); });
+        void readRecentSecFilings(symbol, controller.signal).then(result => {
+            if (!controller.signal.aborted) setDiscovery(result);
+        });
         return () => controller.abort();
     }, [symbol, market, attempt]);
     const citations = record?.documentEvidence.citations ?? [];
@@ -50,13 +41,21 @@ export function ResearchFilingsV8({ symbol, market, record }: { symbol: string; 
                     : discovery.filings.length === 0 ? <p className={styles.meta}>No recent annual, quarterly or current reports were found for {symbol}.</p>
                         : <>
                             <p className={styles.meta}>Recent reports{discovery.issuer ? ` filed by ${discovery.issuer}` : ''}, straight from SEC EDGAR. Open a filing to read it at the source.</p>
-                            <ul className={styles.rows}>{discovery.filings.map(filing => <li key={filing.accessionNumber}>
-                                <span className={styles.badge}>{filing.form}</span>
-                                <span><a href={filing.sourceUrl} target="_blank" rel="noopener noreferrer">{filing.title} ↗</a><small>Filed {date(filing.filingDate)}{filing.reportingPeriod ? ` · period ${date(filing.reportingPeriod)}` : ''}</small></span>
-                            </li>)}</ul>
+                            <ul className={styles.rows}>{discovery.filings.map(filing => {
+                                const action = citationAction?.(filing.accessionNumber);
+                                const titleId = `${rowId}-${filing.accessionNumber}`;
+                                return <li key={filing.accessionNumber}>
+                                    <span className={styles.badge}>{filing.form}</span>
+                                    <span>
+                                        <a id={titleId} href={filing.sourceUrl} target="_blank" rel="noopener noreferrer">{filing.title} ↗</a>
+                                        <small>Filed {date(filing.filingDate)}{filing.reportingPeriod ? ` · period ${date(filing.reportingPeriod)}` : ''}</small>
+                                        {action && <Link className={styles.filingAction} href={action.href} prefetch={false} aria-describedby={titleId}>{action.label} <span aria-hidden="true">→</span></Link>}
+                                    </span>
+                                </li>;
+                            })}</ul>
                         </>}
         <h3>Your cited excerpts</h3>
-        {!record ? <p className={styles.meta}>Excerpts you capture from filings are kept with saved owner research. {market === 'US' ? 'Unlock the owner workspace and save this security to cite filings.' : ''}</p>
+        {!record ? <p className={styles.meta}>Excerpts you capture from filings are kept with saved owner research. {market === 'US' && !citationAction ? 'Unlock the owner workspace and save this security to cite filings.' : ''}</p>
             : citations.length === 0 ? <p className={styles.meta}>No excerpts cited yet. {editLink}</p>
                 : <>
                     <ul className={styles.citations}>{citations.map(citation => <li key={citation.id}>

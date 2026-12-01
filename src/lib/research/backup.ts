@@ -1,4 +1,5 @@
 import { parseResearchRecord, ResearchInputError } from './input';
+import { researchListingKey } from './listing-identity';
 import type { ResearchRecord } from '../types/research';
 
 const backupFormat = 'signal-research-backup';
@@ -110,10 +111,11 @@ export const parseResearchBackupPayload = (value: unknown): ResearchBackupPayloa
     }
     try {
         const records = body.records.map(parseResearchRecord);
-        const symbols = new Set<string>();
+        const listings = new Set<string>();
         for (const record of records) {
-            if (symbols.has(record.symbol)) throw new ResearchBackupError(`Backup contains duplicate symbol ${record.symbol}.`);
-            symbols.add(record.symbol);
+            const listing = researchListingKey(record.market, record.symbol);
+            if (listings.has(listing)) throw new ResearchBackupError(`Backup contains duplicate listing ${record.symbol} (${record.market}).`);
+            listings.add(listing);
         }
         return { version: backupVersion, exportedAt: new Date(body.exportedAt).toISOString(), records };
     } catch (error) {
@@ -234,13 +236,13 @@ export const buildResearchSyncPreview = (
     current: readonly ResearchRecord[],
     incoming: readonly ResearchRecord[],
 ): ResearchSyncPreview => {
-    const currentBySymbol = new Map(current.map((record) => [record.symbol, record]));
+    const currentByListing = new Map(current.map((record) => [researchListingKey(record.market, record.symbol), record]));
     let newRecords = 0;
     let incomingNewer = 0;
     let localNewer = 0;
     let sameRevision = 0;
     for (const record of incoming) {
-        const existing = currentBySymbol.get(record.symbol);
+        const existing = currentByListing.get(researchListingKey(record.market, record.symbol));
         if (!existing) {
             newRecords += 1;
         } else if (record.revision > existing.revision || (record.revision === existing.revision && record.updatedAt > existing.updatedAt)) {

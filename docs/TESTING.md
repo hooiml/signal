@@ -9,6 +9,25 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+For the combined V9 Research deep-dive and continuity workflows (PR-7a and PR-7b),
+run `node scripts/v9-pr7-qa.mjs` with `SIGNAL_QA_URL` pointing to the local
+production server. The Chromium suite uses synthetic owner and guest workspaces at
+1280, 768 and 375 pixels. It covers the SEC citation handoff, chart overlays, saved
+stock comparison, Watchlist insights, decision packet export, guest previews and
+encrypted backup. The backup scenarios exercise browser encryption, wrong-passphrase
+rejection, local preview, an add-only import and confirmed replacement. Check the open
+review editor after restore. The import response and provider readings are fixtures.
+Results and restore screenshots are written to `.tmp/v9-pr7/`. For a focused rerun,
+append a scenario name (`citation-owner`, `citation-guest`, `peers`, `insights`,
+`backup`, `owner-preview` or `guest-export`).
+
+Run `node scripts/harness/research-backup-storage.mjs` to exercise owner writes and
+restore against disposable PostgreSQL. Set `SIGNAL_TEST_PG_BIN` to the PostgreSQL
+bin directory when its commands are outside PATH. The test uses the repository
+schema and synthetic records. It checks that the same ticker can occur in both US
+and MY, repeat imports report the correct counts, and a stale or ambiguous request
+leaves both listings intact.
+
 For V9 Portfolio PR-6, run `node scripts/v9-portfolio-planning-qa.mjs` against the
 local production server at `SIGNAL_QA_URL`. The combined owner and guest fixtures
 exercise the What-if & Scenarios deep link, draft reset and reload, stress coverage,
@@ -940,7 +959,7 @@ For the consolidated source-navigation browser check, run:
 npm run qa:research-queue -- --base-url http://127.0.0.1:3000
 ```
 
-Encrypted-backup checks should prove that research plaintext is absent from the envelope, AES-GCM round-trips a fully validated record and review history, the wrong passphrase fails, duplicate symbols and malformed records are rejected, and only `add-only` or `replace-existing` conflict policies cross the restore boundary. Browser verification should restore `workspace=backup`, download a `.signal-backup`, decrypt it locally, show the timestamp/record/symbol preview, reject a wrong passphrase and files over 2 MB, keep add-only as the default, require the explicit replacement acknowledgement, and verify import counts. Add-only must leave matching records untouched; replacement must preserve imported review history and advance the server revision without deleting unrelated records. Confirm no passphrase or encrypted-file upload occurs before the explicit import, and check document overflow at 1280px, 768px, and 375px.
+Encrypted-backup checks should prove that research plaintext is absent from the envelope, AES-GCM round-trips a fully validated record and review history, the wrong passphrase fails, duplicate copies of the same market/symbol pair and malformed records are rejected, and only `add-only` or `replace-existing` conflict policies cross the restore boundary. Browser verification should restore `workspace=backup`, download a `.signal-backup`, decrypt it locally, show the timestamp/record/symbol preview, reject a wrong passphrase and files over 2 MB, keep add-only as the default, require the explicit replacement acknowledgement, and verify import counts. Add-only must leave matching records untouched; replacement must preserve imported review history and advance the server revision without deleting unrelated records. Confirm no passphrase or encrypted-file upload occurs before the explicit import, and check document overflow at 1280px, 768px, and 375px.
 
 Command-palette, universal local-search, and saved-view checks should reject malformed workspace, ticker, tab, filter, and density values; deduplicate names case-insensitively; cap storage at eight views; and fall back to comfortable density. Local-search regression must build only from validated saved records and parsed Queue tasks; cover Ticker, Research, Evidence, Filings, and Queue groups; enforce the two-character/80-character query bounds plus eight-results-per-owner cap; exclude evidence values, source URLs, filing excerpts/digests, Queue dedupe keys, and unrelated private state; preserve inputs byte-for-byte; and resolve the exact owning destination. Browser verification should open the palette with Ctrl/Cmd+K from both Market and Research, filter commands, use Arrow keys/Enter/Escape, restore focus, and cover loading, empty, large-result, saved-record-error, and Queue-storage-unavailable states. Select representative authored Research, filing-identifier, and Queue-task results; verify the exact ticker/workspace/tab/task, preserve unrelated URL parameters, and confirm no search request, query/content analytics capture, Research mutation, or Queue mutation. Run the matrix at 1280px, 768px, and 375px with focus visibility, contained palette scrolling, snippets/destination labels, and no document overflow. Existing command and saved-view coverage still runs representative Market configuration, Research workspace, ticker, and saved-view commands; save, replace, apply, reload, and remove a named Research view and verify its workspace, query/filter, ticker, detail tab, and density state.
 

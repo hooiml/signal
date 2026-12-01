@@ -22,8 +22,8 @@ type DiscoveryState =
     | { readonly status: 'ready'; readonly filings: readonly SecDiscoveryFiling[] }
     | { readonly status: 'degraded'; readonly message: string };
 
-const emptyDraft = (record: ResearchRecord): CitationDraft => ({
-    id: crypto.randomUUID(),
+const emptyDraft = (record: ResearchRecord, id: string = crypto.randomUUID()): CitationDraft => ({
+    id,
     market: record.market,
     symbol: record.symbol,
     sourceKind: record.market === 'US' ? 'other-primary' : 'exchange-announcement',
@@ -38,6 +38,17 @@ const emptyDraft = (record: ResearchRecord): CitationDraft => ({
     captureMethod: 'manual-unverified',
 });
 
+const filingDraft = (record: ResearchRecord, filing: SecDiscoveryFiling): CitationDraft => ({
+    ...emptyDraft(record, `${filing.accessionNumber}:${crypto.randomUUID()}`),
+    sourceKind: filing.sourceKind,
+    publicationDate: filing.filingDate,
+    reportingPeriod: filing.reportingPeriod,
+    title: filing.title,
+    sourceUrl: filing.sourceUrl,
+    providerLabel: filing.providerLabel,
+    captureMethod: 'sec-official',
+});
+
 const parseDiscovery = (value: unknown): readonly SecDiscoveryFiling[] => {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('Invalid SEC discovery response.');
     const body = Object.fromEntries(Object.entries(value));
@@ -45,8 +56,9 @@ const parseDiscovery = (value: unknown): readonly SecDiscoveryFiling[] => {
     return body.filings as readonly SecDiscoveryFiling[];
 };
 
-export const PrimaryDocumentEvidenceV6 = ({ record, theme, saving, saveError, onSave }: {
+export const PrimaryDocumentEvidenceV6 = ({ record, initialFiling, theme, saving, saveError, onSave }: {
     readonly record: ResearchRecord;
+    readonly initialFiling?: SecDiscoveryFiling;
     readonly theme: ResearchThemeV6;
     readonly saving: boolean;
     readonly saveError: string | null;
@@ -54,7 +66,8 @@ export const PrimaryDocumentEvidenceV6 = ({ record, theme, saving, saveError, on
 }) => {
     const styles = getThemeV6(theme);
     const [citations, setCitations] = useState<readonly ResearchDocumentCitation[]>(record.documentEvidence.citations);
-    const [draft, setDraft] = useState<CitationDraft>(() => emptyDraft(record));
+    const [draft, setDraft] = useState<CitationDraft>(() => initialFiling ? filingDraft(record, initialFiling) : emptyDraft(record));
+    const [selectedFiling, setSelectedFiling] = useState(initialFiling);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [discovery, setDiscovery] = useState<DiscoveryState>({ status: 'idle' });
     const [status, setStatus] = useState<string | null>(null);
@@ -90,21 +103,8 @@ export const PrimaryDocumentEvidenceV6 = ({ record, theme, saving, saveError, on
     };
 
     const captureFiling = (filing: SecDiscoveryFiling) => {
-        setDraft({
-            id: `${filing.accessionNumber}:${crypto.randomUUID()}`,
-            market: 'US',
-            symbol: record.symbol,
-            sourceKind: filing.sourceKind,
-            publicationDate: filing.filingDate,
-            reportingPeriod: filing.reportingPeriod,
-            title: filing.title,
-            sourceUrl: filing.sourceUrl,
-            providerLabel: filing.providerLabel,
-            location: '',
-            excerpt: '',
-            capturedAt: new Date().toISOString(),
-            captureMethod: 'sec-official',
-        });
+        setDraft(filingDraft(record, filing));
+        setSelectedFiling(filing);
         setEditingId(null);
         setStatus('SEC metadata staged. Select a bounded exact excerpt and location, then add it to the unsaved citation draft.');
     };
@@ -120,6 +120,7 @@ export const PrimaryDocumentEvidenceV6 = ({ record, theme, saving, saveError, on
             setCitations(next);
             setEditingId(null);
             setDraft(emptyDraft(record));
+            setSelectedFiling(undefined);
             setStatus('Citation staged. Save citations to persist it; thesis, checklist, and decision remain unchanged.');
         } catch (error) {
             setStatus(error instanceof Error ? error.message : 'Unable to stage citation.');
@@ -170,6 +171,7 @@ export const PrimaryDocumentEvidenceV6 = ({ record, theme, saving, saveError, on
 
         <fieldset className={'mt-4 grid gap-3 rounded border p-3 sm:grid-cols-2 ' + styles.panelSolid}>
             <legend className={'px-1 text-sm font-bold ' + styles.textPrimary}>{editingId ? 'Edit staged citation' : 'Capture citation'}</legend>
+            {selectedFiling && <p className={'text-xs font-semibold sm:col-span-2 ' + styles.textMuted}>SEC accession {selectedFiling.accessionNumber} · Form {selectedFiling.form}</p>}
             <label className={'text-xs font-semibold ' + styles.textMuted}>Source kind
                 <select value={draft.sourceKind} onChange={(event) => setDraft((current) => ({ ...current, sourceKind: event.target.value as ResearchDocumentSourceKind }))} className={field}>{researchDocumentSourceKinds.map((kind) => <option key={kind}>{kind}</option>)}</select>
             </label>
@@ -199,7 +201,7 @@ export const PrimaryDocumentEvidenceV6 = ({ record, theme, saving, saveError, on
                     <p className={'text-[11px] ' + styles.textMuted}>Content fingerprint: {citation.contentDigest}</p>
                 </div>
                 <div className="flex gap-2">
-                    <button type="button" onClick={() => { setEditingId(citation.id); setDraft({ ...citation }); }} className={'min-h-10 rounded border px-3 text-xs font-semibold ' + styles.row}>Edit</button>
+                    <button type="button" onClick={() => { setEditingId(citation.id); setDraft({ ...citation }); setSelectedFiling(undefined); }} className={'min-h-10 rounded border px-3 text-xs font-semibold ' + styles.row}>Edit</button>
                     <button type="button" onClick={() => {
                         if (!window.confirm(`Remove the captured excerpt “${citation.title}” from the unsaved draft?`)) return;
                         setCitations((current) => current.filter((item) => item.id !== citation.id));

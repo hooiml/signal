@@ -1,15 +1,17 @@
 import { personalReviewDate } from './review-lifecycle';
+import type { SignalConfig } from '../signal-config';
 import type { MarketReplaySnapshot } from '../types/market-replay';
 import type { InvestmentChecklist, ResearchRecord } from '../types/research';
 
-export type ResearchDecisionPacket = {
+export type DecisionPacket = {
     readonly title: string;
     readonly filename: string;
     readonly generatedAt: string;
-    readonly recordRevision: number;
     readonly marketSnapshotDate: string | null;
     readonly markdown: string;
 };
+
+export type ResearchDecisionPacket = DecisionPacket & { readonly recordRevision: number };
 
 const checklistLabels: Readonly<Record<keyof InvestmentChecklist, string>> = {
     understandBusiness: 'Understand the business',
@@ -30,7 +32,9 @@ const valueOrUnavailable = (value: number | null, suffix = ''): string =>
 const markdownUrl = (value: string): string => value.replace(/\)/g, '%29');
 const filenamePart = (value: string): string => value.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'research';
 
-const marketContextLines = (snapshot: MarketReplaySnapshot | null): readonly string[] => {
+type MarketContextOptions = Pick<SignalConfig, 'mode' | 'enableSocial'>;
+
+const marketContextLines = (snapshot: MarketReplaySnapshot | null, options?: MarketContextOptions): readonly string[] => {
     if (!snapshot) {
         return [
             '## Market context',
@@ -42,6 +46,7 @@ const marketContextLines = (snapshot: MarketReplaySnapshot | null): readonly str
         '## Market context',
         '',
         `- Snapshot date: ${snapshot.summary.date}`,
+        ...(options ? [`- Scoring mode: ${options.mode}`, `- Social data: ${options.enableSocial ? 'Included' : 'Excluded'}`] : []),
         `- Stored posture: ${snapshot.summary.tier}`,
         `- Composite score: ${snapshot.summary.score}`,
         `- Evidence agreement: ${snapshot.agreementPercent}%`,
@@ -53,15 +58,50 @@ const marketContextLines = (snapshot: MarketReplaySnapshot | null): readonly str
     ];
 };
 
+type DecisionPacketInput<Record> = {
+    readonly record: Record;
+    readonly generatedAt: string;
+    readonly marketContext: MarketReplaySnapshot | null;
+    readonly marketContextOptions?: MarketContextOptions;
+};
+
+export const buildGuestDecisionPacket = ({
+    record,
+    generatedAt,
+    marketContext,
+    marketContextOptions,
+}: DecisionPacketInput<Pick<ResearchRecord, 'symbol' | 'market' | 'companyName' | 'notes'>>): DecisionPacket => {
+    const title = `${record.symbol} guest decision packet`;
+    const note = record.notes.trim() ? record.notes.split(/\r?\n/).map(line => `    ${line}`) : ['No note saved.'];
+    return {
+        title,
+        filename: `${filenamePart(record.symbol)}-guest-decision-packet-${filenamePart(generatedAt.slice(0, 10))}.md`,
+        generatedAt,
+        marketSnapshotDate: marketContext?.summary.date ?? null,
+        markdown: [
+            `# ${title}`,
+            '',
+            `> Browser-local guest research generated ${generatedAt}.`,
+            '',
+            `- Company: ${valueOrMissing(record.companyName)}`,
+            `- Market: ${record.market}`,
+            '',
+            '## Saved note',
+            '',
+            ...note,
+            '',
+            ...marketContextLines(marketContext, marketContextOptions),
+            '',
+        ].join('\n'),
+    };
+};
+
 export const buildResearchDecisionPacket = ({
     record,
     generatedAt,
     marketContext,
-}: {
-    readonly record: ResearchRecord;
-    readonly generatedAt: string;
-    readonly marketContext: MarketReplaySnapshot | null;
-}): ResearchDecisionPacket => {
+    marketContextOptions,
+}: DecisionPacketInput<ResearchRecord>): ResearchDecisionPacket => {
     const evidence = record.acceptedEvidence.flatMap((item) => item.sources.map((source) => ({
         item,
         source,
@@ -69,6 +109,7 @@ export const buildResearchDecisionPacket = ({
     const checklist = Object.entries(record.checklist) as [keyof InvestmentChecklist, boolean][];
     const completedChecklist = checklist.filter(([, complete]) => complete).length;
     const position = record.positionPlan;
+    const citations = record.documentEvidence.citations;
     const lines = [
         `# ${record.symbol} decision packet`,
         '',
@@ -84,7 +125,7 @@ export const buildResearchDecisionPacket = ({
         `- Saved record updated: ${record.updatedAt}`,
         `- Generated: ${generatedAt}`,
         '',
-        ...marketContextLines(marketContext),
+        ...marketContextLines(marketContext, marketContextOptions),
         '',
         '## Decision',
         '',
@@ -93,7 +134,7 @@ export const buildResearchDecisionPacket = ({
         `- Thesis strength: ${record.thesisStrength}`,
         `- Valuation state: ${record.valuationState}`,
         `- In saved buy zone: ${record.inBuyZone ? 'Yes' : 'No'}`,
-        `- Observed price: ${valueOrUnavailable(record.decisionJournal.observedPrice)}`,
+        `- Observed price: ${valueOrUnavailable(record.decisionJournal.observedPrice, ` ${record.decisionJournal.observedCurrency ?? '(currency unavailable)'}`)}`,
         `- Next review: ${record.decisionJournal.nextReviewAt ?? 'Not scheduled'}`,
         `- Prior decision outcome: ${record.decisionJournal.priorReviewId ? record.decisionJournal.priorOutcome : 'No linked prior review'}`,
         `- Outcome note: ${valueOrMissing(record.decisionJournal.outcomeNote)}`,
@@ -125,6 +166,9 @@ export const buildResearchDecisionPacket = ({
         ...(evidence.length > 0 ? evidence.map(({ item, source }) =>
             `- ${valueOrMissing(item.title)}: ${valueOrMissing(source.label)} = ${valueOrMissing(source.value)} — [${valueOrMissing(source.source)}](${markdownUrl(source.sourceUrl)})${source.reportingPeriod ? `, period ${source.reportingPeriod}` : ''}`,
         ) : ['No accepted evidence was saved with this record.']),
+        ...(citations.length > 0 ? ['', '## Cited documents', '', ...citations.map(citation =>
+            `- ${valueOrMissing(citation.title)} — [${valueOrMissing(citation.providerLabel)}](${markdownUrl(citation.sourceUrl)}), published ${citation.publicationDate}${citation.location ? `, ${singleLine(citation.location)}` : ''}`,
+        )] : []),
         '',
         '## Review history',
         '',

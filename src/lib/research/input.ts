@@ -16,6 +16,7 @@ import {
     type InvestmentChecklist,
     type ResearchCreateInput,
     type ResearchEvidence,
+    type ResearchMarket,
     type ResearchUpdateInput,
     type ResearchMonitoringRules,
     type ResearchUpdateMode,
@@ -423,4 +424,9 @@ export const parseResearchExpectedRevision = (value: unknown): number => {
 export const parseResearchUpdateMode = (value: unknown): ResearchUpdateMode => {
     const body = objectValue(value, 'Request body');
     return body.mode === undefined ? 'review' : optionValue(body.mode, researchUpdateModes, 'mode');
+};
+
+export const parseResearchUpdateMarket = (value: unknown): ResearchMarket | undefined => {
+    const body = objectValue(value, 'Request body');
+    return body.market === undefined ? undefined : optionValue(body.market, researchMarkets, 'market');
 };

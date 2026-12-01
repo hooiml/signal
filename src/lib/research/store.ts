@@ -6,7 +6,7 @@ import {
     parseResearchUpdateInput,
 } from './input';
 import { applyResearchUpdate, createResearchRecord, prepareStoredResearchRecord } from './records';
-import type { ResearchRecord, ResearchUpdateInput, ResearchUpdateMode } from '../types/research';
+import type { ResearchMarket, ResearchRecord, ResearchUpdateInput, ResearchUpdateMode } from '../types/research';
 import {
     buildPersistedResearchEvidenceBundle,
     migrateResearchDocumentEvidenceSet,
@@ -77,6 +77,13 @@ export class ResearchStaleWriteError extends Error {
     constructor(symbol: string) {
         super(`${symbol} changed in another session. Reload it before saving again.`);
         this.name = 'ResearchStaleWriteError';
+    }
+}
+
+export class ResearchAmbiguousListingError extends Error {
+    constructor(symbol: string) {
+        super(`${symbol} is saved in multiple markets. This request must identify one listing.`);
+        this.name = 'ResearchAmbiguousListingError';
     }
 }
 
@@ -242,11 +249,9 @@ export const listResearchState = async (
 export const createStoredResearchRecord = async (input: unknown): Promise<ResearchRecord> => {
     await ensureResearchTable();
     const record = createResearchRecord(parseResearchCreateInput(input));
-    const existing = await sql`SELECT symbol FROM research_records WHERE user_id = 'default' AND symbol = ${record.symbol} LIMIT 1`;
-    if (existing[0]) throw new ResearchConflictError(record.symbol);
-    await sql`DELETE FROM research_archived_symbols WHERE user_id = 'default' AND symbol = ${record.symbol}`;
     const saved = await saveRecord(record);
     if (!saved) throw new ResearchConflictError(record.symbol);
+    await sql`DELETE FROM research_archived_symbols WHERE user_id = 'default' AND symbol = ${record.symbol}`;
     return saved;
 };
 
@@ -260,18 +265,11 @@ export const restoreStoredResearchRecords = async (
     readonly skipped: number;
 }> => {
     await ensureResearchTable();
-    const existingRows = await sql`SELECT symbol FROM research_records WHERE user_id = 'default'`;
-    const existingSymbols = new Set(existingRows.flatMap((raw) => {
-        if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return [];
-        const symbol = Object.fromEntries(Object.entries(raw)).symbol;
-        return typeof symbol === 'string' ? [symbol] : [];
-    }));
     const restored: ResearchRecord[] = [];
     let added = 0;
     let replaced = 0;
     let skipped = 0;
     for (const record of records) {
-        const existed = existingSymbols.has(record.symbol);
         const saved = await saveRecord(record, conflictPolicy === 'replace-existing');
         if (!saved) {
             skipped += 1;
@@ -279,21 +277,30 @@ export const restoreStoredResearchRecords = async (
         }
         await sql`DELETE FROM research_archived_symbols WHERE user_id = 'default' AND symbol = ${record.symbol}`;
         restored.push(saved);
-        if (existed) replaced += 1;
-        else added += 1;
+        // Inserts start at revision 1. The upsert increments the stored revision on replacement.
+        if (saved.revision === 1) added += 1;
+        else replaced += 1;
     }
     return { records: restored, added, replaced, skipped };
 };
 
-export const updateStoredResearchRecord = async (symbol: string, input: ResearchUpdateInput, mode: ResearchUpdateMode, expectedRevision: number): Promise<ResearchRecord | null> => {
+const findStoredResearchRow = async (symbol: string, market?: ResearchMarket) => {
+    const rows = market
+        ? await sql`SELECT * FROM research_records WHERE user_id = 'default' AND symbol = ${symbol} AND market_type = ${market}`
+        : await sql`SELECT * FROM research_records WHERE user_id = 'default' AND symbol = ${symbol} LIMIT 2`;
+    if (rows.length > 1) throw new ResearchAmbiguousListingError(symbol);
+    return rows[0];
+};
+
+export const updateStoredResearchRecord = async (symbol: string, input: ResearchUpdateInput, mode: ResearchUpdateMode, expectedRevision: number, market?: ResearchMarket): Promise<ResearchRecord | null> => {
     await ensureResearchTable();
-    const rows = await sql`SELECT * FROM research_records WHERE user_id = 'default' AND symbol = ${symbol} LIMIT 1`;
-    if (!rows[0]) return null;
-    const current = mapRow(rows[0]);
+    const row = await findStoredResearchRow(symbol, market);
+    if (!row) return null;
+    const current = mapRow(row);
     const updated = prepareStoredResearchRecord(current, input, mode);
     const saved = await updateRecord(updated, expectedRevision);
     if (!saved) {
-        const exists = await sql`SELECT 1 FROM research_records WHERE user_id = 'default' AND symbol = ${symbol} LIMIT 1`;
+        const exists = await sql`SELECT 1 FROM research_records WHERE user_id = 'default' AND symbol = ${symbol} AND market_type = ${current.market}`;
         if (exists[0]) throw new ResearchStaleWriteError(symbol);
     }
     return saved;
@@ -301,9 +308,15 @@ export const updateStoredResearchRecord = async (symbol: string, input: Research
 
 export const deleteStoredResearchRecord = async (symbol: string): Promise<boolean> => {
     await ensureResearchTable();
-    await sql`DELETE FROM research_records WHERE user_id = 'default' AND symbol = ${symbol}`;
+    const row = await findStoredResearchRow(symbol);
+    if (row) {
+        await sql`DELETE FROM research_records WHERE user_id = 'default' AND symbol = ${symbol} AND market_type = ${readString(row, 'market_type')}`;
+    }
     await sql`
-        INSERT INTO research_archived_symbols (user_id, symbol) VALUES ('default', ${symbol})
+        INSERT INTO research_archived_symbols (user_id, symbol)
+        SELECT 'default', ${symbol} WHERE NOT EXISTS (
+            SELECT 1 FROM research_records WHERE user_id = 'default' AND symbol = ${symbol}
+        )
         ON CONFLICT (user_id, symbol) DO UPDATE SET archived_at = NOW()
     `;
     return true;

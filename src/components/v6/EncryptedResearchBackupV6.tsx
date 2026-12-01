@@ -41,11 +41,13 @@ const readRestoreResponse = async (response: Response): Promise<RestoreResult> =
     };
 };
 
-export const EncryptedResearchBackupV6 = ({ records, recordsLoadState, theme, onRestored }: {
+export const EncryptedResearchBackupV6 = ({ records, recordsLoadState, theme, onRestored, showPrivateSync = true, onRestoring }: {
     readonly records: readonly ResearchRecord[];
     readonly recordsLoadState: 'loading' | 'ready' | 'error';
     readonly theme: ResearchThemeV6;
     readonly onRestored: (records: readonly ResearchRecord[]) => void;
+    readonly showPrivateSync?: boolean;
+    readonly onRestoring?: (restoring: boolean) => void;
 }) => {
     const styles = getThemeV6(theme);
     const [exportPassphrase, setExportPassphrase] = useState('');
@@ -120,6 +122,7 @@ export const EncryptedResearchBackupV6 = ({ records, recordsLoadState, theme, on
             if (new TextEncoder().encode(encrypted).byteLength > researchBackupLimits.maxFileBytes) throw new ResearchBackupError('Backup is larger than 2 MB.');
             const decrypted = await decryptResearchBackup(encrypted, importPassphrase);
             setPreview(decrypted);
+            setConflictPolicy('add-only');
             setReplaceConfirmed(false);
             setMessage('Backup decrypted locally. Review the preview before importing.');
         } catch (caught) {
@@ -133,6 +136,7 @@ export const EncryptedResearchBackupV6 = ({ records, recordsLoadState, theme, on
     const restoreBackup = async () => {
         if (!preview || recordsLoadState !== 'ready') return;
         begin('restore');
+        onRestoring?.(true);
         try {
             if (conflictPolicy === 'replace-existing' && !replaceConfirmed) {
                 throw new ResearchBackupError('Confirm replacement of matching saved records.');
@@ -154,6 +158,7 @@ export const EncryptedResearchBackupV6 = ({ records, recordsLoadState, theme, on
             setError(caught instanceof Error ? caught.message : 'Unable to restore encrypted backup.');
             trackProductAnalyticsEvent({ name: 'backup_imported', surface: 'research', workspace: 'backup', attributes: { result: 'failure' } });
         } finally {
+            onRestoring?.(false);
             setBusy(null);
         }
     };
@@ -181,7 +186,7 @@ export const EncryptedResearchBackupV6 = ({ records, recordsLoadState, theme, on
             {error ? <div role="alert" className={'rounded border px-4 py-3 text-sm ' + (theme === 'light' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-rose-400/30 bg-rose-500/10 text-rose-200')}>{error}</div> : null}
             {message ? <div role="status" className={'rounded border px-4 py-3 text-sm ' + (theme === 'light' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200')}>{message}</div> : null}
 
-            <PrivateResearchSyncV6 records={records} recordsLoadState={recordsLoadState} theme={theme} onPulled={previewPulledSync} />
+            {showPrivateSync && <PrivateResearchSyncV6 records={records} recordsLoadState={recordsLoadState} theme={theme} onPulled={previewPulledSync} />}
 
             <div className="grid gap-4 lg:grid-cols-2">
                 <section className={'rounded-lg border p-4 ' + styles.panelSecondary} aria-labelledby="backup-export-title">
@@ -237,7 +242,7 @@ export const EncryptedResearchBackupV6 = ({ records, recordsLoadState, theme, on
                             : 'Loading persisted research before preview or import. Import stays disabled to prevent stale conflict decisions.'}
                     </p>
                     <label className={'mt-4 block text-xs font-semibold ' + styles.textSecondary}>Encrypted backup file
-                        <input type="file" accept=".signal-backup,application/json" onChange={(event) => {
+                        <input type="file" disabled={busy !== null} accept=".signal-backup,application/json" onChange={(event) => {
                             setSelectedFile(event.target.files?.[0] ?? null);
                             setPastedPackage('');
                             setPreview(null);
@@ -246,7 +251,7 @@ export const EncryptedResearchBackupV6 = ({ records, recordsLoadState, theme, on
                     </label>
                     <p className={'mt-3 text-center text-xs font-semibold uppercase tracking-[0.12em] ' + styles.textMuted}>or</p>
                     <label className={'mt-3 block text-xs font-semibold ' + styles.textSecondary}>Paste encrypted transfer package
-                        <textarea aria-label="Paste encrypted transfer package" value={pastedPackage} rows={4} onChange={(event) => {
+                        <textarea aria-label="Paste encrypted transfer package" disabled={busy !== null} value={pastedPackage} rows={4} onChange={(event) => {
                             setPastedPackage(event.target.value);
                             setSelectedFile(null);
                             setPreview(null);
@@ -254,7 +259,11 @@ export const EncryptedResearchBackupV6 = ({ records, recordsLoadState, theme, on
                         }} className={inputClass + ' h-auto font-mono text-[11px]'} />
                     </label>
                     <label className={'mt-3 block text-xs font-semibold ' + styles.textSecondary}>Passphrase
-                        <input type="password" autoComplete="current-password" value={importPassphrase} onChange={(event) => setImportPassphrase(event.target.value)} className={inputClass} />
+                        <input type="password" autoComplete="current-password" disabled={busy !== null} value={importPassphrase} onChange={(event) => {
+                            setImportPassphrase(event.target.value);
+                            setPreview(null);
+                            setReplaceConfirmed(false);
+                        }} className={inputClass} />
                     </label>
                     <button type="button" disabled={busy !== null || recordsLoadState !== 'ready'} onClick={previewBackup} className={'mt-4 min-h-11 rounded border px-4 text-sm font-bold disabled:opacity-50 ' + styles.textSecondary}>
                         {busy === 'preview' ? 'Decrypting…' : 'Decrypt and preview'}
@@ -267,7 +276,7 @@ export const EncryptedResearchBackupV6 = ({ records, recordsLoadState, theme, on
                     <h2 id="backup-preview-title" className={'text-base font-bold ' + styles.textPrimary}>Import preview</h2>
                     <p className={'mt-1 text-sm ' + styles.textMuted}>Exported {new Date(preview.exportedAt).toLocaleString()} · {preview.records.length} record{preview.records.length === 1 ? '' : 's'}</p>
                     <div className="mt-3 flex flex-wrap gap-2" aria-label="Backup symbols">
-                        {preview.records.map((record) => <span key={record.symbol} className={'rounded border px-2 py-1 text-xs font-mono ' + styles.panelUtility + ' ' + styles.textSecondary}>{record.symbol}</span>)}
+                        {preview.records.map((record) => <span key={`${record.market}:${record.symbol}`} className={'rounded border px-2 py-1 text-xs font-mono ' + styles.panelUtility + ' ' + styles.textSecondary}>{record.symbol} · {record.market}</span>)}
                         {preview.records.length === 0 ? <span className={'text-sm ' + styles.textMuted}>No records in this backup.</span> : null}
                     </div>
                     {(() => {
@@ -289,7 +298,7 @@ export const EncryptedResearchBackupV6 = ({ records, recordsLoadState, theme, on
                         );
                     })()}
                     <fieldset className="mt-4 space-y-2">
-                        <legend className={'text-sm font-bold ' + styles.textPrimary}>When a symbol already exists</legend>
+                        <legend className={'text-sm font-bold ' + styles.textPrimary}>When the same symbol and market already exist</legend>
                         <label className={'flex gap-3 text-sm ' + styles.textSecondary}>
                             <input type="radio" name="backup-conflict" checked={conflictPolicy === 'add-only'} onChange={() => { setConflictPolicy('add-only'); setReplaceConfirmed(false); }} />
                             <span><strong>Add only</strong> — keep every existing record unchanged and import new symbols.</span>
@@ -302,7 +311,7 @@ export const EncryptedResearchBackupV6 = ({ records, recordsLoadState, theme, on
                     {conflictPolicy === 'replace-existing' ? (
                         <label className={'mt-4 flex gap-3 rounded border p-3 text-sm ' + (theme === 'light' ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-amber-400/35 bg-amber-500/10 text-amber-100')}>
                             <input type="checkbox" checked={replaceConfirmed} onChange={(event) => setReplaceConfirmed(event.target.checked)} />
-                            <span>I understand matching saved records will be replaced and their revision will advance.</span>
+                            <span>I understand matching saved records will be replaced and their revision will advance.{onRestoring && ' Unsaved edits for a replaced listing will be discarded.'}</span>
                         </label>
                     ) : null}
                     <button type="button" disabled={busy !== null || recordsLoadState !== 'ready' || preview.records.length === 0 || (conflictPolicy === 'replace-existing' && !replaceConfirmed)} onClick={restoreBackup} className="mt-4 min-h-11 rounded bg-emerald-500 px-4 text-sm font-bold text-slate-950 disabled:opacity-50">

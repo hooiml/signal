@@ -15,7 +15,7 @@ export function emptyEarningsCalendarFixture(request, url) {
 }
 
 // Execute real store/route code with an isolated SQL spy. No database or provider access.
-export function researchReadFixture({ allowSchema = false } = {}) {
+export function researchReadFixture({ allowSchema = false, sqlOverride } = {}) {
     const cache = new Map();
     const calls = [];
     let failure = null;
@@ -39,7 +39,7 @@ export function researchReadFixture({ allowSchema = false } = {}) {
         cache.set(absolute, compiledModule);
         const localRequire = createRequire(absolute);
         const resolve = (id) => {
-            if (id === '@/lib/db') return { sql };
+            if (id === '@/lib/db') return { sql: sqlOverride ?? sql };
             if (id.startsWith('@/') || id.startsWith('.')) {
                 const resolved = id.startsWith('@/') ? path.resolve('src', id.slice(2)) : path.resolve(path.dirname(absolute), id);
                 return load(`${resolved}.ts`);
@@ -74,7 +74,7 @@ export function researchReadFixture({ allowSchema = false } = {}) {
         headers: { cookie: `${ownerAccess.ownerAccessCookieName}=${await ownerAccess.issueOwnerAccessToken(process.env.OWNER_ACCESS_SECRET)}` },
     });
     return {
-        store: load('src/lib/research/store.ts'), calls,
+        store: load('src/lib/research/store.ts'), calls, load,
         route: { GET: async (request) => watchlistRoute.GET(request ?? await ownerRequest()) },
         unauthenticatedGet: () => watchlistRoute.GET(new Request('http://localhost/api/research/watchlist')),
         parseWatchlist: load('src/components/v8/research-v8-connected-data.ts').parseWatchlist,

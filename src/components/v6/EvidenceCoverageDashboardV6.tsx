@@ -1,13 +1,15 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
     buildEvidenceCoverage,
     type EvidenceCoverageItem,
     type EvidenceCoverageStatus,
 } from '@/lib/research/evidence-coverage';
 import { enqueueResearchWorkflowTaskClient } from '@/lib/research/workflow-queue-client';
-import type { ResearchRecord } from '@/lib/types/research';
+import { researchListingKey } from '@/lib/research/listing-identity';
+import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { getThemeV6, type ResearchThemeV6 } from './research-v6';
 
 const statusLabels: Readonly<Record<EvidenceCoverageStatus, string>> = {
@@ -28,16 +30,21 @@ const statusExplanation = (item: EvidenceCoverageItem): string => {
         : 'Both saved analysis and accepted evidence are missing.';
 };
 
-export const EvidenceCoverageDashboardV6 = ({ records, initialSymbol, theme, onOpen }: {
+export const EvidenceCoverageDashboardV6 = ({ records, initialSymbol, theme, onOpen, evidenceHref }: {
     readonly records: readonly ResearchRecord[];
     readonly initialSymbol?: string;
     readonly theme: ResearchThemeV6;
-    readonly onOpen: (symbol: string) => void;
+    readonly onOpen: (symbol: string, market: ResearchMarket) => void;
+    readonly evidenceHref?: (symbol: string, market: ResearchMarket) => string;
 }) => {
     const styles = getThemeV6(theme);
-    const [symbol, setSymbol] = useState(initialSymbol ?? records[0]?.symbol ?? '');
+    const listingKey = (item: ResearchRecord) => evidenceHref ? researchListingKey(item.market, item.symbol) : item.symbol;
+    const [listing, setListing] = useState(() => {
+        const initial = records.find(item => item.symbol === initialSymbol) ?? records[0];
+        return initial ? listingKey(initial) : '';
+    });
     const [queueStatus, setQueueStatus] = useState<string | null>(null);
-    const record = records.find((item) => item.symbol === symbol) ?? records[0] ?? null;
+    const record = records.find(item => listingKey(item) === listing) ?? records[0] ?? null;
     const coverage = useMemo(() => record ? buildEvidenceCoverage(record) : null, [record]);
 
     if (!record || !coverage) return <section className="min-w-0 flex-1 p-8 text-center">
@@ -55,11 +62,11 @@ export const EvidenceCoverageDashboardV6 = ({ records, initialSymbol, theme, onO
                 </p>
             </div>
             <label className={'min-w-52 text-xs font-semibold ' + styles.textMuted}>Ticker
-                <select value={record.symbol} onChange={(event) => {
-                    setSymbol(event.target.value);
+                <select value={listingKey(record)} onChange={(event) => {
+                    setListing(event.target.value);
                     setQueueStatus(null);
                 }} className={'mt-1 h-11 w-full rounded border px-3 text-sm ' + styles.panelSolid + ' ' + styles.textPrimary}>
-                    {records.map((item) => <option key={item.symbol} value={item.symbol}>{item.symbol} · {item.companyName}</option>)}
+                    {records.map((item) => <option key={researchListingKey(item.market, item.symbol)} value={listingKey(item)}>{item.symbol} · {evidenceHref ? `${item.market} · ` : ''}{item.companyName}</option>)}
                 </select>
             </label>
         </div>
@@ -83,7 +90,8 @@ export const EvidenceCoverageDashboardV6 = ({ records, initialSymbol, theme, onO
                     <p className={'text-sm font-bold ' + styles.textPrimary}>{coverage.coveragePercent}% currently supported</p>
                     <p className={'mt-1 text-xs leading-5 ' + styles.textMuted}>Supported fields have saved analysis, accepted evidence, no mixed positive/risk conflict, and evidence inside the field-specific freshness window.</p>
                 </div>
-                <button type="button" onClick={() => onOpen(record.symbol)} className="min-h-10 rounded bg-emerald-500 px-3 text-xs font-bold text-slate-950">Open research</button>
+                {evidenceHref ? <Link href={evidenceHref(record.symbol, record.market)} className="inline-flex min-h-10 items-center rounded bg-emerald-500 px-3 text-xs font-bold text-slate-950">Open cited evidence</Link>
+                    : <button type="button" onClick={() => onOpen(record.symbol, record.market)} className="min-h-10 rounded bg-emerald-500 px-3 text-xs font-bold text-slate-950">Open research</button>}
             </div>
         </div>
 
@@ -110,7 +118,7 @@ export const EvidenceCoverageDashboardV6 = ({ records, initialSymbol, theme, onO
                             {item.evidence.map((evidence) => <span key={evidence.id} className={'rounded border px-2 py-1 text-[11px] ' + styles.row}>{evidence.title}</span>)}
                         </div> : null}
                     </div>
-                    {item.status !== 'supported' ? <button type="button" aria-label={`Queue ${record.symbol} ${item.label} evidence review`} onClick={() => {
+                    {item.status !== 'supported' && !evidenceHref ? <button type="button" aria-label={`Queue ${record.symbol} ${item.label} evidence review`} onClick={() => {
                         const result = enqueueResearchWorkflowTaskClient({
                             symbol: record.symbol,
                             templateId: 'thesis-challenge',
