@@ -71,7 +71,9 @@ Institutional ownership is separate supporting evidence and never changes the di
 
 ## History And Relative Strength
 
-Each generated ranking stores leader and contender symbols, ranks, scores, and observed prices in `discovery_snapshots`. The UI compares the current score with the nearest retained 1-day, 1-week, and 1-month snapshots and shows when a candidate first appeared. Missing periods remain `collecting`; they are never backfilled with fabricated history.
+Each hourly snapshot stores the ordered Trending list (Leaders and Contenders), the ordered Early trends list, and the symbols the scan successfully evaluated. Each ranked entry records its symbol, rank, score and observed price. The UI compares a stock with its history in the same list using the nearest eligible 1-day, 1-week and 1-month snapshots.
+
+In V9, `1W rank` and `1D score` show the available nonzero changes. A stock earns `New` when the immediately preceding scan evaluated it and omitted it from that list. The first scan, a failed read, or an uncovered symbol leaves the badge blank. Older snapshots still support Trending period comparisons. Early trends comparisons and proof of prior scan coverage start with the new snapshots.
 
 Sector-relative strength compares each candidate's three-month momentum with the average for other scanned companies in its mapped industry group. Positive values indicate outperformance versus those peers, not a forecast.
 

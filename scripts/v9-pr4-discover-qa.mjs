@@ -126,6 +126,7 @@ const discoveryFixture = {
                 risk: 'low',
                 discoveryScore: 87,
                 rankChange1Week: null,
+                isNewToRankedList: true,
                 scoreChange1Day: null,
                 scoreChange1Week: null,
                 catalyst: {
@@ -185,6 +186,7 @@ const discoveryFixture = {
                 earlyTrendStage: 'emerging',
                 distanceFromMa50Percent: 2.9,
                 rankChange1Week: null,
+                isNewToRankedList: true,
                 scoreChange1Day: null,
                 scoreChange1Week: null,
             }),
@@ -531,8 +533,12 @@ try {
 
         // Saved badge on AAPL, deltas on AAPL (+4) & LLY (New)
         assert.equal(await list.locator('li[data-group]').first().getByTestId('discover-saved-badge').innerText(), 'Saved');
-        assert.equal(await list.locator('li[data-group]').first().getByTestId('discover-rank-delta').innerText(), '▲ +4');
-        assert.equal(await list.locator('li[data-group]').nth(1).getByTestId('discover-rank-delta').innerText(), 'New');
+        const aaplBadges = list.locator('li[data-group]').first().getByTestId('discover-rank-delta');
+        await aaplBadges.filter({ hasText: '1W rank ▲ +4' }).waitFor();
+        await aaplBadges.filter({ hasText: '1D score ▲ +2 pts' }).waitFor();
+        await list.locator('li[data-group]').nth(1).getByTestId('discover-rank-delta').filter({ hasText: 'New' }).waitFor();
+        await list.locator('li[data-group]').nth(2).getByTestId('discover-rank-delta').filter({ hasText: '1W rank ▼ -2' }).waitFor();
+        assert.equal(await list.locator('li[data-group]').nth(2).getByTestId('discover-rank-delta').filter({ hasText: 'New' }).count(), 0);
 
         // Filters: Sector, Low risk only, Hide saved
         const filterBar = page.getByTestId('discover-filter-bar');
@@ -552,6 +558,7 @@ try {
         await drawer.waitFor();
         const drawerText = await drawer.innerText();
         assert.ok(drawerText.includes('$812.00') && drawerText.includes('Earnings') && drawerText.includes('89'), drawerText);
+        assert.equal(await drawer.getByTitle('New in discovery scan').innerText(), 'New');
         await page.screenshot({ path: `${output}/quick-peek-1280-light.png` });
 
         await drawer.getByRole('button', { name: 'Save to watchlist' }).click();
@@ -566,6 +573,8 @@ try {
         // Open full research from Quick-Peek
         await page.getByTestId('discover-peek-AAPL').click();
         await drawer.waitFor();
+        assert.equal(await drawer.getByTitle('1-week rank change').innerText(), '1W rank ▲ +4');
+        assert.equal(await drawer.getByTitle('1-day score change').innerText(), '1D score ▲ +2 pts');
         await drawer.getByRole('button', { name: /Open full research/ }).click();
         await page.waitForURL(u => u.searchParams.get('view') === 'research' && u.searchParams.get('ticker') === 'AAPL');
         await page.goto(`${base}/v9?view=discover`, { waitUntil: 'networkidle' });
@@ -577,6 +586,8 @@ try {
         const early = page.getByTestId('research-early-trends');
         await early.waitFor();
         assert.equal(await early.locator('li[data-stage]').count(), 2);
+        await early.locator('li[data-stage]').first().getByTestId('discover-rank-delta').filter({ hasText: 'New' }).waitFor();
+        await early.locator('li[data-stage]').nth(1).getByTestId('discover-rank-delta').filter({ hasText: '1W rank ▼ -2' }).waitFor();
         await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'Low risk only' }).click();
         assert.equal(await early.locator('li[data-stage]').count(), 1);
         assert.equal(await early.locator('li[data-stage]').first().getByTestId('discover-saved-badge').innerText(), 'Saved');

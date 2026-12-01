@@ -37,7 +37,7 @@ Every enhancement in this document must preserve the nine product rules in [`NEX
 
 ## Delivery status and follow-ups before PR-5
 
-Roadmap PR-1 ([#98](https://github.com/hooiml/signal/pull/98)), PR-2 ([#99](https://github.com/hooiml/signal/pull/99)), PR-3 ([#100](https://github.com/hooiml/signal/pull/100)) and PR-4 ([#101](https://github.com/hooiml/signal/pull/101)) merged into `main`. PR-5 through PR-10 are planned. Complete the following three follow-ups in order.
+Roadmap PR-1 ([#98](https://github.com/hooiml/signal/pull/98)) through PR-4 ([#101](https://github.com/hooiml/signal/pull/101)) merged into `main`, followed by the [portfolio quote currency fix](https://github.com/hooiml/signal/pull/103) and the [cross-market identity fix](https://github.com/hooiml/signal/pull/104). PR-3/4b completes the remaining guest search and Discover work below. PR-5 through PR-10 are planned.
 
 | Follow-up | Scope | Acceptance |
 | --- | --- | --- |
@@ -255,4 +255,4 @@ PR-3 merged the topbar attention popover, sidebar due-review dots and Watchlist 
 
 ## How to Execute
 
-Start with PR-1a, then PR-3/4a and PR-3/4b as listed in [Delivery status and follow-ups before PR-5](#delivery-status-and-follow-ups-before-pr-5). Continue with PR-5 through PR-10 under [the repository verification rules](../AGENTS.md). Use the PR-6a/6b or PR-7a/7b split when needed and check the E4 approval gate before prospective enrollment.
+After PR-3/4b lands, start PR-5 with Market Pulse freshness, observation dating and the versioned forward-validation policy. Continue in order under [the repository verification rules](../AGENTS.md). Use the PR-6a/6b or PR-7a/7b split when needed and check the E4 approval gate before prospective enrollment.

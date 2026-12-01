@@ -69,6 +69,7 @@ export type QualityDiscoveryResult = DiscoveryResult & {
     readonly scoreChange1Month: number | null;
     readonly rankChange1Week: number | null;
     readonly firstSeenAt: string;
+    readonly isNewToRankedList?: boolean;
     readonly earlyTrendStage: EarlyTrendStage;
     readonly valuation: {
         readonly guardrail: ValuationGuardrail;

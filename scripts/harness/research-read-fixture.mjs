@@ -2,6 +2,17 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import ts from 'typescript';
+import assert from 'node:assert/strict';
+
+export function emptyEarningsCalendarFixture(request, url) {
+    const symbol = url.searchParams.get('ticker');
+    assert.match(symbol ?? '', /^[A-Z0-9.-]{1,15}$/);
+    assert.equal(url.searchParams.get('market'), 'US');
+    assert.equal(url.searchParams.get('range'), '30');
+    assert.equal(url.searchParams.get('type'), 'earnings');
+    assert.deepEqual(request.postDataJSON(), [{ symbol, market: 'US', nextReviewAt: null, lastReviewedAt: null, reviewAgeDays: null, earningsWithinDays: 30 }]);
+    return { success: true, data: { generatedAt: new Date().toISOString(), rangeDays: 30, timezone: 'UTC', events: [], macroEvents: [], warnings: [] } };
+}
 
 // Execute real store/route code with an isolated SQL spy. No database or provider access.
 export function researchReadFixture({ allowSchema = false } = {}) {

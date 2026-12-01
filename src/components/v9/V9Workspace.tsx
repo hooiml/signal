@@ -416,7 +416,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                     </div>
 
                     <div className={styles.topSearch}>
-                        <V8CommandPalette market={market} records={records} />
+                        <V8CommandPalette market={market} records={records} guest={workspace === 'guest'} />
                     </div>
 
                     <div className={styles.topActions}>

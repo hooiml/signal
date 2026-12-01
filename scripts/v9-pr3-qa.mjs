@@ -43,7 +43,7 @@ const marketFixture = marketRequestFixture({
 const usSignal = await (await marketFixture.route.GET(marketFixture.request('market=US&mode=standard&enableSocial=false'))).json();
 const mySignal = await (await marketFixture.route.GET(marketFixture.request('market=MY&mode=standard&enableSocial=false'))).json();
 
-const fixtureTime = new Date('2026-11-28T10:00:00.000Z');
+const fixtureTime = new Date();
 const dayOffset = days => new Date(fixtureTime.getTime() + days * 86400000).toISOString().slice(0, 10);
 
 const baseAapl = createResearchRecord({ symbol: 'AAPL', market: 'US', companyName: 'Apple Inc.' });
@@ -351,7 +351,12 @@ try {
         await input.fill('commission compression');
         await dialog.getByText('AAPL · Thesis break').waitFor();
         await dialog.getByText('AAPL · Thesis break').click();
-        await page.waitForURL(u => u.searchParams.get('view') === 'research' && u.searchParams.get('ticker') === 'AAPL' && u.searchParams.get('tab') === 'review');
+        await page.waitForURL(u => u.searchParams.get('view') === 'research' && u.searchParams.get('ticker') === 'AAPL' && u.searchParams.get('market') === 'US' && u.searchParams.get('tab') === 'review');
+        const thesis = page.getByLabel('Thesis invalidation');
+        await thesis.waitFor();
+        assert.equal(await thesis.inputValue(), aaplRecord.thesisBreak);
+        await thesis.fill('Editable owner thesis');
+        assert.equal(await thesis.inputValue(), 'Editable owner thesis');
 
         // Search primary-document citation -> evidence tab
         dialog = await openCmd();
@@ -491,7 +496,14 @@ try {
         const v9Dialog = page.getByRole('dialog');
         await v9Dialog.getByRole('textbox').fill('local services note');
         await v9Dialog.getByText('AAPL · Notes').waitFor();
-        await page.keyboard.press('Escape');
+        await v9Dialog.getByText('AAPL · Notes').click();
+        await page.waitForURL(u => u.searchParams.get('view') === 'research' && u.searchParams.get('ticker') === 'AAPL' && u.searchParams.get('market') === 'US' && u.searchParams.get('tab') === 'overview');
+        const note = page.getByLabel('Research note');
+        await note.waitFor();
+        assert.equal(await note.inputValue(), 'Guest local services note');
+        await note.fill('Editable guest note');
+        assert.equal(await note.inputValue(), 'Editable guest note');
+        await note.fill('Guest local services note');
 
         await page.goto(`${base}/main-v8?market=US`, { waitUntil: 'domcontentloaded' });
         await page.getByRole('button', { name: /Quick jump/i }).click();
