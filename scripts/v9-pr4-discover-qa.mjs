@@ -565,6 +565,56 @@ async function assertNoOverflow(page, label) {
     }
 }
 
+async function assertDiscoverLayout(page, listId, label) {
+    const list = page.getByTestId(listId);
+    await list.waitFor();
+    const findings = await list.evaluate(element => {
+        const panel = element.closest('#discover');
+        const outer = panel.parentElement;
+        const panelStyle = getComputedStyle(panel);
+        const outerStyle = getComputedStyle(outer);
+        const rows = [...element.querySelectorAll('li[data-group], li[data-stage]')];
+        const problems = [];
+        const header = element.querySelector('li[aria-hidden="true"]');
+        if (header && header.scrollWidth > header.clientWidth + 1) problems.push(`header overflow ${header.scrollWidth} > ${header.clientWidth}`);
+        if (parseFloat(panelStyle.borderTopWidth) <= 0 || parseFloat(outerStyle.borderTopWidth) !== 0) problems.push('expected one panel border');
+        if (parseFloat(panelStyle.borderTopLeftRadius) <= 0) problems.push('panel top corner is not rounded');
+        for (const row of rows) {
+            const button = row.querySelector('button');
+            const score = button.querySelector('[class*="_score_"]');
+            const metric = score?.querySelector('small');
+            if (!score || !metric || !metric.textContent.includes('Trend') || !metric.textContent.includes('Quality')) {
+                problems.push('missing score metrics');
+                continue;
+            }
+            const scoreBox = score.getBoundingClientRect();
+            const rowBox = row.getBoundingClientRect();
+            const peekBox = row.querySelector('button[data-testid^="discover-peek-"]')?.getBoundingClientRect();
+            const buttonBox = button.getBoundingClientRect();
+            if (button.scrollWidth > button.clientWidth + 1) problems.push(`row content overflow ${button.scrollWidth} > ${button.clientWidth}`);
+            const overlapsPeek = box => peekBox && box.left < peekBox.right - 1 && box.right > peekBox.left + 1 && box.top < peekBox.bottom - 1 && box.bottom > peekBox.top + 1;
+            if (overlapsPeek(buttonBox) || [...button.children].some(child => overlapsPeek(child.getBoundingClientRect()))) problems.push(`row content overlaps Peek: button right ${buttonBox.right}, Peek left ${peekBox.left}`);
+            const range = document.createRange();
+            range.selectNodeContents(metric);
+            const metricBoxes = [...range.getClientRects()].filter(box => box.width && box.height);
+            if (!metricBoxes.length || getComputedStyle(metric).visibility !== 'visible' || getComputedStyle(metric).display === 'none') problems.push('metrics hidden');
+            for (const box of metricBoxes) {
+                if (box.left < scoreBox.left - 1 || box.right > scoreBox.right + 1 || box.top < scoreBox.top - 1 || box.bottom > scoreBox.bottom + 1) problems.push('metric extends outside score cell');
+                if (box.left < rowBox.left - 1 || box.right > rowBox.right + 1 || box.top < rowBox.top - 1 || box.bottom > rowBox.bottom + 1 || box.left < -1 || box.right > innerWidth + 1) problems.push('metric extends outside row or viewport');
+            }
+            if (metric.scrollWidth > metric.clientWidth + 1 || metric.scrollHeight > metric.clientHeight + 1) problems.push('metric content is clipped');
+            const siblings = [...button.children].filter(child => child !== score);
+            for (const sibling of siblings) {
+                const other = sibling.getBoundingClientRect();
+                if (metricBoxes.some(box => box.left < other.right - 1 && box.right > other.left + 1 && box.top < other.bottom - 1 && box.bottom > other.top + 1)) problems.push('metric overlaps another cell');
+            }
+        }
+        if (!rows.length) problems.push('no discovery rows');
+        return problems;
+    });
+    assert.deepEqual(findings, [], `${label}: ${findings.join(', ')}`);
+}
+
 try {
     await runCheck('V9-E25 scan changes compare ranked lists, coverage and filters', async () => {
         const ctx = await setupContext({ width: 1280, theme: 'light' });
@@ -907,8 +957,24 @@ try {
     await dualCtx.context.close();
 
 
+    // The expanded sidebar makes 1024px a narrow table container.
+    const intermediate = await setupContext({ width: 1024, theme: 'light', owner: false });
+    await runCheck('1024px expanded sidebar Trending and Early trends layout', async () => {
+        const page = intermediate.page;
+        await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+        for (const [name, id] of [['Trending', 'research-trending'], ['Early trends', 'research-early-trends']]) {
+            await page.getByRole('tab', { name, exact: true }).click();
+            await page.getByTestId(id).waitFor();
+            await page.screenshot({ path: `${output}/${id}-1024-light.png` });
+            await assertDiscoverLayout(page, id, `${id}-1024-light`);
+            await assertNoOverflow(page, `${id}-1024-light`);
+        }
+    });
+    await intermediate.context.close();
+
     // 3. Responsive Matrix: 1280, 768, 375 in Light & Dark
     for (const [width, theme] of [
+        [1280, 'light'],
         [1280, 'dark'],
         [768, 'light'],
         [768, 'dark'],
@@ -920,10 +986,17 @@ try {
             const page = ctx.page;
             await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
             await page.getByTestId('research-trending').waitFor();
+            await assertDiscoverLayout(page, 'research-trending', `trending-${width}-${theme}`);
             await page.getByTestId('discovery-scan-changes').locator('summary').click();
             await assertNoOverflow(page, `trending-${width}-${theme}`);
             await page.screenshot({ path: `${output}/scan-changes-${width}-${theme}.png` });
             await page.screenshot({ path: `${output}/trending-${width}-${theme}.png` });
+
+            await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
+            await assertDiscoverLayout(page, 'research-early-trends', `early-${width}-${theme}`);
+            await assertNoOverflow(page, `early-${width}-${theme}`);
+            await page.screenshot({ path: `${output}/early-${width}-${theme}.png` });
+            await page.getByRole('tab', { name: 'Trending', exact: true }).click();
 
             await page.getByTestId('discover-peek-AAPL').click();
             await page.getByTestId('discover-quick-peek-drawer').waitFor();

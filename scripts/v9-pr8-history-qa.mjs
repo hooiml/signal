@@ -70,6 +70,7 @@ async function setup(width, theme, options = {}) {
         if (url.pathname === '/api/signals/v2') {
             const key = `${url.searchParams.get('market') || 'US'}:${url.searchParams.get('mode') || 'standard'}:${url.searchParams.get('enableSocial') || 'true'}`;
             const payload = structuredClone(seeds[key]);
+            if (options.noScoreBaseline && key === 'US:standard:false') payload.data.metadata.score_history = [];
             if (options.mismatch && key === 'US:standard:false') payload.data.metadata.historical_validation.horizons[0].observations[0].score = 75;
             if (options.missingBaseline && key === 'US:standard:false') payload.data.metadata.historical_validation.horizons[1].baseline.positive_return_rate_pct = null;
             return route.fulfill({ json: payload });
@@ -101,6 +102,26 @@ async function setup(width, theme, options = {}) {
 try {
     for (const [width, theme] of [[1280, 'light'], [768, 'dark'], [375, 'light'], [375, 'dark']]) {
         const { context, page } = await setup(width, theme);
+        await scenario(`gauge and longer-term comparison ${width} ${theme}`, async () => {
+            const assessment = page.getByRole('region', { name: 'Market assessment' });
+            const gauge = assessment.locator('[class*="v9HeroInstrument"]');
+            await gauge.getByRole('button', { name: /\+2(?:\.0)? pts/ }).waitFor();
+            assert.equal(await gauge.getByRole('button').count(), 1);
+            assert.doesNotMatch(await gauge.innerText(), /2026.*2026|Longer-term change/);
+            const score = page.getByRole('region', { name: 'Market score and history' });
+            const disclosure = score.locator('details').filter({ has: page.getByText('History and comparison details', { exact: true }) });
+            const longer = disclosure.getByText('Longer-term change', { exact: false });
+            assert.equal(await longer.isVisible(), false);
+            if (!await disclosure.locator('summary').isVisible()) await score.locator('summary[aria-label="Score model details"]').click();
+            await disclosure.locator('summary').click();
+            await longer.waitFor();
+            assert.match(await longer.innerText(), /Longer-term change.*\+5 pts.*since.*8 Sep(?:tember|t)? 2026/i);
+            await disclosure.screenshot({ path: `${output}/comparison-${width}-${theme}.png` });
+            await disclosure.locator('summary').click();
+            assert.equal(await longer.isVisible(), false);
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
+            await assessment.screenshot({ path: `${output}/gauge-${width}-${theme}.png` });
+        });
         await scenario(`distribution and history ${width} ${theme}`, async () => {
             const outcomes = page.getByTestId('similar-score-outcomes');
             if (!await outcomes.isVisible()) await page.getByText('Historical outcomes', { exact: true }).first().click();
@@ -158,6 +179,15 @@ try {
         });
         await context.close();
     }
+    const noBaseline = await setup(1280, 'light', { noScoreBaseline: true });
+    await scenario('no longer-term comparison without a score baseline', async () => {
+        const score = noBaseline.page.getByRole('region', { name: 'Market score and history' });
+        const disclosure = score.locator('details').filter({ has: noBaseline.page.getByText('History and comparison details', { exact: true }) });
+        if (!await disclosure.locator('summary').isVisible()) await score.locator('summary[aria-label="Score model details"]').click();
+        await disclosure.locator('summary').click();
+        assert.equal(await disclosure.getByText('Longer-term change', { exact: false }).count(), 0);
+    });
+    await noBaseline.context.close();
     const { context, page } = await setup(1280, 'light', { failDate: '2026-09-11' });
     await scenario('keyboard rewind and score-only fallback', async () => {
         const score = page.getByRole('region', { name: 'Market score and history' });
@@ -187,6 +217,7 @@ try {
         const box = await slider.boundingBox();
         await slider.click({ position: { x: box.width * 0.5, y: box.height * 0.5 } });
         await happy.page.getByRole('heading', { name: /Reading on 10 Sept? 2026/ }).waitFor();
+        assert.equal(await happy.page.getByText('Longer-term change', { exact: false }).count(), 0);
         const evidence = happy.page.getByRole('region', { name: 'Archived indicator evidence' });
         await evidence.getByText('Raw 60 points').waitFor();
         assert.equal(await compare.count(), 0);

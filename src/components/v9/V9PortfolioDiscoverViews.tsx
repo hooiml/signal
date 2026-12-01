@@ -199,7 +199,7 @@ export function V9DiscoverView({
     }, [onSavedGuest, workspace, writer]);
 
     return (
-        <div style={{ display: 'grid', gap: 18 }}>
+        <div className={styles.discoverPage}>
             <div className={styles.heroBrief}>
                 <div>
                     <h1 className={styles.heroTitle}>Discover Ideas</h1>
@@ -211,19 +211,17 @@ export function V9DiscoverView({
                 <OwnerAccessNotice issue={writer.accessIssue} resource="Saved research" preserveDraft />
             )}
 
-            <div className={styles.card}>
-                <ResearchDiscoverV8
-                    defaultOpen
-                    embedded
-                    activeView={view}
-                    onViewChange={next => { if (next !== view) router.push(v9Href('discover', { discover: next }), { scroll: false }); }}
-                    calendarTarget={calendarTarget}
-                    records={records}
-                    workspace={workspace}
-                    onSelect={onOpenStock}
-                    onSaveToWatchlist={saveToWatchlist}
-                />
-            </div>
+            <ResearchDiscoverV8
+                defaultOpen
+                embedded
+                activeView={view}
+                onViewChange={next => { if (next !== view) router.push(v9Href('discover', { discover: next }), { scroll: false }); }}
+                calendarTarget={calendarTarget}
+                records={records}
+                workspace={workspace}
+                onSelect={onOpenStock}
+                onSaveToWatchlist={saveToWatchlist}
+            />
         </div>
     );
 }

@@ -36,6 +36,7 @@
 .name, .score, .category, .brief { min-width: 0; }
 .name b { font-weight: 600; }
 .score b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.score small span::before { content: '· '; }
 .brief { font-size: var(--text-sm); }
 /* Signs carry direction; only a fall takes colour. */
 .move { white-space: nowrap; text-align: right; font-size: var(--text-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -233,11 +234,34 @@
 .peekBtn { min-width: 58px; min-height: 36px; margin-right: 14px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-xs); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .peekBtn:hover { border-color: var(--line-strong); background: var(--surface-subtle); }
 .list[data-v9-peek="true"] .head, .list[data-v9-peek="true"] > li > button:first-child { column-gap: 12px; min-width: 0; }
+.list[data-v9-peek="true"] .score small { display: block; white-space: normal; overflow: visible; }
+@media (max-width: 960px) {
+    .list[data-v9-peek="true"] .score small span { display: block; }
+    .list[data-v9-peek="true"] .score small span::before { content: none; }
+}
+@media (min-width: 601px) and (max-width: 960px) {
+    .list[data-v9-peek="true"] > li > button:not(.earlyRow):first-child { grid-template-columns: 28px 110px minmax(0, 1fr) 78px 72px 72px; }
+}
 @media (min-width: 961px) {
-    .list[data-v9-peek="true"] .head { grid-template-columns: 32px minmax(140px, 1fr) 104px 64px 64px 96px minmax(160px, 1.4fr) 72px; }
-    .list[data-v9-peek="true"] > li > button:first-child { grid-template-columns: 32px minmax(140px, 1fr) 104px 64px 64px 96px minmax(160px, 1.4fr); }
-    .list[data-v9-peek="true"] .head.earlyRow { grid-template-columns: 32px minmax(140px, 1.3fr) minmax(120px, 1fr) minmax(100px, 0.9fr) 64px 64px 88px 72px; }
-    .list[data-v9-peek="true"] > li > button.earlyRow:first-child { grid-template-columns: 32px minmax(140px, 1.3fr) minmax(120px, 1fr) minmax(100px, 0.9fr) 64px 64px 88px; }
+    .list[data-v9-peek="true"] {
+        --trending-columns: 32px minmax(140px, 1fr) 150px 64px 64px 96px minmax(160px, 1.4fr);
+        --early-columns: 32px minmax(140px, 1.3fr) minmax(120px, 1fr) minmax(100px, 0.9fr) 64px 64px 88px;
+    }
+    .list[data-v9-peek="true"] .head { grid-template-columns: var(--trending-columns) 72px; }
+    .list[data-v9-peek="true"] > li > button:first-child { grid-template-columns: var(--trending-columns); }
+    .list[data-v9-peek="true"] .head.earlyRow { grid-template-columns: var(--early-columns) 72px; }
+    .list[data-v9-peek="true"] > li > button.earlyRow:first-child { grid-template-columns: var(--early-columns); }
+
+    /* An open sidebar can leave desktop rows with tablet-sized space. */
+    @container (max-width: 900px) {
+        .list[data-v9-peek="true"] {
+            --trending-columns: 20px minmax(0, 1fr) 76px 56px 56px 64px minmax(0, 1.4fr);
+            --early-columns: 20px minmax(0, 1.3fr) minmax(0, 1fr) 76px 56px 56px 64px;
+        }
+        .list[data-v9-peek="true"] .head, .list[data-v9-peek="true"] > li > button:first-child { column-gap: 6px; }
+        .list[data-v9-peek="true"] .score small span { display: block; }
+        .list[data-v9-peek="true"] .score small span::before { content: none; }
+    }
 }
 
 /* V9 Picker presets & row actions */

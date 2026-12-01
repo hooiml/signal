@@ -164,7 +164,10 @@ export function ResearchTrendingV8({
                             </span>
                             <small>{row.name} · ${row.price.toFixed(2)}</small>
                         </span>
-                        <span className={styles.score}><b>{row.discoveryScore}</b><small>trend {row.trendScore} · quality {row.qualityScore ?? '—'}</small></span>
+                        <span className={styles.score}>
+                            <b>{row.discoveryScore}</b>
+                            <small>Trend&nbsp;{row.trendScore} <span>Quality&nbsp;{row.qualityScore ?? '—'}</span></small>
+                        </span>
                         <span className={styles.move} data-direction={direction(row.momentum3MonthPercent)}><small>3M </small>{signedPercent(row.momentum3MonthPercent)}</span>
                         <span className={styles.move} data-direction={direction(row.momentum6MonthPercent)}><small>6M </small>{signedPercent(row.momentum6MonthPercent)}</span>
                         <span className={styles.risk} data-risk={row.risk}>{row.risk} risk</span>

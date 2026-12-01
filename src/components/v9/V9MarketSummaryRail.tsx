@@ -130,41 +130,6 @@ function overallCheckBadge(
     return { label: `Balanced · ${items.length} checks`, tone: 'neutral' };
 }
 
-function findRangeStartComparison(
-    signal: MarketSignal,
-    snapshotDay: string | null,
-    prevDay: string | null,
-): { readonly date: string; readonly delta: number } | null {
-    const history = signal.metadata.score_history;
-    const currentScore = Number.isFinite(signal.composite_score) ? signal.composite_score : null;
-    if (!history || history.length === 0 || currentScore === null) return null;
-
-    const refMs = snapshotDay ? Date.parse(`${snapshotDay}T00:00:00Z`) : Date.now();
-    const valid = history
-        .map(entry => ({
-            date: marketEvidenceDay(entry.date) ?? entry.date,
-            ms: Date.parse(entry.date),
-            score: entry.score,
-        }))
-        .filter(entry =>
-            Number.isFinite(entry.ms)
-            && Number.isFinite(entry.score)
-            && (!snapshotDay || entry.date < snapshotDay)
-            && (!prevDay || entry.date !== prevDay),
-        )
-        .sort((a, b) => a.ms - b.ms);
-
-    if (valid.length === 0) return null;
-    const ninetyTwoDaysMs = 92 * 86_400_000;
-    const inQuarter = valid.filter(entry => refMs - entry.ms <= ninetyTwoDaysMs);
-    const baseline = inQuarter[0] ?? valid[0];
-    if (!baseline) return null;
-    return {
-        date: baseline.date,
-        delta: currentScore - baseline.score,
-    };
-}
-
 export function V9MarketSummaryRail({
     market,
     mode,
@@ -190,7 +155,6 @@ export function V9MarketSummaryRail({
 }) {
     const snapshot = getLivePulseSnapshot(signal);
     const snapshotDay = snapshot?.snapshotDate;
-    const referenceDay = snapshotDay ?? marketEvidenceDay(referenceDate);
     const timestamp = snapshot?.savedAt
         ? <>Last updated <time dateTime={snapshot.savedAt}>{marketTimestampLabel(snapshot.savedAt)}</time></>
         : snapshotDay
@@ -204,8 +168,6 @@ export function V9MarketSummaryRail({
     const scoredWeightPct = coverage.observedPct ?? Math.round((signal.metadata.coverage_adjustment?.active_weight ?? 1) * 100);
     const delta = signal.metadata.score_delta?.delta;
     const prevDate = signal.metadata.score_delta?.previous_date;
-    const prevDay = marketEvidenceDay(prevDate);
-    const rangeBaseline = findRangeStartComparison(signal, referenceDay, prevDay);
     const currentScore = Number.isFinite(signal.composite_score) ? signal.composite_score : null;
 
     const vixComponent = signal.components.vix;
@@ -269,17 +231,6 @@ export function V9MarketSummaryRail({
                             <span aria-hidden="true">↗</span>
                         </span>
                     </button>
-                    {rangeBaseline && (
-                        <div className={styles.v9DeltaItem}>
-                            <span className={styles.v9DeltaLabel}>vs {marketTimestampLabel(rangeBaseline.date)}</span>
-                            <span
-                                className={styles.v9DeltaVal}
-                                data-direction={rangeBaseline.delta > 0.5 ? 'up' : rangeBaseline.delta < -0.5 ? 'down' : undefined}
-                            >
-                                {signed(rangeBaseline.delta, 0)} pts
-                            </span>
-                        </div>
-                    )}
                 </div>
             )}
         >

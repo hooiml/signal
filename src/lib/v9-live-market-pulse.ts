@@ -24,6 +24,41 @@ export function getLivePulseSnapshot(signal: MarketSignal | null): PulseSnapshot
     };
 }
 
+export function getLongerTermComparison(
+    signal: MarketSignal,
+    snapshotDay: string | null,
+): { readonly date: string; readonly delta: number } | null {
+    const prevDay = marketEvidenceDay(signal.metadata.score_delta?.previous_date);
+    const history = signal.metadata.score_history;
+    const currentScore = Number.isFinite(signal.composite_score) ? signal.composite_score : null;
+    if (!history || history.length === 0 || currentScore === null) return null;
+
+    const refMs = snapshotDay ? Date.parse(`${snapshotDay}T00:00:00Z`) : Date.now();
+    const valid = history
+        .map(entry => ({
+            date: marketEvidenceDay(entry.date) ?? entry.date,
+            ms: Date.parse(entry.date),
+            score: entry.score,
+        }))
+        .filter(entry =>
+            Number.isFinite(entry.ms)
+            && Number.isFinite(entry.score)
+            && (!snapshotDay || entry.date < snapshotDay)
+            && (!prevDay || entry.date !== prevDay),
+        )
+        .sort((a, b) => a.ms - b.ms);
+
+    if (valid.length === 0) return null;
+    const ninetyTwoDaysMs = 92 * 86_400_000;
+    const inQuarter = valid.filter(entry => refMs - entry.ms <= ninetyTwoDaysMs);
+    const baseline = inQuarter[0] ?? valid[0];
+    if (!baseline) return null;
+    return {
+        date: baseline.date,
+        delta: currentScore - baseline.score,
+    };
+}
+
 /** Replacing an archived reading requires a complete score and history point of its own. */
 export function isCompletePulse(signal: MarketSignal | null, config: SignalConfig, previous?: PulseSnapshot | null): boolean {
     if (!signal || signal.metadata.market !== config.market || signal.mode !== config.mode

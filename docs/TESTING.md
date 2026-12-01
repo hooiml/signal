@@ -60,6 +60,8 @@ exercise both up versus flat-or-down bars, the individual-period disclosure, arc
 contributions and inline rewind across chart ranges and screen sizes. Check
 score-only dates, selection changes during a replay request, and return to the
 latest evidence. Captures and the request report are under `.tmp/v9-pr8-qa/`.
+The current gauge shows the change from the previous reading. Expand **History
+and comparison details** for the longer-term change and its comparison date.
 These checks use historical fixtures. Prospective registration requires the
 separate [v2.2.0 approval and feasibility evidence](FORWARD_VALIDATION_V220.md#feasibility-and-registration-gate).
 
@@ -94,6 +96,8 @@ unknown membership, partial coverage, changed universes and active filters.
 Run `node scripts/v9-pr4-discover-qa.mjs` against the local production server
 using `SIGNAL_QA_URL`. At 1280, 768 and 375 pixels, open Scan changes, check
 the two UTC scan times and rank columns, then change filters and switch lists.
+Check that Discover has one rounded panel and that the full Trend and Quality
+values fit inside each score cell on both lists, including with the sidebar open.
 
 For PR-15 Research valuation sensitivity, the research harness checks the nine
 present values, exact agreement with each scenario, missing inputs and model limits.

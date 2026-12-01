@@ -14,7 +14,7 @@ import { readSignalConfig, type SignalConfig } from '@/lib/signal-config';
 import { readData as read, ReadFailure, readPolicies } from './read-data';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
-import { getLivePulseSnapshot, isCompletePulse } from '@/lib/v9-live-market-pulse';
+import { getLivePulseSnapshot, getLongerTermComparison, isCompletePulse } from '@/lib/v9-live-market-pulse';
 import { parseMarketReplayIndex, parseMarketReplaySnapshot, type MarketReplaySnapshot, type MarketReplaySummary } from '@/lib/types/market-replay';
 import { getIndicatorBaseWeights, getIndicatorDisplayName } from '@/lib/indicator-registry';
 import { MarketChart, type BenchmarkOverlaySeries, type ScoreHistoryView } from './MarketV8Chart';
@@ -543,6 +543,8 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
         ? `${Math.abs(scoreDelta.delta) < 0.005 ? 'Score unchanged' : `${signed(scoreDelta.delta)} score points`} · ${scoreDelta.previous_date ? `since ${fullDate(scoreDelta.previous_date)}` : 'prior date unavailable'}`
         : 'Score comparison unavailable');
     const useV9TopStage = isV9Rail;
+    const longerTermChange = useV9TopStage && hasScore && data && !historical && !comparisonNotice
+        ? getLongerTermComparison(data, marketEvidenceDay(assessmentReference)) : null;
     const canRewind = useV9TopStage && !recalculated && Boolean(hasScore || savedPreview);
     const turns = useScoreHistoryTurningPoints(chartPoints, { market, mode, enableSocial: social },
         canRewind && !savedPreview && (range === '1M' || range === '3M'), archiveData?.snapshots);
@@ -685,6 +687,9 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                 {recalculated ? <div className={styles.chartFoot}><span>Snapshot replay is available from observed points in As recorded.</span></div>
                 : !(isEmbedded && historical) && <div className={styles.chartFoot}>{!embedded && <span>{preview ? `${fullDate(preview.date)} · ${preview.value}/100 · ${preview.origin ?? 'Origin unavailable'}` : 'Select a point to preview its evidence.'}</span>}{previewCoverage && <span className={styles.v81PreviewCoverage}>{previewCoverage}</span>}{advanced && <button className={styles.textButton} disabled={!preview || !previewArchive?.hasFullEvidence} onClick={() => preview && enterReplay(preview)}>Open historical snapshot</button>}<span>{advanced && preview && (!archiveData || archiveData.loading) ? 'Checking snapshot availability…' : advanced && preview && !previewArchive?.hasFullEvidence ? 'No full archived snapshot is available for this point.' : ''}</span></div>}
             <details className={layout.historyDetails}><summary>History and comparison details</summary><div className={styles.chartFoot}><span>{recalculated ? `${chartPoints.length} recalculated scores shown (${range})` : `${chartPoints.length} snapshots shown (${range}) · ${history.length} in returned history · observed and ${chartView ? 'backfilled' : 'reconstructed'}`}</span>{advanced && <button className={styles.textButton} disabled={!!historical} onClick={() => openTab('History')}>Historical calibration →</button>}{!recalculated && <span>{historical ? `Selected snapshot ${fullDate(historical.date)}` : snapshotDay ? `Snapshot ${fullDate(snapshotDay)}` : referenceLabel}</span>}</div>
+                {longerTermChange && <div className={styles.seriesSummary}>
+                    <span>Longer-term change · {signed(longerTermChange.delta, 0)} pts since {marketTimestampLabel(longerTermChange.date)}</span>
+                </div>}
                 {!historical && !recalculated && (comparisonNotice
                     ? <div className={styles.seriesSummary}><span>{comparisonNotice}</span></div>
                     : data.metadata.trend_context && <div className={styles.seriesSummary}><span>{formatMarketDates(data.metadata.trend_context.score_trend)}</span><span>{formatMarketDates(data.metadata.trend_context.last_signal_change)}</span></div>)}
