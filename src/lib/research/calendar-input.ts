@@ -16,6 +16,7 @@ export class ResearchCalendarInputError extends Error {
 }
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+export const isResearchCalendarSymbol = (symbol: string): boolean => /^[A-Z0-9.-]{1,15}$/.test(symbol);
 
 export const isResearchCalendarDate = (value: string): boolean => {
     if (!datePattern.test(value)) return false;
@@ -39,7 +40,7 @@ const parseCalendarInput = (value: unknown): ResearchCalendarInput => {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new ResearchCalendarInputError('Invalid research calendar input.');
     const input = Object.fromEntries(Object.entries(value));
     const symbol = typeof input.symbol === 'string' ? normalizeResearchListingSymbol(input.symbol) : '';
-    if (!/^[A-Z0-9.-]{1,15}$/.test(symbol)) throw new ResearchCalendarInputError('Invalid research calendar symbol.');
+    if (!isResearchCalendarSymbol(symbol)) throw new ResearchCalendarInputError('Invalid research calendar symbol.');
     if (input.market !== 'US' && input.market !== 'MY') throw new ResearchCalendarInputError('Invalid research calendar market.');
     return {
         symbol,
@@ -75,7 +76,7 @@ export const parseResearchCalendarQuery = (params: URLSearchParams): ResearchCal
     const market = params.get('market') ?? 'ALL';
     if (market !== 'ALL' && market !== 'US' && market !== 'MY') throw new ResearchCalendarInputError('Invalid calendar market.');
     const ticker = normalizeResearchListingSymbol(params.get('ticker') ?? 'ALL');
-    if (ticker !== 'ALL' && !/^[A-Z0-9.-]{1,15}$/.test(ticker)) throw new ResearchCalendarInputError('Invalid calendar ticker.');
+    if (ticker !== 'ALL' && !isResearchCalendarSymbol(ticker)) throw new ResearchCalendarInputError('Invalid calendar ticker.');
     return {
         rangeDays: rangeValue(params.get('range')),
         market,

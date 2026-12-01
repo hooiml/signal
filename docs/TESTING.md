@@ -35,6 +35,11 @@ and the dividend, FX and advisory policy views under Manage portfolio. Run
 `node scripts/v9-pr1-quotes-qa.mjs` on the same build for the existing Portfolio
 and Watchlist quote contracts.
 
+For PR-14, run `node scripts/v9-pr14-earnings-qa.mjs` on the local production server
+using `SIGNAL_QA_URL`. The Holdings fixtures exercise the seven-day UTC window,
+same-symbol listings across markets, multiple accounts, unpriced positions,
+currency denominators, Calendar links and retry at desktop, tablet and phone widths.
+
 For PR-8 Market Pulse history, run the full harness, lint, production build and
 post-build typecheck. Run `node scripts/v9-pr8-history-qa.mjs`,
 `node scripts/v9-workspace-qa.mjs` and `node scripts/v9-enhancements-qa.mjs`

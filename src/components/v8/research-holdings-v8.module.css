@@ -16,6 +16,17 @@
 .summary b { color: var(--ink); text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .summary b.plValue[data-tone="up"] { color: var(--up); }
 .summary b.plValue[data-tone="down"] { color: var(--down); }
+.earnings { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.earnings h3, .earnings h4 { margin: 0; color: var(--ink); font-weight: 600; }
+.earnings h3 { font-family: var(--font-display); }
+.earnings p { margin: 4px 0; color: var(--muted); font-size: var(--text-sm); }
+.earningsCurrencies { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; margin-top: 12px; }
+.earningsCurrencies > div { min-width: 0; overflow-wrap: anywhere; }
+.earningsCurrencies h4, .earningsCurrencies details { font-size: var(--text-sm); }
+.earningsCurrencies a, .earningsCurrencies summary { color: var(--link); }
+.earningsCurrencies a { text-decoration: underline; text-underline-offset: 3px; }
+.earningsCurrencies summary { cursor: pointer; }
+.earningsCurrencies ul { padding-left: 18px; color: var(--muted); }
 .tableWrap { max-width: 100%; margin-top: 16px; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .tableWrap:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .tableWrap table { width: 100%; min-width: 560px; border-collapse: collapse; text-align: left; font-size: var(--text-sm); }
