@@ -4,11 +4,12 @@ import Link from 'next/link';
 import { ResearchConnectedPanel } from '@/components/v8/ResearchV8ConnectedPanels';
 import connected from '@/components/v8/research-v8-connected.module.css';
 import v8 from '@/components/v8/research-v8.module.css';
-import { financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
+import { annualReportingDates, financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { researchCoverageNote } from '@/lib/research/reading-display';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { useV9ResearchBenchmark } from './useV9ResearchBenchmark';
+import { V9ProfitAndCashFlow } from './V9ProfitAndCashFlow';
 import { ResearchValuationReasoningV9 } from './ResearchValuationReasoningV9';
 import styles from './v9-workspace.module.css';
 
@@ -22,7 +23,7 @@ const labels = {
 export type V9ResearchDetail = keyof typeof labels;
 
 function SourceCoverage({ snapshot }: { snapshot: ResearchSnapshot }) {
-    const periods = snapshot.fundamentals.history.length;
+    const periods = annualReportingDates(snapshot.fundamentals).length;
     const points = snapshot.chart.points.length;
     return <div className={connected.panelContent}>
         <dl className={`${v8.valuationInputs} ${connected.metricList}`}>
@@ -67,6 +68,7 @@ export function V9ResearchDetails({ detail, symbol, market, snapshot, ownerRecor
         {loading && <p role="status">Loading provider data for {symbol} ({market})…</p>}
         {error && <div role="alert"><p>{error}</p><button type="button" className={styles.ghostBtn} onClick={onRetry}>Retry provider data</button></div>}
         {snapshot && detail === 'sources' && <SourceCoverage snapshot={snapshot} />}
+        {snapshot && detail === 'financials' && <V9ProfitAndCashFlow snapshot={snapshot} />}
         {snapshot && detail !== 'sources' && <ResearchConnectedPanel
             tab={labels[detail]} market={market} snapshot={benchmark.snapshot} loading={loading} providerError={!!error}
             advanced={detail === 'valuation' && !!ownerRecord} record={ownerRecord ?? undefined} editHref={href('review')}

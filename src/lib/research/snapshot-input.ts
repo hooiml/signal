@@ -122,6 +122,13 @@ const isResearchSnapshot = (value: unknown): value is ResearchSnapshot => {
         && Array.isArray(value.fundamentals.history)
         && value.fundamentals.history.length <= 5
         && value.fundamentals.history.every(isFundamentalPeriod)
+        && (value.fundamentals.annualCurrencyMismatches === undefined || (Array.isArray(value.fundamentals.annualCurrencyMismatches)
+            && value.fundamentals.annualCurrencyMismatches.length <= 10
+            && value.fundamentals.annualCurrencyMismatches.every(item => isRecord(item) && isReportingDate(item.reportingPeriod)
+                && (item.field === 'annualNetIncome' || item.field === 'freeCashFlow')
+                && typeof item.currency === 'string' && /^[A-Za-z]{3}$/.test(item.currency)
+                && (item.sourceUrl === undefined || typeof item.sourceUrl === 'string')
+                && isNullableNumber(item.value))))
         && new Set(value.fundamentals.history.map((period) => period.reportingPeriod)).size === value.fundamentals.history.length
         && hasNullableNumbers(value.valuation, [
             'marketCap', 'priceEarnings', 'priceSales', 'freeCashFlowYieldPercent', 'netCash',

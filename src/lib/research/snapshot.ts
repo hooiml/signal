@@ -61,8 +61,13 @@ export const getResearchSnapshot = async (
     const yahooPromise = measured('quote', () => fetchYahooResearch(symbol, market));
     const fundamentalsPromise = measured('fundamentals', async () => market === 'US'
         ? { fundamentals: await fetchSecFundamentals(symbol), ordinaryShares: null as DatedOrdinaryShares | null, historyError: null as string | null }
-        : fetchYahooFundamentalHistory(symbol, market).then(({ history, ordinaryShares, historyError }) => ({
-            fundamentals: fundamentalsFromHistory(history), ordinaryShares, historyError,
+        : fetchYahooFundamentalHistory(symbol, market).then(({ history, annualCurrencyMismatches, ordinaryShares, historyError }) => ({
+            fundamentals: {
+                ...fundamentalsFromHistory(history),
+                ...(annualCurrencyMismatches?.length ? { annualCurrencyMismatches } : {}),
+            },
+            ordinaryShares,
+            historyError,
         })));
     const benchmarkPromise = includeBenchmark && market === 'US' && symbol !== 'VOO' ? measured('benchmark', () => fetchYahooResearch('VOO', 'US')) : Promise.resolve(null);
     const classificationPromise = measured('classification', () => getSecurityClassification(symbol, market));
@@ -75,13 +80,17 @@ export const getResearchSnapshot = async (
     if (fundamentalResult.status === 'rejected') warnings.push(message(fundamentalResult.reason));
     if (market === 'US' && symbol !== 'VOO' && benchmark.status === 'rejected') warnings.push('Passive benchmark data is temporarily unavailable.');
     const yahooData = yahoo.status === 'fulfilled' ? yahoo.value : null;
-    const fundamentals = fundamentalResult.status === 'fulfilled' ? fundamentalResult.value.fundamentals : emptyFundamentals;
+    const fundamentals: ResearchSnapshot['fundamentals'] = fundamentalResult.status === 'fulfilled' ? fundamentalResult.value.fundamentals : emptyFundamentals;
     const rawOrdinaryShares = fundamentalResult.status === 'fulfilled' ? fundamentalResult.value.ordinaryShares : null;
     const ordinaryShares = rawOrdinaryShares && yahoo.status === 'fulfilled' && yahoo.value.instrumentType === 'EQUITY'
         && !(yahoo.value.splitDates ?? []).some(splitDate => splitDate > rawOrdinaryShares.date)
         ? rawOrdinaryShares : null;
     if (fundamentalResult.status === 'fulfilled' && fundamentalResult.value.historyError) warnings.push(fundamentalResult.value.historyError);
-    if (fundamentalResult.status === 'fulfilled' && fundamentals.history.length === 0) warnings.push('Annual fundamental history is unavailable from the connected free source.');
+    if (fundamentalResult.status === 'fulfilled' && fundamentals.history.length === 0) {
+        warnings.push(fundamentals.annualCurrencyMismatches?.length
+            ? 'Annual observations use currencies incompatible with the normalized financial history.'
+            : 'Annual fundamental history is unavailable from the connected free source.');
+    }
     if (rawOrdinaryShares && yahoo.status === 'fulfilled' && yahoo.value.instrumentType !== 'EQUITY') warnings.push('Yahoo Finance did not identify an equity instrument; dated ordinary shares are withheld from valuation.');
     if (rawOrdinaryShares && yahoo.status === 'fulfilled' && yahoo.value.instrumentType === 'EQUITY'
         && (yahoo.value.splitDates ?? []).some(splitDate => splitDate > rawOrdinaryShares.date)) {

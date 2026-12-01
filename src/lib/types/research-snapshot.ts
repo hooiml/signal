@@ -47,6 +47,14 @@ export type ResearchChartPoint = {
     readonly supertrendDirection: 1 | -1 | null;
 };
 
+export type AnnualCurrencyMismatch = {
+    readonly reportingPeriod: string;
+    readonly field: 'annualNetIncome' | 'freeCashFlow';
+    readonly value: number | null;
+    readonly currency: string;
+    readonly sourceUrl?: string;
+};
+
 export type ResearchFundamentalPeriod = {
     readonly reportingPeriod: string;
     readonly sourceUrl?: string | null;
@@ -115,6 +123,7 @@ export type ResearchSnapshot = {
         readonly shareChangePercent: number | null;
         readonly source: ResearchFundamentalPeriod['source'] | null;
         readonly history: readonly ResearchFundamentalPeriod[];
+        readonly annualCurrencyMismatches?: readonly AnnualCurrencyMismatch[];
     };
     readonly valuation: {
         readonly shareBasis?: string | null;

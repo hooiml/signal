@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { readResearchSnapshot } from '@/components/v8/read-research-snapshot';
 import { annualMarginChangeAt, balanceSheetCushion, compactFinancialAmount, financialPercentage } from '@/lib/research/financial-display';
 import { researchListingKey } from '@/lib/research/listing-identity';
-import { financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
+import { annualReportingDates, financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { researchPriceCurrency } from '@/lib/research/price-format';
 import { toYahooSymbol } from '@/lib/research/yahoo-research';
 import type { ResearchRecord } from '@/lib/types/research';
@@ -88,11 +88,8 @@ const groups: readonly { readonly title: string; readonly metrics: readonly (rea
 ];
 
 function AnnualOperatingMarginRows({ readings }: { readonly readings: readonly Reading[] }) {
-    const histories = readings.map(({ snapshot }) => (snapshot?.fundamentals.history ?? []).filter(({ reportingPeriod }) => {
-        const date = new Date(reportingPeriod);
-        return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === reportingPeriod;
-    }).sort((a, b) => a.reportingPeriod.localeCompare(b.reportingPeriod)));
-    const latestYear = Math.max(...histories.flat().map(row => Number(row.reportingPeriod.slice(0, 4))));
+    const datesByListing = readings.map(({ snapshot }) => annualReportingDates(snapshot?.fundamentals));
+    const latestYear = Math.max(...datesByListing.flat().map(date => Number(date.slice(0, 4))));
     const years = Number.isFinite(latestYear) ? [latestYear - 2, latestYear - 1, latestYear] : [];
 
     return <tbody aria-label="Annual operating margins">
@@ -101,16 +98,23 @@ function AnnualOperatingMarginRows({ readings }: { readonly readings: readonly R
         </th></tr>
         {years.map(year => <tr key={year}>
             <th scope="row">Year ended in {year}</th>
-            {histories.map((history, index) => <td key={index}>
-                {history.filter(row => Number(row.reportingPeriod.slice(0, 4)) === year).map(row => {
-                    const change = annualMarginChangeAt(history, row.reportingPeriod, 'operatingMarginPercent');
-                    return <div key={row.reportingPeriod}>
-                        {row.operatingMarginPercent !== null && <strong>{financialPercentage(row.operatingMarginPercent)}</strong>}
-                        <time className={styles.periodDetail} dateTime={row.reportingPeriod}>{row.reportingPeriod}</time>
+            {datesByListing.map((dates, index) => {
+                const reading = readings[index];
+                if (reading.loading) return <td key={index}>Loading…</td>;
+                if (reading.error || (!dates.length && !reading.snapshot?.fundamentals.source)) return <td key={index}>Unavailable</td>;
+                const periods = dates.filter(date => Number(date.slice(0, 4)) === year);
+                if (!periods.length) return <td key={index}>No annual record</td>;
+                const history = (reading.snapshot?.fundamentals.history ?? []).filter(row => dates.includes(row.reportingPeriod));
+                return <td key={index}>{periods.map(date => {
+                    const margin = history.find(row => row.reportingPeriod === date)?.operatingMarginPercent;
+                    const change = annualMarginChangeAt(history, date, 'operatingMarginPercent');
+                    return <div key={date}>
+                        {margin == null ? <span>Margin unavailable</span> : <strong>{financialPercentage(margin)}</strong>}
+                        <time className={styles.periodDetail} dateTime={date}>{date}</time>
                         {change && <span className={styles.periodDetail}>{change.deltaPercentagePoints.toLocaleString('en-US', { signDisplay: 'exceptZero' })} pp</span>}
                     </div>;
-                })}
-            </td>)}
+                })}</td>;
+            })}
         </tr>)}
         {!years.length && <tr><td colSpan={3}>{readings.some(reading => reading.loading) ? 'Loading annual history…' : 'Annual history unavailable.'}</td></tr>}
     </tbody>;

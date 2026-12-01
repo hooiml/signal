@@ -11,3 +11,8 @@
 .tableScroll thead th, .tableScroll th[scope="rowgroup"] { background: var(--surface-subtle); }
 .tableScroll tbody:last-child tr:last-child > * { border-bottom: 0; }
 .periodDetail { display: block; color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
+.profitHistory { margin: 20px 0; }
+.profitHistory h3 { margin: 0; }
+.profitHistory .tableScroll { margin-top: 8px; }
+.profitHistory td, .profitHistory thead th:not(:first-child) { text-align: right; }
+.profitHistory .periodDetail a { color: var(--link); text-decoration: underline; }
