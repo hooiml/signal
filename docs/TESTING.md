@@ -39,7 +39,7 @@ For PR-8 Market Pulse history, run the full harness, lint, production build and
 post-build typecheck. Run `node scripts/v9-pr8-history-qa.mjs`,
 `node scripts/v9-workspace-qa.mjs` and `node scripts/v9-enhancements-qa.mjs`
 against the same local production server via `SIGNAL_QA_URL`. The PR-8 fixtures
-exercise both return strips, the all-score median, archived turning-point
+exercise both up versus flat-or-down bars, the individual-period disclosure, archived turning-point
 contributions and inline rewind across chart ranges and screen sizes. Check
 score-only dates, selection changes during a replay request, and return to the
 latest evidence. Captures and the request report are under `.tmp/v9-pr8-qa/`.
@@ -52,6 +52,8 @@ The fixture checks cover the scored 24-hour window, missing publication times, o
 snapshots and the independent evaluation and retrieval clocks. Run the V9 workspace
 and enhancements browser suites against the production build. Check the same US
 and MY inputs in the evidence row and inspector, including a retrieval-only reading.
+Run `node scripts/v9-enhancements-qa.mjs --social-only` to check the enabled, missing
+and disabled US social readings, the neutral weight, card alignment and keyboard details.
 
 For cross-market Calendar and Alerts, run `node scripts/v9-pr3-qa.mjs` and
 `node scripts/v9-pr4-discover-qa.mjs` against the local production server at

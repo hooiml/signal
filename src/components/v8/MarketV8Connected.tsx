@@ -824,6 +824,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                                             sourceEnabled={social}
                                             seriesByKey={indicatorSeriesByKey}
                                             compactCards
+                                            neutralFallbackScore={currentAccountingVerified ? data.metadata.coverage_adjustment?.neutral_baseline : undefined}
                                             onSelect={openIndicator}
                                         />
                                         {archiveDetails}

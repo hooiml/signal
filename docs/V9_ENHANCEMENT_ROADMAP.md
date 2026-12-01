@@ -95,7 +95,7 @@ Every enhancement sorted strictly from highest value (`Rank 1`) to lesser value 
 | **15** | **V9-E14** | `PR-7` | **Stock Research (`Outcomes` & `Changes`)** | Port `Decision Outcomes Lab`, `Evidence Quality Map`, `Thesis Changes` scanner, and Markdown/PDF `Decision Packet` export into V9 Research | **P2 · Medium–High** | Medium–Large | Standard |
 | **16** | **V9-E19** | `PR-9` | **Learn & Glossary** | Dedicated searchable Glossary index tab, fix hidden `Market positioning` track option in embedded `<select>`, align embedded V9 tokens and verify palette routes | **P2 · Medium–High** | Small–Medium | Standard |
 | **17** | **V9-E20** | `PR-2` | **Research & Market Polish** | Shared `MetricGlossary` popovers (`G3`) on V9 Overview metric tiles (`P/E`, `FCF Yield`, `Operating Margin`) and `V9MarketInternals` labels | **P2 · Medium** | Small | UI-LIGHT |
-| **18** | **V9-E16** | `PR-8` | **Market Pulse** | Similar-score historical distribution strip ("Similar Days as Dots", `M4`) below 7D/30D medians | **P2 · Medium** | Medium | Standard |
+| **18** | **V9-E16** | `PR-8` | **Market Pulse** | Similar-score historical outcome bars for 7D and 30D (`M4`) | **P2 · Medium** | Medium | Standard |
 | **19** | **V9-E17** | `PR-8` | **Market Pulse** | Score history turning-point driver callouts + one-click historical snapshot scrub rewind (`M2`) | **P2 · Medium** | Medium | Standard |
 | **20** | **V9-E21** | `PR-7` | **Settings & Continuity** | Encrypted AES-GCM cross-device Backup/Restore in `V8Settings` + explicit guest-to-owner capability hint on locked owner tabs | **P2 · Medium** | Small–Medium | Standard |
 | **21** | **V9-E22** | `PR-10` | **Platform & Performance** | Lazy/route-scoped US & MY signal loading (`Q2`), MY Fear & Greed scoping, offline reading lifetime and timestamps (`Q3`), and 200% zoom + chart screen-reader audit (`Q1`) | **P3 · Medium** | Small–Medium | Standard |
@@ -202,9 +202,9 @@ Extend the frequency and stale thresholds in [the indicator registry](../src/lib
 
 Derive a news/social observation date only from the eligible articles or posts that contributed to that score within its 24-hour window. The raw `newest_published_at` spans all returned articles and `evaluated_at` records the evaluation clock. Neither alone verifies the aggregate. Test fresh, stale, future-dated, undated, mixed and empty inputs. Show unknown observation time whenever the scored evidence cannot support a date.
 
-#### V9-E16 [PR-8] · Similar-Score Historical Distribution Strip ("Similar Days as Dots", `M4`)
+#### V9-E16 [PR-8] · Similar-score historical outcome bars (`M4`)
 
-- The 7D and 30D summaries show one selectable dot per eligible observation in the current score zone. Each strip checks its own sample and observed counts, keeps the minimum sample threshold and marks the all-score median on the same scale. Select a dot to inspect its date, return and observed or reconstructed origin.
+- Above the minimum sample threshold, each horizon shows how often the benchmark went up or stayed flat or fell after similar scores. The all-score rate and median provide a comparison. Expand the period count to see dates, returns and score origins when the individual records match the cohort counts.
 
 #### V9-E17 [PR-8] · Score History Turning-Point Callouts & Historical Snapshot Scrub Rewind (`M2`)
 

@@ -110,4 +110,22 @@ for (const [market, key, expectedWeight] of [['US', 'social', .15], ['MY', 'news
     console.log(`${market} toggle evidence: included=${included.data.composite_score}, excluded=${excluded.data.composite_score}, ${key}=${includedInput.score} × ${includedInput.weight}, excluded vix weight=${excluded.data.components.vix.weight.toFixed(3)}.`);
 }
 
+const noSocialProviders = marketRequestFixture({
+    providerOverrides: {},
+    providerReadings: {
+        institutionalData: [{ indicator_name: 'aaii', value: 37.1, report_date: '2026-09-09' }],
+        putCallRatio: { ratio: .89, reportDate: '2026-09-11', source: 'Cboe', sourceUrl: 'https://www.cboe.com/' },
+    },
+});
+const missingResponse = await noSocialProviders.route.GET(noSocialProviders.request('market=US&mode=standard&enableSocial=true'));
+assert.equal(missingResponse.status, 200);
+const { data: missingSocial } = await missingResponse.json();
+assert.equal(missingSocial.metadata.source_included, true);
+assert.equal(missingSocial.components.social, undefined, 'The enabled setting does not manufacture a social observation.');
+assert.deepEqual(missingSocial.metadata.source_availability.reddit, { status: 'unconfigured', count: 0 });
+assert.deepEqual(missingSocial.metadata.source_availability.stocktwits, { status: 'disabled', count: 0 });
+assert.ok(Math.abs(missingSocial.metadata.coverage_adjustment.missing_weight - .15) < 1e-9);
+assert.ok(Math.abs(missingSocial.metadata.coverage_adjustment.neutral_points - 7.5) < 1e-9);
+assert.equal(missingSocial.composite_score, recompose(missingSocial));
+
 console.log('Market social/news toggle status and request bindings passed.');

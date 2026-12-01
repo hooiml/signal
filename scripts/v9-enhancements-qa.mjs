@@ -12,6 +12,7 @@ const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000';
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname));
 const output = '.tmp/v9-enhancements';
 const accessibilityOnly = process.argv.includes('--accessibility');
+const socialOnly = process.argv.includes('--social-only');
 await mkdir(output, { recursive: true });
 
 const cache = new Map();
@@ -59,6 +60,31 @@ const usSignal = await (await marketFixture.route.GET(marketFixture.request('mar
 const usContrarianSignal = await (await marketFixture.route.GET(marketFixture.request('market=US&mode=contrarian&enableSocial=false'))).json();
 const mySignal = await (await marketFixture.route.GET(marketFixture.request('market=MY&mode=standard&enableSocial=false'))).json();
 assert.ok(usSignal.success && Object.keys(usSignal.data?.components ?? {}).length >= 2, 'US fixture needs >= 2 indicators');
+
+async function readSocialSignal(available) {
+    const market = marketRequestFixture({
+        sourceConfiguration: { reddit: available },
+        providerReadings: {
+            institutionalData: [{ indicator_name: 'aaii', value: 37.1, report_date: '2026-09-09' }],
+            putCallRatio: { ratio: .89, reportDate: '2026-09-11', source: 'Cboe', sourceUrl: 'https://www.cboe.com/' },
+        },
+        providerOverrides: {
+            fetchMultipleSubreddits: () => available ? [{
+                title: 'Bullish breakout rally', selftext: 'buy long', score: 100,
+                created_utc: Date.parse('2026-09-11T23:00:00Z') / 1000,
+                permalink: '/r/wallstreetbets/fixture', subreddit: 'wallstreetbets',
+            }] : [],
+        },
+    });
+    const mode = available ? 'contrarian' : 'standard';
+    const result = await market.route.GET(market.request(`market=US&mode=${mode}&enableSocial=true`));
+    const response = await result.json();
+    market.parseSignal(response, 'US', mode);
+    assert.equal(Boolean(response.data.components.social), available);
+    return response;
+}
+
+const socialSignals = socialOnly ? await Promise.all([readSocialSignal(false), readSocialSignal(true)]) : null;
 if (accessibilityOnly) {
     mySignal.data.metadata.score_history = [
         { date: '2026-09-10', score: 42, tier: 'neutral', origin: 'observed' },
@@ -270,6 +296,7 @@ async function createPage(width, theme, owner = false, existingContext) {
             const mkt = url.searchParams.get('market');
             const mode = url.searchParams.get('mode');
             if (mkt === 'MY') return route.fulfill({ json: mySignal });
+            if (socialSignals && url.searchParams.get('enableSocial') === 'true') return route.fulfill({ json: socialSignals[mode === 'contrarian' ? 1 : 0] });
             return route.fulfill({ json: mode === 'contrarian' ? usContrarianSignal : usSignal });
         }
         if (url.pathname === '/api/signals/intraday') return route.fulfill({ json: { success: true, data: { market: 'US', mode: 'standard', enableSocial: false, day: '2026-09-12', entries: [], hasEarlierCaptures: false } } });
@@ -294,7 +321,55 @@ async function createPage(width, theme, owner = false, existingContext) {
 }
 
 try {
-    if (accessibilityOnly) {
+    if (socialOnly) {
+        for (const [width, theme] of [[1280, 'dark'], [768, 'light'], [375, 'dark']]) {
+            const { context, page } = await createPage(width, theme);
+            await runCheck(`social source coverage ${width} ${theme}`, async () => {
+                await page.goto(`${base}/v9?view=market&market=US&mode=standard&enableSocial=true`, { waitUntil: 'domcontentloaded' });
+                const evidence = page.getByRole('region', { name: 'Explore indicators' });
+                const social = evidence.getByRole('button', { name: 'Social Sentiment', exact: true });
+                await social.getByText('15% weight · counted at 50/100 (neutral)', { exact: true }).waitFor();
+                assert.equal(await social.getAttribute('data-available'), 'false');
+                assert.match(await social.innerText(), /Reddit: OAuth is not configured\s+StockTwits: disabled by configuration/);
+                assert.equal(await social.getByText('Next update: on refresh').count(), 0);
+
+                const tiles = await evidence.locator('button[data-indicator]').evaluateAll(buttons => Object.fromEntries(buttons.map(button => {
+                    const { left, top, bottom } = button.getBoundingClientRect();
+                    const label = button.querySelector('b').getBoundingClientRect();
+                    return [button.dataset.indicator, { left, top, bottom, labelLeft: label.left, labelTop: label.top }];
+                })));
+                assert.equal(Object.keys(tiles).length, 4);
+                if (width > 768) {
+                    assert.ok(tiles.social.labelLeft - tiles.social.left >= 12, 'the right-column tile has breathing room from the divider');
+                    assert.ok(Math.abs(tiles.social.labelLeft - tiles.aaii.labelLeft) <= 1, 'Social and AAII align in the right column');
+                    assert.ok(Math.abs(tiles.social.labelTop - tiles.put_call.labelTop) <= 1, 'Social and put/call headings align in the bottom row');
+                } else {
+                    assert.ok(Math.abs(tiles.social.labelLeft - tiles.vix.labelLeft) <= 1, 'Social and VIX headings align in the phone layout');
+                    assert.ok(tiles.social.top >= tiles.put_call.bottom - 1, 'Social stacks below put/call in the phone layout');
+                }
+                assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'no horizontal overflow');
+                await evidence.screenshot({ path: `${output}/market-social-${width}-${theme}.png` });
+
+                await social.focus();
+                await social.press('Enter');
+                const close = page.getByRole('button', { name: 'Close indicator detail' }).filter({ visible: true });
+                await close.waitFor();
+                await page.getByText(/Reddit: OAuth is not configured; StockTwits: disabled by configuration/).filter({ visible: true }).waitFor();
+                await close.press('Enter');
+                await close.waitFor({ state: 'hidden' });
+
+                await page.goto(`${base}/v9?view=market&market=US&mode=contrarian&enableSocial=true`, { waitUntil: 'domcontentloaded' });
+                const availableSocial = evidence.locator('button[data-indicator="social"][data-available="true"]');
+                await availableSocial.waitFor({ state: 'attached' });
+                if (width <= 900) await evidence.getByRole('button', { name: /Show all 4 observed inputs/ }).click();
+                await availableSocial.waitFor();
+                assert.equal(await social.getByText('Unavailable').count(), 0);
+                await page.getByRole('checkbox', { name: 'Include social in score' }).uncheck();
+                await evidence.locator('button[data-indicator="social"]').waitFor({ state: 'detached' });
+            });
+            await context.close();
+        }
+    } else if (accessibilityOnly) {
         const zoom = await accessibilityContext();
         try {
             const { page } = await createPage(1280, 'light', true, zoom.context);
@@ -439,7 +514,7 @@ try {
     }
 } finally {
     await browser?.close();
-    const reportName = accessibilityOnly ? 'accessibility' : 'report';
+    const reportName = socialOnly ? 'social' : accessibilityOnly ? 'accessibility' : 'report';
     await writeFile(`${output}/${reportName}.json`, JSON.stringify(report, null, 2));
 }
 
