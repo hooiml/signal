@@ -440,7 +440,7 @@ try {
             await auditV9Accessibility({ page, base, zoom, runCheck, report, output });
         } finally { await zoom.close(); }
     } else {
-    for (const [width, theme] of [[1280, 'dark'], [1280, 'light'], [375, 'dark']]) {
+    for (const [width, theme] of [[1280, 'dark'], [1280, 'light'], [768, 'light'], [375, 'dark']]) {
         const { context, page } = await createPage(width, theme, true);
 
         await runCheck(`market score anatomy & cadence ${width} ${theme}`, async () => {
@@ -521,14 +521,59 @@ try {
         });
 
         await runCheck(`valuation reasoning V9 visual range bar ${width} ${theme}`, async () => {
+            const writes = [];
+            page.on('request', request => {
+                if (request.url().includes('/api/research/valuation-plan/') && request.method() !== 'GET') writes.push(request.method());
+            });
             await page.goto(`${base}/v9?view=research&ticker=AAPL&market=US&tab=valuation`, { waitUntil: 'domcontentloaded' });
             const panel = page.getByTestId('valuation-reasoning-v9');
             await panel.waitFor();
             await panel.getByText(/Scenario present-value range vs\. market price/).waitFor();
             await panel.getByText(/Market-implied EPS CAGR:/).waitFor();
-            await panel.scrollIntoViewIfNeeded();
+            const select = panel.getByLabel('Sensitivity case');
+            assert.equal(await select.inputValue(), 'base');
+            const inputValues = await panel.locator('input').evaluateAll(inputs => inputs.map(input => input.value));
+            for (const scenario of [valuationPlan.scenarios[1], valuationPlan.scenarios[0], valuationPlan.scenarios[2]]) {
+                await select.selectOption(scenario.id);
+                const table = panel.getByRole('table', { name: `${scenario.label} valuation sensitivity` });
+                await table.waitFor();
+                const cells = table.locator('tbody td');
+                assert.equal(await cells.count(), 9, `${scenario.label} has nine sensitivity values`);
+                for (let row = 0; row < 3; row++) {
+                    for (let column = 0; column < 3; column++) {
+                        const growth = scenario.epsCagrPct + (row - 1) * 2;
+                        const pe = scenario.terminalPe + (column - 1) * 2;
+                        const value = 6.75 * Math.pow(1 + growth / 100, 5) * pe / Math.pow(1.1, 5);
+                        const expected = `${new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} USD`;
+                        assert.equal((await cells.nth(row * 3 + column).innerText()).trim(), expected, `${scenario.label} row ${row}, column ${column}`);
+                    }
+                }
+                const card = panel.locator('article').filter({ has: page.getByLabel(`${scenario.label} terminal PE`) });
+                assert.ok((await card.innerText()).includes((await cells.nth(4).innerText()).trim()), `${scenario.label} center matches its scenario card`);
+            }
+            assert.deepEqual(await panel.locator('input').evaluateAll(inputs => inputs.map(input => input.value)), inputValues, 'case selection preserves editable assumptions');
+            const table = panel.getByRole('table', { name: 'Bull valuation sensitivity' });
+            await table.scrollIntoViewIfNeeded();
+            const geometry = await table.evaluate(element => {
+                const box = element.getBoundingClientRect();
+                const cells = [...element.querySelectorAll('th, td')].map(cell => cell.getBoundingClientRect());
+                const select = element.parentElement.querySelector('select').getBoundingClientRect();
+                return { box: { left: box.left, right: box.right, top: box.top }, select: { left: select.left, right: select.right, bottom: select.bottom }, cells: cells.map(cell => ({ left: cell.left, right: cell.right, width: cell.width })) };
+            });
+            assert.ok(geometry.box.left >= -1 && geometry.box.right <= width + 1, 'table fits viewport');
+            assert.ok(geometry.select.left >= -1 && geometry.select.right <= width + 1 && geometry.select.bottom <= geometry.box.top + 1, 'case selector fits and precedes table');
+            assert.ok(geometry.cells.every(cell => cell.width > 0 && cell.left >= geometry.box.left - 1 && cell.right <= geometry.box.right + 1), 'headers and values stay within table');
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'no horizontal overflow');
-            await page.screenshot({ path: `${output}/valuation-v9-${width}-${theme}.png` });
+            await panel.getByRole('region', { name: 'Valuation sensitivity' }).screenshot({ path: `${output}/valuation-v9-${width}-${theme}.png` });
+            await panel.getByLabel('Bull EPS CAGR percent').fill('-50');
+            await panel.getByLabel('Bull terminal PE').fill('1');
+            const boundaryCells = panel.getByRole('table', { name: 'Bull valuation sensitivity' }).locator('tbody td');
+            for (const index of [0, 1, 2, 3, 6]) assert.match(await boundaryCells.nth(index).innerText(), /unavailable/i);
+            assert.doesNotMatch(await boundaryCells.nth(4).innerText(), /unavailable/i);
+            await panel.getByLabel('Current EPS').fill('');
+            await panel.getByText('Valuation sensitivity unavailable').waitFor();
+            assert.equal(await panel.getByRole('table', { name: 'Bull valuation sensitivity' }).count(), 0);
+            assert.deepEqual(writes, [], 'exploration must not write an owner plan');
         });
 
         await context.close();
@@ -572,6 +617,9 @@ try {
         await panel.getByLabel('Current EPS').fill('6.75');
         await panel.getByText(/Scenario present-value range vs\. market price/).waitFor();
         await panel.getByText('Exploring · not saved').waitFor();
+        await panel.getByRole('table', { name: 'Base valuation sensitivity' }).waitFor();
+        await panel.getByLabel('Sensitivity case').selectOption('bear');
+        await panel.getByRole('table', { name: 'Bear valuation sensitivity' }).waitFor();
         assert.equal(planRequests, 0, 'guest local-only valuation must not call owner valuation-plan API');
     });
     await guest.context.close();
