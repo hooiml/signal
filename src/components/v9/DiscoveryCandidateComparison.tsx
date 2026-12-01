@@ -1,0 +1,129 @@
+'use client';
+
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { retrievedAt } from '@/components/v8/research-v8-connected-data';
+import { discoveryCandidateRankHistory, type DiscoveryFilterState } from '@/lib/research/discover-v9';
+import type { DiscoveryRankedList, DiscoveryRankHistoryEntry, DiscoveryResponse, QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import { DiscoveryRankHistory } from './DiscoveryRankHistory';
+import { discoveryTrendText, earningsTimingText } from './discovery-evidence-text';
+import styles from './discovery-comparison.module.css';
+
+type Candidate = QualityDiscoveryResult & { rank: number };
+type Option = Candidate & { history: readonly DiscoveryRankHistoryEntry[] };
+type SaveCandidate = (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }>;
+
+function CompareDialog({ options, generatedAt, list, savedSymbols, onSave, onClose }: {
+    options: readonly Option[];
+    generatedAt: string;
+    list: DiscoveryRankedList;
+    savedSymbols: ReadonlySet<string>;
+    onSave?: SaveCandidate;
+    onClose: () => void;
+}) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const titleId = useId();
+    const [selection, setSelection] = useState([options[0], options[1]]);
+    const [saving, setSaving] = useState<string | null>(null);
+    const [error, setError] = useState('');
+
+    useLayoutEffect(() => {
+        const element = dialog.current!;
+        const opener = document.activeElement;
+        const { scrollX, scrollY } = window;
+        element.showModal();
+        return () => {
+            element.close();
+            if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+            window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
+        };
+    }, []);
+
+    async function save(candidate: Candidate) {
+        if (!onSave || saving || savedSymbols.has(candidate.symbol)) return;
+        setSaving(candidate.symbol);
+        setError('');
+        try {
+            const result = await onSave(candidate.symbol, candidate.name);
+            if (!result.ok) setError(`${candidate.symbol} · ${result.error || 'Unable to save to watchlist.'}`);
+        } catch {
+            setError(`Unable to save ${candidate.symbol} to the watchlist.`);
+        } finally {
+            setSaving(null);
+        }
+    }
+
+    function evidence(label: string, value: (row: Option) => ReactNode) {
+        return <tr><th scope="row">{label}</th>
+            {selection.map(row => <td key={row.symbol}>{value(row)}</td>)}</tr>;
+    }
+
+    return <dialog ref={dialog} aria-labelledby={titleId} className={styles.dialog}
+        onCancel={event => { event.preventDefault(); onClose(); }}>
+        <header className={styles.header}>
+            <h2 id={titleId}>Compare candidates</h2>
+            <p>US · {list === 'candidates' ? 'Trending' : 'Early trends'} · <time dateTime={generatedAt}>{retrievedAt(generatedAt)}</time></p>
+        </header>
+        <div className={styles.choices}>{selection.map((row, index) =>
+            <label key={index}>{index === 0 ? 'First candidate' : 'Second candidate'}
+                <select value={row.symbol} onChange={event => {
+                    const next = options.find(option => option.symbol === event.target.value);
+                    if (next) setSelection(selection.map((old, i) => i === index ? next : old));
+                    setError('');
+                }}>
+                    {options.map(option => <option key={option.symbol} value={option.symbol}
+                        disabled={option.symbol === selection[1 - index].symbol}>
+                        {option.symbol} · {option.name}
+                    </option>)}
+                </select>
+            </label>
+        )}</div>
+        <table className={styles.evidence} aria-label="Candidate comparison">
+            <thead><tr><th scope="col">Scan evidence</th>{selection.map(row =>
+                <th key={row.symbol} scope="col">{row.symbol}<small>{row.name}</small></th>)}</tr></thead>
+            <tbody>
+                {evidence('Scan rank', row => `#${row.rank}`)}
+                {evidence('Discovery score', row => row.discoveryScore)}
+                {evidence('3M trend', row => discoveryTrendText(row.momentum3MonthPercent, row.momentum3MonthAvailable))}
+                {evidence('6M trend', row => discoveryTrendText(row.momentum6MonthPercent, row.momentum6MonthAvailable))}
+                {evidence('Trend score', row => <>{row.trendScore}<small>{row.reasons.join(' · ') || 'No trend explanation supplied.'}</small></>)}
+                {evidence('Quality score', row => <>{row.qualityScore ?? 'Unavailable'}<small>{row.qualityReasons.join(' · ') || 'No quality explanation supplied.'}</small></>)}
+                {evidence('Risk', row => row.risk)}
+                {evidence('Catalyst', ({ catalyst }) => catalyst
+                    ? <>Earnings · {catalyst.date}<small>{earningsTimingText(catalyst.timing)} · Unconfirmed · {catalyst.source}</small></>
+                    : 'No upcoming earnings date supplied.')}
+                {onSave && evidence('Watchlist', row => <button type="button" className={styles.save}
+                    disabled={savedSymbols.has(row.symbol) || saving !== null} onClick={() => void save(row)}>
+                    {savedSymbols.has(row.symbol) ? `${row.symbol} saved` : saving === row.symbol ? 'Saving…' : `Save ${row.symbol}`}
+                </button>)}
+            </tbody>
+        </table>
+        {error && <p role="alert">{error}</p>}
+        <DiscoveryRankHistory columns={selection.map(row => ({ symbol: row.symbol, entries: row.history }))} />
+        <footer><button type="button" className={styles.back} onClick={onClose}>Return to scan</button></footer>
+    </dialog>;
+}
+
+export function DiscoveryCandidateComparison({ rows, data, list, filters, savedSymbols, onSave }: {
+    rows: readonly Candidate[];
+    data: DiscoveryResponse;
+    list: DiscoveryRankedList;
+    filters: DiscoveryFilterState;
+    savedSymbols: ReadonlySet<string>;
+    onSave?: SaveCandidate;
+}) {
+    const [options, setOptions] = useState<readonly Option[] | null>(null);
+    function open() {
+        if (rows.length < 2) return;
+        // Keep the filtered choices and historical evidence stable when Hide saved removes a row.
+        setOptions(rows.map(row => ({ ...row,
+            history: discoveryCandidateRankHistory(data.rankHistory, list, row.symbol, filters, savedSymbols),
+        })));
+    }
+    return <>
+        <button type="button" className={styles.open} aria-haspopup="dialog" aria-disabled={rows.length < 2}
+            title={rows.length < 2 ? 'At least two matching candidates are needed.' : undefined}
+            onClick={open}>Compare candidates</button>
+        {options && <CompareDialog options={options} generatedAt={data.generatedAt} list={list}
+            savedSymbols={savedSymbols} onSave={onSave} onClose={() => setOptions(null)} />}
+    </>;
+}

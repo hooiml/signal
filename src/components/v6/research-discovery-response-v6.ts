@@ -1,8 +1,11 @@
+import { parseDiscoveryRankCoverage, recentDiscoveryRankHistory } from '@/lib/research/discovery-history';
 import type {
     DiscoveryCategory,
     DiscoveryCatalyst,
     DiscoveryComparisonRow,
     DiscoveryContender,
+    DiscoveryRankHistoryRow,
+    DiscoveryRankHistoryScan,
     DiscoveryResponse,
     EarlyTrendStage,
     InstitutionalOwnershipBuyer,
@@ -53,6 +56,8 @@ const isCandidate = (value: unknown): value is QualityDiscoveryResult => {
         && typeof value.price === 'number' && typeof value.trendScore === 'number'
         && typeof value.riskScore === 'number' && (value.risk === 'low' || value.risk === 'moderate' || value.risk === 'high')
         && typeof value.momentum3MonthPercent === 'number' && typeof value.momentum6MonthPercent === 'number'
+        && (value.momentum3MonthAvailable === undefined || typeof value.momentum3MonthAvailable === 'boolean')
+        && (value.momentum6MonthAvailable === undefined || typeof value.momentum6MonthAvailable === 'boolean')
         && isNullableNumber(value.qualityScore) && typeof value.discoveryScore === 'number'
         && isListedValue(value.category, discoveryCategories)
         && typeof value.sector === 'string' && typeof value.sectorRelativeStrengthPercent === 'number'
@@ -85,6 +90,23 @@ function comparisonRows(value: unknown): readonly DiscoveryComparisonRow[] | nul
         && row.rank === index + 1 && typeof row.sector === 'string' && row.sector.trim().length > 0
         && (row.risk === 'low' || row.risk === 'moderate' || row.risk === 'high'))) return null;
     return new Set(value.map(row => row.symbol)).size === value.length ? value : null;
+}
+
+function rankHistoryRows(value: unknown): readonly DiscoveryRankHistoryRow[] | null {
+    if (!Array.isArray(value) || !value.every((row, index) => isRecord(row) && row.rank === index + 1)) return null;
+    return parseDiscoveryRankCoverage(value)?.map((row, index) => ({ ...row, rank: index + 1 })) ?? null;
+}
+
+function parseRankHistory(value: unknown, generatedAt: string): readonly DiscoveryRankHistoryScan[] {
+    if (!Array.isArray(value)) return [];
+    const scans = value.flatMap((scan): DiscoveryRankHistoryScan[] =>
+        isRecord(scan) && typeof scan.generatedAt === 'string' ? [{
+            generatedAt: scan.generatedAt,
+            candidates: rankHistoryRows(scan.candidates),
+            earlyCandidates: rankHistoryRows(scan.earlyCandidates),
+            checkedCandidates: parseDiscoveryRankCoverage(scan.checkedCandidates) ?? [],
+        }] : []);
+    return recentDiscoveryRankHistory(generatedAt, scans);
 }
 
 function parseScanComparison(value: unknown, generatedAt: string, universeSize: number, scannedCount: number): DiscoveryResponse['scanComparison'] {
@@ -122,6 +144,7 @@ export const parseDiscoveryResponseV6 = (payload: unknown): DiscoveryResponse =>
     return {
         generatedAt: data.generatedAt,
         scanComparison: parseScanComparison(data.scanComparison, data.generatedAt, data.universeSize, data.scannedCount),
+        rankHistory: parseRankHistory(data.rankHistory, data.generatedAt),
         universeSize: data.universeSize,
         scannedCount: data.scannedCount,
         candidates: data.candidates,

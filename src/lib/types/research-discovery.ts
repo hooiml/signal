@@ -40,6 +40,8 @@ export type DiscoveryCandidate = {
     readonly price: number;
     readonly momentum3MonthPercent: number;
     readonly momentum6MonthPercent: number;
+    readonly momentum3MonthAvailable?: boolean;
+    readonly momentum6MonthAvailable?: boolean;
     readonly distanceFromMa50Percent: number;
     readonly averageDollarVolume: number;
     readonly volumeSpikeRatio: number;
@@ -99,6 +101,26 @@ export type DiscoveryComparisonRow = {
     readonly risk: DiscoveryRisk;
 };
 
+export type DiscoveryRankedList = 'candidates' | 'earlyCandidates';
+
+export type DiscoveryRankHistoryCoverage = Pick<DiscoveryComparisonRow, 'symbol'>
+    & Partial<Pick<DiscoveryComparisonRow, 'sector' | 'risk'>>;
+
+export type DiscoveryRankHistoryRow = DiscoveryRankHistoryCoverage & Pick<DiscoveryComparisonRow, 'rank'>;
+
+export type DiscoveryRankHistoryScan = {
+    readonly generatedAt: string;
+    readonly candidates: readonly DiscoveryRankHistoryRow[] | null;
+    readonly earlyCandidates: readonly DiscoveryRankHistoryRow[] | null;
+    /** Symbols with enough ranking inputs to verify absence, with recorded filter evidence when available. */
+    readonly checkedCandidates: readonly DiscoveryRankHistoryCoverage[];
+};
+
+export type DiscoveryRankHistoryEntry = { readonly generatedAt: string } & (
+    | { readonly status: 'ranked'; readonly rank: number }
+    | { readonly status: 'unranked' | 'unknown' | 'outside-filters'; readonly rank: null }
+);
+
 export type DiscoveryScanComparison = {
     readonly previousGeneratedAt: string;
     readonly candidates: readonly DiscoveryComparisonRow[] | null;
@@ -119,5 +141,6 @@ export type DiscoveryResponse = {
     readonly performance: readonly DiscoveryPerformance[];
     readonly historySnapshotCount: number;
     readonly scanComparison?: DiscoveryScanComparison | null;
+    readonly rankHistory?: readonly DiscoveryRankHistoryScan[];
     readonly warnings: readonly string[];
 };

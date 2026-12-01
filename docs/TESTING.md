@@ -99,6 +99,12 @@ the two UTC scan times and rank columns, then change filters and switch lists.
 Check that Discover has one rounded panel and that the full Trend and Quality
 values fit inside each score cell on both lists, including with the sidebar open.
 
+For V9-E30 and V9-E39, the Discover browser suite above also exercises filtered
+candidate comparison, explicit watchlist saves and return to the scan at the same
+scroll position. Check Quick Peek and comparison on both lists with sparse
+history, partial coverage and missing evidence. The research harness exercises
+archive compatibility, filter semantics and the five-scan limit.
+
 For PR-15 Research valuation sensitivity, the research harness checks the nine
 present values, exact agreement with each scenario, missing inputs and model limits.
 Run `node scripts/v9-enhancements-qa.mjs` against the local production server

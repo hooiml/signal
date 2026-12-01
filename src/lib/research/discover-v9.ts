@@ -1,4 +1,11 @@
-import type { DiscoveryComparisonRow, DiscoveryResponse, QualityDiscoveryResult } from '../types/research-discovery';
+import type {
+    DiscoveryComparisonRow,
+    DiscoveryRankedList,
+    DiscoveryRankHistoryCoverage,
+    DiscoveryRankHistoryEntry,
+    DiscoveryResponse,
+    QualityDiscoveryResult,
+} from '../types/research-discovery';
 
 export type DiscoveryDeltaBadge = {
     readonly label: string;
@@ -55,6 +62,18 @@ export function extractDiscoverySectors(rows: readonly Pick<QualityDiscoveryResu
     return [...sectors].sort((left, right) => left.localeCompare(right));
 }
 
+const matchDiscoveryFilters = (
+    row: DiscoveryRankHistoryCoverage,
+    filters: DiscoveryFilterState,
+    savedSymbols: ReadonlySet<string>,
+): 'matches' | 'unknown' | 'outside-filters' => {
+    if ((filters.sector !== 'all' && row.sector !== undefined && row.sector.trim() !== filters.sector)
+        || (filters.lowRiskOnly && row.risk !== undefined && row.risk !== 'low')
+        || (filters.hideSaved && savedSymbols.has(row.symbol.trim().toUpperCase()))) return 'outside-filters';
+    if ((filters.sector !== 'all' && row.sector === undefined) || (filters.lowRiskOnly && row.risk === undefined)) return 'unknown';
+    return 'matches';
+};
+
 /**
  * Applies Discover V9 filter chips (sector, low-risk only, hide saved) without mutating source rows.
  */
@@ -63,11 +82,35 @@ export function filterDiscoveryRows<T extends Pick<QualityDiscoveryResult, 'symb
     filters: DiscoveryFilterState,
     savedSymbols: ReadonlySet<string>,
 ): readonly T[] {
-    return rows.filter(row => {
-        if (filters.sector !== 'all' && row.sector.trim() !== filters.sector) return false;
-        if (filters.lowRiskOnly && row.risk !== 'low') return false;
-        if (filters.hideSaved && savedSymbols.has(row.symbol.trim().toUpperCase())) return false;
-        return true;
+    return rows.filter(row => matchDiscoveryFilters(row, filters, savedSymbols) === 'matches');
+}
+
+const sameScanFilterValue = <T>(checked: T | undefined, otherList: T | undefined): T | undefined =>
+    checked === undefined || otherList === undefined || checked === otherList ? checked ?? otherList : undefined;
+
+export function discoveryCandidateRankHistory(
+    history: DiscoveryResponse['rankHistory'],
+    list: DiscoveryRankedList,
+    symbol: string,
+    filters: DiscoveryFilterState,
+    savedSymbols: ReadonlySet<string>,
+): readonly DiscoveryRankHistoryEntry[] {
+    const otherList = list === 'candidates' ? 'earlyCandidates' : 'candidates';
+    return (history ?? []).map((scan): DiscoveryRankHistoryEntry => {
+        const rows = scan[list];
+        const ranked = rows?.find((row) => row.symbol === symbol);
+        const checked = scan.checkedCandidates.find((row) => row.symbol === symbol);
+        const other = scan[otherList]?.find((row) => row.symbol === symbol);
+        const filterMatch = matchDiscoveryFilters({
+            symbol,
+            sector: ranked?.sector ?? sameScanFilterValue(checked?.sector, other?.sector),
+            risk: ranked?.risk ?? sameScanFilterValue(checked?.risk, other?.risk),
+        }, filters, savedSymbols);
+        const generatedAt = scan.generatedAt;
+        if (filterMatch === 'outside-filters') return { generatedAt, status: 'outside-filters', rank: null };
+        if (filterMatch === 'unknown' || rows === null) return { generatedAt, status: 'unknown', rank: null };
+        if (ranked) return { generatedAt, status: 'ranked', rank: ranked.rank };
+        return { generatedAt, status: checked ? 'unranked' : 'unknown', rank: null };
     });
 }
 
@@ -80,7 +123,7 @@ type RankChange = {
 
 export function discoveryRankChanges(
     comparison: DiscoveryResponse['scanComparison'],
-    list: 'candidates' | 'earlyCandidates',
+    list: DiscoveryRankedList,
     currentRows: readonly DiscoveryComparisonRow[],
     filters: DiscoveryFilterState,
     savedSymbols: ReadonlySet<string>,

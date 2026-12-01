@@ -209,6 +209,20 @@ const discoveryFixture = {
             { period: '1M', averageReturnPercent: 4.6, trackedCount: 5, winnerCount: 4 },
         ],
         historySnapshotCount: 12,
+        rankHistory: [
+            {
+                generatedAt: '2026-11-25T02:00:00.000Z',
+                candidates: [{ symbol: 'AAPL', rank: 1, sector: 'Technology', risk: 'low' }],
+                earlyCandidates: [{ symbol: 'NVDA', rank: 1, sector: 'Technology', risk: 'moderate' }],
+                checkedCandidates: [{ symbol: 'AAPL', sector: 'Technology', risk: 'low' }, { symbol: 'LLY', sector: 'Healthcare', risk: 'low' }, { symbol: 'NVDA', sector: 'Technology', risk: 'moderate' }],
+            },
+            {
+                generatedAt: '2026-11-18T02:00:00.000Z',
+                candidates: [{ symbol: 'LLY', rank: 1, sector: 'Healthcare', risk: 'low' }],
+                earlyCandidates: null,
+                checkedCandidates: [{ symbol: 'LLY', sector: 'Healthcare', risk: 'low' }],
+            },
+        ],
         scanComparison: {
             previousGeneratedAt: '2026-11-25T02:00:00.000Z',
             candidates: [
@@ -427,14 +441,15 @@ async function runCheck(name, fn) {
     }
 }
 
-async function setupContext({ width, theme, owner = false, seedGuest = true, seedDividends = true, blockPickerPresetWrite = false, corruptPickerPresets = false, dual = false, noScanBaseline = false, partialScan = false, unknownMembership = false, incompleteList = false }) {
+async function setupContext({ width, height = 900, theme, owner = false, seedGuest = true, seedDividends = true, blockPickerPresetWrite = false, corruptPickerPresets = false, dual = false, noScanBaseline = false, partialScan = false, unknownMembership = false, incompleteList = false, sparseHistory = false, partialEvidence = false, ownerSaveFailsOnce = false }) {
     const context = await browser.newContext({
-        viewport: { width, height: 900 },
+        viewport: { width, height },
         colorScheme: theme,
         reducedMotion: 'reduce',
         serviceWorkers: 'block',
     });
     const requests = [];
+    let ownerSaveAttempts = 0;
     await context.addInitScript(({ selectedTheme, isOwner, doSeedGuest, doSeedDividends, blockWrite, corruptPresets }) => {
         if (!sessionStorage.getItem('pr4-qa-init')) {
             sessionStorage.setItem('pr4-qa-init', '1');
@@ -479,9 +494,22 @@ async function setupContext({ width, theme, owner = false, seedGuest = true, see
         requests.push({ method: req.method(), path: url.pathname, query: url.search, body: req.postData() || '' });
 
         if (url.pathname === '/api/owner/session') return route.fulfill({ json: { success: true, data: { configured: owner, unlocked: owner } } });
+        if (url.pathname === '/api/research/watchlist' && req.method() === 'POST') {
+            const input = req.postDataJSON();
+            if (ownerSaveFailsOnce && ownerSaveAttempts++ === 0) return route.fulfill({ json: { success: false, error: 'Fixture save rejected' } });
+            return route.fulfill({ json: { success: true, data: createResearchRecord(input) } });
+        }
         if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: owner ? (dual ? dualRecords : [aaplRecord, maybankRecord]) : [], archivedSymbols: [] } });
         if (url.pathname === '/api/research/discovery') {
             const fixture = structuredClone(discoveryFixture);
+            if (sparseHistory) fixture.data.rankHistory = [];
+            if (partialEvidence) {
+                for (const row of [...fixture.data.candidates, ...fixture.data.emergingCandidates]) {
+                    if (row.symbol === 'NVDA') Object.assign(row, { momentum3MonthAvailable: false, momentum6MonthAvailable: false, qualityScore: null, qualityReasons: [], catalyst: null });
+                    if (row.symbol === 'AAPL') row.momentum3MonthPercent = 0;
+                    if (row.symbol === 'LLY') Object.assign(row, { momentum3MonthPercent: 0, momentum3MonthAvailable: true });
+                }
+            }
             if (noScanBaseline) fixture.data.scanComparison = null;
             if (incompleteList) fixture.data.scanComparison.candidates = null;
             if (partialScan) {
@@ -616,6 +644,152 @@ async function assertDiscoverLayout(page, listId, label) {
 }
 
 try {
+    if (process.argv.includes('--comparison-only')) {
+        for (const width of [1280, 375]) {
+            await runCheck(`Comparison footer visibility ${width}px`, async () => {
+                const ctx = await setupContext({ width, theme: 'light' });
+                try {
+                    const { page } = ctx;
+                    await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+                    await page.getByRole('button', { name: 'Compare candidates' }).click();
+                    const dialog = page.getByRole('dialog');
+                    const back = dialog.getByRole('button', { name: 'Return to scan' });
+                    await back.waitFor();
+                    const bounds = await back.boundingBox();
+                    const frame = await dialog.boundingBox();
+                    assert.ok(bounds && frame && bounds.y >= frame.y && bounds.y + bounds.height <= frame.y + frame.height, 'Return action is visible on open');
+                    await assertNoOverflow(page, `comparison-footer-${width}`);
+                    await page.screenshot({ path: `${output}/comparison-footer-${width}.png` });
+                    await dialog.evaluate(element => { element.scrollTop = element.scrollHeight; });
+                    const scrolled = await back.boundingBox();
+                    assert.ok(scrolled && frame && scrolled.y >= frame.y && scrolled.y + scrolled.height <= frame.y + frame.height, 'Return action remains visible after scrolling');
+                    const lastHistory = await dialog.getByRole('table', { name: 'Rank history' }).locator('tbody tr').last().boundingBox();
+                    assert.ok(lastHistory && frame && scrolled && lastHistory.y >= frame.y && lastHistory.y + lastHistory.height <= scrolled.y, 'Bottom history is reachable above the footer');
+                    await back.click();
+                    await dialog.waitFor({ state: 'detached' });
+                } finally { await ctx.context.close(); }
+            });
+        }
+        assert.equal(report.errors.length, 0, `Browser errors: ${report.errors.join(' | ')}`);
+        assert.equal(report.failures.length, 0, `QA failures: ${report.failures.map(f => f.name).join(', ')}`);
+        await writeFile(`${output}/comparison-summary.json`, JSON.stringify(report, null, 2));
+        await browser.close();
+        process.exit(0);
+    }
+    await runCheck('V9-E39 dated history and V9-E30 partial evidence on both lists', async () => {
+        const ctx = await setupContext({ width: 1280, theme: 'light', partialEvidence: true });
+        try {
+            const { page } = ctx;
+            await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+            await page.getByTestId('discover-peek-AAPL').click();
+            const drawer = page.getByTestId('discover-quick-peek-drawer');
+            const history = drawer.getByRole('table', { name: 'Rank history' });
+            assert.equal(await history.locator('tbody tr').count(), 2);
+            assert.match(await history.locator('tbody tr').nth(0).innerText(), /#1/);
+            assert.match(await history.locator('tbody tr').nth(1).innerText(), /Unknown coverage/);
+            await page.keyboard.press('Escape');
+            await page.getByRole('button', { name: 'Compare candidates' }).click();
+            const dialog = page.getByRole('dialog');
+            const rank = dialog.getByRole('table', { name: 'Rank history' });
+            assert.match(await rank.locator('tbody tr').nth(0).innerText(), /#1.*Checked but unranked/);
+            assert.match(await rank.locator('tbody tr').nth(1).innerText(), /Unknown coverage.*#1/);
+            assert.match(await dialog.getByRole('table', { name: 'Candidate comparison' }).getByRole('row', { name: /3M trend/ }).innerText(), /Unavailable.*0\.0%/);
+            await dialog.getByLabel('Second candidate').selectOption('NVDA');
+            const evidence = dialog.getByRole('table', { name: 'Candidate comparison' });
+            for (const label of ['3M trend', '6M trend', 'Quality score']) {
+                assert.match(await evidence.locator('tr').filter({ has: page.getByRole('rowheader', { name: label, exact: true }) }).innerText(), /Unavailable/);
+            }
+            assert.match(await evidence.getByRole('row', { name: /Catalyst/ }).innerText(), /No upcoming earnings date supplied/);
+            await dialog.getByRole('button', { name: 'Return to scan' }).click();
+            await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
+            await page.getByRole('button', { name: 'Compare candidates' }).click();
+            await dialog.waitFor();
+            const earlyRank = dialog.getByRole('table', { name: 'Rank history' });
+            assert.match(await earlyRank.locator('tbody tr').nth(0).innerText(), /Checked but unranked.*#1/);
+            assert.match(await earlyRank.locator('tbody tr').nth(1).innerText(), /Unknown coverage/);
+            await dialog.getByRole('button', { name: 'Return to scan' }).click();
+        } finally { await ctx.context.close(); }
+    });
+    await runCheck('V9-E39 sparse history is explicit', async () => {
+        const ctx = await setupContext({ width: 1280, theme: 'light', sparseHistory: true });
+        try {
+            await ctx.page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+            await ctx.page.getByTestId('discover-peek-AAPL').click();
+            await ctx.page.getByTestId('discover-quick-peek-drawer').getByText('No comparable earlier scans.').waitFor();
+            await ctx.page.keyboard.press('Escape');
+            await ctx.page.getByRole('button', { name: 'Compare candidates' }).click();
+            await ctx.page.getByRole('dialog').getByText('No comparable earlier scans.').waitFor();
+        } finally { await ctx.context.close(); }
+    });
+    await runCheck('V9-E30 owner opening is read-only and fewer than two matches disables comparison', async () => {
+        const ctx = await setupContext({ width: 1280, theme: 'light', owner: true, ownerSaveFailsOnce: true });
+        try {
+            const { page, requests } = ctx;
+            await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+            const before = requests.length;
+            await page.getByRole('button', { name: 'Compare candidates' }).click();
+            await page.getByRole('dialog').waitFor();
+            assert.deepEqual(requests.slice(before).filter(r => r.method !== 'GET' || r.path.includes('/discovery') || r.path.includes('/quote')), []);
+            await page.getByRole('dialog').getByRole('button', { name: 'Save LLY' }).click();
+            await page.getByRole('dialog').getByRole('alert').waitFor();
+            assert.equal(await page.getByRole('dialog').getByLabel('First candidate').inputValue(), 'AAPL');
+            assert.equal(await page.getByRole('dialog').getByLabel('Second candidate').inputValue(), 'LLY');
+            await page.getByRole('dialog').getByRole('button', { name: 'Save LLY' }).click();
+            await page.getByRole('dialog').getByRole('button', { name: 'LLY saved' }).waitFor();
+            const writes = requests.slice(before).filter(r => r.method === 'POST' && r.path === '/api/research/watchlist');
+            assert.equal(writes.length, 2);
+            assert.deepEqual(JSON.parse(writes[0].body), { symbol: 'LLY', market: 'US', companyName: 'Eli Lilly & Co.', saveOnly: true });
+            assert.deepEqual(JSON.parse(writes[1].body), JSON.parse(writes[0].body));
+            await page.getByRole('dialog').getByRole('button', { name: 'Return to scan' }).click();
+            const filters = page.getByTestId('discover-filter-bar');
+            await filters.getByRole('button', { name: 'Low risk only' }).click();
+            await filters.getByRole('button', { name: 'Hide saved' }).click();
+            assert.equal(await page.getByRole('button', { name: 'Compare candidates' }).getAttribute('aria-disabled'), 'true');
+        } finally { await ctx.context.close(); }
+    });
+    await runCheck('V9-E30/E39 comparison preserves filtered scan and saves only on request', async () => {
+        const ctx = await setupContext({ width: 1280, height: 500, theme: 'light' });
+        try {
+            const { page, requests } = ctx;
+            await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+            const filters = page.getByTestId('discover-filter-bar');
+            await filters.getByRole('button', { name: 'Hide saved' }).click();
+            const opener = page.getByRole('button', { name: 'Compare candidates' });
+            await opener.scrollIntoViewIfNeeded();
+            await opener.evaluate(element => window.scrollTo(0, Math.max(1, element.getBoundingClientRect().top + window.scrollY - 100)));
+            const beforeScroll = await page.evaluate(() => window.scrollY);
+            assert.ok(beforeScroll > 0, 'Exercise a nonzero scroll position');
+            const beforeStorage = await page.evaluate(() => localStorage.getItem('signal.guest-research.v1'));
+            const beforeRequests = requests.length;
+            await opener.click();
+            const dialog = page.getByRole('dialog');
+            await dialog.waitFor();
+            assert.equal(await page.evaluate(() => localStorage.getItem('signal.guest-research.v1')), beforeStorage, 'Opening comparison must not save');
+            assert.deepEqual(requests.slice(beforeRequests).filter(r => r.path.includes('/discovery') || r.path.includes('/quote') || r.method !== 'GET'), [], 'Opening comparison must not fetch or write');
+            const first = dialog.getByLabel('First candidate');
+            const second = dialog.getByLabel('Second candidate');
+            assert.notEqual(await first.inputValue(), await second.inputValue());
+            const optionsBefore = await first.locator('option').allTextContents();
+            assert.ok(optionsBefore.some(value => value.includes('LLY')) && optionsBefore.some(value => value.includes('NVDA')));
+            await dialog.getByRole('button', { name: 'Save LLY' }).click();
+            await dialog.getByRole('button', { name: 'LLY saved' }).waitFor();
+            const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('signal.guest-research.v1')));
+            assert.ok(saved.records.some(row => row.symbol === 'LLY' && row.market === 'US'), 'Explicit save must persist the US listing');
+            await dialog.getByRole('button', { name: 'Return to scan' }).click();
+            await dialog.waitFor({ state: 'detached' });
+            assert.equal(await filters.getByRole('button', { name: 'Hide saved' }).getAttribute('aria-pressed'), 'true');
+            assert.equal(await page.getByTestId('research-trending').getByTestId('discover-peek-LLY').count(), 0);
+            assert.ok(Math.abs(await page.evaluate(() => window.scrollY) - beforeScroll) <= 2, 'Return must retain scroll position');
+            assert.equal(await opener.evaluate(element => document.activeElement === element), true, 'Return restores focus to the opener');
+            await opener.click();
+            await dialog.waitFor();
+            const optionsAfter = await dialog.getByLabel('First candidate').locator('option').allTextContents();
+            assert.ok(!optionsAfter.some(value => value.includes('LLY')), 'Saved candidate should leave filtered options after returning');
+            await dialog.getByRole('button', { name: 'Return to scan' }).click();
+        } finally {
+            await ctx.context.close();
+        }
+    });
     await runCheck('V9-E25 scan changes compare ranked lists, coverage and filters', async () => {
         const ctx = await setupContext({ width: 1280, theme: 'light' });
         try {
@@ -987,6 +1161,11 @@ try {
             await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
             await page.getByTestId('research-trending').waitFor();
             await assertDiscoverLayout(page, 'research-trending', `trending-${width}-${theme}`);
+            await page.getByRole('button', { name: 'Compare candidates' }).click();
+            await page.getByRole('dialog').waitFor();
+            await assertNoOverflow(page, `comparison-${width}-${theme}`);
+            await page.screenshot({ path: `${output}/comparison-${width}-${theme}.png` });
+            await page.getByRole('dialog').getByRole('button', { name: 'Return to scan' }).click();
             await page.getByTestId('discovery-scan-changes').locator('summary').click();
             await assertNoOverflow(page, `trending-${width}-${theme}`);
             await page.screenshot({ path: `${output}/scan-changes-${width}-${theme}.png` });
@@ -994,6 +1173,11 @@ try {
 
             await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
             await assertDiscoverLayout(page, 'research-early-trends', `early-${width}-${theme}`);
+            await page.getByRole('button', { name: 'Compare candidates' }).click();
+            await page.getByRole('dialog').waitFor();
+            await assertNoOverflow(page, `early-comparison-${width}-${theme}`);
+            await page.screenshot({ path: `${output}/early-comparison-${width}-${theme}.png` });
+            await page.getByRole('dialog').getByRole('button', { name: 'Return to scan' }).click();
             await assertNoOverflow(page, `early-${width}-${theme}`);
             await page.screenshot({ path: `${output}/early-${width}-${theme}.png` });
             await page.getByRole('tab', { name: 'Trending', exact: true }).click();

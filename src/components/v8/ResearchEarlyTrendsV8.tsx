@@ -2,16 +2,19 @@
 
 import { useCallback, useContext, useMemo, useState } from 'react';
 import { V9DiscoverQuickPeekDrawer } from '@/components/v9/V9DiscoverQuickPeekDrawer';
+import { DiscoveryCandidateComparison } from '@/components/v9/DiscoveryCandidateComparison';
+import { hasDiscoveryTrend } from '@/components/v9/discovery-evidence-text';
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import {
     defaultDiscoveryFilterState,
+    discoveryCandidateRankHistory,
     extractDiscoverySectors,
     filterDiscoveryRows,
     formatDiscoveryBadges,
     type DiscoveryFilterState,
 } from '@/lib/research/discover-v9';
-import type { QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import type { DiscoveryRankHistoryEntry, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { DiscoveryScan } from './ResearchDiscoverV8';
 import { direction, ScanStatus, signedPercent } from './ResearchTrendingV8';
 import { retrievedAt } from './research-v8-connected-data';
@@ -33,7 +36,7 @@ export function ResearchEarlyTrendsV8({
 }) {
     const isV9 = Boolean(useContext(V9Navigation));
     const [filters, setFilters] = useState<DiscoveryFilterState>(defaultDiscoveryFilterState);
-    const [peekSymbol, setPeekSymbol] = useState<string | null>(null);
+    const [peek, setPeek] = useState<{ row: QualityDiscoveryResult; history: readonly DiscoveryRankHistoryEntry[] } | null>(null);
     const [savingSymbol, setSavingSymbol] = useState<string | null>(null);
     const [saveError, setSaveError] = useState('');
     const { data } = scan;
@@ -47,7 +50,7 @@ export function ResearchEarlyTrendsV8({
     const sectors = useMemo(() => extractDiscoverySectors([...rows, ...(data?.scanComparison?.earlyCandidates ?? [])]), [rows, data]);
 
     const closePeek = useCallback(() => {
-        setPeekSymbol(null);
+        setPeek(null);
         setSaveError('');
     }, []);
 
@@ -67,7 +70,7 @@ export function ResearchEarlyTrendsV8({
     const top20 = new Set([...data.candidates.slice(0, 10), ...data.contenders.slice(0, 10)].map(row => row.symbol));
     const filteredRows = isV9 ? filterDiscoveryRows(rows, filters, savedSet) : rows;
     const filtersActive = filters.sector !== 'all' || filters.lowRiskOnly || filters.hideSaved;
-    const peekRow = peekSymbol ? rows.find(row => row.symbol === peekSymbol) ?? null : null;
+    const peekRow = peek?.row ?? null;
 
     return <>
         <p className={styles.meta}>Trends that are starting, before the move is extended · {retrievedAt(data.generatedAt)}</p>
@@ -113,6 +116,8 @@ export function ResearchEarlyTrendsV8({
                         Reset
                     </button>
                 )}
+                <DiscoveryCandidateComparison rows={filteredRows} data={data}
+                    list="earlyCandidates" filters={filters} savedSymbols={savedSet} onSave={onSaveToWatchlist} />
             </div>
         )}
         {isV9 && <DiscoveryScanChanges data={data} list="earlyCandidates" rows={rows} filters={filters} savedSymbols={savedSet} />}
@@ -143,8 +148,8 @@ export function ResearchEarlyTrendsV8({
                             <b>{row.discoveryScore}</b>
                             <small>Trend&nbsp;{row.trendScore} <span>Quality&nbsp;{row.qualityScore ?? '—'}</span></small>
                         </span>
-                        <span className={styles.move} data-direction={direction(row.momentum3MonthPercent)}><small>3M </small>{signedPercent(row.momentum3MonthPercent)}</span>
-                        <span className={styles.move} data-direction={direction(row.momentum6MonthPercent)}><small>6M </small>{signedPercent(row.momentum6MonthPercent)}</span>
+                        <span className={styles.move} data-direction={direction(row.momentum3MonthPercent)}><small>3M </small>{isV9 && !hasDiscoveryTrend(row.momentum3MonthPercent, row.momentum3MonthAvailable) ? <span aria-label="3M trend unavailable" title="Trend unavailable">—</span> : signedPercent(row.momentum3MonthPercent)}</span>
+                        <span className={styles.move} data-direction={direction(row.momentum6MonthPercent)}><small>6M </small>{isV9 && !hasDiscoveryTrend(row.momentum6MonthPercent, row.momentum6MonthAvailable) ? <span aria-label="6M trend unavailable" title="Trend unavailable">—</span> : signedPercent(row.momentum6MonthPercent)}</span>
                         <span className={styles.risk} data-risk={row.risk}>{row.risk} risk</span>
                     </button>
                 );
@@ -161,7 +166,10 @@ export function ResearchEarlyTrendsV8({
                             className={styles.peekBtn}
                             data-testid={`discover-peek-${row.symbol}`}
                             aria-label={`Quick peek ${row.symbol}`}
-                            onClick={() => { setSaveError(''); setPeekSymbol(row.symbol); }}
+                            onClick={() => {
+                                setSaveError('');
+                                setPeek({ row, history: discoveryCandidateRankHistory(data.rankHistory, 'earlyCandidates', row.symbol, filters, savedSet) });
+                            }}
                         >
                             Peek
                         </button>
@@ -172,6 +180,7 @@ export function ResearchEarlyTrendsV8({
         {isV9 && (
             <V9DiscoverQuickPeekDrawer
                 row={peekRow}
+                history={peek?.history ?? []}
                 isSaved={peekRow ? savedSet.has(peekRow.symbol.trim().toUpperCase()) : false}
                 saving={peekRow ? savingSymbol === peekRow.symbol : false}
                 saveError={saveError}
