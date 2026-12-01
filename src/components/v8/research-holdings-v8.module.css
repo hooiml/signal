@@ -27,6 +27,19 @@
 .earningsCurrencies a { text-decoration: underline; text-underline-offset: 3px; }
 .earningsCurrencies summary { cursor: pointer; }
 .earningsCurrencies ul { padding-left: 18px; color: var(--muted); }
+.coverageCount { color: var(--muted); font-weight: 400; }
+.groupBy { display: flex; gap: 18px; margin: 18px 0 0; padding: 0; border: 0; }
+.groupBy legend { font-weight: 600; font-size: var(--text-sm); }
+.groupBy label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: var(--text-sm); cursor: pointer; }
+.stockGroups { border: 1px solid var(--line); border-radius: 10px; font-size: var(--text-sm); }
+.stockGroups details + details { border-top: 1px solid var(--line); }
+.stockGroups summary { padding: 12px; cursor: pointer; overflow-wrap: anywhere; }
+.stockGroups summary span { display: inline-block; margin-inline-start: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stockGroups table { width: 100%; border-collapse: collapse; background: var(--surface-subtle); }
+.stockGroups th, .stockGroups td { padding: 8px 12px; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.stockGroups th:first-child { text-align: left; }
+.stockGroups thead th { color: var(--muted); font-size: var(--text-xs); }
+.stockGroups summary:focus-visible, .groupBy input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .tableWrap { max-width: 100%; margin-top: 16px; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .tableWrap:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .tableWrap table { width: 100%; min-width: 560px; border-collapse: collapse; text-align: left; font-size: var(--text-sm); }

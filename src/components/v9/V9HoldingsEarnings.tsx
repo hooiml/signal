@@ -123,7 +123,9 @@ export function V9HoldingsEarnings({ records, rows, summaries, href }: {
             const percent = denominator > 0 ? reportingValue / denominator * 100 : 0;
             const share = percent > 0 && percent < 0.1 ? '<0.1%' : `${percent.toFixed(1)}%`;
             return <div key={summary.currency}>
-                <h4>{summary.currency} · {hasShare ? `${share} of priced holdings with listed earnings` : 'Share unavailable'}</h4>
+                <h4>{summary.currency} · {hasShare ? `${share} of priced holdings with listed earnings` : 'Share unavailable'}
+                    {ready && <span className={styles.coverageCount}> · {gaps.size} {gaps.size === 1 ? 'listing' : 'listings'} missing earnings coverage</span>}
+                </h4>
                 <p>{hasShare ? `${money(reportingValue, summary.currency)} reporting / ` : ''}{money(denominator, summary.currency)} in priced holdings · cash excluded</p>
                 {summary.missingMarketValues > 0 && <p>Missing prices exclude {summary.missingMarketValues} {summary.missingMarketValues === 1 ? 'position' : 'positions'} from the calculation.</p>}
                 {ready && [...reporting.values()].sort((a, b) => a.event.sourceDate.localeCompare(b.event.sourceDate) || a.event.symbol.localeCompare(b.event.symbol)).map(({ event, name, priced }) =>

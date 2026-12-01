@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { buildPortfolioActualSummary, portfolioActualWeightPercent, reconcilePortfolioHoldings } from '@/lib/portfolio/holdings';
+import { buildPortfolioActualSummary, portfolioActualWeightPercent, reconcilePortfolioHoldings, type PortfolioReconciledHolding } from '@/lib/portfolio/holdings';
 import {
     loadPortfolioHoldingsSnapshot,
     PORTFOLIO_HOLDINGS_CHANGE_EVENT,
@@ -48,6 +48,7 @@ export function ResearchHoldingsV8({
         ? <Link className={styles.action} href={v9Href('portfolio', { tab: 'manage' })}>Import or update holdings</Link>
         : <a className={styles.action} href={importHref} target="_blank" rel="noreferrer">Import or update holdings</a>;
     const [state, setState] = useState<HoldingsState>({ status: 'loading' });
+    const [groupBy, setGroupBy] = useState<'account' | 'stock'>('account');
     useEffect(() => {
         const refresh = () => setState(loadPortfolioHoldingsSnapshot());
         refresh();
@@ -140,7 +141,13 @@ export function ResearchHoldingsV8({
             </div> : null}
             {v9Href && snapshot.holdings.length > 0 && <V9HoldingsEarnings
                 records={records} rows={reconciled} summaries={summaries} href={v9Href} />}
-            {snapshot.holdings.length ? <div className={styles.tableWrap} role="region" aria-label="Imported holdings table" tabIndex={0}>
+            {v9Href && snapshot.holdings.length > 0 && <fieldset className={styles.groupBy}>
+                <legend>Group holdings</legend>
+                <label><input type="radio" name="group-holdings" checked={groupBy === 'account'} onChange={() => setGroupBy('account')} /> By account</label>
+                <label><input type="radio" name="group-holdings" checked={groupBy === 'stock'} onChange={() => setGroupBy('stock')} /> By stock</label>
+            </fieldset>}
+            {v9Href && groupBy === 'stock' && snapshot.holdings.length > 0 ? <HoldingsByStock rows={reconciled} /> :
+            snapshot.holdings.length ? <div className={styles.tableWrap} role="region" aria-label="Imported holdings table" tabIndex={0}>
                 <table>
                     <caption className={styles.visuallyHidden}>{livePricing && hasAnyPriced ? 'Imported holdings with live market values' : 'Imported holdings at cost'}</caption>
                     <thead><tr><th>Account</th><th>Stock</th><th className={styles.num}>Quantity</th><th className={styles.num}>Average cost</th><th className={styles.num}>Cost basis</th>{livePricing ? <><th className={styles.num}>Price</th><th className={styles.num}>Market value</th><th className={styles.num}>Weight</th></> : null}{perRowSource ? <th>Source</th> : null}</tr></thead>
@@ -174,5 +181,41 @@ export function ResearchHoldingsV8({
                 </li>)}</ul>
             </div> : null}
         </> : null}
+    </section>;
+}
+
+function HoldingsByStock({ rows }: { readonly rows: readonly PortfolioReconciledHolding[] }) {
+    const groups = new Map<string, PortfolioReconciledHolding[]>();
+    for (const row of rows) {
+        const { market, symbol, currency } = row.holding;
+        const key = `${market}:${symbol} · ${currency}`;
+        const group = groups.get(key);
+        if (group) group.push(row);
+        else groups.set(key, [row]);
+    }
+    return <section className={styles.stockGroups} aria-label="Holdings by stock">
+        {[...groups].map(([listing, positions]) => {
+            const { currency } = positions[0].holding;
+            const quantity = positions.reduce((sum, row) => sum + row.holding.quantity, 0);
+            const missing = positions.filter(row => row.marketValue === null).length;
+            const pricedValue = positions.reduce((sum, row) => sum + (row.marketValue ?? 0), 0);
+            return <details key={listing}>
+                <summary>
+                    <strong>{listing}</strong>
+                    <span>{quantity.toLocaleString('en', { maximumSignificantDigits: 16 })} {quantity === 1 ? 'share' : 'shares'}</span>
+                    <span>{missing === positions.length ? 'Price unavailable' : `${formatMoney(pricedValue, currency)} priced value`}</span>
+                    {missing > 0 && missing < positions.length && <span>{missing} unpriced</span>}
+                </summary>
+                <table>
+                    <caption className={styles.visuallyHidden}>Accounts holding {listing}</caption>
+                    <thead><tr><th scope="col">Account</th><th scope="col">Quantity</th><th scope="col">Priced value</th></tr></thead>
+                    <tbody>{positions.map(({ holding, marketValue }) => <tr key={holding.accountLabel}>
+                        <th scope="row">{holding.accountLabel}</th>
+                        <td>{holding.quantity}</td>
+                        <td>{marketValue === null ? 'Price unavailable' : formatMoney(marketValue, currency)}</td>
+                    </tr>)}</tbody>
+                </table>
+            </details>;
+        })}
     </section>;
 }
