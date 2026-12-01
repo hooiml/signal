@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { buildResearchOutcomeAnalytics, type ResearchOutcomeGroup } from '@/lib/research/outcome-analytics';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
@@ -55,11 +55,12 @@ const OutcomeTable = ({ title, rows, theme }: {
     );
 };
 
-export const ResearchOutcomeAnalyticsV6 = ({ records, theme, onOpen, reviewHref }: {
+export const ResearchOutcomeAnalyticsV6 = ({ records, theme, onOpen, reviewHref, children }: {
     readonly records: readonly ResearchRecord[];
     readonly theme: ResearchThemeV6;
     readonly onOpen: (symbol: string, market: ResearchMarket) => void;
     readonly reviewHref?: (symbol: string, market: ResearchMarket) => string;
+    readonly children?: ReactNode;
 }) => {
     const [breakdown, setBreakdown] = useState<'decision' | 'confidence' | 'market'>('decision');
     const analytics = useMemo(() => buildResearchOutcomeAnalytics(records), [records]);
@@ -96,6 +97,8 @@ export const ResearchOutcomeAnalyticsV6 = ({ records, theme, onOpen, reviewHref 
                     </div>
                 ))}
             </dl>
+
+            {children}
 
             {analytics.linkedDecisions === 0 ? (
                 <div className={'mt-5 rounded-lg border p-8 text-center ' + styles.panel}>

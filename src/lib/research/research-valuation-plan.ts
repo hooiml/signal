@@ -29,8 +29,11 @@ export type ResearchValuationPlanResult = {
     readonly impliedEpsCagrPct: number | null;
 };
 
+const growthLimits = { min: -50, max: 100 };
+const terminalPeLimits = { min: 1, max: 100 };
+
 const finiteRange = (value: unknown, label: string, min: number, max: number) => {
-    const number = Number(value);
+    const number = typeof value === 'number' || (typeof value === 'string' && value.trim() !== '') ? Number(value) : NaN;
     if (!Number.isFinite(number) || number < min || number > max) throw new Error(`${label} must be between ${min} and ${max}.`);
     return number;
 };
@@ -75,8 +78,8 @@ export const parseResearchValuationPlan = (input: unknown): ResearchValuationPla
             id: ids[index],
             label: labels[index],
             currentEps: currentEps ?? 1,
-            epsCagrPct: finiteRange(scenario.epsCagrPct, `${labels[index]} EPS CAGR`, -50, 100),
-            terminalPe: finiteRange(scenario.terminalPe, `${labels[index]} terminal P/E`, 1, 100),
+            epsCagrPct: finiteRange(scenario.epsCagrPct, `${labels[index]} EPS CAGR`, growthLimits.min, growthLimits.max),
+            terminalPe: finiteRange(scenario.terminalPe, `${labels[index]} terminal P/E`, terminalPeLimits.min, terminalPeLimits.max),
             years,
             annualDiscountRatePct,
         };
@@ -84,11 +87,27 @@ export const parseResearchValuationPlan = (input: unknown): ResearchValuationPla
     return { ticker, currentEps, years, annualDiscountRatePct, scenarios, updatedAt: timestamp(raw.updatedAt) };
 };
 
+export const researchValuationSensitivity = (result: ResearchValuationPlanResult | null, caseId: string) => {
+    const scenario = result?.plan.scenarios.find(item => item.id === caseId);
+    if (!scenario || result?.plan.currentEps == null) return null;
+
+    const terminalPes = [scenario.terminalPe - 2, scenario.terminalPe, scenario.terminalPe + 2];
+    const growthRates = [scenario.epsCagrPct - 2, scenario.epsCagrPct, scenario.epsCagrPct + 2];
+    const rows = growthRates.map(epsCagrPct => ({
+        epsCagrPct,
+        values: terminalPes.map(terminalPe => {
+            if (epsCagrPct < growthLimits.min || epsCagrPct > growthLimits.max ||
+                terminalPe < terminalPeLimits.min || terminalPe > terminalPeLimits.max) return null;
+            return calculateResearchMemoryValuation({ ...scenario, epsCagrPct, terminalPe }).presentValue;
+        }),
+    }));
+    return { label: scenario.label, terminalPes, rows };
+};
+
 export const evaluateResearchValuationPlan = (planInput: ResearchValuationPlan, marketPrice: number | null): ResearchValuationPlanResult => {
     const plan = parseResearchValuationPlan(planInput);
     if (plan.currentEps === null) return { plan, scenarioResults: [], impliedEpsCagrPct: null };
-    const scenarios = plan.scenarios.map((scenario) => ({ ...scenario, currentEps: plan.currentEps as number, years: plan.years, annualDiscountRatePct: plan.annualDiscountRatePct }));
-    const scenarioResults = scenarios.map((scenario) => {
+    const scenarioResults = plan.scenarios.map((scenario) => {
         const result = calculateResearchMemoryValuation(scenario);
         const gapPct = marketPrice && marketPrice > 0 ? calculateResearchMemoryValuationGap(marketPrice, result.presentValue).pctOfMarketPrice : null;
         return {
@@ -101,7 +120,7 @@ export const evaluateResearchValuationPlan = (planInput: ResearchValuationPlan, 
             gapPct,
         };
     });
-    const base = scenarios.find((scenario) => scenario.id === 'base') ?? scenarios[1];
+    const base = plan.scenarios.find((scenario) => scenario.id === 'base') ?? plan.scenarios[1];
     const impliedEpsCagrPct = marketPrice && marketPrice > 0
         ? calculateResearchMemoryImpliedEpsGrowth({
             marketPrice,

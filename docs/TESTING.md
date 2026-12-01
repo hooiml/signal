@@ -21,6 +21,12 @@ Results and restore screenshots are written to `.tmp/v9-pr7/`. For a focused rer
 append a scenario name (`citation-owner`, `citation-guest`, `peers`, `insights`,
 `backup`, `owner-preview` or `guest-export`).
 
+PR-13 extends the `insights` scenario with a saved decision timeline. Select a
+dated decision and check its original reasoning, linked review edits and price
+returns at all three widths. The comparison uses stock and benchmark closing
+prices on both UTC dates (VOO for US listings and FBM KLCI for MY). Missing
+history, a missing close and a decision awaiting review have explicit gaps.
+
 The `peers` scenario also compares operating margins over the three calendar years
 ending with the newest fiscal year end in either listing's annual history. At all
 three widths it checks exact fiscal dates, positive, negative and flat year-on-year
@@ -83,6 +89,11 @@ unknown membership, partial coverage, changed universes and active filters.
 Run `node scripts/v9-pr4-discover-qa.mjs` against the local production server
 using `SIGNAL_QA_URL`. At 1280, 768 and 375 pixels, open Scan changes, check
 the two UTC scan times and rank columns, then change filters and switch lists.
+
+For PR-15 Research valuation sensitivity, the research harness checks the nine
+present values, exact agreement with each scenario, missing inputs and model limits.
+Run `node scripts/v9-enhancements-qa.mjs` against the local production server
+via `SIGNAL_QA_URL` for case selection, responsive table layout and read-only exploration.
 
 For V9 workspace changes, run `node scripts/v9-workspace-qa.mjs` against the local
 production server at `SIGNAL_QA_URL` (default `http://127.0.0.1:3000`). It exercises
