@@ -2,6 +2,7 @@
 
 import { useCallback, useContext, useMemo, useState } from 'react';
 import { V9DiscoverQuickPeekDrawer } from '@/components/v9/V9DiscoverQuickPeekDrawer';
+import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import {
     defaultDiscoveryFilterState,
@@ -42,8 +43,8 @@ export function ResearchEarlyTrendsV8({
         [savedSymbols],
     );
 
-    const rows = useMemo(() => data?.emergingCandidates ?? [], [data]);
-    const sectors = useMemo(() => extractDiscoverySectors(rows), [rows]);
+    const rows = useMemo(() => (data?.emergingCandidates ?? []).map((row, index) => ({ ...row, rank: index + 1 })), [data]);
+    const sectors = useMemo(() => extractDiscoverySectors([...rows, ...(data?.scanComparison?.earlyCandidates ?? [])]), [rows, data]);
 
     const closePeek = useCallback(() => {
         setPeekSymbol(null);
@@ -114,6 +115,7 @@ export function ResearchEarlyTrendsV8({
                 )}
             </div>
         )}
+        {isV9 && <DiscoveryScanChanges data={data} list="earlyCandidates" rows={rows} filters={filters} savedSymbols={savedSet} />}
         {filteredRows.length === 0 ? (
             <p className={styles.meta}>
                 {rows.length === 0
@@ -122,12 +124,12 @@ export function ResearchEarlyTrendsV8({
             </p>
         ) : <ol className={styles.list} data-testid="research-early-trends" data-v9-peek={isV9 ? 'true' : undefined}>
             <li className={`${styles.head} ${styles.earlyRow}`} aria-hidden="true"><span>#</span><span>Stock</span><span>Stage</span><span>Score</span><span className={styles.num}>3M</span><span className={styles.num}>6M</span><span>Risk</span>{isV9 && <span />}</li>
-            {filteredRows.map((row, index) => {
+            {filteredRows.map(row => {
                 const isSaved = savedSet.has(row.symbol.trim().toUpperCase());
                 const badges = isV9 ? formatDiscoveryBadges(row) : [];
                 const rowButton = (
                     <button type="button" className={styles.earlyRow} onClick={() => onSelect(row.symbol)} aria-label={`Read ${row.symbol}, ${row.name}, ${stageLabel(row).toLowerCase()} trend`} aria-description={badges.length > 0 ? badges.map(({ label }) => label).join(', ') : undefined}>
-                        <span className={styles.rank}>{index + 1}</span>
+                        <span className={styles.rank}>{row.rank}</span>
                         <span className={styles.name}>
                             <span className={styles.titleLine}>
                                 <b>{row.symbol}</b>

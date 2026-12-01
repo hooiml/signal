@@ -5,7 +5,7 @@ import {
     filterDiscoveryRows,
     formatDiscoveryBadges,
 } from '../../src/lib/research/discover-v9';
-import { calculateHistorySignals, encodeDiscoverySnapshot, parseDiscoverySnapshot } from '../../src/lib/research/discovery-history';
+import { calculateHistorySignals, encodeDiscoverySnapshot, parseDiscoverySnapshot, selectDiscoveryScanComparison, type DiscoveryScanMetadata } from '../../src/lib/research/discovery-history';
 import {
     addPickerPreset,
     parsePickerPresets,
@@ -120,6 +120,71 @@ const malformed = parseDiscoverySnapshot(previousTime, [{ kind: 'ranked-list-his
 const olderOmission = parseDiscoverySnapshot('2026-11-29T08:00:00.000Z', encodeDiscoverySnapshot([nvda], [nvda], ['MSFT', 'NVDA']));
 assert.equal(signalsFor([olderOmission, malformed]).isNewToRankedList, false, 'unusable latest list cannot be replaced by an older absence');
 assert.equal(signalsFor([{ ...measuredEmpty, generatedAt: currentTime }]).isNewToRankedList, false, 'the current observation cannot serve as its own comparator');
+
+const scanScope = { market: 'US', universe: ['MSFT', 'NVDA', 'AAPL'], rankingVersion: '1' } as const;
+const fullScan = { scope: scanScope, coveredSymbols: scanScope.universe } satisfies DiscoveryScanMetadata;
+const rankedMsft = { ...msft, sector: 'Technology', risk: 'low' } as const;
+const rankedNvda = { ...nvda, sector: 'Semiconductors', risk: 'moderate' } as const;
+const scopedSnapshot = (generatedAt: string, scope: DiscoveryScanMetadata['scope'] = scanScope) =>
+    parseDiscoverySnapshot(generatedAt, JSON.parse(JSON.stringify(encodeDiscoverySnapshot(
+        [rankedMsft, rankedNvda], [rankedNvda], scanScope.universe, { ...fullScan, scope },
+    ))));
+
+const scopedPrevious = scopedSnapshot(previousTime);
+assert.deepEqual(selectDiscoveryScanComparison(currentTime, fullScan, [
+    { ...scopedPrevious, generatedAt: '2026-11-29T08:00:00.000Z' },
+    scopedSnapshot('2026-11-29T09:10:00.000Z', { ...scanScope, market: 'MY' }),
+    scopedPrevious,
+    scopedSnapshot('2026-11-29T09:20:00.000Z', { ...scanScope, universe: ['MSFT', 'NVDA', 'AMZN'] }),
+    scopedSnapshot('2026-11-29T09:30:00.000Z', { ...scanScope, universe: ['NVDA', 'MSFT', 'AAPL'] }),
+    scopedSnapshot('2026-11-29T09:40:00.000Z', { ...scanScope, rankingVersion: '2' }),
+    { ...previous, generatedAt: '2026-11-29T09:50:00.000Z' },
+    scopedSnapshot(currentTime),
+    scopedSnapshot('2026-11-29T11:00:00.000Z'),
+    scopedSnapshot('invalid date'),
+]), {
+    previousGeneratedAt: previousTime,
+    candidates: [
+        { symbol: 'MSFT', rank: 1, sector: 'Technology', risk: 'low' },
+        { symbol: 'NVDA', rank: 2, sector: 'Semiconductors', risk: 'moderate' },
+    ],
+    earlyCandidates: [{ symbol: 'NVDA', rank: 1, sector: 'Semiconductors', risk: 'moderate' }],
+    previousScannedSymbols: scanScope.universe,
+    currentScannedSymbols: scanScope.universe,
+    partialCoverage: false,
+}, 'only the latest earlier scan with the same market, ordered universe and ranking rules qualifies');
+
+assert.equal(selectDiscoveryScanComparison(currentTime, fullScan, []), null, 'first scan');
+assert.equal(selectDiscoveryScanComparison(currentTime, fullScan, [legacy, previous]), null, 'legacy history has unknown scope');
+
+const partialPrevious = parseDiscoverySnapshot(previousTime, encodeDiscoverySnapshot(
+    [rankedMsft], [], ['MSFT', 'NVDA'], { ...fullScan, coveredSymbols: ['MSFT'] },
+));
+const partialComparison = selectDiscoveryScanComparison(currentTime, { ...fullScan, coveredSymbols: ['MSFT', 'NVDA'] }, [partialPrevious]);
+assert.deepEqual(partialComparison?.previousScannedSymbols, ['MSFT'], 'exclude both missing quotes and missing ranking inputs from absence evidence');
+assert.deepEqual(partialComparison?.currentScannedSymbols, ['MSFT', 'NVDA']);
+assert.deepEqual(partialComparison?.earlyCandidates, [], 'an observed empty list is distinct from unknown list membership');
+assert.equal(partialComparison?.partialCoverage, true);
+assert.equal(calculateHistorySignals('NVDA', 80, 1, currentTime, [partialPrevious]).isNewToRankedList, true, 'legacy badges still use quote coverage');
+
+const damagedTime = '2026-11-29T09:55:00.000Z';
+const damaged = parseDiscoverySnapshot(damagedTime, [
+    { ...rankedMsft, rank: 1, risk: null },
+    { kind: 'ranked-list-history', earlyCandidates: [{ ...rankedNvda, rank: 1 }], scannedSymbols: scanScope.universe, scan: fullScan },
+]);
+const damagedComparison = selectDiscoveryScanComparison(currentTime, fullScan, [damaged, scopedPrevious]);
+assert.equal(damagedComparison?.previousGeneratedAt, damagedTime, 'do not go back further when the prior same-scope list is unusable');
+assert.equal(damagedComparison?.candidates, null, 'missing filter evidence prevents a membership comparison for that list');
+assert.deepEqual(damagedComparison?.earlyCandidates, [{ symbol: 'NVDA', rank: 1, sector: 'Semiconductors', risk: 'moderate' }]);
+
+const invalidCoverage = parseDiscoverySnapshot(previousTime, [
+    { ...rankedMsft, rank: 1 },
+    { kind: 'ranked-list-history', earlyCandidates: [], scannedSymbols: ['MSFT'], scan: fullScan },
+]);
+const unknownCoverageComparison = selectDiscoveryScanComparison(currentTime, fullScan, [invalidCoverage]);
+assert.deepEqual(unknownCoverageComparison?.previousScannedSymbols, [], 'inconsistent coverage cannot establish earlier absence');
+assert.equal(unknownCoverageComparison?.partialCoverage, true);
+assert.equal(unknownCoverageComparison?.candidates?.[0]?.symbol, 'MSFT', 'the positive observation still has a recorded rank');
 
 // 2. Sector extraction and row filtering
 const rows = [

@@ -2,6 +2,7 @@
 
 import { useCallback, useContext, useMemo, useState } from 'react';
 import { V9DiscoverQuickPeekDrawer } from '@/components/v9/V9DiscoverQuickPeekDrawer';
+import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import {
     defaultDiscoveryFilterState,
@@ -63,8 +64,8 @@ export function ResearchTrendingV8({
     }, [data]);
 
     const sectors = useMemo(
-        () => extractDiscoverySectors(allRows.map(item => item.row)),
-        [allRows],
+        () => extractDiscoverySectors([...allRows.map(item => item.row), ...(data?.scanComparison?.candidates ?? [])]),
+        [allRows, data],
     );
 
     const closePeek = useCallback(() => {
@@ -139,6 +140,8 @@ export function ResearchTrendingV8({
                 )}
             </div>
         )}
+        {isV9 && <DiscoveryScanChanges data={data} list="candidates"
+            rows={allRows.map(({ row, rank }) => ({ ...row, rank }))} filters={filters} savedSymbols={savedSet} />}
         {filteredPool.length === 0 ? (
             <p className={styles.meta}>
                 {allRows.length === 0

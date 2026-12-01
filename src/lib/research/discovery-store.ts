@@ -1,5 +1,5 @@
 import { sql } from '@/lib/db';
-import { encodeDiscoverySnapshot, parseDiscoverySnapshot, type DiscoveryHistorySnapshot } from './discovery-history';
+import { encodeDiscoverySnapshot, parseDiscoverySnapshot, type DiscoveryHistorySnapshot, type DiscoveryScanMetadata } from './discovery-history';
 import type { QualityDiscoveryResult } from '../types/research-discovery';
 
 const ensureTable = async () => {
@@ -34,10 +34,11 @@ export const saveDiscoverySnapshot = async (
     candidates: readonly QualityDiscoveryResult[],
     earlyCandidates: readonly QualityDiscoveryResult[],
     scannedSymbols: readonly string[],
+    scan: DiscoveryScanMetadata,
 ) => {
     const snapshotHour = new Date(generatedAt);
     snapshotHour.setUTCMinutes(0, 0, 0);
-    const stored = encodeDiscoverySnapshot(candidates, earlyCandidates, scannedSymbols);
+    const stored = encodeDiscoverySnapshot(candidates, earlyCandidates, scannedSymbols, scan);
     await ensureTable();
     await sql`
         INSERT INTO discovery_snapshots (snapshot_hour, generated_at, candidates)
