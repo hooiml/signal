@@ -2,43 +2,11 @@
 
 import { useState } from 'react';
 import { buildResearchDecisionPacket, type ResearchDecisionPacket } from '@/lib/research/decision-packet';
-import { parseMarketReplayIndex, parseMarketReplaySnapshot, type MarketReplaySnapshot } from '@/lib/types/market-replay';
+import { downloadDecisionPacket, fetchLatestMarketContext, openDecisionPacketPrintView } from '@/lib/research/decision-packet-client';
+import type { MarketReplaySnapshot } from '@/lib/types/market-replay';
 import type { ResearchRecord } from '@/lib/types/research';
 import { trackProductAnalyticsEvent } from '@/lib/product-analytics-client';
 import { getThemeV6, type ResearchThemeV6 } from './research-v6';
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const fetchLatestMarketContext = async (market: ResearchRecord['market']): Promise<MarketReplaySnapshot | null> => {
-    const query = `market=${market}&mode=standard&enableSocial=true`;
-    const indexResponse = await fetch(`/api/signals/replay?${query}`);
-    const indexPayload: unknown = await indexResponse.json();
-    if (!indexResponse.ok) throw new Error(isRecord(indexPayload) && typeof indexPayload.error === 'string' ? indexPayload.error : 'Market snapshot index unavailable.');
-    const index = parseMarketReplayIndex(indexPayload);
-    const latest = index.summaries.find((summary) => summary.hasFullEvidence);
-    if (!latest) return null;
-    const detailResponse = await fetch(`/api/signals/replay?${query}&date=${latest.date}`);
-    const detailPayload: unknown = await detailResponse.json();
-    if (!detailResponse.ok) throw new Error(isRecord(detailPayload) && typeof detailPayload.error === 'string' ? detailPayload.error : 'Market snapshot unavailable.');
-    return parseMarketReplaySnapshot(detailPayload);
-};
-
-const escapeHtml = (value: string): string => value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-
-const printHtml = (packet: ResearchDecisionPacket): string => `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(packet.title)}</title>
-<style>
-body{font:14px/1.55 system-ui,sans-serif;color:#172033;max-width:900px;margin:32px auto;padding:0 24px}
-button{padding:10px 14px;border:1px solid #172033;border-radius:6px;background:#fff;font-weight:700}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,monospace}
-@media print{button{display:none}body{margin:0;max-width:none;padding:0}}
-</style></head><body><button type="button" onclick="window.print()">Print / Save as PDF</button><pre>${escapeHtml(packet.markdown)}</pre></body></html>`;
 
 export const ResearchDecisionPacketV6 = ({ records, recordsLoadState, theme }: {
     readonly records: readonly ResearchRecord[];
@@ -59,7 +27,7 @@ export const ResearchDecisionPacketV6 = ({ records, recordsLoadState, theme }: {
         setContextWarning(null);
         let marketContext: MarketReplaySnapshot | null = null;
         try {
-            marketContext = await fetchLatestMarketContext(selectedRecord.market);
+            marketContext = await fetchLatestMarketContext({ market: selectedRecord.market, mode: 'standard', enableSocial: true });
             if (!marketContext) setContextWarning('No full observed market snapshot was available; the packet records that limitation.');
         } catch (error) {
             setContextWarning(`${error instanceof Error ? error.message : 'Market context unavailable.'} The packet was generated without market context.`);
@@ -74,12 +42,7 @@ export const ResearchDecisionPacketV6 = ({ records, recordsLoadState, theme }: {
 
     const download = () => {
         if (!packet) return;
-        const url = URL.createObjectURL(new Blob([packet.markdown], { type: 'text/markdown;charset=utf-8' }));
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = packet.filename;
-        anchor.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 0);
+        downloadDecisionPacket(packet);
         trackProductAnalyticsEvent({
             name: 'packet_exported',
             surface: 'research',
@@ -90,9 +53,7 @@ export const ResearchDecisionPacketV6 = ({ records, recordsLoadState, theme }: {
 
     const openPrintView = () => {
         if (!packet) return;
-        const url = URL.createObjectURL(new Blob([printHtml(packet)], { type: 'text/html;charset=utf-8' }));
-        window.open(url, '_blank', 'noopener,noreferrer');
-        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        openDecisionPacketPrintView(packet);
         trackProductAnalyticsEvent({
             name: 'packet_exported',
             surface: 'research',

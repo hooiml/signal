@@ -1,28 +1,50 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { buildComparisonMetrics, type ComparisonMetrics } from '@/lib/research/comparison';
 import { buildPeerBenchmark } from '@/lib/research/peer-benchmark';
-import { parseResearchSnapshotResponse } from '@/lib/research/snapshot-input';
+import type { PeerClassificationCoverage, PeerSuggestionMatch } from '@/lib/research/peer-suggestions';
+import { toYahooSymbol } from '@/lib/research/yahoo-research';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
-import { readData, readPolicies } from './read-data';
+import { readResearchSnapshot } from './read-research-snapshot';
 import { MetricGlossary } from './MetricGlossary';
 import styles from './research-v8-modules.module.css';
 
 const maximumPeers = 5;
-const tickerPattern = /^[A-Z0-9.-]{1,15}$/;
+const tickerPattern = /^[A-Z0-9][A-Z0-9.-]{0,14}$/;
 const value = (number: number | null, suffix: string) => number === null ? '—' : `${number.toFixed(suffix === '%' ? 1 : 2)}${suffix}`;
 const trendRows: readonly (readonly [keyof ComparisonMetrics, string])[] = [['price', 'Price'], ['dailyChange', 'Daily change'], ['rsi', 'RSI (14)'], ['versusMa50', 'vs 50-day average'], ['versusMa200', 'vs 200-day average']];
 
 type Loaded = Record<string, ResearchSnapshot | 'loading' | 'error'>;
 
 // Peer benchmarking and side-by-side comparison for the open security; peers are any same-market tickers.
-export function ResearchPeersV8({ symbol, market, snapshot, saved, onOpen }: { symbol: string; market: ResearchMarket; snapshot: ResearchSnapshot | null; saved: readonly ResearchRecord[]; onOpen: (symbol: string, market: ResearchMarket) => void }) {
-    const suggestions = saved.filter(record => record.market === market && record.symbol !== symbol).map(record => record.symbol);
+export function ResearchPeersV8({ symbol, market, snapshot, saved, suggestions: ranked, defaultPeers, classificationCoverage, matches, overlaidPeers = [], overlayHref, onOpen }: {
+    symbol: string;
+    market: ResearchMarket;
+    snapshot: ResearchSnapshot | null;
+    saved: readonly ResearchRecord[];
+    suggestions?: readonly string[];
+    defaultPeers?: readonly string[];
+    classificationCoverage?: PeerClassificationCoverage;
+    matches?: ReadonlyMap<string, PeerSuggestionMatch>;
+    overlaidPeers?: readonly string[];
+    overlayHref?: (peer: string) => string;
+    onOpen: (symbol: string, market: ResearchMarket) => void;
+}) {
+    const suggestions = ranked ?? saved.filter(record => record.market === market && record.symbol !== symbol).map(record => record.symbol);
+    const suggestionsPending = classificationCoverage === 'checking';
+    const classificationNotice = classificationCoverage && {
+        checking: 'Finding industry and sector matches…',
+        ready: matches?.size ? '' : 'No saved industry or sector matches.',
+        partial: 'Industry or sector information is missing for some saved peers.',
+        'subject-unavailable': `Industry and sector information is unavailable for ${symbol}.`,
+        'peers-unavailable': 'Industry and sector information is unavailable for saved peers.',
+    }[classificationCoverage];
     // Until the user edits the set, the first saved same-market securities are the default peers (records can load after mount).
     const [chosen, setPeers] = useState<string[] | null>(null);
-    const peers = chosen ?? suggestions.slice(0, 3);
+    const peers = chosen ?? [...new Set([...overlaidPeers, ...(defaultPeers ?? suggestions)])].slice(0, 3);
     const [loaded, setLoaded] = useState<Loaded>({});
     const [input, setInput] = useState('');
     const [inputError, setInputError] = useState('');
@@ -35,19 +57,21 @@ export function ResearchPeersV8({ symbol, market, snapshot, saved, onOpen }: { s
         if (!requests.current || requests.current.signal.aborted) requests.current = new AbortController();
         const signal = requests.current.signal;
         const symbols = missing.split('|');
-        const timer = window.setTimeout(() => setLoaded(current => ({ ...current, ...Object.fromEntries(symbols.map(peer => [peer, 'loading' as const])) })), 0);
-        for (const peer of symbols) {
-            readData(`/api/research/symbol/${encodeURIComponent(peer)}?market=${market}&benchmark=defer`, signal, readPolicies.provider)
-                .then(parseResearchSnapshotResponse)
-                .then(next => setLoaded(current => ({ ...current, [peer]: next })))
-                .catch(() => { if (!signal.aborted) setLoaded(current => ({ ...current, [peer]: 'error' })); });
-        }
+        const timer = window.setTimeout(() => {
+            setLoaded(current => ({ ...current, ...Object.fromEntries(symbols.map(peer => [peer, 'loading' as const])) }));
+            for (const peer of symbols) {
+                readResearchSnapshot(peer, market, signal)
+                    .then(next => { if (!signal.aborted) setLoaded(current => ({ ...current, [peer]: next })); })
+                    .catch(() => { if (!signal.aborted) setLoaded(current => ({ ...current, [peer]: 'error' })); });
+            }
+        }, 0);
         return () => window.clearTimeout(timer);
     }, [missing, market]);
     function add(raw: string) {
         const next = raw.trim().toUpperCase();
         if (!tickerPattern.test(next)) { setInputError('Enter a ticker such as MSFT.'); return; }
-        if (next === symbol || peers.includes(next)) { setInputError(`${next} is already in the comparison.`); return; }
+        const identity = toYahooSymbol(next, market);
+        if ([symbol, ...peers].some(peer => toYahooSymbol(peer, market) === identity)) { setInputError(`${next} is already in the comparison.`); return; }
         if (peers.length >= maximumPeers) { setInputError(`Up to ${maximumPeers} peers. Remove one first.`); return; }
         setPeers([...peers, next]); setInput(''); setInputError('');
     }
@@ -65,10 +89,20 @@ export function ResearchPeersV8({ symbol, market, snapshot, saved, onOpen }: { s
     const loading = peers.some(peer => loaded[peer] === 'loading' || !loaded[peer]);
     return <section className={styles.module} aria-labelledby="peers-title" data-testid="research-peers">
         <div className={styles.heading}><div><span className={styles.eyebrow}>Relative evidence</span><h2 id="peers-title">{symbol} versus peers</h2></div><span className={styles.tag}>{peers.length}/{maximumPeers} peers</span></div>
-        <p className={styles.meta}>Pick up to {maximumPeers} {market} companies to compare. Suggestions come from your saved securities. Reporting periods and currencies can differ; peers never change your saved decision.</p>
+        <p className={styles.meta}>Pick up to {maximumPeers} {market} companies to compare. {!ranked && 'Suggestions come from your saved securities. '}Reporting periods and currencies can differ; peers never change your saved decision.</p>
+        {classificationNotice && <p role="status" className={styles.meta}>{classificationNotice}</p>}
         <div className={styles.chips} aria-label="Selected peers">
-            {peers.map(peer => <span key={peer} className={styles.chip} data-state={loaded[peer] === 'error' ? 'error' : 'selected'}><b>{peer}</b>{loaded[peer] === 'error' && <small>unavailable</small>}<button aria-label={`Remove ${peer}`} onClick={() => remove(peer)}>×</button></span>)}
-            {suggestions.filter(item => !peers.includes(item)).slice(0, 8).map(item => <button key={item} className={styles.suggestion} disabled={peers.length >= maximumPeers} onClick={() => add(item)}>+ {item}</button>)}
+            {peers.map(peer => <span key={peer} className={styles.chip} data-state={loaded[peer] === 'error' ? 'error' : 'selected'}>
+                <b>{peer}</b>{matches?.has(peer) && <small>{matches.get(peer)}</small>}{loaded[peer] === 'error' && <small>unavailable</small>}
+                {overlayHref && <Link className={styles.overlayAction} href={overlayHref(peer)} prefetch={false}
+                    aria-label={overlaidPeers.includes(peer) ? `Remove ${peer} chart overlay` : `Overlay ${peer} on chart`}>
+                    {overlaidPeers.includes(peer) ? 'Remove overlay' : 'Overlay on chart'}
+                </Link>}
+                <button aria-label={`Remove ${peer}`} onClick={() => remove(peer)}>×</button>
+            </span>)}
+            {suggestions.filter(item => !peers.includes(item)).slice(0, 8).map(item => <button key={item} className={styles.suggestion} disabled={peers.length >= maximumPeers} onClick={() => add(item)}>
+                + {item}{matches?.has(item) && <small>{matches.get(item)}</small>}
+            </button>)}
         </div>
         <form className={styles.addRow} onSubmit={event => { event.preventDefault(); add(input); }}>
             <label>Add a ticker<input value={input} onChange={event => { setInput(event.target.value); setInputError(''); }} placeholder={market === 'US' ? 'MSFT' : '1155'} maxLength={15} autoCapitalize="characters" /></label>
@@ -76,7 +110,7 @@ export function ResearchPeersV8({ symbol, market, snapshot, saved, onOpen }: { s
             {inputError && <p role="alert">{inputError}</p>}
         </form>
         {!snapshot ? <p role="status">Loading {symbol} data…</p>
-            : peers.length === 0 ? <p className={styles.empty}>Add a peer to compare growth, margins, balance sheet, valuation and trend.</p>
+            : peers.length === 0 ? (!suggestionsPending && <p className={styles.empty}>Add a peer to compare growth, margins, balance sheet, valuation and trend.</p>)
                 : <>
                     {loading && <p role="status" className={styles.meta}>Loading peer data…</p>}
                     {failed.length > 0 && <p role="status" className={styles.meta}>No data for {failed.join(', ')}. Check the ticker and market.</p>}

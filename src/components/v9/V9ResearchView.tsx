@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -14,20 +14,26 @@ import { ResearchEarningsTicket } from '@/components/v8/ResearchEarningsTicket';
 import { MetricGlossary, type GlossaryEntry } from '@/components/v8/MetricGlossary';
 import { FirstVisitCallout, useFirstVisit } from '@/components/v8/V8FirstVisit';
 import { ownerUnlockHref } from '@/lib/owner-access-client';
-import type { ResearchMarket, ResearchRecord, ResearchReviewSnapshot } from '@/lib/types/research';
+import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord, ResearchReviewSnapshot } from '@/lib/types/research';
+import type { SignalConfig } from '@/lib/signal-config';
 import type { ResearchChartPoint, ResearchSnapshot } from '@/lib/types/research-snapshot';
-import { parseResearchSnapshotResponse } from '@/lib/research/snapshot-input';
 import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { GuestWorkspaceConflictError } from '@/lib/research/guest-workspace';
 import { dueReviewReasons, savedReviewContext } from '@/lib/research/due-review';
 import { buildRebasedPeerOverlay } from '@/lib/research/peer-overlay';
+import { researchOverlaySymbols, type PeerSuggestionMatch } from '@/lib/research/peer-suggestions';
 import { priceSpanChange, researchPanelCoverage } from '@/lib/research/reading-display';
+import { isSecAccessionNumber } from '@/lib/research/sec-filing-selection';
+import { toYahooSymbol } from '@/lib/research/yahoo-research';
 import { useReviewDay } from '@/lib/research/use-review-day';
-import { readData, readPolicies } from '@/components/v8/read-data';
 import { readResearchChart } from '@/components/v8/read-research-chart';
+import { readResearchSnapshot } from '@/components/v8/read-research-snapshot';
+import { useV9PeerCharts, type PeerCharts } from './useV9PeerCharts';
+import { useV9PeerSuggestions } from './useV9PeerSuggestions';
 import { useV9OwnerResearch } from './useV9OwnerResearch';
 import type { V9GuestDrafts } from './useV9GuestDrafts';
 import { V9GuestResearchRecovery } from './V9GuestResearchRecovery';
+import { V9DecisionPacketExport } from './V9DecisionPacketExport';
 import { useV9ResearchBenchmark } from './useV9ResearchBenchmark';
 import type { V9ResearchDetail } from './V9ResearchDetails';
 import { V9AnnualFinancialsCard, V9EntryGuardrailCard } from './V9ResearchOverviewCards';
@@ -50,22 +56,34 @@ const V9_METRIC_GLOSSARY: Readonly<Record<'operatingMargin' | 'revenueGrowth', G
 
 type ChartRange = '1M' | '3M' | '1Y' | '5Y';
 const OverviewPanel = dynamic(() => import('@/components/v6/OverviewPanelV6').then(module => module.OverviewPanelV6));
-const EvidenceDocumentDiff = dynamic(() => import('@/components/v6/EvidenceDocumentDiffV6').then(module => module.EvidenceDocumentDiffV6));
+const FilingEvidence = dynamic(() => import('./V9FilingEvidence').then(module => module.V9FilingEvidence), {
+    loading: () => <p role="status">Loading cited evidence…</p>,
+});
 const StructuredTriggerEditor = dynamic(() => import('@/components/v6/StructuredTriggerEditorV6').then(module => module.StructuredTriggerEditorV6));
 const ResearchDetails = dynamic(() => import('./V9ResearchDetails').then(module => module.V9ResearchDetails), {
     loading: () => <p role="status">Loading research tools…</p>,
 });
+const ResearchCompare = dynamic(() => import('./V9ResearchCompare').then(module => module.V9ResearchCompare), {
+    loading: () => <p role="status">Loading stock comparison…</p>,
+});
 
-const readingPanels = [ ['overview', 'Overview'], ['technicals', 'Technicals'], ['financials', 'Financials & valuation'], ['filings', 'Filings'], ['peers', 'Peers'] ] as const;
+const readingPanels = [ ['overview', 'Overview'], ['technicals', 'Technicals'], ['financials', 'Financials & valuation'], ['filings', 'Filings'], ['peers', 'Peers'], ['compare', 'Compare'] ] as const;
 const ownerPanels = [ ['review', 'Review'], ['evidence', 'Cited evidence'], ['monitoring', 'Monitoring rules'] ] as const;
+const ownerPreview = {
+    review: 'Record your thesis and decisions, and schedule your next review.',
+    evidence: 'Save cited filings and excerpts alongside your research.',
+    monitoring: 'Set conditions to check when you scan your saved stocks for alerts.',
+};
 const panels = [...readingPanels.map(([id]) => id), 'valuation', 'sources', ...ownerPanels.map(([id]) => id)] as const;
 const detailPanels = ['technicals', 'financials', 'valuation', 'sources'] as const satisfies readonly V9ResearchDetail[];
 
-function V9ReviewPanel({ record, snapshot, theme, writer }: {
+function V9ReviewPanel({ record, snapshot, theme, writer, stagedEvidence, onClearStagedEvidence }: {
     record: ResearchRecord;
     snapshot: ResearchSnapshot | null;
     theme: ResearchThemeV6;
     writer: ReturnType<typeof useV9OwnerResearch>;
+    stagedEvidence: AcceptedResearchEvidence | null;
+    onClearStagedEvidence: () => void;
 }) {
     const [editing, setEditing] = useState(true);
     const benchmark = useV9ResearchBenchmark(snapshot, true);
@@ -74,8 +92,11 @@ function V9ReviewPanel({ record, snapshot, theme, writer }: {
     const ticker = snapshot ? applyResearchSnapshotV6(item, snapshot) : item;
     return <OverviewPanel ticker={ticker} action={getResearchActionV6(ticker)} theme={theme} record={record}
         benchmark={benchmark.loading ? null : comparison ?? null} observedCurrency={snapshot?.quote.currency ?? null}
-        startReview={editing} stagedEvidence={null} workflowTemplateId={null} saving={writer.saving}
-        saveError={writer.error} saveAccessIssue={writer.accessIssue} onReviewChange={setEditing}
+        startReview={editing} stagedEvidence={stagedEvidence} workflowTemplateId={null} saving={writer.saving}
+        saveError={writer.error} saveAccessIssue={writer.accessIssue} onReviewChange={next => {
+            setEditing(next);
+            if (!next && stagedEvidence) onClearStagedEvidence();
+        }}
         onSave={draft => writer.save(comparison?.baselineReturnPercent == null ? draft : {
             ...draft, decisionJournal: { ...draft.decisionJournal, benchmarkLabel: comparison.baselineName, benchmarkReturnPercent: comparison.baselineReturnPercent },
         })} />;
@@ -110,21 +131,27 @@ const PEER_COLORS = ['var(--caution-mark)', 'var(--subtle)'] as const;
 
 function PriceChart({
     symbol,
-    market,
     points,
     currency,
     range,
     reviewHistory,
     peerSuggestions,
+    peerMatches,
+    selectedPeers,
+    peerCharts,
+    onOverlayChange,
     onRangeChange,
 }: {
     readonly symbol: string;
-    readonly market: ResearchMarket;
     readonly points: readonly ResearchChartPoint[];
     readonly currency: string | null;
     readonly range: ChartRange;
     readonly reviewHistory?: readonly ResearchReviewSnapshot[];
     readonly peerSuggestions: readonly string[];
+    readonly peerMatches: ReadonlyMap<string, PeerSuggestionMatch>;
+    readonly selectedPeers: readonly string[];
+    readonly peerCharts: PeerCharts;
+    readonly onOverlayChange: (peers: readonly string[]) => void;
     readonly onRangeChange: (next: ChartRange) => void;
 }) {
     const gradId = `v9-price-grad-${useId().replace(/:/g, '')}`;
@@ -135,8 +162,6 @@ function PriceChart({
     const [spanEnd, setSpanEnd] = useState<number | null>(null);
     const [draggingPointer, setDraggingPointer] = useState<number | null>(null);
     const [activeReviewId, setActiveReviewId] = useState<string | null>(null);
-    const [selectedPeers, setSelectedPeers] = useState<readonly string[]>([]);
-    const [peerCharts, setPeerCharts] = useState<Record<string, readonly ResearchChartPoint[] | 'loading' | 'error'>>({});
 
     const sliced = useMemo(() => {
         if (!points.length) return [];
@@ -144,58 +169,18 @@ function PriceChart({
         return points.slice(-counts[range]);
     }, [points, range]);
 
-    const peerRequestsRef = useRef<AbortController | null>(null);
-    useEffect(() => () => peerRequestsRef.current?.abort(), []);
-    const missingPeersKey = selectedPeers.filter(peer => !peerCharts[`${market}:${peer}`]).join('|');
-
-    // Fetch overlaid peer histories strictly on demand without aborting on loading state transition.
-    useEffect(() => {
-        if (!missingPeersKey) return;
-        if (!peerRequestsRef.current || peerRequestsRef.current.signal.aborted) {
-            peerRequestsRef.current = new AbortController();
-        }
-        const abortSignal = peerRequestsRef.current.signal;
-        const toLoad = missingPeersKey.split('|');
-        const timer = window.setTimeout(() => {
-            setPeerCharts(current => ({
-                ...current,
-                ...Object.fromEntries(toLoad.map(peer => [`${market}:${peer}`, 'loading' as const])),
-            }));
-            for (const peer of toLoad) {
-                readResearchChart(peer, market, abortSignal)
-                    .then(chart => {
-                        if (!abortSignal.aborted) {
-                            setPeerCharts(current => ({ ...current, [`${market}:${peer}`]: chart.points }));
-                        }
-                    })
-                    .catch(() => {
-                        if (!abortSignal.aborted) {
-                            setPeerCharts(current => ({ ...current, [`${market}:${peer}`]: 'error' }));
-                        }
-                    });
-            }
-        }, 0);
-        return () => window.clearTimeout(timer);
-    }, [market, missingPeersKey]);
-
     const togglePeerOverlay = (peer: string) => {
-        const clean = peer.trim().toUpperCase();
-        if (!clean || clean === symbol.toUpperCase()) return;
-        setSelectedPeers(current => {
-            if (current.includes(clean)) return current.filter(item => item !== clean);
-            if (current.length >= 2) return [current[1], clean];
-            return [...current, clean];
-        });
-        setMeasureMode(false);
-        setSpanStart(null);
-        setSpanEnd(null);
+        onOverlayChange(selectedPeers.includes(peer)
+            ? selectedPeers.filter(item => item !== peer)
+            : [...selectedPeers.slice(-1), peer]);
+        clearMeasurement();
     };
 
     const overlayActive = selectedPeers.length > 0;
     const loadedPeerInputs = useMemo(() => selectedPeers.flatMap(peer => {
-        const entry = peerCharts[`${market}:${peer}`];
+        const entry = peerCharts[peer];
         return Array.isArray(entry) ? [{ symbol: peer, points: entry }] : [];
-    }), [market, peerCharts, selectedPeers]);
+    }), [peerCharts, selectedPeers]);
     const rebased = useMemo(
         () => (overlayActive ? buildRebasedPeerOverlay(sliced, loadedPeerInputs) : null),
         [loadedPeerInputs, overlayActive, sliced],
@@ -335,7 +320,7 @@ function PriceChart({
     };
 
     return (
-        <div className={styles.chartBox}>
+        <div id="research-price-chart" className={styles.chartBox}>
             <div className={styles.chartControls}>
                 <div className={styles.chartControlLeft}>
                     <V9SegmentedPill
@@ -405,13 +390,14 @@ function PriceChart({
                         {peerSuggestions.map(peer => {
                             const selectedIdx = selectedPeers.indexOf(peer);
                             const activePeer = selectedIdx !== -1;
-                            const status = peerCharts[`${market}:${peer}`];
+                            const status = peerCharts[peer];
                             return (
                                 <button
                                     key={peer}
                                     type="button"
                                     className={styles.peerChip}
                                     aria-pressed={activePeer}
+                                    title={peerMatches.get(peer)}
                                     onClick={() => togglePeerOverlay(peer)}
                                 >
                                     {activePeer && (
@@ -428,7 +414,7 @@ function PriceChart({
                             );
                         })}
                         {selectedPeers.length > 0 && (
-                            <button type="button" className={styles.peerClearBtn} onClick={() => setSelectedPeers([])}>
+                            <button type="button" className={styles.peerClearBtn} onClick={() => onOverlayChange([])}>
                                 Clear overlay
                             </button>
                         )}
@@ -700,6 +686,10 @@ export function V9ResearchView({
     workspace,
     guestDrafts,
     theme,
+    marketMode,
+    enableSocial,
+    stagedEvidence,
+    onClearStagedEvidence,
     onSelectStock,
     onSavedGuest,
     onSavedOwner,
@@ -710,6 +700,10 @@ export function V9ResearchView({
     readonly workspace: 'checking' | 'guest' | 'owner';
     readonly guestDrafts: V9GuestDrafts;
     readonly theme: ResearchThemeV6;
+    readonly marketMode: SignalConfig['mode'];
+    readonly enableSocial: boolean;
+    readonly stagedEvidence: AcceptedResearchEvidence | null;
+    readonly onClearStagedEvidence: () => void;
     readonly onSelectStock: (symbol: string, market: ResearchMarket) => void;
     readonly onSavedGuest: () => void;
     readonly onSavedOwner: (record: ResearchRecord) => void;
@@ -723,7 +717,15 @@ export function V9ResearchView({
     const panel = panels.find(id => id === searchParams.get('tab')) ?? 'overview';
     const detail = detailPanels.find(value => value === panel);
     const activeReadingPanel = panel === 'valuation' ? 'financials' : panel;
-    const panelHref = (tab: typeof panel) => v9Href('research', { ticker: symbol, market, ...(tab === 'overview' ? {} : { tab }), ...(showTour ? { tour: '1' } : {}) });
+    const overlayParam = searchParams.get('overlay');
+    const selectedPeers = useMemo(() => researchOverlaySymbols(overlayParam, market, symbol), [market, overlayParam, symbol]);
+    const panelHref = (tab: typeof panel, overlays = selectedPeers) => v9Href('research', {
+        ticker: symbol, market, ...(tab === 'overview' ? {} : { tab }), ...(showTour ? { tour: '1' } : {}),
+        ...(overlays.length ? { overlay: overlays.join(',') } : {}),
+    });
+    const filingParam = panel === 'evidence' && market === 'US' ? searchParams.get('filing') : null;
+    const filingAccession = isSecAccessionNumber(filingParam) ? filingParam : null;
+    const filingHref = (filing: string) => v9Href('research', { ticker: symbol, market, tab: 'evidence', filing });
     const [range, setRange] = useState<ChartRange>('3M');
     const [snapshot, setSnapshot] = useState<ResearchSnapshot | null>(null);
     const [extendedPoints, setExtendedPoints] = useState<readonly ResearchChartPoint[] | null>(null);
@@ -751,10 +753,8 @@ export function V9ResearchView({
 
     useEffect(() => {
         const controller = new AbortController();
-        readData(`/api/research/symbol/${encodeURIComponent(symbol)}?market=${market}&benchmark=defer`, controller.signal, readPolicies.provider)
-            .then(payload => parseResearchSnapshotResponse(payload))
+        readResearchSnapshot(symbol, market, controller.signal)
             .then(result => {
-                if (result.symbol !== symbol || result.market !== market) throw new Error('Security data did not match the request.');
                 if (controller.signal.aborted) return;
                 setSnapshot(result);
             })
@@ -836,10 +836,10 @@ export function V9ResearchView({
         } catch (cause) { setSaveError(cause instanceof Error ? cause.message : 'Could not discard this draft.'); }
     }
 
-    async function saveOwnerStock() {
-        if (!owner || savedRecord || !records || !snapshot) return;
+    async function saveOwnerStock(verifiedIssuer?: string) {
+        if (!owner || savedRecord || !records || (!snapshot && !verifiedIssuer)) return;
         const tourAtSave = showTour && ready && tour.progress?.state?.stage === 'save' ? tour.progress.state : null;
-        const saved = await writer.create({ symbol, market, companyName: snapshot.quote.name || symbol, saveOnly: true });
+        const saved = await writer.create({ symbol, market, companyName: snapshot?.quote.name || verifiedIssuer || symbol, saveOnly: true });
         if (saved && tourAtSave) await tour.advance(tourAtSave, 'complete');
     }
 
@@ -851,18 +851,20 @@ export function V9ResearchView({
         setAttempt(value => value + 1);
     }
 
-    const peerSuggestions = useMemo(() => {
-        const currentSym = symbol.toUpperCase();
-        const savedPeers = (records ?? [])
-            .filter(r => r.market === market && r.symbol.toUpperCase() !== currentSym)
-            .map(r => r.symbol.toUpperCase());
-        const fallbackPeers = market === 'MY' ? ['1155', '1295', '5347', 'KLCI'] : ['MSFT', 'NVDA', 'AAPL', 'VOO'];
-        const list: string[] = [];
-        for (const candidate of [...savedPeers, ...fallbackPeers]) {
-            if (candidate !== currentSym && !list.includes(candidate) && list.length < 4) list.push(candidate);
+    const peers = useV9PeerSuggestions(noteRecords, market, symbol, snapshot, !error && (panel === 'overview' || panel === 'peers'));
+    const chartPoints = range === '5Y' && extendedPoints ? extendedPoints : snapshot?.chart.points ?? [];
+    const peerCharts = useV9PeerCharts(market, selectedPeers, !error && panel === 'overview' && chartPoints.length > 1);
+    const chartSuggestions = [...new Map([...peers.suggested.slice(0, 4), ...selectedPeers]
+        .map(peer => [toYahooSymbol(peer, market), peer])).values()];
+    const setChartOverlays = (next: readonly string[]) => {
+        for (const peer of selectedPeers) {
+            if (!next.includes(peer)) peerCharts.clearError(peer);
         }
-        return list;
-    }, [market, records, symbol]);
+        window.history.replaceState(null, '', panelHref('overview', next));
+    };
+    const peerOverlayHref = (peer: string) => selectedPeers.includes(peer)
+        ? panelHref('peers', selectedPeers.filter(item => item !== peer))
+        : `${panelHref('overview', [...selectedPeers.slice(-1), peer])}#research-price-chart`;
 
     const ownerRecord = owner ? savedRecord : null;
     const ownerPanel = ownerPanels.some(([id]) => id === panel);
@@ -923,6 +925,14 @@ export function V9ResearchView({
             {showTour && <FirstVisitCallout tour={tour} surface="research" ready={ready} saved={!!savedRecord}
                 marketHref={v9Href('market', { market, tour: '1' })} researchHref={panelHref('overview')} />}
             {workspace === 'guest' && <V9GuestResearchRecovery drafts={guestDrafts} onOpen={onSelectStock} />}
+            {savedRecord && workspace !== 'checking' && <V9DecisionPacketExport key={`${workspace}:${marketMode}:${enableSocial}`} record={savedRecord}
+                guest={workspace === 'guest'} hasGuestDraft={dirtyNote} mode={marketMode} enableSocial={enableSocial} />}
+            {workspace === 'guest' && panel === 'overview' && <details className={styles.card}>
+                <summary>Preview owner research tools</summary>
+                <ul>{ownerPanels.map(([id, label]) => <li key={id}>
+                    <Link className={styles.textLink} href={panelHref(id)}>{label}</Link> · {ownerPreview[id]}
+                </li>)}</ul>
+            </details>}
 
             {error && (panel === 'overview' || panel === 'peers') && (
                 <div className={styles.card} role="alert">
@@ -932,29 +942,40 @@ export function V9ResearchView({
                 </div>
             )}
 
-            {panel === 'filings' && <div className={styles.card}><ResearchFilingsV8 symbol={symbol} market={market} record={ownerRecord ?? undefined} /></div>}
-            {panel === 'peers' && !error && <div className={styles.card}><ResearchPeersV8 symbol={symbol} market={market} snapshot={snapshot} saved={records ?? []} onOpen={onSelectStock} /></div>}
+            {panel === 'filings' && <div className={styles.card}>
+                <ResearchFilingsV8 symbol={symbol} market={market} record={ownerRecord ?? undefined}
+                    citationAction={workspace === 'checking' || (owner && !records) ? undefined : accession => workspace === 'guest'
+                        ? { href: ownerUnlockHref(filingHref(accession)), label: 'Unlock to cite' }
+                        : { href: filingHref(accession), label: ownerRecord ? 'Cite this filing' : 'Save stock to cite' }} />
+            </div>}
+            {panel === 'peers' && !error && <div className={styles.card}><ResearchPeersV8 symbol={symbol} market={market} snapshot={snapshot} saved={noteRecords ?? []}
+                suggestions={peers.suggested} defaultPeers={peers.pending || !snapshot ? [] : peers.saved} classificationCoverage={peers.coverage} matches={peers.matches}
+                overlaidPeers={selectedPeers} overlayHref={peerOverlayHref} onOpen={onSelectStock} /></div>}
+            {panel === 'compare' && <div className={styles.card}><ResearchCompare records={noteRecords} subject={{ symbol, market, snapshot, loading, error, onRetry: retryReading }} /></div>}
             {detail && <ResearchDetails key={detail} detail={detail} symbol={symbol} market={market} snapshot={snapshot} ownerRecord={ownerRecord}
                 loading={loading} error={error} href={panelHref} onRetry={retryReading} />}
 
             {ownerPanel && (workspace === 'checking' || (owner && !records)) && <div className={styles.card} role="status">Loading saved research…</div>}
             {ownerPanel && workspace === 'guest' && <div className={styles.card}>
-                <p>Unlock your owner workspace to manage saved research.</p>
-                <Link className={styles.ghostBtn} href={ownerUnlockHref(panelHref(panel))}>Unlock Signal</Link>
+                {ownerPanels.filter(([id]) => id === panel).map(([id, label]) => <div key={id}>
+                    <h2>{label}</h2><p>{ownerPreview[id]} Unlock your owner workspace to use this tool.</p>
+                </div>)}
+                <Link className={styles.ghostBtn} href={ownerUnlockHref(filingAccession ? filingHref(filingAccession) : panelHref(panel))}>Unlock Signal</Link>
             </div>}
-            {ownerPanel && owner && records && !ownerRecord && <div className={styles.card}>
+            {ownerPanel && owner && records && !ownerRecord && !filingAccession && <div className={styles.card}>
                 <p>Save {symbol} ({market}) to your watchlist to use this tool.</p>
                 <Link className={styles.ghostBtn} href={panelHref('overview')}>Open {symbol} overview</Link>
             </div>}
             {ownerRecord && panel === 'review' && (
                 <div className={styles.card}>
-                    {loading ? <p role="status">Loading {symbol} research…</p> : <V9ReviewPanel record={ownerRecord} snapshot={snapshot} theme={theme} writer={writer} />}
+                    {loading ? <p role="status">Loading {symbol} research…</p> : <V9ReviewPanel record={ownerRecord} snapshot={snapshot} theme={theme} writer={writer} stagedEvidence={stagedEvidence} onClearStagedEvidence={onClearStagedEvidence} />}
                 </div>
             )}
-            {ownerRecord && panel === 'evidence' && <div className={styles.card}>
-                <EvidenceDocumentDiff records={[ownerRecord]} initialSymbol={symbol} theme={theme}
+            {panel === 'evidence' && (ownerRecord || (owner && records && filingAccession)) && <div className={styles.card}>
+                <FilingEvidence key={filingAccession ?? 'manual'} record={ownerRecord} symbol={symbol} accession={filingAccession}
+                    filingsHref={panelHref('filings')} evidenceHref={panelHref('evidence')} onSaveStock={saveOwnerStock} theme={theme}
                     saving={writer.saving} saveError={writer.error} onSave={writer.save} onOpen={() => onSelectStock(symbol, market)} />
-                {writer.accessIssue && <OwnerAccessNotice issue={writer.accessIssue} resource="Cited evidence" preserveDraft />}
+                {writer.accessIssue && <OwnerAccessNotice issue={writer.accessIssue} resource={ownerRecord ? 'Cited evidence' : 'Saved research'} preserveDraft={!!ownerRecord} saveLabel="Save citations" />}
             </div>}
             {ownerRecord && panel === 'monitoring' && <div className={styles.card}>
                 <h2>Monitoring rules for {symbol} · {market}</h2>
@@ -1041,12 +1062,15 @@ export function V9ResearchView({
 
                             <PriceChart
                                 symbol={snapshot.symbol}
-                                market={market}
-                                points={range === '5Y' && extendedPoints ? extendedPoints : snapshot.chart.points}
+                                points={chartPoints}
                                 currency={snapshot.quote.currency}
                                 range={range}
                                 reviewHistory={ownerRecord?.reviewHistory}
-                                peerSuggestions={peerSuggestions}
+                                peerSuggestions={chartSuggestions}
+                                peerMatches={peers.matches}
+                                peerCharts={peerCharts.charts}
+                                selectedPeers={selectedPeers}
+                                onOverlayChange={setChartOverlays}
                                 onRangeChange={next => { if (next !== range) setHistoryError(false); setRange(next); }}
                             />
                             {range === '5Y' && extendedPoints === null && (historyError
@@ -1118,7 +1142,7 @@ export function V9ResearchView({
                                     )}
                                     {savedRecord
                                         ? <Link className={styles.primaryBtn} href={panelHref('review')}>Edit saved research</Link>
-                                        : <button type="button" className={styles.primaryBtn} disabled={!records || writer.saving || loading} onClick={saveOwnerStock}>{writer.saving ? 'Saving…' : 'Save stock'}</button>}
+                                        : <button type="button" className={styles.primaryBtn} disabled={!records || writer.saving || loading} onClick={() => void saveOwnerStock()}>{writer.saving ? 'Saving…' : 'Save stock'}</button>}
                                     {!savedRecord && writer.error && <p role="alert">{writer.error}</p>}
                                     {!savedRecord && writer.accessIssue && <OwnerAccessNotice issue={writer.accessIssue} resource="Saved research" />}
                                 </div>

@@ -1,19 +1,24 @@
 'use client';
 
 import { useContext, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import type { ResearchThemeV6 } from '@/components/v6/research-v6';
 import { ResearchWatchlistV8 } from '@/components/v8/ResearchHomeV8';
 import type { WatchlistSort } from '@/lib/research/watchlist-review';
 import { researchListingKey } from '@/lib/research/listing-identity';
-import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
+import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { V9Navigation } from './v9-navigation';
 import type { V9AlertsScanState } from './useV9AlertsScan';
 import type { V9QuoteBatchStatus } from './useV9QuoteBatch';
+import { V9WatchlistInsights, watchlistInsight } from './V9WatchlistInsights';
 import styles from './v9-workspace.module.css';
 
 export function V9WatchlistView({
     records,
     owner,
+    theme,
     loading,
     error,
     quotes,
@@ -22,10 +27,12 @@ export function V9WatchlistView({
     alertsScan,
     onReload,
     onOpenStock,
+    onStageEvidence,
     isUnsaved,
 }: {
     readonly records: readonly ResearchRecord[] | null;
     readonly owner: boolean;
+    readonly theme: ResearchThemeV6;
     readonly loading: boolean;
     readonly error?: string;
     readonly quotes: ReadonlyMap<string, ResearchSnapshot['quote']>;
@@ -34,9 +41,11 @@ export function V9WatchlistView({
     readonly alertsScan: V9AlertsScanState;
     readonly onReload: () => void;
     readonly onOpenStock: (symbol: string, market: ResearchMarket) => void;
+    readonly onStageEvidence: (symbol: string, market: ResearchMarket, evidence: AcceptedResearchEvidence) => void;
     readonly isUnsaved: (record: ResearchRecord) => boolean;
 }) {
     const href = useContext(V9Navigation)!;
+    const health = watchlistInsight(useSearchParams().get('health'));
     const [query, setQuery] = useState('');
     const [market, setMarket] = useState('All');
     const [sort, setSort] = useState<WatchlistSort>('saved');
@@ -62,7 +71,7 @@ export function V9WatchlistView({
                 <h1 id="v9-watchlist-title" className={styles.heroTitle}>Watchlist</h1>
                 {records && <p>{owner ? 'Owner workspace · Saved research' : 'Guest workspace · Saved on this device'}</p>}
             </div>
-            {records && records.length > 0 && (
+            {!health && records && records.length > 0 && (
                 <div className={styles.watchlistFilterBar}>
                     <button
                         type="button"
@@ -79,6 +88,16 @@ export function V9WatchlistView({
                 </div>
             )}
         </div>
+        <nav className={styles.underlineTabs} aria-label="Watchlist sections">
+            <Link className={styles.uTab} href={href('research', { tab: 'watchlist' })} aria-current={!health ? 'page' : undefined}>Saved stocks</Link>
+            <Link className={styles.uTab} href={href('research', { tab: 'watchlist', health: health ?? 'changes' })} aria-current={health ? 'page' : undefined}>Insights</Link>
+        </nav>
+        {health ? <>
+            {status}
+            {records ? <V9WatchlistInsights active={health} records={records} owner={owner} theme={theme} onOpenStock={onOpenStock} onStageEvidence={onStageEvidence} />
+                : error ? <div><button type="button" className={styles.ghostBtn} onClick={onReload}>Reload watchlist</button></div>
+                    : <p role="status">Loading your watchlist…</p>}
+        </> : <>
         {triggeredOnly && (
             <div className={styles.triggeredStatusBar} role="status" data-testid="watchlist-triggered-status">
                 {alertsScan.status === 'loading' ? (
@@ -130,5 +149,6 @@ export function V9WatchlistView({
                 window.scrollTo(0, 0);
             }}
         />
+        </>}
     </section>;
 }

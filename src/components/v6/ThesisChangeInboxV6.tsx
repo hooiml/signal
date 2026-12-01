@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { parseResearchAssistantResponse } from '@/lib/research/assistant-input';
 import {
     buildThesisChangeItems,
@@ -8,7 +9,7 @@ import {
     type ThesisChangeItem,
 } from '@/lib/research/thesis-change';
 import { enqueueResearchWorkflowTaskClient } from '@/lib/research/workflow-queue-client';
-import type { AcceptedResearchEvidence, ResearchRecord } from '@/lib/types/research';
+import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { getThemeV6, type ResearchThemeV6 } from './research-v6';
 
 const dismissedStorageKey = 'signal-thesis-change-dismissed-v1';
@@ -35,13 +36,17 @@ const writeDismissed = (values: ReadonlySet<string>) => {
     localStorage.setItem(dismissedStorageKey, JSON.stringify([...values].slice(-100)));
 };
 
-export const ThesisChangeInboxV6 = ({ records, theme, onStage }: {
+type ListingChange = ThesisChangeItem & { readonly market: ResearchMarket };
+const changeKey = (item: ListingChange) => `${item.market}:${item.id}`;
+
+export const ThesisChangeInboxV6 = ({ records, theme, onStage, reviewHref }: {
     readonly records: readonly ResearchRecord[];
     readonly theme: ResearchThemeV6;
-    readonly onStage: (symbol: string, evidence: AcceptedResearchEvidence) => void;
+    readonly onStage: (symbol: string, evidence: AcceptedResearchEvidence, market: ResearchMarket) => void;
+    readonly reviewHref?: (symbol: string, market: ResearchMarket) => string;
 }) => {
     const styles = getThemeV6(theme);
-    const [items, setItems] = useState<readonly ThesisChangeItem[]>([]);
+    const [items, setItems] = useState<readonly ListingChange[]>([]);
     const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => typeof window === 'undefined' ? new Set() : readDismissed());
     const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
     const [failedSymbols, setFailedSymbols] = useState<readonly string[]>([]);
@@ -50,7 +55,7 @@ export const ThesisChangeInboxV6 = ({ records, theme, onStage }: {
     const [queueStatus, setQueueStatus] = useState<string | null>(null);
 
     const scan = useCallback(async (signal: AbortSignal) => {
-        const next: ThesisChangeItem[] = [];
+        const next: ListingChange[] = [];
         const failures: string[] = [];
         const candidates = records.slice(0, 8);
         for (let index = 0; index < candidates.length; index += 2) {
@@ -62,12 +67,14 @@ export const ThesisChangeInboxV6 = ({ records, theme, onStage }: {
                 });
                 const payload: unknown = await response.json();
                 if (!response.ok) throw new Error('Unable to prepare change evidence.');
-                return buildThesisChangeItems(record, parseResearchAssistantResponse(payload));
+                const assisted = parseResearchAssistantResponse(payload);
+                if (assisted.symbol !== record.symbol || assisted.market !== record.market) throw new Error('Evidence listing mismatch.');
+                return buildThesisChangeItems(record, assisted).map(item => ({ ...item, market: record.market }));
             }));
             if (signal.aborted) return;
             results.forEach((result, batchIndex) => {
                 if (result.status === 'fulfilled') next.push(...result.value);
-                else if (batch[batchIndex]) failures.push(batch[batchIndex].symbol);
+                else failures.push(`${batch[batchIndex].symbol}${reviewHref ? ` · ${batch[batchIndex].market}` : ''}`);
             });
         }
         if (signal.aborted) return;
@@ -77,7 +84,7 @@ export const ThesisChangeInboxV6 = ({ records, theme, onStage }: {
             || left.symbol.localeCompare(right.symbol)));
         setFailedSymbols(failures);
         setState(next.length === 0 && failures.length === candidates.length && candidates.length > 0 ? 'error' : 'ready');
-    }, [records]);
+    }, [records, reviewHref]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -88,10 +95,10 @@ export const ThesisChangeInboxV6 = ({ records, theme, onStage }: {
         };
     }, [refreshKey, scan]);
 
-    const visible = useMemo(() => items.filter((item) =>
-        !dismissed.has(item.id) && (showSeen || item.status !== 'unchanged')), [dismissed, items, showSeen]);
-    const pendingCount = items.filter((item) => item.status !== 'unchanged' && !dismissed.has(item.id)).length;
-    const changedCount = items.filter((item) => item.status === 'changed' && !dismissed.has(item.id)).length;
+    const available = useMemo(() => items.filter(item => !dismissed.has(reviewHref ? changeKey(item) : item.id)), [dismissed, items, reviewHref]);
+    const visible = available.filter(item => showSeen || item.status !== 'unchanged');
+    const pendingCount = available.filter(item => item.status !== 'unchanged').length;
+    const changedCount = available.filter(item => item.status === 'changed').length;
 
     const dismiss = (id: string) => {
         const next = new Set([...dismissed, id]);
@@ -156,11 +163,12 @@ export const ThesisChangeInboxV6 = ({ records, theme, onStage }: {
         {state === 'ready' && visible.length > 0 ? <ul className={'mt-4 divide-y border-y ' + styles.divider}>
             {visible.map((item) => {
                 const tone = item.finding.tone === 'risk' ? styles.risk : item.finding.tone === 'positive' ? styles.positive : styles.textSecondary;
-                return <li key={item.id} className="py-4">
+                return <li key={changeKey(item)} className="py-4">
                     <div className="flex flex-wrap items-start justify-between gap-4">
                         <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                                <span className={'text-xs font-bold ' + styles.textPrimary}>{item.symbol}</span>
+                                {reviewHref ? <Link href={reviewHref(item.symbol, item.market)} className={'text-xs font-bold underline ' + styles.textPrimary}>{item.symbol} · {item.market}</Link>
+                                    : <span className={'text-xs font-bold ' + styles.textPrimary}>{item.symbol}</span>}
                                 <span className={'rounded border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] ' + (item.status === 'changed' ? styles.risk : styles.row)}>{item.status}</span>
                                 <span className={'text-[11px] ' + styles.textMuted}>{targetLabels[item.finding.target]}</span>
                             </div>
@@ -177,9 +185,9 @@ export const ThesisChangeInboxV6 = ({ records, theme, onStage }: {
                             </div>
                         </div>
                         <div className="flex shrink-0 flex-wrap gap-2">
-                            {item.status !== 'unchanged' ? <button type="button" onClick={() => onStage(item.symbol, stageThesisChangeEvidence(item))} className="min-h-10 rounded bg-emerald-500 px-3 text-xs font-bold text-slate-950">Stage evidence</button> : null}
-                            {item.status !== 'unchanged' ? <button type="button" aria-label={`Queue ${item.symbol} thesis challenge`} onClick={() => queueReview(item)} className={'min-h-10 rounded border px-3 text-xs font-semibold ' + styles.row}>Queue challenge</button> : null}
-                            <button type="button" onClick={() => dismiss(item.id)} className={'min-h-10 px-2 text-xs font-semibold ' + styles.textMuted}>Dismiss</button>
+                            {item.status !== 'unchanged' ? <button type="button" onClick={() => onStage(item.symbol, stageThesisChangeEvidence(item), item.market)} className="min-h-10 rounded bg-emerald-500 px-3 text-xs font-bold text-slate-950">Stage evidence</button> : null}
+                            {item.status !== 'unchanged' && !reviewHref ? <button type="button" aria-label={`Queue ${item.symbol} thesis challenge`} onClick={() => queueReview(item)} className={'min-h-10 rounded border px-3 text-xs font-semibold ' + styles.row}>Queue challenge</button> : null}
+                            <button type="button" onClick={() => dismiss(reviewHref ? changeKey(item) : item.id)} className={'min-h-10 px-2 text-xs font-semibold ' + styles.textMuted}>Dismiss</button>
                         </div>
                     </div>
                 </li>;

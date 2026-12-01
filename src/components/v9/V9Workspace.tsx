@@ -5,7 +5,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import type { MarketSignal } from '@/lib/types/signal-v2';
-import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
+import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { loadPortfolioHoldingsSnapshot, PORTFOLIO_HOLDINGS_CHANGE_EVENT } from '@/lib/portfolio/holdings-client';
 import { GUEST_WORKSPACE_CLEARED_EVENT, readGuestRecords } from '@/lib/research/guest-workspace';
 import { writeRecentTicker } from '@/lib/research/command-search';
@@ -13,6 +13,7 @@ import { createTodayMarketContinuation } from '@/lib/research/since-last-visit';
 import { writeTodayContinuation } from '@/lib/research/since-last-visit-client';
 import { useReviewDay } from '@/lib/research/use-review-day';
 import { watchlistReview } from '@/lib/research/watchlist-review';
+import { researchListingKey } from '@/lib/research/listing-identity';
 import { DEFAULT_SIGNAL_CONFIG, readSignalConfig, type SignalConfig } from '@/lib/signal-config';
 import { parseLearnMetric } from '@/lib/learn/metric-links';
 import { marketRouteConfig } from '@/lib/legacy-routes';
@@ -79,10 +80,14 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
         workspace: 'checking' | 'guest' | 'owner';
     }>({ records: null, workspace: 'checking' });
     const [guestTick, setGuestTick] = useState(0);
+    const [stagedInsightEvidence, setStagedInsightEvidence] = useState<{
+        symbol: string; market: ResearchMarket; evidence: AcceptedResearchEvidence;
+    } | null>(null);
     const guestDrafts = useV9GuestDrafts(workspace === 'guest', guestTick);
     const [workspaceError, setWorkspaceError] = useState('');
     const records = workspace === 'guest' && !workspaceError ? guestDrafts.records ?? loadedRecords : loadedRecords;
     const [refreshingWatchlist, setRefreshingWatchlist] = useState(false);
+    const [restoredRevisions, setRestoredRevisions] = useState<Record<string, number>>({});
     const [holdingsTick, setHoldingsTick] = useState(0);
 
     // Sync initial user defaults & Today continuation
@@ -280,6 +285,21 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
             return { ...current, records };
         });
     }, []);
+    function applyRestoredRecords(restored: readonly ResearchRecord[]) {
+        if (!restored.length) return;
+        const byListing = new Map(restored.map(record => [researchListingKey(record.market, record.symbol), record]));
+        setWatchlist(current => {
+            if (current.workspace !== 'owner' || !current.records) return current;
+            const merged = new Map(current.records.map(record => [researchListingKey(record.market, record.symbol), record]));
+            for (const [key, record] of byListing) {
+                if ((merged.get(key)?.revision ?? -1) <= record.revision) merged.set(key, record);
+            }
+            return { ...current, records: [...merged.values()].sort((a, b) => a.symbol.localeCompare(b.symbol)) };
+        });
+        setRestoredRevisions(previous => ({ ...previous, ...Object.fromEntries(restored.map(record => [researchListingKey(record.market, record.symbol), record.revision])) }));
+        setStagedInsightEvidence(current => current && byListing.has(researchListingKey(current.market, current.symbol)) ? null : current);
+        setGuestTick(tick => tick + 1);
+    }
     const navItems: readonly { id: keyof typeof navIcons; label: string; shortLabel: string; badge?: string }[] = [
         { id: 'market', label: 'Market Pulse', shortLabel: 'Market', badge: (activeSlot.signal?.composite_score ?? savedPulse?.score)?.toFixed(0) },
         { id: 'portfolio', label: 'Portfolio', shortLabel: 'Portfolio', badge: portfolioCount ? String(portfolioCount) : undefined },
@@ -439,7 +459,8 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                             </svg>
                             <span>{isDark ? 'Light' : 'Dark'}</span>
                         </button>
-                        <V8Settings hasUnsavedGuestNotes={guestDrafts.hasUnsaved} />
+                        <V8Settings hasUnsavedGuestNotes={guestDrafts.hasUnsaved} ownerBackup={workspace === 'owner' && loadedRecords && !refreshingWatchlist
+                            ? { records: loadedRecords, theme: isDark ? 'dark' : 'light', onRestored: applyRestoredRecords } : undefined} />
                     </div>
                 </header>
 
@@ -507,6 +528,12 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                         <ResearchSecurityLookup key={market} initialMarket={market} onSelect={openListing} inferBursaTicker />
                     </div>}
                     {showingWatchlist && <V9WatchlistView records={records} owner={workspace === 'owner'}
+                        theme={isDark ? 'dark' : 'light'}
+                        onStageEvidence={(symbol, market, evidence) => {
+                            setStagedInsightEvidence({ symbol, market, evidence });
+                            window.history.pushState(null, '', href('research', { ticker: symbol, market, tab: 'review' }));
+                            window.scrollTo(0, 0);
+                        }}
                         quotes={quoteBatch.quotes}
                         quoteStatus={quoteBatch.status}
                         quoteError={quoteBatch.error}
@@ -524,12 +551,16 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                         }} onOpenStock={openStock} />}
                     {view === 'research' && !showingWatchlist && (
                         <V9ResearchView
-                            key={`${tickerMarket}:${ticker}`}
+                            key={`${tickerMarket}:${ticker}:${restoredRevisions[researchListingKey(tickerMarket, ticker)] ?? 0}`}
                             symbol={ticker}
                             market={tickerMarket}
                             records={records}
                             workspace={workspace}
                             guestDrafts={guestDrafts}
+                            marketMode={mode}
+                            enableSocial={social}
+                            stagedEvidence={workspace === 'owner' && stagedInsightEvidence?.symbol === ticker && stagedInsightEvidence.market === tickerMarket ? stagedInsightEvidence.evidence : null}
+                            onClearStagedEvidence={() => setStagedInsightEvidence(null)}
                             theme={isDark ? 'dark' : 'light'}
                             onSavedOwner={mergeSavedOwner}
                             onSelectStock={openStock}

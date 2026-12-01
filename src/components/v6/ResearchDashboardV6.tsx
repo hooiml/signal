@@ -801,14 +801,16 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
 
     const applyRestoredRecords = (restored: readonly ResearchRecord[]) => {
         if (recordsLoadState !== 'ready' || restored.length === 0) return;
-        setRecords((current) => [...current.filter((record) => !restored.some((item) => item.symbol === record.symbol)), ...restored]);
+        const restoredByListing = new Map(restored.map((record) => [researchListingKey(record.market, record.symbol), record]));
+        setRecords((current) => [...current.filter((record) => !restoredByListing.has(researchListingKey(record.market, record.symbol))), ...restored]);
         setItems((current) => {
             const next = current.map((item) => {
-                const restoredRecord = restored.find((record) => record.symbol === item.symbol);
+                const restoredRecord = restoredByListing.get(researchListingKey(item.market, item.symbol));
                 return restoredRecord ? applyResearchRecordV6(item, restoredRecord) : item;
             });
-            const known = new Set(current.map((item) => item.symbol));
-            return [...next, ...restored.filter((record) => !known.has(record.symbol)).map((record, index) => createWatchlistItemV6(record, 100 + current.length + index))];
+            const known = new Set(current.map((item) => researchListingKey(item.market, item.symbol)));
+            return [...next, ...restored.filter((record) => !known.has(researchListingKey(record.market, record.symbol)))
+                .map((record, index) => createWatchlistItemV6(record, 100 + current.length + index))];
         });
     };
 

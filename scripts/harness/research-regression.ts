@@ -499,7 +499,7 @@ const runResearchBackupTests = async () => {
     );
     assertThrows(
         () => parseResearchBackupPayload({ version: 1, exportedAt: '2026-07-25T08:30:00.000Z', records: [record, record] }),
-        'backup parser rejects duplicate symbols',
+        'backup parser rejects duplicate listings in the same market',
     );
     assertEqual(
         parseResearchRestoreRequest({ conflictPolicy: 'add-only', records: [record] }).records.length,
@@ -511,18 +511,19 @@ const runResearchBackupTests = async () => {
         'restore boundary rejects unknown conflict policies',
     );
     const syncPreview = buildResearchSyncPreview(
-        [record, { ...record, symbol: 'NVDA', revision: 10 }, { ...record, symbol: 'CIMB', market: 'MY', revision: 1 }],
+        [record, { ...record, market: 'MY', revision: 15 }, { ...record, symbol: 'NVDA', revision: 10 }, { ...record, symbol: 'CIMB', market: 'MY', revision: 1 }],
         [
             { ...record, revision: 8, updatedAt: '2026-07-25T09:00:00.000Z' },
+            { ...record, market: 'MY', revision: 15 },
             { ...record, symbol: 'NVDA', revision: 9 },
             { ...record, symbol: 'CIMB', market: 'MY', revision: 1 },
-            { ...record, symbol: 'MAYBANK', market: 'MY' },
+            { ...record, symbol: 'NVDA', market: 'MY' },
         ],
     );
     assertEqual(syncPreview.newRecords, 1, 'sync preview identifies records new to the receiving device');
     assertEqual(syncPreview.incomingNewer, 1, 'sync preview identifies incoming newer records');
     assertEqual(syncPreview.localNewer, 1, 'sync preview identifies local newer records');
-    assertEqual(syncPreview.sameRevision, 1, 'sync preview identifies matching revisions');
+    assertEqual(syncPreview.sameRevision, 2, 'sync preview identifies matching revisions per market and symbol');
     assertEqual(validateEncryptedResearchBackup(encrypted), encrypted, 'sync vault accepts only a validated encrypted backup envelope');
     assertEqual(parseResearchSyncWriteRequest({ envelope: encrypted, expectedRevision: 0 }).expectedRevision, 0, 'sync write accepts an initial expected revision');
     assertThrows(() => parseResearchSyncWriteRequest({ envelope: '{}', expectedRevision: 0 }), 'sync write rejects an invalid encrypted envelope');
@@ -2932,6 +2933,8 @@ const runMarketReplayTests = () => {
             decision: 'Ready' as const,
             confidence: 'high' as const,
             nextReviewAt: '2026-08-25',
+            observedPrice: 215,
+            observedCurrency: 'USD',
         },
         acceptedEvidence: [{
             id: 'revenue',
@@ -2958,6 +2961,7 @@ const runMarketReplayTests = () => {
     });
     assertEqual(packet.filename, 'msft-decision-packet-2026-07-25.md', 'decision packet uses a deterministic sanitized filename');
     assertEqual(packet.recordRevision, 3, 'decision packet freezes the saved research revision');
+    assertEqual(packet.markdown.includes('- Observed price: 215 USD'), true, 'decision packet includes the saved observation currency');
     assertEqual(packet.marketSnapshotDate, '2026-07-25', 'decision packet records the persisted market snapshot date');
     assertEqual(packet.markdown.includes('- Decision: Ready'), true, 'decision packet includes the saved decision');
     assertEqual(packet.markdown.includes('- Confidence: high'), true, 'decision packet includes saved confidence');

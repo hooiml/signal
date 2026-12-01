@@ -583,7 +583,9 @@ try {
         await page.getByRole('heading', { level: 1, name: /^United States$/i }).waitFor();
     });
     await scenario('quick jump to Discover and ticker stays in V9', async () => {
+        const hydrated = page.waitForResponse(response => new URL(response.url()).pathname === '/api/owner/session');
         await page.goto(`${base}/v9?market=US`, { waitUntil: 'domcontentloaded' });
+        await hydrated;
         await page.getByRole('heading', { level: 1 }).waitFor();
         await page.getByLabel('Quick jump (Ctrl+K)').click();
         await page.getByRole('dialog').waitFor();
@@ -617,7 +619,12 @@ try {
     });
     await scenario('guest owner boundary stays in V9', async () => {
         await page.goto(`${base}/v9?market=US&view=research&ticker=AAPL&tab=monitoring`, { waitUntil: 'domcontentloaded' });
-        await page.getByText('Unlock your owner workspace to manage saved research.').waitFor();
+        await page.getByRole('heading', { name: 'Monitoring rules', exact: true }).waitFor();
+        const unlock = page.getByRole('link', { name: 'Unlock Signal' });
+        const returnUrl = new URL(new URL(await unlock.getAttribute('href'), base).searchParams.get('next'), base);
+        assert.equal(returnUrl.searchParams.get('ticker'), 'AAPL');
+        assert.equal(returnUrl.searchParams.get('market'), 'US');
+        assert.equal(returnUrl.searchParams.get('tab'), 'monitoring');
         assert.equal(new URL(page.url()).pathname, '/v9');
     });
     await scenario('portfolio, discover and learn navigation', async () => {

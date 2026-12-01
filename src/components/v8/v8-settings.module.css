@@ -2,6 +2,8 @@
 .trigger.trigger:hover { border-color: var(--line-strong); background: var(--surface-subtle); }
 .dialog { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0 24px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface); color: var(--ink); font: 14px/1.55 var(--font-sans); box-shadow: 0 20px 64px color-mix(in srgb, var(--shadow) 26%, transparent); }
 .dialog::backdrop { background: color-mix(in srgb, var(--shadow) 48%, transparent); backdrop-filter: blur(4px); }
+.dialog[data-backup=true] { width: min(820px, calc(100vw - 24px)); }
+.section { min-width: 0; }
 .dialog * { box-sizing: border-box; }
 .dialog .heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 0; }
 .dialog h2 { margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -.02em; }

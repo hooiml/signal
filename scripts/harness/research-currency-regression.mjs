@@ -13,7 +13,7 @@ const sql = async (strings, ...values) => {
     const query = strings.join('?').replace(/\s+/g, ' ').trim();
     sqlCalls.push(query);
     if (/^(CREATE|ALTER) /.test(query)) return []; // Isolated schema spy, never a real database.
-    if (query === "SELECT * FROM research_records WHERE user_id = 'default' AND symbol = ? LIMIT 1") return [structuredClone(storedRow)];
+    if (query === "SELECT * FROM research_records WHERE user_id = 'default' AND symbol = ? LIMIT 2") return [structuredClone(storedRow)];
     if (query.startsWith('UPDATE research_records SET ')) {
         assert.equal(values.at(-1), storedRow.revision, 'Expected revision reaches the SQL boundary');
         const assignments = [...query.split(' WHERE ')[0].matchAll(/(\w+) = \?/g)];
