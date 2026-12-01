@@ -18,6 +18,7 @@ import {
 } from '@/lib/portfolio/simulation';
 import {
     INVESTMENT_POLICY_CHANGE_EVENT,
+    INVESTMENT_POLICY_STORAGE_KEY,
     readInvestmentPolicy,
 } from '@/lib/research/investment-policy-client';
 import { defaultInvestmentPolicy, type InvestmentPolicy } from '@/lib/research/investment-policy';
@@ -27,6 +28,8 @@ import { getThemeV6, type ResearchThemeV6 } from './research-v6';
 type RestoreState =
     | { readonly status: 'loading'; readonly snapshot: null }
     | PortfolioHoldingsLoadResult;
+
+const loadingHoldings = { status: 'loading', snapshot: null } as const;
 
 const blankLeg = (id: number): PortfolioSimulationLegInput => ({
     id: `leg-${id}`,
@@ -56,26 +59,29 @@ const downloadText = (name: string, text: string, type: string) => {
 
 const bucketKey = (accountLabel: string, currency: string) => `${accountLabel}\u0000${currency}`;
 
-export const PortfolioWhatIfSandboxV6 = ({ records, items, theme }: {
+export const PortfolioWhatIfSandboxV6 = ({ records, items, holdingsState, theme }: {
     readonly records: readonly ResearchRecord[];
     readonly items: readonly ResearchWatchlistItem[];
+    readonly holdingsState?: PortfolioHoldingsLoadResult | null;
     readonly theme: ResearchThemeV6;
 }) => {
-    const [restore, setRestore] = useState<RestoreState>({ status: 'loading', snapshot: null });
+    const [localHoldings, setLocalHoldings] = useState<RestoreState>(loadingHoldings);
     const [policy, setPolicy] = useState<InvestmentPolicy>(defaultInvestmentPolicy);
     const [legs, setLegs] = useState<readonly PortfolioSimulationLegInput[]>([]);
     const [nextId, setNextId] = useState(1);
     const [scenarioName, setScenarioName] = useState('');
     const [resetMessage, setResetMessage] = useState('');
     const styles = getThemeV6(theme);
+    const restoreLocally = holdingsState === undefined;
+    const restore = restoreLocally ? localHoldings : holdingsState ?? loadingHoldings;
 
     useEffect(() => {
         const refresh = () => {
-            setRestore(loadPortfolioHoldingsSnapshot());
+            if (restoreLocally) setLocalHoldings(loadPortfolioHoldingsSnapshot());
             setPolicy(readInvestmentPolicy());
         };
         const refreshFromStorage = (event: StorageEvent) => {
-            if (event.key === PORTFOLIO_HOLDINGS_STORAGE_KEY) refresh();
+            if (event.key === PORTFOLIO_HOLDINGS_STORAGE_KEY || event.key === INVESTMENT_POLICY_STORAGE_KEY || event.key === null) refresh();
         };
         const timer = window.setTimeout(refresh, 0);
         window.addEventListener(PORTFOLIO_HOLDINGS_CHANGE_EVENT, refresh);
@@ -87,7 +93,7 @@ export const PortfolioWhatIfSandboxV6 = ({ records, items, theme }: {
             window.removeEventListener(INVESTMENT_POLICY_CHANGE_EVENT, refresh);
             window.removeEventListener('storage', refreshFromStorage);
         };
-    }, []);
+    }, [restoreLocally]);
 
     const snapshot = restore.status === 'ready' ? restore.snapshot : null;
     const accounts = useMemo(() => snapshot
@@ -99,10 +105,11 @@ export const PortfolioWhatIfSandboxV6 = ({ records, items, theme }: {
     const researchInputs = useMemo(() => {
         const itemByIdentity = new Map(items.map((item) => [`${item.market}:${item.symbol}`, item]));
         return records.map((record) => {
-            const item = itemByIdentity.get(`${record.market}:${record.symbol}`);
+            const identity = `${record.market}:${record.symbol}`;
+            const item = itemByIdentity.get(identity);
             return {
                 record,
-                sector: item?.sector ?? '',
+                sector: item?.sector === 'Unknown' ? '' : item?.sector ?? '',
                 quote: item && portfolioQuoteFromItem(item),
             };
         });

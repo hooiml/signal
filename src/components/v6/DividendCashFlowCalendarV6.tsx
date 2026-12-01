@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
     buildDividendDiscoveryPath,
     calculateIllustrativeGrossDividend,
@@ -137,12 +138,14 @@ export const DividendCashFlowCalendarV6 = ({
     rangeDays,
     view,
     eventKind,
+    manageHref,
 }: {
     readonly records: readonly ResearchRecord[];
     readonly theme: ResearchThemeV6;
     readonly rangeDays: 30 | 90;
     readonly view: 'list' | 'calendar';
     readonly eventKind: 'ALL' | 'dividend' | 'cash-flow';
+    readonly manageHref?: string;
 }) => {
     const styles = getThemeV6(theme);
     const [holdingsState, setHoldingsState] = useState<PortfolioHoldingsLoadResult | null>(null);
@@ -235,6 +238,7 @@ export const DividendCashFlowCalendarV6 = ({
                     return;
                 }
                 const discovery = parseNasdaqDividendDiscoveryResponse(await response.json());
+                if (discovery.symbol !== symbol) throw new Error('Nasdaq dividend metadata did not match the requested ticker.');
                 if (!controller.signal.aborted) setProviderStates((current) => ({
                     ...current,
                     [symbol]: {
@@ -412,6 +416,10 @@ export const DividendCashFlowCalendarV6 = ({
             setQueueMessage(`${event.symbol} is not an exact research-record match, so no Queue task was created.`);
             return;
         }
+        if (manageHref && records.some((item) => item.symbol === event.symbol && item.market !== event.market)) {
+            setQueueMessage(`The Queue cannot distinguish the saved ${event.symbol} listings. Open the matching listing in Research to review it.`);
+            return;
+        }
         const dueAt = dividendEventDate(event).date;
         const result = enqueueResearchWorkflowTaskClient({
             symbol: event.symbol,
@@ -441,7 +449,7 @@ export const DividendCashFlowCalendarV6 = ({
                 <p className={'text-xs font-semibold uppercase tracking-[0.12em] ' + styles.positive}>Browser-local planning</p>
                 <h2 id="dividend-cashflow-title" className={'mt-1 text-base font-bold ' + styles.textPrimary}>Dividend and cash-flow calendar</h2>
                 <p className={'mt-1 text-xs leading-5 ' + styles.textMuted}>
-                    Declared or confirmed dividends and explicit cash plans share this Calendar workspace. Exact accounts and currencies remain separate; there is no FX conversion, execution, balance mutation, entitlement ledger, tax adjustment, or forecast.
+                    {manageHref ? 'Plan declared or confirmed dividends and cash movements by account and currency. Planning events stay in this browser.' : 'Declared or confirmed dividends and explicit cash plans share this Calendar workspace. Exact accounts and currencies remain separate; there is no FX conversion, execution, balance mutation, entitlement ledger, tax adjustment, or forecast.'}
                 </p>
             </div>
             <span className={'rounded border px-2 py-1 text-xs ' + styles.row}>Local revision {snapshot?.revision ?? 'unavailable'}</span>
@@ -449,7 +457,9 @@ export const DividendCashFlowCalendarV6 = ({
 
         {holdingsState?.status === 'empty' ? <div className={'mt-4 rounded border p-4 ' + styles.panelUtility}>
             <h3 className={'text-sm font-bold ' + styles.textPrimary}>Import an actual holdings or cash snapshot first</h3>
-            <p className={'mt-1 text-xs leading-5 ' + styles.textMuted}>Planning records require an exact browser-local account and currency. Open Portfolio to import the canonical CSV.</p>
+            <p className={'mt-1 text-xs leading-5 ' + styles.textMuted}>Planning records require an exact browser-local account and currency. {manageHref
+                ? <Link className={'underline underline-offset-4 ' + styles.positive} href={manageHref}>Open Manage portfolio to import a CSV</Link>
+                : 'Open Portfolio to import the canonical CSV.'}</p>
         </div> : null}
         {holdingsState?.status === 'invalid' || holdingsState?.status === 'unavailable' ? <p role="alert" className={'mt-4 rounded border p-3 text-xs ' + styles.risk}>{holdingsState.message}</p> : null}
         {storageMessage ? <p role="alert" className={'mt-4 rounded border p-3 text-xs ' + styles.risk}>{storageMessage} Actual holdings and cash remain unchanged.</p> : null}

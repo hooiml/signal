@@ -82,7 +82,7 @@ export const parseInvestmentPolicy = (value: unknown): InvestmentPolicy => {
 };
 
 export const assessInvestmentPolicy = (
-    entries: readonly { readonly record: ResearchRecord; readonly sector: string }[],
+    entries: readonly { readonly record: ResearchRecord; readonly sector: string | null }[],
     policy: InvestmentPolicy,
     today = new Date().toISOString().slice(0, 10),
 ): readonly InvestmentPolicyAssessment[] => {
@@ -90,12 +90,12 @@ export const assessInvestmentPolicy = (
     const sectorAllocations = new Map<string, number>();
     for (const { record, sector } of entries) {
         const allocation = record.positionPlan.plannedAllocationPercent ?? 0;
-        if (allocation > 0) sectorAllocations.set(sector, (sectorAllocations.get(sector) ?? 0) + allocation);
+        if (allocation > 0 && sector !== null) sectorAllocations.set(sector, (sectorAllocations.get(sector) ?? 0) + allocation);
     }
     return entries.map(({ record, sector }) => {
         const violations: InvestmentPolicyViolation[] = [];
         const allocation = record.positionPlan.plannedAllocationPercent ?? 0;
-        const sectorAllocation = sectorAllocations.get(sector) ?? 0;
+        const sectorAllocation = sector === null ? 0 : sectorAllocations.get(sector) ?? 0;
         const evidenceCoveragePercent = buildEvidenceCoverage(record, today).coveragePercent;
         const reviewedAt = personalReviewDate(record);
         const reviewAgeDays = personalReviewAgeDays(reviewedAt, today);
@@ -133,12 +133,12 @@ export const assessInvestmentPolicy = (
         });
         return {
             symbol: record.symbol,
-            sector,
+            sector: sector ?? 'Unclassified',
             violations,
             evidenceCoveragePercent,
             reviewAgeDays,
             reviewStatus: reviewedAt === null ? 'not-reviewed' : reviewAgeDays === null ? 'unavailable' : 'reviewed',
-            compliant: reviewAgeDays !== null && violations.length === 0,
+            compliant: reviewAgeDays !== null && (allocation <= 0 || sector !== null) && violations.length === 0,
         };
     });
 };

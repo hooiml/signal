@@ -2,6 +2,8 @@
 
 Signal provides a version-1, browser-session portfolio simulation over the accepted local holdings snapshot. It is an illustration and review aid, not a recommendation, optimizer, forecast, order ticket, brokerage connection, or execution system.
 
+Owners and guests can open **What-if & Scenarios** at `/v9?view=portfolio&tab=what-if`. Both use the accepted holdings snapshot in their browser. The classic Portfolio workspace also has a sandbox.
+
 ## Inputs And Bounds
 
 A scenario contains at most 20 explicit legs. Every leg requires:
@@ -25,7 +27,9 @@ The accepted holdings snapshot is parsed and copied before calculation. The simu
 - Cash effect is `quantity × assumed price`, negative for buys and positive for sells, inside the exact selected account and currency.
 - Negative cash remains visible as a deficit warning. The simulator does not invent funding or block the scenario.
 - No FX conversion is performed. No fee, tax, slippage, price, market, sector, currency, or account is inferred.
-- Before values use only exact reconciled current research prices. A touched after-position uses its explicit assumed price. Other missing values remain unavailable.
+- Before values require an exact saved research listing and a quote in the holding's currency. A touched after-position uses its explicit assumed price. Other missing values remain unavailable. V9 uses the shared saved-listing quote batch, so importing a holding never makes its symbol eligible for a quote request.
+
+V9 also shows fixed 10% and 20% price drops against the accepted snapshot. Each currency has its own priced subtotal and priced and missing holding counts. The illustrated loss equals the priced subtotal multiplied by the price drop. Cash, FX conversion, missing quotes, and hypothetical legs are excluded. If no holding in a currency has an eligible price, its priced value and stress results are unavailable.
 
 ## Coverage, Risk, And Policy
 
