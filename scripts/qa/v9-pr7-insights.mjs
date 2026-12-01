@@ -5,7 +5,7 @@ const observedAt = '2026-09-12T12:00:00.000Z';
 const summary = { date: '2026-09-12', score: 63, tier: 'buy', origin: 'observed', coverageNote: null, hasFullEvidence: true, updatedAt: observedAt };
 const evidence = {
     id: 'frozen-revenue', label: 'Annual revenue', value: '100', source: 'Yahoo Finance',
-    sourceUrl: 'https://finance.yahoo.com/quote/AAPL/', reportingPeriod: new Date().toISOString().slice(0, 10),
+    sourceUrl: 'https://finance.yahoo.com/quote/AAPL/', reportingPeriod: '2026-09-01',
 };
 
 function assertV9StockLink(href, base, ticker, market, tab) {
@@ -15,15 +15,53 @@ function assertV9StockLink(href, base, ticker, market, tab) {
 }
 
 export async function checkInsights({ page, base, records, requests, output, width }) {
+    await page.clock.setFixedTime(new Date('2026-09-16T12:00:00Z'));
     const us = records.find(record => record.symbol === 'AAPL');
     const my = records.find(record => record.market === 'MY');
+    const pending = records.find(record => record.symbol === 'NVDA');
+    const missing = records.find(record => record.symbol === 'MSFT');
+    my.whyInterested = 'Mutable current thesis must not replace the original.';
     us.acceptedEvidence = [{ id: 'accepted-old-revenue', title: 'Previously accepted revenue', summary: 'Frozen source', target: 'whyInterested',
-        tone: 'positive', mode: 'evidence', acceptedAt: new Date().toISOString(), sources: [evidence] }];
-    const prior = { ...my, id: 'earlier', reviewedAt: '2026-08-01T00:00:00Z',
+        tone: 'positive', mode: 'evidence', acceptedAt: observedAt, sources: [evidence] }];
+    const prior = { ...my, id: 'earlier', reviewedAt: '2026-09-01T00:00:00Z', whyInterested: 'Original reasoning: stable earnings.',
         decisionJournal: { ...my.decisionJournal, decision: 'Watch', confidence: 'medium', observedPrice: 100, observedCurrency: 'MYR' } };
-    const later = { ...prior, id: 'later', reviewedAt: '2026-09-01T00:00:00Z',
+    const later = { ...prior, id: 'later', reviewedAt: '2026-09-15T00:00:00Z',
+        whyInterested: 'Later edit: earnings improved.', notes: 'Review evidence: margins improved.',
+        acceptedEvidence: [{ id: 'review-evidence', title: 'Updated margins', summary: 'Margins improved.',
+            target: 'whyInterested', tone: 'positive', mode: 'evidence', acceptedAt: '2026-09-15T00:00:00Z', sources: [evidence] }],
         decisionJournal: { ...prior.decisionJournal, priorReviewId: 'earlier', priorOutcome: 'correct', observedPrice: 112 } };
     my.reviewHistory = [later, prior];
+    us.reviewHistory = [
+        { ...prior, id: 'us-later', reviewedAt: '2026-09-15T00:00:00Z', decisionJournal: { ...prior.decisionJournal, priorReviewId: 'us-earlier', priorOutcome: 'mixed', observedCurrency: 'USD' } },
+        { ...prior, id: 'us-earlier', decisionJournal: { ...prior.decisionJournal, observedCurrency: 'USD' } },
+    ];
+    pending.reviewHistory = [{ ...prior, id: 'pending', whyInterested: '', bullCase: '', bearCase: '',
+        buyTrigger: '', sellTrigger: '', thesisBreak: '', notes: '',
+        decisionJournal: { ...prior.decisionJournal, observedCurrency: 'USD' } }];
+    pending.documentEvidence = { version: 1, migrationState: 'current', citations: [{
+        id: 'pending-citation', market: 'US', symbol: 'NVDA', sourceKind: '10-Q',
+        publicationDate: '2026-09-10', reportingPeriod: '2026-06-30', title: 'Later filing',
+        sourceUrl: 'https://www.sec.gov/Archives/example', providerLabel: 'SEC', location: 'Item 1',
+        excerpt: 'New filing evidence.', capturedAt: '2026-09-11T00:00:00Z',
+        contentDigest: 'fnv1a32:275d1bf8', captureMethod: 'manual-unverified',
+    }] };
+    missing.reviewHistory = [{ ...later, id: 'orphan', decisionJournal: { ...later.decisionJournal, priorReviewId: 'missing-original', observedCurrency: 'USD' } }];
+
+    const chartRequests = [];
+    const point = (time, close) => ({ time, open: close, high: close, low: close, close, volume: 10000,
+        ma50: null, ma200: null, ema20: null, ema50: null, sma200: null, averageVolume20: null, rsi14: null,
+        macd: null, macdSignal: null, macdHistogram: null, atr14: null, atrPercent14: null, anchoredVwap: null,
+        adx14: null, plusDi14: null, minusDi14: null, supertrend: null, supertrendDirection: null });
+    await page.route('**/api/research/chart/**', route => {
+        const url = new URL(route.request().url());
+        const symbol = decodeURIComponent(url.pathname.split('/').at(-1));
+        const market = url.searchParams.get('market');
+        chartRequests.push({ symbol, market });
+        const end = symbol === 'KLCI' ? 106 : 112;
+        const points = [point('2026-09-01', 100)];
+        if (symbol !== 'AAPL') points.push(point('2026-09-15', end));
+        return route.fulfill({ json: { success: true, data: { symbol, market, fetchedAt: '2026-09-16T12:00:00.000Z', chart: { interval: '1d', points } } } });
+    });
 
     await page.addInitScript(({ ticker, at }) => {
         if (localStorage.getItem('signal-paper-decisions-v1')) return;
@@ -95,6 +133,45 @@ export async function checkInsights({ page, base, records, requests, output, wid
     assertV9StockLink(await quality.getByRole('link', { name: 'Open cited evidence' }).getAttribute('href'), base, my.symbol, 'MY', 'evidence');
     await page.getByRole('link', { name: 'Decision Outcomes' }).click();
     const outcomes = page.getByRole('region', { name: 'Decision outcome analytics' });
+    const timeline = page.getByRole('region', { name: 'Saved decision timeline' });
+    const selection = timeline.getByLabel('Saved decision');
+    await selection.waitFor();
+    const options = selection.locator('option');
+    const choose = async pattern => {
+        const matching = options.filter({ hasText: pattern });
+        assert.equal(await matching.count(), 1, `Expected one decision matching ${pattern}`);
+        await selection.selectOption(await matching.getAttribute('value'));
+    };
+    await choose(new RegExp(`${my.symbol}.*MY.*Watch.*2026-09-01.*2026-09-15`));
+    await timeline.getByText('Original reasoning: stable earnings.', { exact: true }).waitFor();
+    assert.equal(await timeline.getByText('Mutable current thesis must not replace the original.').count(), 0);
+    await timeline.getByText('Later edit: earnings improved.', { exact: true }).waitFor();
+    await timeline.getByText('Review evidence: margins improved.', { exact: true }).waitFor();
+    await timeline.getByText(/Evidence saved with this review/).click();
+    await timeline.getByText(/Updated margins/).waitFor();
+    await timeline.getByText(new RegExp(`${my.symbol}.*\\+12\\.00%`)).waitFor();
+    await timeline.getByText(/FBM KLCI.*\+6\.00%/).waitFor();
+    assert.ok(chartRequests.some(request => request.symbol === my.symbol && request.market === 'MY'));
+    assert.ok(chartRequests.some(request => request.symbol === 'KLCI' && request.market === 'MY'));
+    const timelineGeometry = await timeline.evaluate(element => ({ width: element.clientWidth, scroll: element.scrollWidth,
+        clipped: [...element.querySelectorAll('select, button')].some(child => child.getBoundingClientRect().right > element.getBoundingClientRect().right + 1) }));
+    assert.ok(timelineGeometry.scroll <= timelineGeometry.width + 1 && !timelineGeometry.clipped, 'Timeline controls fit within the panel');
+    if (output) {
+        await timeline.evaluate(element => window.scrollTo(0, window.scrollY + element.getBoundingClientRect().top - 100));
+        await timeline.screenshot({ path: `${output}/timeline-${width}.png` });
+    }
+    await choose(/MSFT.*US.*Original unavailable.*2026-09-15/);
+    await timeline.getByText('Original decision and reasoning unavailable in saved history.', { exact: true }).waitFor();
+    await choose(/NVDA.*US.*Watch.*2026-09-01/);
+    await timeline.getByText('No later review links to this decision yet.', { exact: true }).waitFor();
+    await timeline.getByText('Saved reasoning unavailable.', { exact: true }).waitFor();
+    const pendingEvidence = timeline.locator('details').filter({ hasText: 'Evidence saved since this decision' });
+    if (!await pendingEvidence.evaluate(element => element.open)) await pendingEvidence.locator('summary').click();
+    await timeline.getByText(/Later filing/).waitFor();
+    await choose(/AAPL.*US.*Watch.*2026-09-01/);
+    await timeline.getByText('AAPL closing price missing for 2026-09-15.', { exact: true }).waitFor();
+    assert.ok(chartRequests.some(request => request.symbol === 'AAPL' && request.market === 'US'));
+    assert.ok(chartRequests.some(request => request.symbol === 'VOO' && request.market === 'US'));
     const recent = page.getByRole('region', { name: 'Recent assessments' });
     await recent.getByText('+12.00%', { exact: true }).waitFor();
     assertV9StockLink(await recent.getByRole('link', { name: `${my.symbol} · MY` }).getAttribute('href'), base, my.symbol, 'MY', 'review');

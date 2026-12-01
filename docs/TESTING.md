@@ -21,6 +21,12 @@ Results and restore screenshots are written to `.tmp/v9-pr7/`. For a focused rer
 append a scenario name (`citation-owner`, `citation-guest`, `peers`, `insights`,
 `backup`, `owner-preview` or `guest-export`).
 
+PR-13 extends the `insights` scenario with a saved decision timeline. Select a
+dated decision and check its original reasoning, linked review edits and price
+returns at all three widths. The comparison uses stock and benchmark closing
+prices on both UTC dates (VOO for US listings and FBM KLCI for MY). Missing
+history, a missing close and a decision awaiting review have explicit gaps.
+
 Run `node scripts/harness/research-backup-storage.mjs` to exercise owner writes and
 restore against disposable PostgreSQL. Set `SIGNAL_TEST_PG_BIN` to the PostgreSQL
 bin directory when its commands are outside PATH. The test uses the repository
