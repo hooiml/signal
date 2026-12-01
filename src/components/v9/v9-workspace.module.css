@@ -637,6 +637,14 @@
 }
 
 /* Shared cards & headings */
+.discoverPage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    container-type: inline-size;
+    gap: 18px;
+}
+.discoverPage > :global(#discover) { border-radius: 18px; }
+
 .card {
     padding: 20px 22px;
     border-radius: 18px;
@@ -1308,7 +1316,6 @@ a.ghostBtn { color: var(--link); }
     padding: 0;
     color: var(--ink);
 }
-.v9DeltaItem { display: grid; gap: 1px; justify-items: center; text-align: center; }
 .v9DeltaLabel { font-size: 13px; color: var(--muted); font-weight: 500; }
 .v9DeltaVal { font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--ink); }
 .v9DeltaVal[data-direction=up] { color: var(--up); }
