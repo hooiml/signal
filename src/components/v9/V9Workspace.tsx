@@ -483,7 +483,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                     {view === 'research' && <div className={styles.securityLookup}>
                         <ResearchSecurityLookup key={market} initialMarket={market} onSelect={openListing} inferBursaTicker />
                     </div>}
-                    {showingWatchlist && <V9WatchlistView records={records} owner={workspace === 'owner'}
+                    {showingWatchlist && <V9WatchlistView records={records} owner={workspace === 'owner'} onSavedOwner={mergeSavedOwner}
                         theme={isDark ? 'dark' : 'light'}
                         onStageEvidence={(symbol, market, evidence) => {
                             setStagedInsightEvidence({ symbol, market, evidence });

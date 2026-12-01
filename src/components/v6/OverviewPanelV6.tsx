@@ -25,6 +25,7 @@ type OverviewPanelV6Props = {
     workflowTemplateId: ResearchWorkflowTemplateId | null;
     saving: boolean;
     saveError: string | null;
+    saveLabel?: string;
     saveAccessIssue?: OwnerAccessIssue | null;
     onSave: (record: ResearchRecord) => Promise<boolean>;
     onReviewChange: (editing: boolean) => void;
@@ -41,7 +42,7 @@ const SnapshotMetric = ({ label, value, themeClasses }: {
     </div>
 );
 
-export const OverviewPanelV6 = ({ ticker, action, theme, record, benchmark, observedCurrency, startReview, stagedEvidence, workflowTemplateId, saving, saveError, saveAccessIssue = null, onSave, onReviewChange }: OverviewPanelV6Props) => {
+export const OverviewPanelV6 = ({ ticker, action, theme, record, benchmark, observedCurrency, startReview, stagedEvidence, workflowTemplateId, saving, saveError, saveLabel, saveAccessIssue = null, onSave, onReviewChange }: OverviewPanelV6Props) => {
     const themeClasses = getThemeV6(theme);
 
     return (
@@ -81,7 +82,7 @@ export const OverviewPanelV6 = ({ ticker, action, theme, record, benchmark, obse
                 </dl>
             </details>
             </> : null}
-            <ResearchEditorV6 key={(record.reviewHistory[0]?.id ?? record.lastReviewedAt) + record.symbol + String(startReview) + (stagedEvidence?.id ?? '') + (workflowTemplateId ?? '')} initial={record} theme={theme} startEditing={startReview} stagedEvidence={stagedEvidence} workflowTemplateId={workflowTemplateId} saving={saving} error={saveError} saveAccessIssue={saveAccessIssue} onSave={onSave} onEditingChange={onReviewChange} decision={action} observedPrice={ticker.price ?? null} observedCurrency={observedCurrency} benchmark={benchmark} />
+            <ResearchEditorV6 key={(record.reviewHistory[0]?.id ?? record.lastReviewedAt) + record.symbol + String(startReview) + (stagedEvidence?.id ?? '') + (workflowTemplateId ?? '')} initial={record} theme={theme} startEditing={startReview} stagedEvidence={stagedEvidence} workflowTemplateId={workflowTemplateId} saving={saving} error={saveError} saveLabel={saveLabel} saveAccessIssue={saveAccessIssue} onSave={onSave} onEditingChange={onReviewChange} decision={action} observedPrice={ticker.price ?? null} observedCurrency={observedCurrency} benchmark={benchmark} />
             {!startReview ? <details className={'rounded-lg border p-4 ' + themeClasses.panelUtility}>
                 <summary className={'min-h-8 cursor-pointer text-sm font-semibold ' + themeClasses.textSecondary}>Review history · {record.reviewHistory.length} saved</summary>
                 <ResearchHistoryV6 record={record} theme={theme} />

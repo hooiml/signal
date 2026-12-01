@@ -5,9 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { OwnerAccessNotice } from '@/components/OwnerAccessNotice';
-import { createWatchlistItemV6 } from '@/components/v6/research-records-v6';
-import { applyResearchSnapshotV6 } from '@/components/v6/research-snapshot-v6';
-import { getResearchActionV6, type ResearchThemeV6 } from '@/components/v6/research-v6';
+import type { ResearchThemeV6 } from '@/components/v6/research-v6';
 import { ResearchFilingsV8 } from '@/components/v8/ResearchFilingsV8';
 import { ResearchPeersV8 } from '@/components/v8/ResearchPeersV8';
 import { ResearchEarningsTicket } from '@/components/v8/ResearchEarningsTicket';
@@ -19,7 +17,7 @@ import type { SignalConfig } from '@/lib/signal-config';
 import type { ResearchChartPoint, ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { GuestWorkspaceConflictError } from '@/lib/research/guest-workspace';
-import { dueReviewReasons, savedReviewContext } from '@/lib/research/due-review';
+import { dueReviewReasons } from '@/lib/research/due-review';
 import { buildRebasedPeerOverlay } from '@/lib/research/peer-overlay';
 import { researchOverlaySymbols, type PeerSuggestionMatch } from '@/lib/research/peer-suggestions';
 import { priceSpanChange, researchPanelCoverage } from '@/lib/research/reading-display';
@@ -34,15 +32,14 @@ import { useV9OwnerResearch } from './useV9OwnerResearch';
 import type { V9GuestDrafts } from './useV9GuestDrafts';
 import { V9GuestResearchRecovery } from './V9GuestResearchRecovery';
 import { V9DecisionPacketExport } from './V9DecisionPacketExport';
-import { useV9ResearchBenchmark } from './useV9ResearchBenchmark';
 import type { V9ResearchDetail } from './V9ResearchDetails';
 import { V9AnnualFinancialsCard, V9EntryGuardrailCard } from './V9ResearchOverviewCards';
+import { fmtPrice, V9DueComparison, V9ReviewPanel } from './V9ResearchReview';
 import { V9Navigation } from './v9-navigation';
 import { smoothSplinePath, V9SegmentedPill } from './V9Primitives';
 import styles from './v9-workspace.module.css';
 
 type ChartRange = '1M' | '3M' | '1Y' | '5Y';
-const OverviewPanel = dynamic(() => import('@/components/v6/OverviewPanelV6').then(module => module.OverviewPanelV6));
 const FilingEvidence = dynamic(() => import('./V9FilingEvidence').then(module => module.V9FilingEvidence), {
     loading: () => <p role="status">Loading cited evidence…</p>,
 });
@@ -64,31 +61,6 @@ const ownerPreview = {
 const panels = [...readingPanels.map(([id]) => id), 'valuation', 'sources', ...ownerPanels.map(([id]) => id)] as const;
 const detailPanels = ['technicals', 'financials', 'valuation', 'sources'] as const satisfies readonly V9ResearchDetail[];
 
-function V9ReviewPanel({ record, snapshot, theme, writer, stagedEvidence, onClearStagedEvidence }: {
-    record: ResearchRecord;
-    snapshot: ResearchSnapshot | null;
-    theme: ResearchThemeV6;
-    writer: ReturnType<typeof useV9OwnerResearch>;
-    stagedEvidence: AcceptedResearchEvidence | null;
-    onClearStagedEvidence: () => void;
-}) {
-    const [editing, setEditing] = useState(true);
-    const benchmark = useV9ResearchBenchmark(snapshot, true);
-    const comparison = benchmark.snapshot?.benchmark;
-    const item = createWatchlistItemV6(record, 0);
-    const ticker = snapshot ? applyResearchSnapshotV6(item, snapshot) : item;
-    return <OverviewPanel ticker={ticker} action={getResearchActionV6(ticker)} theme={theme} record={record}
-        benchmark={benchmark.loading ? null : comparison ?? null} observedCurrency={snapshot?.quote.currency ?? null}
-        startReview={editing} stagedEvidence={stagedEvidence} workflowTemplateId={null} saving={writer.saving}
-        saveError={writer.error} saveAccessIssue={writer.accessIssue} onReviewChange={next => {
-            setEditing(next);
-            if (!next && stagedEvidence) onClearStagedEvidence();
-        }}
-        onSave={draft => writer.save(comparison?.baselineReturnPercent == null ? draft : {
-            ...draft, decisionJournal: { ...draft.decisionJournal, benchmarkLabel: comparison.baselineName, benchmarkReturnPercent: comparison.baselineReturnPercent },
-        })} />;
-}
-
 const defaultTickers: readonly { symbol: string; market: ResearchMarket }[] = [
     { symbol: 'AAPL', market: 'US' },
     { symbol: 'MSFT', market: 'US' },
@@ -107,11 +79,6 @@ const fmtCompact = (value: number | null, currency?: string | null): string => {
     if (abs >= 1e9) return `${sign}${prefix}${(abs / 1e9).toFixed(2)}B`;
     if (abs >= 1e6) return `${sign}${prefix}${(abs / 1e6).toFixed(1)}M`;
     return `${sign}${prefix}${abs.toFixed(2)}`;
-};
-
-const fmtPrice = (value: number | null, currency?: string | null): string => {
-    if (value === null || !Number.isFinite(value)) return 'Unavailable';
-    return `${currency ? `${currency} ` : ''}${value.toFixed(2)}`;
 };
 
 const PEER_COLORS = ['var(--caution-mark)', 'var(--subtle)'] as const;
@@ -869,7 +836,6 @@ export function V9ResearchView({
     );
     const dueVisitKey = ownerRecord ? `${ownerRecord.revision}:${dueReasons.map(r => `${r.kind}:${r.date}`).join(',')}` : '';
     const showDueReview = panel === 'overview' && !!ownerRecord && dueReasons.length > 0 && dismissedDueVisit !== dueVisitKey;
-    const priorReview = useMemo(() => (ownerRecord ? savedReviewContext(ownerRecord) : null), [ownerRecord]);
     const readinessItems = useMemo(() => {
         if (!ownerRecord) return [];
         const hasThesis = Boolean(ownerRecord.whyInterested.trim() || ownerRecord.notes.trim());
@@ -987,36 +953,13 @@ export function V9ResearchView({
             {panel === 'overview' && snapshot && (
                 <>
                 {showDueReview && ownerRecord && (
-                    <section className={`${styles.card} ${styles.dueBanner}`} aria-label="Review due comparison" data-testid="v9-due-review">
-                        <div className={styles.dueHead}>
-                            <div>
-                                <h2>{dueReasons.some(r => r.date < todayUtc) ? 'Review overdue · Then vs now' : 'Review due today · Then vs now'}</h2>
-                                <p>
-                                    {dueReasons.map(r => r.kind === 'scheduled' ? `Scheduled ${r.date} UTC` : `Age deadline passed ${r.date} UTC`).join(' · ')}
-                                </p>
-                            </div>
-                            <div className={styles.dueActions}>
-                                <Link className={styles.primaryBtn} href={panelHref('review')}>Start review →</Link>
-                                <button type="button" className={styles.ghostBtn} onClick={() => setDismissedDueVisit(dueVisitKey)}>Later</button>
-                            </div>
-                        </div>
-                        <div className={styles.dueGrid}>
-                            <div>
-                                <small>Saved review price</small>
-                                <strong>{priorReview?.journal.observedPrice != null ? fmtPrice(priorReview.journal.observedPrice, priorReview.journal.observedCurrency ?? snapshot.quote.currency) : 'Not recorded'}</strong>
-                                <span>{priorReview ? `Reviewed ${priorReview.reviewedAt.slice(0, 10)}` : 'No prior snapshot'}</span>
-                            </div>
-                            <div>
-                                <small>Current market price</small>
-                                <strong>{fmtPrice(snapshot.quote.price, snapshot.quote.currency)}</strong>
-                                <span>Observed {formatResearchTimestamp(snapshot.quote.observedAt)}</span>
-                            </div>
-                            <div>
-                                <small>Saved thesis</small>
-                                <p className={styles.dueThesis}>{priorReview?.thesis?.trim() || ownerRecord.whyInterested.trim() || ownerRecord.notes.trim() || 'No thesis recorded yet.'}</p>
-                            </div>
-                        </div>
-                    </section>
+                    <V9DueComparison record={ownerRecord} snapshot={snapshot}
+                        title={dueReasons.some(r => r.date < todayUtc) ? 'Review overdue · Then vs now' : 'Review due today · Then vs now'}
+                        detail={dueReasons.map(r => r.kind === 'scheduled' ? `Scheduled ${r.date} UTC` : `Age deadline passed ${r.date} UTC`).join(' · ')}
+                        actions={<>
+                            <Link className={styles.primaryBtn} href={panelHref('review')}>Start review →</Link>
+                            <button type="button" className={styles.ghostBtn} onClick={() => setDismissedDueVisit(dueVisitKey)}>Later</button>
+                        </>} />
                 )}
                 <div className={styles.researchLayout}>
                     <div className={styles.researchStack}>

@@ -56,6 +56,7 @@ type ResearchEditorV6Props = {
     readonly error: string | null;
     readonly saveAccessIssue?: OwnerAccessIssue | null;
     readonly onSave: (record: ResearchRecord) => Promise<boolean>;
+    readonly saveLabel?: string;
     readonly decision: ResearchActionV6;
     readonly observedPrice: number | null;
     readonly observedCurrency?: string | null;
@@ -84,7 +85,7 @@ const prepareReviewDraft = (initial: ResearchRecord, decision: ResearchActionV6,
     },
 });
 
-export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssue = null, onSave, decision, observedPrice, observedCurrency = null, benchmark, startEditing = false, stagedEvidence = null, workflowTemplateId = null, onEditingChange }: ResearchEditorV6Props) => {
+export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssue = null, saveLabel = 'Save review', onSave, decision, observedPrice, observedCurrency = null, benchmark, startEditing = false, stagedEvidence = null, workflowTemplateId = null, onEditingChange }: ResearchEditorV6Props) => {
     const [draft, setDraft] = useState(() => startEditing ? prepareReviewDraft(initial, decision, observedPrice, observedCurrency, benchmark, stagedEvidence) : initial);
     const [isEditing, setIsEditing] = useState(startEditing);
     const [reviewStep, setReviewStep] = useState(0);
@@ -189,7 +190,7 @@ export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssu
                         </button>
                     )}
                     <p className={'text-xs leading-5 ' + styles.textMuted}>{isEditing
-                        ? 'Update what changed. Existing values are kept, and nothing is saved until you choose Save review.'
+                        ? `Update what changed. Existing values are kept, and nothing is saved until you choose ${saveLabel}.`
                         : `Saved decision: ${detailChoice(draft.decisionJournal.decision)} · ${completedChecklist}/${checklistKeys.length} checks · ${personalReviewDate(draft) ? `personal review ${personalReviewDate(draft)}` : 'no personal review recorded'}`}</p>
                 </div>
                 {!isEditing ? (
@@ -455,15 +456,15 @@ export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssu
             </details>
             </div>
             </fieldset>
-            {saveAccessIssue && <OwnerAccessNotice issue={saveAccessIssue} resource="Saved research" preserveDraft saveLabel="Save review" />}
-            <div className={'sticky bottom-3 z-10 mt-4 flex flex-wrap items-center justify-end gap-3 rounded-md border px-3 py-2 backdrop-blur ' + styles.row}>
+            {saveAccessIssue && <OwnerAccessNotice issue={saveAccessIssue} resource="Saved research" preserveDraft saveLabel={saveLabel} />}
+            <div data-review-actions className={'sticky bottom-3 z-10 mt-4 flex flex-wrap items-center justify-end gap-3 rounded-md border px-3 py-2 backdrop-blur ' + styles.row}>
                 <p role={error || (showPlanCurrencyIssue && planCurrencyIssue) ? 'alert' : 'status'} aria-live="polite" className={'mr-auto text-xs ' + (error || (showPlanCurrencyIssue && planCurrencyIssue) ? styles.risk : isDirty ? styles.textSecondary : styles.textMuted)}>
                     {error ?? (showPlanCurrencyIssue && planCurrencyIssue ? planCurrencyIssue : isDirty ? 'Unsaved changes' : lastSavedAt ? `Saved at ${lastSavedAt}` : 'Saved review')}
                 </p>
                 <button type="button" disabled={saving} onClick={handleCancel} className={'min-h-10 rounded-md border px-4 py-2 text-xs font-bold disabled:opacity-50 ' + styles.row}>Cancel</button>
                 {reviewStep > 0 ? <button type="button" disabled={saving} onClick={() => changeStep(reviewStep - 1)} className={'min-h-11 rounded-md border px-4 text-xs font-bold ' + styles.row}>Back</button> : null}
                 {reviewStep < 2 ? <button type="button" disabled={saving} onClick={() => changeStep(reviewStep + 1)} className="min-h-11 rounded-md bg-emerald-500 px-4 text-xs font-bold text-slate-950">Continue to {reviewSteps[reviewStep + 1]}</button> : <button type="button" disabled={saving} onClick={() => void handleSave()} className="min-h-10 rounded-md bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 active:scale-95 disabled:opacity-50">
-                    {saving ? 'Saving...' : 'Save review'}
+                    {saving ? 'Saving...' : saveLabel}
                 </button>}
             </div>
             </> : null}

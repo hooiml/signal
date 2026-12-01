@@ -22,7 +22,7 @@ function load(file) {
     const code = ts.transpileModule(readFileSync(absolute, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
     new Function('require', 'module', 'exports', code)(require, mod, mod.exports); return mod.exports;
 }
-const { createResearchRecord } = load('src/lib/research/records.ts');
+const { createResearchRecord, prepareStoredResearchRecord } = load('src/lib/research/records.ts');
 const pairs = [['ZZZ','US'],['AAPL','US'],['MSFT','US'],['NVDA','US'],['NET','US'],['VOO','US'],['1155','MY'],['5347','MY']];
 const records = pairs.map(([symbol, market]) => createResearchRecord({ symbol, market, companyName: `Fixture ${symbol}` }));
 records[1] = { ...records[1], decisionJournal: { ...records[1].decisionJournal, nextReviewAt: '2020-01-01' } };
@@ -41,6 +41,7 @@ function snapshotFor(symbol, market) {
     const data = structuredClone(researchSnapshotFixture.data);
     data.symbol = symbol; data.market = market;
     data.quote.name = `Fixture ${symbol}`; data.quote.currency = market === 'MY' ? 'MYR' : 'USD';
+    if (market === 'MY') data.quote.price = 12.34;
     data.quote.observedAt = symbol === 'MSFT' ? null : '2026-09-10T12:00:00Z';
     const annual = {
         annualRevenue: 250000000000, annualNetIncome: 50000000000, freeCashFlow: 45000000000,
@@ -59,10 +60,15 @@ async function check(name, run) {
     catch (e) { report.failures.push({ name, error: e.stack }); console.error(`FAIL ${name}: ${e.message}`); }
 }
 const isMutation = r => r.method !== 'GET' && !(r.method === 'POST' && ['/api/research/quotes', '/api/research/calendar'].includes(r.path));
-async function setup(width, theme, owner = false) {
+async function setup(width, theme, owner = false, options = {}) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const page = await context.newPage(); page.setDefaultTimeout(12000); const requests = [];
-    page.on('pageerror', e => report.errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') report.errors.push(m.text()); });
+    let allowedSaveFailure = Boolean(options.expectedSaveFailure);
+    page.on('pageerror', e => report.errors.push(e.message)); page.on('console', m => {
+        if (m.type() !== 'error') return;
+        if (allowedSaveFailure && m.text().includes('500 (Internal Server Error)') && m.location().url.includes('/api/research/watchlist/AAPL')) { allowedSaveFailure = false; return; }
+        report.errors.push(m.text());
+    });
     page.on('requestfailed', r => { if (!r.failure()?.errorText.includes('ERR_ABORTED')) report.errors.push(`${r.url()}: ${r.failure()?.errorText}`); });
     if (!owner) await context.addInitScript(items => {
         if (sessionStorage.getItem('v9-research-ports-seeded')) return;
@@ -77,9 +83,12 @@ async function setup(width, theme, owner = false) {
         const req = route.request(), url = new URL(req.url());
         if (url.origin !== new URL(base).origin) return route.abort();
         if (!url.pathname.startsWith('/api/')) return route.continue();
-        requests.push({ method: req.method(), path: url.pathname, query: url.search }); report.requests.push(`${req.method()} ${url.pathname}${url.search}`);
+        requests.push({ method: req.method(), path: url.pathname, query: url.search, body: req.postData() ? req.postDataJSON() : null }); report.requests.push(`${req.method()} ${url.pathname}${url.search}`);
         if (url.pathname === '/api/owner/session') return route.fulfill({ json: { success: true, data: { configured: owner, unlocked: owner } } });
-        if (url.pathname === '/api/research/watchlist' && req.method() === 'GET') return route.fulfill({ json: { success: true, data: owner ? records : [], archivedSymbols: [] } });
+        if (url.pathname === '/api/research/watchlist' && req.method() === 'GET') {
+            if (options.watchlistGate) await options.watchlistGate;
+            return route.fulfill({ json: { success: true, data: owner ? (options.records ?? records) : [], archivedSymbols: [] } });
+        }
         if (url.pathname === '/api/signals/v2') return route.fulfill({ json: signals[url.searchParams.get('market') || 'US'] });
         if (url.pathname === '/api/signals/intraday') return route.fulfill({ json: { success: true, data: {
             market: url.searchParams.get('market'), mode: url.searchParams.get('mode'),
@@ -98,6 +107,7 @@ async function setup(width, theme, owner = false) {
         }
         if (url.pathname.startsWith('/api/research/symbol/')) {
             const symbol = decodeURIComponent(url.pathname.split('/').at(-1));
+            if (options.snapshot) return route.fulfill({ json: options.snapshot(symbol, url.searchParams.get('market')) });
             return route.fulfill({ json: snapshotFor(symbol, url.searchParams.get('market')) });
         }
         if (url.pathname.startsWith('/api/research/chart/')) return route.fulfill({ json: { success: true, data: {
@@ -108,12 +118,234 @@ async function setup(width, theme, owner = false) {
         if (url.pathname.startsWith('/api/research/filings/')) return route.fulfill({ json: { success: true, data: { symbol: 'AAPL', cik: '0000320193', issuer: 'Fixture Apple', filings: [] } } });
         if (url.pathname === '/api/research/quotes' && req.method() === 'POST') return route.fulfill({ json: { success: true, data: { fetchedAt: '2026-09-12T10:00:00.000Z', items: [] } } });
         if (url.pathname === '/api/research/calendar' && req.method() === 'POST') return route.fulfill({ json: emptyEarningsCalendarFixture(req, url) });
+        if (isMutation({ method: req.method(), path: url.pathname }) && options.mutation) return options.mutation(route, req, url);
         if (isMutation({ method: req.method(), path: url.pathname })) report.failures.push({ name: 'unexpected mutation', error: `${req.method()} ${url.pathname}` });
         return route.fulfill({ json: { success: false, error: 'Not in fixture' } });
     });
     return { context, page, requests };
 }
+async function checkWeeklySession() {
+    const dueRecords = [['AAPL','US'], ['AAPL','MY'], ['MSFT','US']].map(([symbol, market], index) => {
+        const record = createResearchRecord({ symbol, market, companyName: `Weekly ${market} ${symbol}` });
+        return { ...record, decisionJournal: { ...record.decisionJournal, nextReviewAt: `2020-01-0${index + 1}` } };
+    });
+    const originalDueRecords = structuredClone(dueRecords);
+    let failNextSave = true;
+    let releaseFailure;
+    const failureGate = new Promise(resolve => { releaseFailure = resolve; });
+    const weekly = await setup(1280, 'light', true, { records: dueRecords, expectedSaveFailure: true, mutation: async (route, req, url) => {
+        if (req.method() !== 'PATCH' || !url.pathname.startsWith('/api/research/watchlist/')) {
+            report.failures.push({ name: 'unexpected weekly mutation', error: `${req.method()} ${url.pathname}` });
+            return route.fulfill({ status: 400, json: { success: false, error: 'Unexpected write' } });
+        }
+        const body = req.postDataJSON();
+        if (failNextSave) { failNextSave = false; await failureGate; return route.fulfill({ status: 500, json: { success: false, error: 'Synthetic save failure' } }); }
+        const index = dueRecords.findIndex(record => record.symbol === body.symbol && record.market === body.market);
+        assert.ok(index >= 0); assert.equal(body.mode, 'review');
+        const saved = prepareStoredResearchRecord(dueRecords[index], body, 'review');
+        dueRecords[index] = { ...saved, revision: saved.revision + 1 };
+        return route.fulfill({ json: { success: true, data: dueRecords[index] } });
+    } });
+    await check('weekly session retry, skip, finish and final save', async () => {
+        const page = weekly.page;
+        await page.goto(`${base}/v9?view=research&tab=watchlist&market=US`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('button', { name: /Due this week/ }).click();
+        await page.getByRole('button', { name: 'Start weekly review' }).click();
+        const session = page.getByRole('region', { name: 'Weekly review session' });
+        const progress = session.getByRole('status').filter({ hasText: 'Weekly review' });
+        await progress.filter({ hasText: '1 of 3' }).waitFor();
+        await session.getByRole('heading', { name: /US · AAPL/ }).waitFor();
+        await session.getByRole('region', { name: 'Review due comparison' }).getByRole('heading', { name: 'Then vs now' }).waitFor();
+        assert.match(await session.getByTestId('v9-due-review').innerText(), /USD/);
+        const draft = session.locator('[data-review-step="thesis"] textarea:visible').first();
+        await draft.fill('Weekly retry draft');
+        await page.screenshot({ path: `${output}/weekly-session-1280.png`, fullPage: true });
+        await session.getByRole('button', { name: 'Continue to Evidence' }).click();
+        await session.getByRole('button', { name: 'Continue to Decision' }).click();
+        await Promise.all([
+            page.waitForRequest(r => r.method() === 'PATCH' && new URL(r.url()).pathname === '/api/research/watchlist/AAPL'),
+            session.getByRole('button', { name: 'Save and continue' }).click(),
+        ]);
+        assert.ok(await session.getByRole('button', { name: 'Skip for now' }).isDisabled());
+        assert.ok(await session.getByRole('button', { name: 'Finish' }).isDisabled());
+        assert.match(await progress.innerText(), /1 of 3/);
+        releaseFailure();
+        await session.getByText('Synthetic save failure').waitFor();
+        assert.match(await progress.innerText(), /1 of 3/);
+        await session.getByRole('button', { name: /Thesis/ }).click();
+        assert.equal(await draft.inputValue(), 'Weekly retry draft');
+        await session.getByRole('button', { name: /Decision/ }).click();
+        await session.getByRole('button', { name: 'Save and continue' }).click();
+        await progress.filter({ hasText: '2 of 3' }).waitFor();
+        await session.getByRole('heading', { name: /MY · AAPL/ }).waitFor();
+        await session.getByRole('button', { name: 'Skip for now' }).click();
+        await progress.filter({ hasText: '3 of 3' }).waitFor();
+        await session.getByRole('heading', { name: /US · MSFT/ }).waitFor();
+        await session.getByRole('button', { name: 'Finish' }).click();
+        await page.getByRole('button', { name: 'Start weekly review' }).waitFor();
+        assert.equal(await page.getByTestId('watchlist-row').count(), 2);
+        assert.equal(weekly.requests.filter(isMutation).length, 2);
+        for (const request of weekly.requests.filter(isMutation)) {
+            assert.equal(request.path, '/api/research/watchlist/AAPL');
+            assert.equal(request.body.market, 'US'); assert.equal(request.body.mode, 'review');
+            assert.equal(request.body.decisionJournal.nextReviewAt, null);
+            assert.equal(request.body.whyInterested, 'Weekly retry draft');
+            assert.equal(request.body.revision, dueRecords.find(record => record.symbol === 'AAPL' && record.market === 'MY').revision);
+        }
+        await page.getByRole('button', { name: 'Start weekly review' }).click();
+        await progress.filter({ hasText: '1 of 2' }).waitFor();
+        await session.getByRole('heading', { name: /MY · AAPL/ }).waitFor();
+        await session.getByRole('button', { name: 'Skip for now' }).click();
+        await progress.filter({ hasText: '2 of 2' }).waitFor();
+        await session.getByRole('heading', { name: /US · MSFT/ }).waitFor();
+        await session.getByRole('button', { name: 'Continue to Evidence' }).click();
+        await session.getByRole('button', { name: 'Continue to Decision' }).click();
+        await session.getByText('Optional decision tracking').click();
+        await session.getByLabel('Next review date').fill('2099-01-01');
+        await session.getByRole('button', { name: 'Save and continue' }).click();
+        await page.getByRole('button', { name: 'Start weekly review' }).waitFor();
+        assert.equal(await page.getByTestId('watchlist-row').count(), 1);
+        assert.deepEqual(weekly.requests.filter(isMutation).map(r => [r.method, r.path, r.body.market, r.body.mode]), [
+            ['PATCH', '/api/research/watchlist/AAPL', 'US', 'review'], ['PATCH', '/api/research/watchlist/AAPL', 'US', 'review'], ['PATCH', '/api/research/watchlist/MSFT', 'US', 'review'],
+        ]);
+        assert.equal(weekly.requests.filter(isMutation)[2].body.decisionJournal.nextReviewAt, '2099-01-01');
+        await page.getByRole('button', { name: 'Start weekly review' }).click();
+        await progress.filter({ hasText: '1 of 1' }).waitFor();
+        await session.getByRole('heading', { name: /MY · AAPL/ }).waitFor();
+        await session.getByRole('button', { name: 'Skip for now' }).click();
+        await page.getByRole('button', { name: 'Start weekly review' }).waitFor();
+        assert.equal(await page.getByTestId('watchlist-row').count(), 1);
+        assert.equal(weekly.requests.filter(isMutation).length, 3);
+        await page.screenshot({ path: `${output}/weekly-session-due.png` });
+    });
+    releaseFailure();
+    await weekly.context.close();
+    for (const width of [768, 375]) {
+        const responsive = await setup(width, 'light', true, { records: originalDueRecords });
+        await check(`weekly session market filter and layout ${width}`, async () => {
+            const page = responsive.page;
+            await page.goto(`${base}/v9?view=research&tab=watchlist&market=US`, { waitUntil: 'domcontentloaded' });
+            await page.getByTestId('watchlist-row').first().waitFor();
+            await page.locator('label').filter({ hasText: /^Market/ }).locator('select').selectOption('MY');
+            await page.waitForFunction(() => document.querySelectorAll('[data-testid="watchlist-row"]').length === 1);
+            await page.getByRole('button', { name: /Due this week/ }).click();
+            await page.getByRole('button', { name: 'Start weekly review' }).click();
+            const session = page.getByRole('region', { name: 'Weekly review session' });
+            await session.getByRole('heading', { name: /MY · AAPL/ }).waitFor();
+            await session.getByRole('status').filter({ hasText: '1 of 1' }).waitFor();
+            const comparison = session.getByTestId('v9-due-review');
+            await comparison.getByRole('heading', { name: 'Then vs now' }).waitFor();
+            assert.match(await comparison.innerText(), /MYR 12\.34/);
+            const draft = session.locator('[data-review-step="thesis"] textarea:visible').first();
+            await draft.waitFor(); await draft.fill(`MY draft ${width}`);
+            assert.equal(await draft.inputValue(), `MY draft ${width}`);
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            await page.screenshot({ path: `${output}/weekly-session-${width}.png`, fullPage: true });
+            const next = session.getByRole('button', { name: 'Continue to Evidence' });
+            const nextBox = await next.boundingBox();
+            const navBox = await page.getByRole('navigation', { name: 'Mobile navigation' }).boundingBox();
+            assert.ok(nextBox && navBox && nextBox.y + nextBox.height <= navBox.y, 'Editor action must stay above mobile navigation');
+            await next.click();
+            await session.getByRole('heading', { name: /Step 2 of 3/ }).waitFor();
+            await session.getByRole('button', { name: 'Finish' }).click();
+            assert.equal(await page.getByTestId('watchlist-row').count(), 1);
+            assert.ok(!responsive.requests.some(isMutation));
+        });
+        await responsive.context.close();
+    }
+    const weeklyGuest = await setup(375, 'light');
+    await check('guest cannot enter weekly session or write owner records', async () => {
+        await weeklyGuest.page.goto(`${base}/v9?view=research&tab=watchlist&market=US`, { waitUntil: 'domcontentloaded' });
+        await weeklyGuest.page.getByTestId('watchlist-row').first().waitFor();
+        assert.equal(await weeklyGuest.page.getByRole('button', { name: 'Start weekly review' }).count(), 0);
+        assert.equal(await weeklyGuest.page.getByRole('region', { name: 'Weekly review session' }).count(), 0);
+        assert.ok(!weeklyGuest.requests.some(isMutation));
+    });
+    await weeklyGuest.context.close();
+    let releaseWatchlist;
+    const watchlistGate = new Promise(resolve => { releaseWatchlist = resolve; });
+    const delayedFilter = await setup(375, 'light', true, { records: originalDueRecords, watchlistGate });
+    await check('market filter survives delayed owner watchlist read', async () => {
+        const page = delayedFilter.page;
+        await page.goto(`${base}/v9?view=research&tab=watchlist&market=US`, { waitUntil: 'domcontentloaded' });
+        const market = page.locator('label').filter({ hasText: /^Market/ }).locator('select');
+        await market.selectOption('MY');
+        releaseWatchlist();
+        await page.getByTestId('watchlist-row').first().waitFor();
+        assert.equal(await market.inputValue(), 'MY');
+        assert.equal(await page.getByTestId('watchlist-row').count(), 1);
+        await page.getByRole('button', { name: /Due this week/ }).click();
+        await page.getByRole('button', { name: 'Start weekly review' }).click();
+        await page.getByRole('region', { name: 'Weekly review session' }).getByRole('heading', { name: /MY · AAPL/ }).waitFor();
+        assert.ok(!delayedFilter.requests.some(isMutation));
+    });
+    releaseWatchlist();
+    await delayedFilter.context.close();
+    const staleBase = createResearchRecord({ symbol: 'STALE', market: 'US', companyName: 'Stale fixture' });
+    const upcomingBase = createResearchRecord({ symbol: 'SOON', market: 'MY', companyName: 'Upcoming fixture' });
+    const datedRecords = [
+        { ...staleBase, lastReviewedAt: '2026-01-01', monitoringRules: { ...staleBase.monitoringRules, reviewAgeDays: 30 }, decisionJournal: { ...staleBase.decisionJournal, decision: 'Watch', nextReviewAt: '2099-01-01' } },
+        { ...upcomingBase, decisionJournal: { ...upcomingBase.decisionJournal, nextReviewAt: '2026-12-04' } },
+    ];
+    const dated = await setup(1280, 'light', true, { records: datedRecords, mutation: async (route, req, url) => {
+        assert.equal(req.method(), 'PATCH'); assert.equal(url.pathname, '/api/research/watchlist/STALE');
+        const { mode, ...saved } = req.postDataJSON(); assert.equal(mode, 'review');
+        assert.equal(saved.decisionJournal.nextReviewAt, '2099-01-01');
+        const stored = prepareStoredResearchRecord(datedRecords[0], saved, 'review');
+        datedRecords[0] = { ...stored, revision: stored.revision + 1 };
+        return route.fulfill({ json: { success: true, data: datedRecords[0] } });
+    } });
+    await check('stale review preserves future appointment and upcoming review opens comparison', async () => {
+        const page = dated.page;
+        await page.clock.setFixedTime(new Date('2026-12-02T12:00:00Z'));
+        await page.goto(`${base}/v9?view=research&tab=watchlist&market=US`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('button', { name: /Due this week/ }).click();
+        await page.getByRole('button', { name: 'Start weekly review' }).click();
+        const session = page.getByRole('region', { name: 'Weekly review session' });
+        await session.getByRole('heading', { name: /US · STALE/ }).waitFor();
+        await session.getByText(/Review age deadline/).waitFor();
+        await session.getByRole('button', { name: 'Continue to Evidence' }).click();
+        await session.getByRole('button', { name: 'Continue to Decision' }).click();
+        await session.getByRole('button', { name: 'Save and continue' }).click();
+        await session.getByRole('heading', { name: /MY · SOON/ }).waitFor();
+        await session.getByText(/Scheduled review · 2026-12-04/).waitFor();
+        await session.getByRole('heading', { name: 'Then vs now' }).waitFor();
+        await session.getByRole('button', { name: 'Finish' }).click();
+        assert.equal(dated.requests.filter(isMutation).length, 1);
+        assert.equal(await page.getByTestId('watchlist-row').count(), 1);
+    });
+    await dated.context.close();
+    let snapshotReads = 0;
+    const unavailable = await setup(1280, 'light', true, { records: originalDueRecords, snapshot: (symbol, market) => {
+        snapshotReads += 1;
+        return snapshotFor(symbol, snapshotReads === 1 || snapshotReads === 3 ? (market === 'US' ? 'MY' : 'US') : market);
+    } });
+    await check('weekly research identity mismatch, retry and review without data', async () => {
+        const page = unavailable.page;
+        await page.goto(`${base}/v9?view=research&tab=watchlist&market=US`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('button', { name: /Due this week/ }).click();
+        await page.getByRole('button', { name: 'Start weekly review' }).click();
+        const session = page.getByRole('region', { name: 'Weekly review session' });
+        await session.getByRole('alert').filter({ hasText: 'Could not load current research for US · AAPL' }).waitFor();
+        assert.equal(await session.locator('[data-review-step="thesis"] textarea:visible').count(), 0);
+        assert.match(await session.getByTestId('v9-due-review').innerText(), /Unavailable/);
+        await session.getByRole('button', { name: 'Retry research data' }).click();
+        await session.locator('[data-review-step="thesis"] textarea:visible').first().waitFor();
+        assert.match(await session.getByTestId('v9-due-review').innerText(), /USD/);
+        await session.getByRole('button', { name: 'Skip for now' }).click();
+        await session.getByRole('alert').filter({ hasText: 'Could not load current research for MY · AAPL' }).waitFor();
+        await session.getByRole('button', { name: 'Review without current data' }).click();
+        await session.locator('[data-review-step="thesis"] textarea:visible').first().waitFor();
+        assert.match(await session.getByTestId('v9-due-review').innerText(), /Unavailable/);
+        await session.getByRole('button', { name: 'Finish' }).click();
+        assert.equal(await page.getByTestId('watchlist-row').count(), 3);
+        assert.ok(!unavailable.requests.some(isMutation));
+    });
+    await unavailable.context.close();
+}
 try {
+    await checkWeeklySession();
+    if (!process.argv.includes('--weekly-only')) {
     for (const width of [1280,768,375]) for (const theme of ['light','dark']) {
         const { context, page, requests } = await setup(width, theme);
         await check(`guest market/watchlist ${width} ${theme}`, async () => {
@@ -308,5 +540,6 @@ try {
             assert.ok(await delayed.page.locator('[data-review-step="thesis"] textarea:visible').first().isEnabled());
         });
     } finally { releaseBenchmark(); await delayed.context.close(); }
-} finally { await browser.close(); await writeFile(`${output}/report.json`, JSON.stringify(report,null,2)); }
+    }
+} finally { await browser.close(); await writeFile(`${output}/${process.argv.includes('--weekly-only') ? 'weekly-report.json' : 'report.json'}`, JSON.stringify(report,null,2)); }
 if (report.failures.length || report.errors.length) process.exitCode = 1;

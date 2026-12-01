@@ -131,6 +131,17 @@ Financials & valuation, exercise an optional benchmark, and check a missing quot
 observation against a known retrieval time in Sources & coverage. Use fixture data
 for both US and MY so these checks never need production records.
 
+The same suite covers the owner’s weekly session in Watchlist. Open **Due this week**
+and choose **Start weekly review**. Each listing opens its **Then vs now** comparison
+and review editor in the displayed order. **Save and continue** completes the
+current week's appointment unless the owner enters another date in Decision.
+An age-based review keeps an appointment scheduled beyond this week.
+A failed save keeps the current step and draft available for retry.
+Check that **Skip for now** and **Finish** return unsaved listings to the due list
+without a write. Include the same symbol in two markets and check the saved market
+and revision in the request. A failed current-data read offers a retry or a review
+without that reading. Use `--weekly-only` for a focused rerun.
+
 For the intraday timeline, the full harness includes
 `node scripts/harness/signal-intraday-reader-regression.mjs`. Verify recording separately
 with `node scripts/harness/market-intraday-storage.mjs` against disposable local PostgreSQL.

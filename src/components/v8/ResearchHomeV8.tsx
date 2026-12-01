@@ -34,7 +34,7 @@ export function ResearchWatchlistV8({
     sort, onSort, view, onView, onOpenDiscover, reviewHref = (symbol, market) => researchHref(symbol, 'review', market),
     actionClassName = styles.actionButton,
     quotes, quoteStatus, quoteError,
-    extraFilter, onClearExtraFilter, extraEmptyMessage,
+    extraFilter, onClearExtraFilter, extraEmptyMessage, onStartWeeklyReview,
 }: WatchlistProps & {
     sort: WatchlistSort;
     onSort: (sort: WatchlistSort) => void;
@@ -49,6 +49,7 @@ export function ResearchWatchlistV8({
     extraFilter?: (record: ResearchRecord) => boolean;
     onClearExtraFilter?: () => void;
     extraEmptyMessage?: string;
+    onStartWeeklyReview?: (ordered: readonly ResearchRecord[]) => void;
 }) {
     const today = useReviewDay();
     const liveQuotes = quotes !== undefined;
@@ -113,6 +114,8 @@ export function ResearchWatchlistV8({
             </div>}
             {!!records?.length && <>
             <p className={styles.homeNote} role="status">Showing {ordered.length} of {records.length} loaded stocks{queue ? ' · oldest due first' : ''}.</p>
+            {queue && ordered.length > 0 && onStartWeeklyReview && <button type="button" className={actionClassName}
+                onClick={() => onStartWeeklyReview(ordered)}>Start weekly review</button>}
             {!ordered.length && <div className={styles.homeEmpty}><b>{extraEmptyMessage ?? (queue ? 'No reviews due this week match these filters.' : 'No watchlist stocks match these filters.')}</b><button type="button" className={actionClassName} onClick={() => { onQuery(''); onMarket('All'); onView('all'); onClearExtraFilter?.(); }}>Show all saved stocks</button></div>}
             <ul className={styles.homeList}>{ordered.map(record => {
                 const review = owner ? watchlistReview(record, today) : null;
