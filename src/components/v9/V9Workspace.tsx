@@ -14,7 +14,6 @@ import { writeTodayContinuation } from '@/lib/research/since-last-visit-client';
 import { useReviewDay } from '@/lib/research/use-review-day';
 import { watchlistReview } from '@/lib/research/watchlist-review';
 import { DEFAULT_SIGNAL_CONFIG, readSignalConfig, type SignalConfig } from '@/lib/signal-config';
-import { parseLearnMetric } from '@/lib/learn/metric-links';
 import { marketRouteConfig } from '@/lib/legacy-routes';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import { getLivePulseSnapshot, isCompletePulse } from '@/lib/v9-live-market-pulse';
@@ -41,7 +40,7 @@ import { V9AttentionPopover } from './V9AttentionPopover';
 import base from '@/components/v8/market-v8.module.css';
 import styles from './v9-workspace.module.css';
 
-const LearnDashboard = dynamic(() => import('@/components/learn/LearnDashboardV1').then(module => module.LearnDashboardV1));
+const LearnWorkspace = dynamic(() => import('@/components/learn/LearnWorkspaceV9').then(module => module.LearnWorkspaceV9));
 const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : 'Data could not be loaded.');
 const loadingSlot: SignalSlot = { signal: null, loading: true, error: '' };
 type RequestedSignal = SignalSlot & { requestKey: string };
@@ -213,10 +212,11 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
 
     const href = useCallback<V9Href>((next, params) =>
         workspaceHref(next, { market, mode, enableSocial: social }, {
+            ...(view === 'research' && next === 'learn' && (params?.concept || params?.term) ? { ticker } : {}),
             ...(returnsToToday ? { returnTo: 'today' } : {}),
             ...(searchParams.get('tour') === '1' && (next === 'market' || next === 'research') ? { tour: '1' } : {}),
             ...params,
-        }), [market, mode, social, returnsToToday, searchParams]);
+        }), [market, mode, social, view, ticker, returnsToToday, searchParams]);
 
     const switchView = useCallback((next: V9View) => {
         const target = next === 'research' ? href(next, { ticker, market: tickerMarket }) : href(next);
@@ -455,7 +455,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                         </div>
                     )}
 
-                    {view === 'learn' && <LearnDashboard key={searchParams.get('concept')} embedded initialConcept={parseLearnMetric(searchParams.get('concept') ?? undefined)} />}
+                    {view === 'learn' && <LearnWorkspace href={href} />}
 
                     {view === 'market' && savedPulses === null && !activeSlot.signal && (
                         <p role="status">The saved market reading is unavailable.</p>

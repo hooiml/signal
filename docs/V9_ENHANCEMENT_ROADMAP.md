@@ -215,6 +215,7 @@ Derive a news/social observation date only from the eligible articles or posts t
 
 #### V9-E19 [PR-9] · V9 `Learn & Glossary` Integration Fixes & Dedicated Glossary Index
 
+- The embedded Courses and Glossary tabs share the [term inventory](../src/lib/learn/glossary.ts). Glossary entries link to their V9 destinations, and switching back to Courses restores the selected track or lesson. The [browser verification guide](TESTING.md#v9-learn-and-glossary-qa) covers both Learn surfaces.
 - Expose Market positioning in the embedded Track selector on ordinary entry and verify existing concept deep links. The `/main-v8` and `/research-v8` commands in `LearnDashboardV1` belong to standalone `LearnShellV8`. Test embedded navigation through the V9 command palette and check standalone Learn separately.
 - Add a searchable Glossary tab with a term inventory covering market indicators, Market Internals, valuation ratios and Research/Portfolio terms. Share the existing popover IDs with the index, including `operating-margin`, `revenue-growth`, `internal-credit`, `internal-breadth`, `internal-safe-haven`, `internal-klci-trend`, `internal-myr-fx` and `internal-global-credit`. Preserve existing lesson IDs such as `pe` and `fcf-yield`. Verify each “Learn more” link selects the exact term, including Operating Margin, Revenue Growth and Market Internals, and that links back open the relevant V9 screen.
 - Scope surface, border and accent token changes to embedded Learn. Check both themes and preserve the standalone presentation.
