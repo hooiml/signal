@@ -1,6 +1,13 @@
 import type { ResearchFundamentalProvenance, ResearchSnapshot } from '../types/research-snapshot';
+import { isResearchCalendarDate } from './calendar-input';
 
 type Fundamentals = ResearchSnapshot['fundamentals'] | null | undefined;
+
+export function annualReportingDates(fundamentals: Fundamentals): string[] {
+    if (!fundamentals) return [];
+    const observations = [...fundamentals.history, ...(fundamentals.annualCurrencyMismatches ?? [])];
+    return [...new Set(observations.map(row => row.reportingPeriod).filter(isResearchCalendarDate))].sort();
+}
 
 export const financialPeriodLabel = (period: string | null | undefined): string =>
     period ? `Year ended ${period}` : 'Annual reporting period unavailable';

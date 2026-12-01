@@ -3905,6 +3905,7 @@ const runDiscoveryQualityTests = () => {
 
 const runSecCompanyFactsTests = () => {
     const annual = (start: string, end: string, val: number, filed: string) => ({ start, end, val, filed, form: '10-K', fp: 'FY' });
+    const sourceUrl = 'https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json';
     const parsed = parseSecCompanyFacts({ facts: { 'us-gaap': {
         RevenueFromContractWithCustomerExcludingAssessedTax: { units: { USD: [annual('2021-02-01', '2022-01-30', 26_914, '2022-03-18')] } },
         Revenues: { units: { USD: [
@@ -3912,8 +3913,9 @@ const runSecCompanyFactsTests = () => {
             annual('2025-01-27', '2026-01-25', 215_938, '2026-02-25'),
         ] } },
         OperatingIncomeLoss: { units: { USD: [annual('2025-01-27', '2026-01-25', 130_387, '2026-02-25')] } },
-    } } });
+    } } }, sourceUrl);
     assertEqual(parsed.annualRevenue, 215_938, 'latest revenue survives an SEC concept-name transition');
+    assertEqual(parsed.history.every(period => period.sourceUrl === sourceUrl), true, 'each annual row retains its SEC company facts source');
     assertEqual(parsed.revenueGrowthPercent, 65.5, 'growth compares the two latest periods across revenue concepts');
     assertEqual(parsed.operatingMarginPercent, 60.4, 'margin uses the matching latest revenue concept');
     assertEqual(parsed.history.map((period) => period.reportingPeriod).join(','), '2026-01-25,2025-01-26,2022-01-30', 'SEC history keeps distinct annual periods across concept changes');
@@ -3940,8 +3942,48 @@ const runSecCompanyFactsTests = () => {
     assertEqual(mismatched.grossMarginPercent, null, 'SEC gross margin stays unavailable when latest-period gross profit is missing');
     assertEqual(mismatched.history[1]?.freeCashFlow, 200, 'SEC history still computes FCF for the year whose inputs match');
     assertEqual(mismatched.annualNetIncome, 140, 'SEC summary uses the latest amended filing for the matching period');
+    assertEqual(mismatched.annualCurrencyMismatches, undefined, 'SEC omits supplemental metadata when capex is simply missing');
 
-    const yahoo = parseYahooFundamentalTimeseries({
+    const year = (ending: number, value: number) => annual(`${ending}-01-01`, `${ending}-12-31`, value, `${ending + 1}-02-20`);
+    const reportedCurrencies = parseSecCompanyFacts({ facts: { 'us-gaap': {
+        Revenues: { units: { USD: [year(2025, 1_200), year(2024, 1_000), year(2023, 900)] } },
+        NetIncomeLoss: { units: {
+            USD: [year(2025, 0)],
+            EUR: [year(2026, -50), year(2025, 95), year(2024, 0),
+                annual('2027-01-01', '2027-11-31', 99, '2028-02-20'),
+                { ...year(2027, 200), form: '10-Q' }],
+            'EUR/shares': [year(2027, 300)],
+        } },
+        ProfitLoss: { units: { EUR: [annual('2026-01-01', '2026-12-31', -80, '2027-06-20')] } },
+        NetCashProvidedByUsedInOperatingActivities: { units: {
+            USD: [year(2025, 300), year(2024, 100)], EUR: [year(2026, 10), year(2025, 30), year(2023, 40), year(2022, 70)],
+        } },
+        PaymentsToAcquirePropertyPlantAndEquipment: { units: {
+            USD: [year(2025, 300)],
+            EUR: [year(2026, 30), year(2025, 10), year(2024, 50), annual('2023-02-01', '2023-12-31', 50, '2024-02-20'), year(2022, 70)],
+        } },
+    } } }, sourceUrl);
+    assertEqual(reportedCurrencies.reportingPeriod, '2025-12-31', 'non-USD annual values do not change the SEC valuation period');
+    assertEqual(reportedCurrencies.annualNetIncome, 0, 'a reported USD zero takes precedence over a foreign-currency income value');
+    assertEqual(reportedCurrencies.freeCashFlow, 0, 'a reported USD cash-flow zero takes precedence over a foreign-currency cash-flow value');
+    assertEqual(reportedCurrencies.history[1]?.freeCashFlow, null, 'cash flow components in different currencies do not affect normalized history');
+    assertEqual(JSON.stringify(reportedCurrencies.annualCurrencyMismatches), JSON.stringify([
+        { reportingPeriod: '2026-12-31', field: 'annualNetIncome', currency: 'EUR', value: -80, sourceUrl },
+        { reportingPeriod: '2026-12-31', field: 'freeCashFlow', currency: 'EUR', value: -20, sourceUrl },
+        { reportingPeriod: '2024-12-31', field: 'annualNetIncome', currency: 'EUR', value: 0, sourceUrl },
+        { reportingPeriod: '2024-12-31', field: 'freeCashFlow', currency: 'EUR', value: null, sourceUrl },
+        { reportingPeriod: '2024-12-31', field: 'freeCashFlow', currency: 'USD', value: null, sourceUrl },
+        { reportingPeriod: '2022-12-31', field: 'freeCashFlow', currency: 'EUR', value: 0, sourceUrl },
+    ]), 'SEC keeps foreign-only fiscal ends and signed or zero amounts, records split cash-flow units without a value, and rejects different dates and nonannual facts');
+
+    const boundedCurrencyHistory = parseSecCompanyFacts({ facts: { 'us-gaap': {
+        NetIncomeLoss: { units: { CAD: Array.from({ length: 11 }, (_, index) => year(2016 + index, index)) } },
+    } } });
+    assertEqual(boundedCurrencyHistory.annualCurrencyMismatches?.length, 10, 'SEC bounds supplemental observations independently of normalized history');
+    assertEqual(boundedCurrencyHistory.annualCurrencyMismatches?.at(-1)?.reportingPeriod, '2017-12-31', 'SEC keeps the ten newest supplemental observations');
+    assertEqual(boundedCurrencyHistory.annualCurrencyMismatches?.[0]?.sourceUrl, undefined, 'SEC omits a source URL when not supplied');
+
+    const { history: yahoo, annualCurrencyMismatches } = parseYahooFundamentalTimeseries({
         timeseries: {
             result: [
                 {
@@ -3954,8 +3996,16 @@ const runSecCompanyFactsTests = () => {
                 {
                     meta: { symbol: ['1155.KL'], type: ['annualNetIncome'] },
                     annualNetIncome: [
+                        { asOfDate: '2023-12-31', periodType: '12M', currencyCode: 'USD', reportedValue: { raw: 500 } },
                         { asOfDate: '2023-12-31', periodType: '12M', currencyCode: 'MYR', reportedValue: { raw: 9_349_780_000 } },
                         { asOfDate: '2024-12-31', periodType: '12M', currencyCode: 'MYR', reportedValue: { raw: 10_088_673_000 } },
+                    ],
+                },
+                {
+                    meta: { symbol: ['1155.KL'], type: ['annualFreeCashFlow'] },
+                    annualFreeCashFlow: [
+                        { asOfDate: '2025-12-31', periodType: '12M', currencyCode: 'EUR', reportedValue: { raw: -999 } },
+                        { asOfDate: '2024-12-31', periodType: '12M', currencyCode: 'USD', reportedValue: { raw: 0 } },
                     ],
                 },
                 {
@@ -3974,6 +4024,11 @@ const runSecCompanyFactsTests = () => {
     assertEqual(yahoo[0]?.revenueGrowthPercent, 7.9, 'Yahoo fundamentals calculate annual revenue growth');
     assertEqual(yahoo[0]?.shareChangePercent, 0.1, 'Yahoo fundamentals calculate annual share-count change');
     assertEqual(yahoo[0]?.grossMarginPercent, null, 'Yahoo fundamentals preserve unavailable Malaysia metrics');
+    assertEqual(JSON.stringify(annualCurrencyMismatches), JSON.stringify([
+        { reportingPeriod: '2025-12-31', field: 'freeCashFlow', currency: 'EUR', value: -999 },
+        { reportingPeriod: '2024-12-31', field: 'freeCashFlow', currency: 'USD', value: 0 },
+    ]), 'currency gaps keep signed and zero amounts and their fiscal dates even without a compatible record');
+    assertEqual(yahoo[0]?.freeCashFlow, null, 'incompatible cash flow is never reported as zero');
     const datedSharesPayload = {
         timeseries: { result: [
             { meta: { symbol: ['5347.KL'], type: ['annualOrdinarySharesNumber'] }, annualOrdinarySharesNumber: [

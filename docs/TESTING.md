@@ -31,7 +31,16 @@ The `peers` scenario also compares operating margins over the three calendar yea
 ending with the newest fiscal year end in either listing's annual history. At all
 three widths it checks exact fiscal dates, positive, negative and flat year-on-year
 changes in percentage points, and switching to a peer with a missing year and
-a reported period without a margin.
+a reported period without a margin. For PR-21, the same scenario exercises peer
+loading, failed reads and retry, and distinguishes **No annual record**,
+**Margin unavailable** and a reported **0%**. In Financials it uses the same
+annual fixtures to check the three newest fiscal ends, signed net income and free
+cash flow, each period’s reported currency and source link, and empty history.
+Check that an incompatible observation shows its own currency and amount, even
+when it is the only observation for that date. SEC operating cash and capital
+spending in different currencies must leave free cash flow unavailable. Run
+`node scripts/v9-pr7-qa.mjs peers` against the local production build with
+`SIGNAL_QA_URL` set. The Research harness also exercises the source adapters.
 
 Run `node scripts/harness/research-backup-storage.mjs` to exercise owner writes and
 restore against disposable PostgreSQL. Set `SIGNAL_TEST_PG_BIN` to the PostgreSQL

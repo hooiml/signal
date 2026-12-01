@@ -20,7 +20,8 @@ export function isolatedSnapshot(root = process.cwd(), delays = false) {
  return {load,calls,setOutstanding:value=>{outstanding=value;},setOrdinaryShares:value=>{ordinaryShares=value;},setSplitDates:value=>{splitDates=value;},setHistoryError:value=>{historyError=value;},snapshot:()=>load('src/lib/research/snapshot.ts',true)};
 }
 if (process.argv[1]?.endsWith('research-improvements-regression.mjs')) {
- const f=isolatedSnapshot();const parse=f.load('src/lib/research/yahoo-fundamentals.ts').parseYahooFundamentalTimeseries;
+ const f=isolatedSnapshot();const {parseYahooFundamentalTimeseries}=f.load('src/lib/research/yahoo-fundamentals.ts');
+ const parse=(payload,currency)=>parseYahooFundamentalTimeseries(payload,currency).history;
  const payload=(dates)=>({timeseries:{result:Object.entries({annualTotalRevenue:[121,100],annualNetIncome:[20,10],annualFreeCashFlow:[-5,2],annualDilutedAverageShares:[900,800]}).map(([key,values])=>({meta:{type:[key]},[key]:dates.map((asOfDate,i)=>({asOfDate,periodType:'12M',currencyCode:'MYR',reportedValue:{raw:values[i]}}))}))}});
  const missing=parse(payload(['2025-12-31','2023-12-31']),'MYR');assert.equal(missing[0].revenueGrowthPercent,null);assert.equal(missing[0].comparisonRevenue,100);assert.equal(missing[0].comparisonPeriod,'2023-12-31');assert.equal(missing[0].shareChangePercent,null);assert.equal(missing[0].shareBasis,'diluted average');
  assert.equal(parse(payload(['2025-12-31','2024-12-31']),'MYR')[0].revenueGrowthPercent,21);

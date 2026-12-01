@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { researchSnapshotFixture } from '../harness/research-read-fixture.mjs';
+import { annualHistoryFixture } from './v9-pr21-annual-fixture.mjs';
 
 const chart = { interval: '1d', points: Array.from({ length: 40 }, (_, index) => ({
     time: new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10),
@@ -21,18 +22,8 @@ function snapshotFor(symbol, market) {
     if (classification) data.quote.classification = {
         sector: classification[0], industry: classification[1], instrumentType: 'EQUITY', source: 'Yahoo Finance', retrievedAt: data.fetchedAt,
     };
-    const annual = {
-        annualRevenue: 10000, annualNetIncome: 300, freeCashFlow: 300, debt: market === 'MY' ? 50 : 100,
-        cash: market === 'MY' ? 30 : 120, shares: null, shareChangePercent: null,
-        revenueGrowthPercent: 10, grossMarginPercent: 40, operatingMarginPercent: market === 'MY' ? 0 : 22,
-        reportingPeriod: market === 'MY' ? '2025-06-30' : '2025-09-27', source: 'Yahoo Finance',
-    };
-    const prior = symbol === 'MSFT' ? [['2022-09-30', 40], ['2023-09-30', null]]
-        : market === 'MY' ? [['2024-06-30', -4.25], ['2023-06-30', -2]]
-        : [['2023-09-30', 22], ['2024-09-28', 22]];
-    const history = [{ ...annual, currency }, ...prior.map(([reportingPeriod, operatingMarginPercent]) =>
-        ({ ...annual, currency, reportingPeriod, operatingMarginPercent }))];
-    Object.assign(data.fundamentals, annual, { history });
+    const { annual, history, annualCurrencyMismatches } = annualHistoryFixture(symbol, market);
+    Object.assign(data.fundamentals, annual, { history, ...(annualCurrencyMismatches ? { annualCurrencyMismatches } : {}) });
     Object.assign(data.valuation, { priceEarnings: market === 'MY' ? null : 25, priceSales: 2, reportingPeriod: annual.reportingPeriod });
     return data;
 }
@@ -42,6 +33,9 @@ export async function checkPeers({ page, base, records, output, width }) {
     const searches = [], symbolReads = [], chartReads = [];
     let mismatch = true;
     let classificationsUnavailable = false;
+    let releaseFirstPeer;
+    const firstPeerGate = new Promise(resolve => { releaseFirstPeer = resolve; });
+    let holdFirstPeer = true;
     await page.route('**/api/research/**', async route => {
         const request = route.request();
         const url = new URL(request.url());
@@ -60,6 +54,10 @@ export async function checkPeers({ page, base, records, output, width }) {
         }
         if (url.pathname.startsWith('/api/research/symbol/')) {
             symbolReads.push({ symbol, market, benchmark: url.searchParams.get('benchmark') });
+            if (symbol === '1155' && holdFirstPeer) {
+                holdFirstPeer = false;
+                await firstPeerGate;
+            }
             const snapshot = snapshotFor(symbol, market);
             if (symbol === '1155' && mismatch) snapshot.market = 'US';
             return ok(snapshot);
@@ -74,6 +72,37 @@ export async function checkPeers({ page, base, records, output, width }) {
     await page.goto(`${base}/v9?view=research&ticker=AAPL&market=US&tab=financials`, { waitUntil: 'domcontentloaded' });
     const nav = page.getByRole('navigation', { name: 'Company research' });
     await page.getByRole('region', { name: 'Financials & valuation' }).getByText('22%', { exact: true }).first().waitFor();
+    const financials = page.getByRole('table', { name: 'Profit and free cash flow' });
+    await financials.waitFor();
+    for (const heading of ['Fiscal year end', 'Net income', 'Free cash flow']) {
+        await financials.getByRole('columnheader', { name: heading, exact: true }).waitFor();
+    }
+    const financialRows = financials.locator('tbody tr');
+    assert.equal(await financialRows.count(), 3);
+    for (const [index, date, income, cashFlow, source] of [
+        [0, '2025-09-27', '-300', '0', 'Yahoo Finance'], [1, '2024-09-28', '0', '-200', 'Yahoo Finance'],
+        [2, '2023-09-30', 'Unavailable', '50B', 'Yahoo Finance'],
+    ]) {
+        assert.match(await financialRows.nth(index).getByRole('rowheader').innerText(), new RegExp(`${date}.*USD.*${source}`, 's'));
+        assert.deepEqual(await financialRows.nth(index).getByRole('cell').allInnerTexts(), [income, cashFlow]);
+    }
+    assert.equal(await financials.getByText('2021-09-30').count(), 0);
+    assert.equal(await financials.getByText('50B', { exact: true }).getAttribute('title'), '50,000,000,000');
+    assert.equal(await financials.getByRole('link', { name: /Yahoo Finance/ }).first().getAttribute('href'), 'https://finance.yahoo.com/quote/AAPL/financials/');
+    const assertFinancialFit = async table => {
+        const cells = await table.locator('tbody th, tbody td').evaluateAll(elements => elements.map(element => {
+            const { left, right } = element.getBoundingClientRect();
+            return { left, right, fits: element.scrollWidth <= element.clientWidth + 1 };
+        }));
+        assert.ok(cells.every(cell => cell.fits && cell.left >= 0 && cell.right <= width + 1), JSON.stringify(cells));
+    };
+    await assertFinancialFit(financials);
+    const captureFinancials = async (element, name) => {
+        if (!output) return;
+        await element.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await element.screenshot({ path: `${output}/financials-${name}-${width}.png` });
+    };
+    await captureFinancials(financials, 'history');
     assert.deepEqual(searches, []);
     assert.deepEqual(chartReads, []);
     assert.deepEqual(symbolReads, [{ symbol: 'AAPL', market: 'US', benchmark: 'defer' }]);
@@ -126,7 +155,11 @@ export async function checkPeers({ page, base, records, output, width }) {
     assert.equal(duplicate.disabled, true, duplicate.markup);
     assert.ok(!symbolReads.some(read => read.market === 'MY'));
     await second.selectOption('MY:1155');
+    const loadingTrend = compare.getByRole('rowgroup', { name: 'Annual operating margins' });
+    await loadingTrend.getByText('Loading…').first().waitFor();
+    releaseFirstPeer();
     await compare.getByText('Reading unavailable for 1155 (MY).').waitFor();
+    await loadingTrend.getByText('Unavailable', { exact: true }).first().waitFor();
     const table = compare.getByRole('table', { name: 'Saved stock comparison' });
     await table.getByRole('cell', { name: 'USD 200.00', exact: true }).waitFor();
     mismatch = false;
@@ -165,10 +198,57 @@ export async function checkPeers({ page, base, records, output, width }) {
     await second.selectOption('US:MSFT');
     await table.getByRole('columnheader', { name: 'MSFT (US)' }).waitFor();
     await yearCells(2025).nth(1).getByText('22%', { exact: true }).waitFor();
-    assert.deepEqual(await cellLines(2023), [['22%', '2023-09-30'], ['2023-09-30']]);
-    assert.deepEqual(await cellLines(2024), [['22%', '2024-09-28', '0 pp'], ['']]);
+    assert.deepEqual(await cellLines(2023), [['22%', '2023-09-30'], ['Margin unavailable', '2023-09-30']]);
+    assert.deepEqual(await cellLines(2024), [['22%', '2024-09-28', '0 pp'], ['No annual record']]);
     assert.deepEqual(await cellLines(2025), [['22%', '2025-09-27', '0 pp'], ['22%', '2025-09-27']]);
     assert.equal(await trend.getByText('2022-09-30').count(), 0);
+    if (output) await trend.screenshot({ path: `${output}/margin-gaps-${width}.png` });
+
+    await second.selectOption('US:P8');
+    await table.getByRole('columnheader', { name: 'P8 (US)' }).waitFor();
+    await yearCells(2025).nth(1).getByText('Margin unavailable', { exact: true }).waitFor();
+    assert.deepEqual((await cellLines(2025))[1], ['Margin unavailable', '2025-09-27']);
+    if (output) await trend.screenshot({ path: `${output}/margin-currency-gap-${width}.png` });
+
+    await page.goto(`${base}/v9?view=research&ticker=P8&market=US&tab=financials`, { waitUntil: 'domcontentloaded' });
+    const conflictTable = page.getByRole('table', { name: 'Profit and free cash flow' });
+    const mismatchOnlyRow = conflictTable.locator('tbody tr').filter({ hasText: '2025-09-27' });
+    await mismatchOnlyRow.getByText('Incompatible currency').waitFor();
+    const mismatchCells = await mismatchOnlyRow.getByRole('cell').allInnerTexts();
+    assert.match(mismatchCells[0], /GBP -999/);
+    assert.match(mismatchCells[0], /Incompatible currency/);
+    assert.equal(mismatchCells[1], 'Unavailable');
+    assert.equal(await mismatchOnlyRow.getByRole('link', { name: /Yahoo Finance/ }).getAttribute('href'), 'https://finance.yahoo.com/quote/P8/financials/');
+    const incompatibleRow = conflictTable.locator('tbody tr').filter({ hasText: '2024-09-28' });
+    const incompatibleCells = await incompatibleRow.getByRole('cell').allInnerTexts();
+    assert.equal(incompatibleCells[0], '0');
+    assert.match(incompatibleCells[1], /USD 0/);
+    assert.match(incompatibleCells[1], /Incompatible currency/);
+    await incompatibleRow.getByText('EUR', { exact: true }).waitFor();
+    assert.equal(await incompatibleRow.getByRole('link', { name: /Yahoo Finance/ }).getAttribute('href'), 'https://finance.yahoo.com/quote/P8/financials/');
+    const secRow = conflictTable.getByRole('row').filter({ hasText: '2023-09-30' });
+    assert.equal(await secRow.getByRole('link', { name: /SEC EDGAR/ }).getAttribute('href'), 'https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json');
+    await assertFinancialFit(conflictTable);
+    await captureFinancials(conflictTable, 'gaps');
+
+    await page.goto(`${base}/v9?view=research&ticker=P6&market=US&tab=financials`, { waitUntil: 'domcontentloaded' });
+    const secOnlyTable = page.getByRole('table', { name: 'Profit and free cash flow' });
+    const secOnlyRows = secOnlyTable.locator('tbody tr');
+    await secOnlyRows.first().getByText('Incompatible currency').first().waitFor();
+    assert.equal(await secOnlyRows.count(), 1);
+    const secOnlyCells = await secOnlyRows.first().getByRole('cell').allInnerTexts();
+    assert.match(secOnlyCells[0], /EUR -125/);
+    assert.match(secOnlyCells[0], /Incompatible currency/);
+    assert.match(secOnlyCells[1], /GBP/);
+    assert.match(secOnlyCells[1], /USD/);
+    assert.match(secOnlyCells[1], /Incompatible currency/);
+    assert.doesNotMatch(secOnlyCells[1], /\d/);
+    assert.equal(await secOnlyRows.first().getByRole('link', { name: /SEC EDGAR/ }).getAttribute('href'), 'https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json');
+
+    await page.goto(`${base}/v9?view=research&ticker=P7&market=US&tab=financials`, { waitUntil: 'domcontentloaded' });
+    const emptyFinancials = page.getByRole('region', { name: 'Profit and free cash flow' });
+    await emptyFinancials.getByText('Annual history unavailable.', { exact: true }).waitFor();
+    await captureFinancials(emptyFinancials, 'empty');
 
     await page.goto(`${base}/v9?view=research&ticker=P8&market=US&tab=peers`, { waitUntil: 'domcontentloaded' });
     await peers.getByText('Industry and sector information is unavailable for P8.').waitFor();

@@ -1,5 +1,5 @@
 import type { ResearchMarket } from '../types/research';
-import type { ResearchFundamentalPeriod } from '../types/research-snapshot';
+import type { AnnualCurrencyMismatch, ResearchFundamentalPeriod } from '../types/research-snapshot';
 import { toYahooSymbol } from './yahoo-research';
 
 const seriesToField = {
@@ -33,6 +33,7 @@ export type DatedOrdinaryShares = {
 
 export type YahooFundamentalHistory = {
     readonly history: readonly ResearchFundamentalPeriod[];
+    readonly annualCurrencyMismatches: readonly AnnualCurrencyMismatch[];
     readonly ordinaryShares: DatedOrdinaryShares | null;
     readonly historyError: string | null;
 };
@@ -64,13 +65,14 @@ const change = (current: number | null, previous: number | null) =>
 export const parseYahooFundamentalTimeseries = (
     payload: unknown,
     expectedCurrency: string,
-): readonly ResearchFundamentalPeriod[] => {
+): Pick<YahooFundamentalHistory, 'history' | 'annualCurrencyMismatches'> => {
     if (!isRecord(payload) || !isRecord(payload.timeseries)
         || !Array.isArray(payload.timeseries.result)
         || (payload.timeseries.error !== undefined && payload.timeseries.error !== null)) {
         throw new Error('Yahoo Finance returned an invalid fundamentals response.');
     }
     const periods = new Map<string, DraftPeriod>();
+    const mismatches: AnnualCurrencyMismatch[] = [];
     for (const value of payload.timeseries.result) {
         if (!isRecord(value) || !isRecord(value.meta)
             || !Array.isArray(value.meta.type)
@@ -95,16 +97,22 @@ export const parseYahooFundamentalTimeseries = (
                 || !Number.isFinite(entry.reportedValue.raw)) {
                 throw new Error('Yahoo Finance returned an invalid annual fundamental value.');
             }
-            if (seriesName !== 'annualDilutedAverageShares' && entry.currencyCode !== expectedCurrency) continue;
+            const field = seriesToField[seriesName];
+            if (seriesName !== 'annualDilutedAverageShares' && entry.currencyCode !== expectedCurrency) {
+                if ((field === 'annualNetIncome' || field === 'freeCashFlow') && isReportingDate(entry.asOfDate) && /^[A-Za-z]{3}$/.test(entry.currencyCode)) {
+                    mismatches.push({ reportingPeriod: entry.asOfDate, field, currency: entry.currencyCode, value: entry.reportedValue.raw });
+                }
+                continue;
+            }
             const period = periods.get(entry.asOfDate) ?? emptyPeriod();
-            period[seriesToField[seriesName]] = entry.reportedValue.raw;
+            period[field] = entry.reportedValue.raw;
             periods.set(entry.asOfDate, period);
         }
     }
     const sorted = [...periods.entries()]
         .sort(([left], [right]) => right.localeCompare(left))
         .slice(0, 5);
-    return sorted.map(([reportingPeriod, period], index): ResearchFundamentalPeriod => {
+    const history = sorted.map(([reportingPeriod, period], index): ResearchFundamentalPeriod => {
         const previousEntry = sorted[index + 1];
         const previous = previousEntry?.[1] ?? null;
         const elapsedDays = previousEntry ? (Date.parse(reportingPeriod) - Date.parse(previousEntry[0])) / 86_400_000 : NaN;
@@ -131,6 +139,10 @@ export const parseYahooFundamentalTimeseries = (
             shareChangePercent: comparableAnnual ? change(period.shares, previous?.shares ?? null) : null,
         };
     });
+    // Preserve the original units for display without feeding them into ratios or annual changes.
+    const annualCurrencyMismatches = mismatches.filter(item => periods.get(item.reportingPeriod)?.[item.field] == null)
+        .sort((a, b) => b.reportingPeriod.localeCompare(a.reportingPeriod)).slice(0, 10);
+    return { history, annualCurrencyMismatches };
 };
 
 const isReportingDate = (value: unknown): value is string => typeof value === 'string'
@@ -201,15 +213,15 @@ export const fetchYahooFundamentalHistory = async (
     );
     if (!response.ok) throw new Error(`Yahoo Finance fundamentals request failed (${response.status}).`);
     const payload: unknown = await response.json();
-    let history: readonly ResearchFundamentalPeriod[] = [];
+    let annuals: Pick<YahooFundamentalHistory, 'history' | 'annualCurrencyMismatches'> = { history: [], annualCurrencyMismatches: [] };
     let historyError: string | null = null;
     try {
-        history = parseYahooFundamentalTimeseries(payload, market === 'MY' ? 'MYR' : 'USD');
+        annuals = parseYahooFundamentalTimeseries(payload, market === 'MY' ? 'MYR' : 'USD');
     } catch (error) {
         historyError = error instanceof Error ? error.message : 'Yahoo Finance annual fundamentals are invalid.';
     }
     return {
-        history,
+        ...annuals,
         ordinaryShares: market === 'MY' ? parseYahooDatedOrdinaryShares(payload, providerSymbol, 'MYR') : null,
         historyError,
     };
