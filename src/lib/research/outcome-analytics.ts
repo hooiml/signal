@@ -6,6 +6,8 @@ import type {
     ResearchRecord,
     ResearchReviewSnapshot,
 } from '../types/research';
+import type { ResearchChartPoint } from '../types/research-snapshot';
+import { researchListingKey } from './listing-identity';
 
 const checklistSize = 9;
 const dayMs = 24 * 60 * 60 * 1000;
@@ -71,6 +73,64 @@ const priceChange = (from: number | null, to: number | null): number | null => {
     if (from === null || to === null || from <= 0 || to < 0) return null;
     return Number((((to - from) / from) * 100).toFixed(2));
 };
+
+export type SavedDecisionTimeline = {
+    readonly key: string;
+    readonly symbol: string;
+    readonly market: ResearchMarket;
+    readonly original: ResearchReviewSnapshot | null;
+    readonly review: ResearchReviewSnapshot | null;
+};
+
+/** Join only within a listing. The history limit can leave a valid review without its original. */
+export function savedDecisionTimelines(records: readonly ResearchRecord[]): SavedDecisionTimeline[] {
+    const timelines: SavedDecisionTimeline[] = [];
+    for (const { symbol, market, reviewHistory } of records) {
+        const listing = researchListingKey(market, symbol);
+        const byId = new Map(reviewHistory.map(review => [review.id, review]));
+        const linked = new Set<string>();
+        for (const review of reviewHistory) {
+            const priorId = review.decisionJournal.priorReviewId;
+            if (!priorId) continue;
+            const original = byId.get(priorId);
+            if (original && (original.decisionJournal.decision === 'Not recorded'
+                || Date.parse(original.reviewedAt) >= Date.parse(review.reviewedAt))) continue;
+            timelines.push({ key: `${listing}:review:${review.id}`, symbol, market, original: original ?? null, review });
+            linked.add(priorId);
+        }
+        for (const original of reviewHistory) {
+            if (linked.has(original.id) || original.decisionJournal.decision === 'Not recorded') continue;
+            timelines.push({ key: `${listing}:pending:${original.id}`, symbol, market, original, review: null });
+        }
+    }
+    const latest = (item: SavedDecisionTimeline) => Date.parse((item.review ?? item.original)!.reviewedAt);
+    return timelines.sort((a, b) => latest(b) - latest(a) || Number(!!b.review) - Number(!!a.review) || a.key.localeCompare(b.key));
+}
+
+export const reviewUtcDate = (timestamp: string) => new Date(timestamp).toISOString().slice(0, 10);
+
+/** Both series must supply positive closes for the same two distinct UTC dates. */
+export function decisionPeriodReturns(
+    originalAt: string, reviewedAt: string,
+    stock: readonly Pick<ResearchChartPoint, 'time' | 'close'>[],
+    benchmark: readonly Pick<ResearchChartPoint, 'time' | 'close'>[],
+) {
+    const start = reviewUtcDate(originalAt);
+    const end = reviewUtcDate(reviewedAt);
+    const forSeries = (series: typeof stock) => {
+        const close = (date: string) => {
+            const value = series.find(point => point.time === date)?.close;
+            return value !== undefined && Number.isFinite(value) && value > 0 ? value : null;
+        };
+        const from = close(start);
+        const to = close(end);
+        return {
+            change: start < end ? priceChange(from, to) : null,
+            missing: [from === null ? start : null, to === null ? end : null].filter(date => date !== null),
+        };
+    };
+    return { stock: forSeries(stock), benchmark: forSeries(benchmark) };
+}
 
 const groupAssessments = (
     assessments: readonly ResearchOutcomeAssessment[],

@@ -110,7 +110,7 @@ import {
     researchStrategyTemplateIds,
     researchStrategyTemplates,
 } from '../../src/lib/research/research-strategy-templates';
-import { buildResearchOutcomeAnalytics } from '../../src/lib/research/outcome-analytics';
+import { buildResearchOutcomeAnalytics, decisionPeriodReturns, savedDecisionTimelines } from '../../src/lib/research/outcome-analytics';
 import { buildPortfolioMarketAnalytics, buildPortfolioScenarios, buildPortfolioSummary } from '../../src/lib/research/portfolio-analytics';
 import {
     buildCanonicalPortfolioCsvTemplate,
@@ -1872,6 +1872,29 @@ const runOutcomeAnalyticsTests = () => {
     }]);
     assertEqual(unresolved.assessedDecisions, 0, 'outcome analytics excludes unresolved judgments from resolved totals');
     assertEqual(unresolved.unresolvedDecisions, 1, 'outcome analytics reports unresolved linked reviews separately');
+
+    const review = second.reviewHistory[0]!;
+    const choices = savedDecisionTimelines([
+        { ...second, whyInterested: 'Edited after review' },
+        { ...second, market: 'MY', reviewHistory: [review] },
+    ]);
+    assertEqual(choices.length, 4, 'each listing keeps its linked review and its pending decision');
+    const selected = choices.find(item => item.market === 'US' && item.review !== null)!;
+    assertEqual(selected.original, first.reviewHistory[0], 'original comes from the linked immutable snapshot');
+    assertEqual(selected.review, review, 'later reasoning stays in its own review');
+    assertEqual(choices.find(item => item.market === 'MY' && item.review !== null)?.original, null, 'missing original cannot be borrowed from the other listing');
+
+    const start = '2026-01-02T00:15:00+08:00'; // Jan 1 UTC
+    const end = '2026-02-05T12:00:00Z';
+    const stock = [{ time: '2026-02-05', close: 90 }, { time: '2026-01-01', close: 100 }, { time: '2026-02-06', close: 150 }];
+    const index = [{ time: '2026-01-01', close: 200 }, { time: '2026-02-05', close: 200 }];
+    const returns = decisionPeriodReturns(start, end, stock, index);
+    assertEqual(returns.stock.change, -10, 'price return uses exact UTC dates and excludes subsequent closes');
+    assertEqual(returns.benchmark.change, 0, 'flat benchmark is a measured zero');
+    assertEqual(decisionPeriodReturns(start, end, stock.slice(1), index).stock.missing[0], '2026-02-05', 'a later close cannot fill a missing review-date close');
+    assertEqual(decisionPeriodReturns(start, end, stock, index.slice(1)).benchmark.change, null, 'both benchmarks and stocks need both dates');
+    assertEqual(decisionPeriodReturns(start, end, stock, [index[0]!, { ...index[1]!, close: 0 }]).benchmark.change, null, 'invalid close withholds the comparison');
+    assertEqual(decisionPeriodReturns(start, start, stock, index).stock.change, null, 'one daily close cannot measure two intraday decisions');
 };
 
 const runSinceLastVisitTests = () => {
