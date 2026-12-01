@@ -65,6 +65,13 @@ and comparison details** for the longer-term change and its comparison date.
 These checks use historical fixtures. Prospective registration requires the
 separate [v2.2.0 approval and feasibility evidence](FORWARD_VALIDATION_V220.md#feasibility-and-registration-gate).
 
+For PR-24, the same history suite checks **Same score, different drivers** at
+1280, 768 and 375 pixels. Rewind to a recorded score, choose another archived
+date with the same rounded score, and verify the three largest changes in
+weighted score points from earlier to later. The fixtures cover a score-only
+date, an unavailable detail, a scoring-model change and missing AAII coverage.
+Each gap must remove the contribution ranking.
+
 For V9 Market Pulse freshness, run `npm run test:scoring`, `npm run test:social-sentiment`,
 the full harness, and `node scripts/harness/market-score-anatomy-regression.mjs`.
 The fixture checks cover the scored 24-hour window, missing publication times, older

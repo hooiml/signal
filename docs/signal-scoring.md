@@ -116,6 +116,23 @@ Market Pulse → Today starts with the first observed score recorded for a marke
 
 The timeline compares consecutive captures within the same configuration. A VIX threshold explanation requires readings on opposite sides of 25 and evidence of the corresponding weight change. Missing observations, historical daily backfills and gaps between captures cannot establish the intraday path. The existing daily chart still shows one snapshot per date and configuration.
 
+## Comparing archived dates with the same score
+
+In Market Pulse, select a date on the recorded score chart to rewind, then choose
+another archived date with the same rounded score. Both dates use the selected
+market, mode and social or news setting. The comparison checks the recorded model
+version and, when MY news is included, its eligibility version.
+
+For each indicator, the change in score points is its later recorded score times
+its later weight, minus its earlier score times its earlier weight. The panel
+shows up to three changes, largest absolute change first. Recorded weight can
+change under the same model, for example when US volatility rises.
+
+Coverage uses the weight of indicators recorded on each date. A date with a
+missing input can still have a composite score through the neutral fallback.
+The panel explains coverage changes and withholds the ranking when the component
+records are missing, incomplete, incompatible or fail to reconcile.
+
 ## Historical calibration
 
 The V9 Market condition score chart for US Standard (Momentum) with social off offers two views. **As recorded** shows the saved score for each date and identifies earlier backfills. **Recalculated with v2.2.0** applies one scoring method to the VIX, put/call and AAII readings retained for that date. NAAIM has zero weight. Missing inputs receive the model's neutral contribution and the reading is labelled partial. Dates with no usable inputs have no recalculated score.

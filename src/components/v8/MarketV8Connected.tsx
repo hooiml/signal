@@ -27,6 +27,7 @@ import layout from './market-v8-connected.module.css';
 import { MarketV8Exposure, type MarketExposureWorkspace } from './MarketV8Exposure';
 import { MarketV8Outcomes } from './MarketV8Outcomes';
 import { MarketSnapshotEvidence } from './MarketSnapshotEvidence';
+import { MarketSameScoreComparison } from './MarketSameScoreComparison';
 import { ScoreHistoryTurningPointCallouts, useScoreHistoryTurningPoints } from './ScoreHistoryTurningPoints';
 import { MarketMobileSection } from './MarketMobileSection';
 import { marketEvidenceCoverage, marketEvidenceDay } from '@/lib/market-evidence-coverage';
@@ -424,7 +425,14 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
         else if (open !== investigationOpen) writeInvestigation(requestedTab, advanced, { replace: true, open });
     }
     function resetView() { modal.current?.close(); setSelected(null); setHistorical(null); setReplayPoint(null); setCurrentPoint(null); setTabState('What changed'); setScenario(emptyScenario()); setHistoryState(defaultHistory()); setResetNotice('Market configuration changed. Temporary investigation settings and scenario assumptions were reset.'); }
-    function enterReplay(point: Point) { if (!historical) priorView.current = { tab, selected, point: currentPoint, scroll: window.scrollY }; setSelected(null); modal.current?.close(); setHistorical(point); setReplayPoint(point); }
+    function enterReplay(point: Point) {
+        if (!historical) priorView.current = { tab, selected, point: currentPoint, scroll: window.scrollY };
+        if (isEmbedded) setArchiveRequested(true);
+        setSelected(null);
+        modal.current?.close();
+        setHistorical(point);
+        setReplayPoint(point);
+    }
     function returnCurrent() { setHistorical(null); if (!embedded) setTabState(priorView.current.tab); setSelected(priorView.current.selected); setCurrentPoint(priorView.current.point); requestAnimationFrame(() => window.scrollTo({ top: priorView.current.scroll })); }
     function openIndicator(indicatorKey: string, element: HTMLButtonElement) {
         trigger.current = element;
@@ -768,7 +776,14 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                             <section className={styles.scorePanel} aria-label="Market score and history" ref={chartPanel}>
                                 {scorePanelBody}
                             </section>
-                            {historical && archivedEvidence}
+                            {historical && embedded && <div>
+                                <MarketSameScoreComparison key={historical.date} point={historical} snapshot={archived}
+                                    loadingSnapshot={historical.origin === 'observed' && (replay.date !== historical.date || replay.loading)}
+                                    config={embedded.config} summaries={archiveData?.states ? archiveData.summaries : undefined}
+                                    snapshots={archiveData?.snapshots} states={archiveData?.states}
+                                    indexError={archiveData?.error ?? ''} retryIndex={retryArchive} />
+                                {archivedEvidence}
+                            </div>}
                             {!historical && data && hasScore && <aside className={layout.v9HeadlinesRail} aria-label="Market headlines">
                                 <div className={layout.v9HeadlinesHead}>
                                     <h2>What is moving {market === 'MY' ? 'Malaysia · Bursa' : 'US markets'}</h2>

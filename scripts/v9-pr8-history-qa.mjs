@@ -43,6 +43,28 @@ signal.metadata.score_history = history.map(([date, score, origin]) => ({ date, 
 signal.metadata.score_delta = { snapshot_date: '2026-09-12', previous_date: '2026-09-11', previous_score: 48, delta: 2, label: 'Previous day' };
 const summary = ([date, score, origin]) => ({ date, score, tier: 'neutral', origin, coverageNote: null, hasFullEvidence: origin === 'observed', updatedAt: `${date}T20:00:00Z` });
 const detail = row => ({ summary: summary(row), confidenceLevel: 'normal', agreementPercent: 60, majoritySignal: 'NEUTRAL', components: [{ key: 'vix', displayName: 'VIX', rawValue: row[1], score: row[1], weight: 1, signal: 'neutral', lastUpdated: `${row[0]}T19:00:00Z`, timestampBasis: 'observed', unit: 'points' }], scoreDrivers: [], indexTrend: [], signalQuality: {}, interpretationContext: {}, metadata: { scoring_model_version: '2.2.0' } });
+// Independent same-score archive: weighted contributions sum to 60 on each complete date.
+const comparisonHistory = history.map(([date, , origin]) => [date, 60, origin]);
+function comparisonDetail(row, options) {
+    const result = detail(row);
+    const values = row[0] === '2026-09-10' ? [70, 50, 52]
+        : row[0] === '2026-09-12' ? [50, 75, 64] : [60, 60, 60];
+    result.components = [['vix', 'VIX', .4 / .85, 20, 'points'], ['put_call', 'Put/Call', .2 / .85, .8, 'ratio'], ['aaii', 'AAII', .25 / .85, 50, 'percent']].map(([key, displayName, weight, rawValue, unit], index) => ({
+        key, displayName, rawValue, score: values[index], weight,
+        signal: 'neutral', lastUpdated: `${row[0]}T19:00:00Z`, timestampBasis: 'observed', unit,
+    }));
+    result.metadata.weight_distribution = Object.fromEntries(result.components.map(component => [component.key, component.weight]));
+    result.signalQuality = { freshness: 'fresh', source_coverage: 'moderate', noise_level: 'low', market_regime: 'fixture', warnings: [] };
+    if (row[0] === options.incompleteDate) {
+        // The missing AAII weight contributes the scorer's neutral 50 on this date.
+        result.components[0].score = 66.25;
+        result.components.pop();
+        delete result.metadata.weight_distribution.aaii;
+        result.signalQuality.source_coverage = 'limited';
+    }
+    if (row[0] === options.versionMismatchDate) result.metadata.scoring_model_version = '2.1.0';
+    return result;
+}
 const report = { base, checks: [], failures: [], errors: [], requests: [] };
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
 async function scenario(name, fn) {
@@ -70,6 +92,11 @@ async function setup(width, theme, options = {}) {
         if (url.pathname === '/api/signals/v2') {
             const key = `${url.searchParams.get('market') || 'US'}:${url.searchParams.get('mode') || 'standard'}:${url.searchParams.get('enableSocial') || 'true'}`;
             const payload = structuredClone(seeds[key]);
+            if (options.comparison && key === 'US:standard:false') {
+                payload.data.composite_score = 60;
+                payload.data.metadata.score_history = comparisonHistory.map(([date, score, origin]) => ({ date, score, origin, model_version: '2.2.0', tier: 'neutral' }));
+                payload.data.metadata.score_delta = { ...signal.metadata.score_delta, previous_score: 60, delta: 0 };
+            }
             if (options.noScoreBaseline && key === 'US:standard:false') payload.data.metadata.score_history = [];
             if (options.mismatch && key === 'US:standard:false') payload.data.metadata.historical_validation.horizons[0].observations[0].score = 75;
             if (options.missingBaseline && key === 'US:standard:false') payload.data.metadata.historical_validation.horizons[1].baseline.positive_return_rate_pct = null;
@@ -79,12 +106,13 @@ async function setup(width, theme, options = {}) {
             const params = url.searchParams;
             report.requests.push({ replay: Object.fromEntries(params) });
             const date = params.get('date');
-            if (!date) return route.fulfill({ json: { success: true, data: { market: params.get('market'), mode: params.get('mode'), enableSocial: params.get('enableSocial') === 'true', summaries: history.map(summary) } } });
-            const row = history.find(item => item[0] === date);
+            const archive = options.archive ?? (options.comparison ? comparisonHistory : history);
+            if (!date) return route.fulfill({ json: { success: true, data: { market: params.get('market'), mode: options.wrongIndexMode ? 'contrarian' : params.get('mode'), enableSocial: params.get('enableSocial') === 'true', summaries: archive.map(summary) } } });
+            const row = archive.find(item => item[0] === date);
             if (date === options.delayedDate) await options.delay;
             if (options.outage?.active) return route.fulfill({ status: 503, json: { success: false, error: 'Fixture archive outage.' } });
             if (!row || row[2] !== 'observed' || date === options.failDate) return route.fulfill({ status: 404, json: { success: false, error: 'Fixture snapshot unavailable.' } });
-            const result = detail(row);
+            const result = options.comparison ? comparisonDetail(row, options) : detail(row);
             if (date === options.wrongDate) result.summary.date = '2026-09-01';
             return route.fulfill({ json: { success: true, data: result } });
         }
@@ -99,7 +127,104 @@ async function setup(width, theme, options = {}) {
     return { context, page };
 }
 
+async function openComparison(page) {
+    const score = page.getByRole('region', { name: 'Market score and history' });
+    await score.locator('summary[aria-label="Score model details"]').click();
+    await score.getByRole('button', { name: 'As recorded', exact: true }).click();
+    const slider = score.getByRole('slider', { name: 'Market condition score' });
+    await slider.press('Home');
+    await slider.press('ArrowRight');
+    await slider.press('ArrowRight');
+    await slider.press('Enter');
+    await page.getByRole('heading', { name: /Reading on 10 Sept? 2026/ }).waitFor();
+    const region = page.getByRole('region', { name: 'Same score, different drivers' });
+    await region.waitFor();
+    return region;
+}
+
 try {
+    for (const width of [1280, 768, 375]) {
+        const comparison = await setup(width, 'light', { comparison: true });
+        await scenario(`same-score contribution comparison ${width}`, async () => {
+            const region = await openComparison(comparison.page);
+            const select = region.getByLabel('Compare with archived date');
+            await select.waitFor();
+            assert.equal(await select.inputValue(), '2026-09-12');
+            const changes = region.getByRole('list', { name: 'Largest contribution changes' }).getByRole('listitem');
+            await changes.first().waitFor();
+            assert.equal(await changes.count(), 3);
+            assert.match(await changes.nth(0).innerText(), /VIX[\s\S]*[−-]9\.41 pts/);
+            assert.match(await changes.nth(1).innerText(), /Put\/Call[\s\S]*\+5\.88 pts/);
+            assert.match(await changes.nth(2).innerText(), /AAII[\s\S]*\+3\.53 pts/);
+            assert.match(await region.innerText(), /100%/);
+            await select.selectOption('2026-09-09');
+            await changes.first().waitFor();
+            assert.match(await changes.first().innerText(), /VIX[\s\S]*\+4\.71 pts/);
+            assert.ok(await comparison.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
+            await region.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+            assert.ok(await changes.last().evaluate(row => {
+                const box = row.getBoundingClientRect();
+                return row.contains(document.elementFromPoint(box.left + box.width / 2, box.bottom - 2));
+            }), 'last contribution row can be scrolled clear of fixed navigation');
+            await region.screenshot({ path: `${output}/same-score-${width}.png` });
+        });
+        await comparison.context.close();
+    }
+    for (const [name, options, date, explanation] of [
+        ['score-only date', {}, '2026-09-08', /no recorded indicator components/i],
+        ['unavailable archive', { failDate: '2026-09-11' }, '2026-09-11', /unavailable/i],
+        ['mismatched scoring version', { versionMismatchDate: '2026-09-11' }, '2026-09-11', /(?:version|configuration|model)/i],
+        ['incomplete component coverage', { incompleteDate: '2026-09-11' }, '2026-09-11', /(?:coverage|component)/i],
+    ]) {
+        const comparison = await setup(1280, 'light', { comparison: true, ...options });
+        await scenario(`same-score comparison with ${name} withholds attribution`, async () => {
+            const region = await openComparison(comparison.page);
+            await region.getByLabel('Compare with archived date').selectOption(date);
+            await region.getByText(explanation).first().waitFor();
+            if (options.incompleteDate) {
+                await region.getByText(/70\.6%/).waitFor();
+                await region.getByText(/missing.*AAII/i).waitFor();
+                await region.getByText(/moderate.*limited/i).waitFor();
+            }
+            assert.equal(await region.getByRole('list', { name: 'Largest contribution changes' }).count(), 0);
+        });
+        await comparison.context.close();
+    }
+    const wrongConfig = await setup(1280, 'light', { comparison: true, wrongIndexMode: true });
+    await scenario('same-score comparison rejects an archive index for another lens', async () => {
+        const region = await openComparison(wrongConfig.page);
+        await region.getByText('The archive returned a different configuration.').waitFor();
+        assert.equal(await region.getByRole('combobox').count(), 0);
+        assert.equal(await region.getByRole('list').count(), 0);
+    });
+    await wrongConfig.context.close();
+    // This date is in the archive index, outside the 12 details prefetched for the inspector.
+    const olderDate = '2026-08-01';
+    const olderRows = Array.from({ length: 8 }, (_, i) => [`2026-08-${20 + i}`, 41, 'observed']);
+    let releaseOlder;
+    const olderDelay = new Promise(resolve => { releaseOlder = resolve; });
+    const older = await setup(1280, 'light', { comparison: true, archive: [...comparisonHistory, ...olderRows, [olderDate, 60, 'observed']], delayedDate: olderDate, delay: olderDelay });
+    await scenario('older comparison detail stays scoped to the selected date', async () => {
+        const region = await openComparison(older.page);
+        const select = region.getByLabel('Compare with archived date');
+        const list = region.getByRole('list', { name: 'Largest contribution changes' });
+        await list.waitFor();
+        const requested = older.page.waitForRequest(req => new URL(req.url()).searchParams.get('date') === olderDate);
+        await select.selectOption(olderDate);
+        const query = new URL((await requested).url()).searchParams;
+        assert.deepEqual(Object.fromEntries(query), { market: 'US', mode: 'standard', enableSocial: 'false', date: olderDate });
+        await region.getByText('Loading the comparison reading…').waitFor();
+        assert.equal(await list.count(), 0);
+        await select.selectOption('2026-09-12');
+        releaseOlder();
+        await list.waitFor();
+        assert.match(await list.innerText(), /[−-]9\.41 pts/);
+        await select.selectOption(olderDate);
+        await region.getByText(/1 Aug 2026 to 10 Sept? 2026/).waitFor();
+        assert.match(await list.innerText(), /\+4\.71 pts/);
+    });
+    releaseOlder();
+    await older.context.close();
     for (const [width, theme] of [[1280, 'light'], [768, 'dark'], [375, 'light'], [375, 'dark']]) {
         const { context, page } = await setup(width, theme);
         await scenario(`gauge and longer-term comparison ${width} ${theme}`, async () => {
@@ -220,6 +345,7 @@ try {
         assert.equal(await happy.page.getByText('Longer-term change', { exact: false }).count(), 0);
         const evidence = happy.page.getByRole('region', { name: 'Archived indicator evidence' });
         await evidence.getByText('Raw 60 points').waitFor();
+        await happy.page.getByText('No other date in this archive has a rounded score of 60.').waitFor();
         assert.equal(await compare.count(), 0);
         assert.equal(await comparisonHeading.count(), 0);
         await score.getByRole('button', { name: '1M', exact: true }).click();

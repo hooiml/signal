@@ -38,6 +38,9 @@ const { getMarketReplaySnapshot } = load('src/lib/market-replay.ts');
 const { parseMarketReplaySnapshot } = load('src/lib/types/market-replay.ts');
 const { parseCboePutCallRatio, parseNaaimExposure } = load('src/lib/market-indicators.ts');
 const { getScoreHistoryInflections, scoreHistoryTurningPoint } = load('src/lib/market-history-turning-points.ts');
+const { compareSameScoreDates } = load('src/lib/market-same-score.ts');
+const { calculateCompositeScoreV2 } = load('src/lib/sentiment-calculator-v2.ts');
+const { MARKET_SCORE_MODEL_VERSION } = load('src/lib/market-calibration.ts');
 const observed = '2026-10-20T20:00:00.000Z';
 const earlier = '2026-10-19T20:00:00.000Z';
 const later = '2026-10-21T20:00:00.000Z';
@@ -348,4 +351,97 @@ assert.equal(annotate(turningBefore, { ...turningAfter, components: afterInputs.
 assert.equal(annotate(turningBefore, { ...turningAfter, metadata: { ...turningAfter.metadata, my_news_eligibility_version: 2 } }, { ...config, market: 'MY', enableSocial: true }), null,
     'Changed news eligibility prevents a MY callout when news is scored.');
 
-console.log('Market provenance regression passed: provider dates through real orchestration, same/new/revised/undated observations, legacy clock normalization, unchanged scoring, comparable archive units and turning-point contributions.');
+function sameScoreSnapshot(date, readings, settings = config) {
+    const signal = calculateCompositeScoreV2(readings.map(([name, score, value, unit]) => ({
+        name, display_name: name, score, value, unit, enabled: true,
+    })), settings);
+    return parseMarketReplaySnapshot({ success: true, data: {
+        ...replay,
+        summary: { ...replay.summary, date, score: signal.composite_score, tier: signal.tier },
+        metadata: { scoring_model_version: MARKET_SCORE_MODEL_VERSION, weight_distribution: signal.metadata.weight_distribution },
+        components: Object.values(signal.components).map(item => ({
+            key: item.name, displayName: item.display_name, score: item.score, weight: item.weight,
+            rawValue: item.value, unit: item.unit, lastUpdated: null, signal: item.signal,
+        })),
+    } });
+}
+
+const usReadings = (vix, putCall, aaii, vixValue = 21) => [
+    ['vix', vix, vixValue, 'VIX points'],
+    ['put_call', putCall, 0.85, 'put/call ratio'],
+    ...(aaii === null ? [] : [['aaii', aaii, 42, '% bullish']]),
+];
+const firstDate = '2026-10-10';
+const secondDate = '2026-10-21';
+const sameBefore = sameScoreSnapshot(firstDate, usReadings(70, 40, 60));
+const sameAfter = sameScoreSnapshot(secondDate, usReadings(50, 80, 61));
+const comparison = compareSameScoreDates(sameBefore, sameAfter, config);
+assert.equal(sameBefore.summary.score, 60);
+assert.equal(sameAfter.summary.score, 60, 'Different unrounded weighted totals can produce the same score.');
+assert.equal(comparison.gap, null);
+assert.match(comparison.coverage[0], /100%.*both dates/);
+assert.deepEqual(comparison.changes.map(({ key, before, after, delta }) => [key, before, after, delta].map(value =>
+    typeof value === 'number' ? Number(value.toFixed(2)) : value)), [
+    ['put_call', 9.41, 18.82, 9.41], ['vix', 32.94, 23.53, -9.41], ['aaii', 17.65, 17.94, 0.29],
+]);
+const withScore = (snapshot, score) => ({ ...snapshot, summary: { ...snapshot.summary, score } });
+assert.equal(compareSameScoreDates(withScore(sameBefore, 59.8), withScore(sameAfter, 60.2), config).gap, null);
+assert.match(compareSameScoreDates(withScore(sameBefore, 59.8), withScore(sameAfter, 60.5), config).gap, /same rounded score/);
+const withCoverage = (snapshot, source_coverage) => ({ ...snapshot, signalQuality: { ...snapshot.signalQuality, source_coverage } });
+assert.match(compareSameScoreDates(withCoverage(sameBefore, 'strong'), withCoverage(sameAfter, 'moderate'), config).coverage[1], /strong to moderate/);
+
+const stressed = compareSameScoreDates(sameScoreSnapshot(firstDate, usReadings(60, 60, 60)),
+    sameScoreSnapshot(secondDate, usReadings(60, 60, 60, 36)), config);
+assert.equal(stressed.gap, null);
+assert.match(stressed.coverage[1], /weights changed/);
+assert.ok(stressed.changes.find(change => change.key === 'vix').delta > 0, 'Retain same-model changes in applied weight.');
+assert.deepEqual(compareSameScoreDates(sameBefore, { ...sameBefore, summary: { ...sameBefore.summary, date: secondDate } }, config).changes, []);
+assert.deepEqual(compareSameScoreDates(sameBefore, sameScoreSnapshot(secondDate, usReadings(70.001, 40, 60)), config).changes, [],
+    'Deltas below the displayed precision are omitted.');
+
+const legacyWeights = { vix: 0.5, put_call: 0.25, aaii: 0.25 };
+const withLegacyWeights = snapshot => ({ ...snapshot, metadata: { scoring_model_version: '2.1.0' },
+    components: snapshot.components.map(component => ({ ...component, weight: legacyWeights[component.key] })),
+});
+assert.deepEqual(compareSameScoreDates(withLegacyWeights(sameBefore), withLegacyWeights(sameAfter), config).changes
+    .map(change => change.delta), [10, -10, 0.25], 'Known matching past versions retain recorded weights.');
+
+const partial = sameScoreSnapshot(secondDate, usReadings(65, 62.5, null));
+assert.equal(partial.summary.score, 60, 'The real scorer can use a neutral reserve with a missing configured input.');
+const incomplete = compareSameScoreDates(sameBefore, partial, config);
+assert.match(incomplete.gap, /coverage differs or is incomplete/);
+assert.match(incomplete.coverage.join(' '), /100%.*70\.6%.*Missing.*aaii/);
+assert.deepEqual(incomplete.changes, [], 'A changed or incomplete input set withholds attribution.');
+const stillPartial = compareSameScoreDates({ ...partial, summary: { ...partial.summary, date: firstDate } }, partial, config);
+assert.match(stillPartial.gap, /coverage differs or is incomplete/);
+assert.match(stillPartial.coverage[0], /70\.6%.*both dates/);
+
+const rejectSameScore = (candidate, expected, settings = config) => {
+    const result = compareSameScoreDates(sameBefore, candidate, settings);
+    assert.match(result.gap, expected);
+    assert.deepEqual(result.changes, []);
+};
+rejectSameScore({ ...sameAfter, summary: { ...sameAfter.summary, origin: 'reconstructed', hasFullEvidence: false } }, /evidence is unavailable/);
+rejectSameScore({ ...sameAfter, metadata: {} }, /version is unavailable/);
+rejectSameScore({ ...sameAfter, metadata: { ...sameAfter.metadata, scoring_model_version: '2.1.0' } }, /configuration changed/);
+rejectSameScore(sameAfter, /cannot be reconciled/, { ...config, enableSocial: true });
+rejectSameScore({ ...sameAfter, components: sameAfter.components.slice(1) }, /cannot be reconciled/);
+rejectSameScore({ ...sameAfter, components: [sameAfter.components[0], ...sameAfter.components] }, /cannot be reconciled/);
+rejectSameScore({ ...sameAfter, components: sameAfter.components.map(component => ({ ...component, rawValue: null })) }, /cannot be reconciled/);
+rejectSameScore({ ...sameAfter, components: sameAfter.components.map(component => ({ ...component, score: 90 })) }, /cannot be reconciled/);
+rejectSameScore({ ...sameAfter, components: sameAfter.components.map(component => ({ ...component, unit: 'different unit' })) }, /different name or unit/);
+rejectSameScore({ ...sameAfter, summary: { ...sameAfter.summary, score: 61 } }, /same rounded score/);
+rejectSameScore({ ...sameAfter, summary: { ...sameAfter.summary, date: '2026-02-31' } }, /distinct archived dates/);
+rejectSameScore(sameBefore, /distinct archived dates/);
+
+const myConfig = { market: 'MY', mode: 'standard', enableSocial: true };
+const myReadings = [['vix', 60, 24, 'scaled model points'], ['klci_trend', 60, 50, '% of 52w range'],
+    ['my_breadth', 60, 65, '% advancing'], ['news', 60, 0.2, 'sentiment (−1 to +1)']];
+const myBefore = sameScoreSnapshot(firstDate, myReadings, myConfig);
+const myAfter = sameScoreSnapshot(secondDate, myReadings, myConfig);
+const withPolicy = (snapshot, version) => ({ ...snapshot, metadata: { ...snapshot.metadata, my_news_eligibility_version: version } });
+assert.match(compareSameScoreDates(myBefore, myAfter, myConfig).gap, /version is unavailable/);
+assert.match(compareSameScoreDates(withPolicy(myBefore, 1), withPolicy(myAfter, 2), myConfig).gap, /configuration changed/);
+assert.equal(compareSameScoreDates(withPolicy(myBefore, 2), withPolicy(myAfter, 2), myConfig).gap, null);
+
+console.log('Market provenance regression passed: provider dates through real orchestration, same/new/revised/undated observations, legacy clock normalization, unchanged scoring, comparable archive units, turning-point contributions and same-score dates.');
