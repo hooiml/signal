@@ -197,7 +197,7 @@ export const getTrendDiscovery = async (): Promise<DiscoveryResponse> => {
         .slice(0, 8)
         .map((candidate, index) => ({
             ...candidate,
-            ...calculateHistorySignals(candidate.symbol, candidate.discoveryScore, index + 1, generatedAt, history),
+            ...calculateHistorySignals(candidate.symbol, candidate.discoveryScore, index + 1, generatedAt, history, 'earlyCandidates'),
             catalyst: catalysts.get(candidate.symbol) ?? null,
             ownership: ownershipResults.get(candidate.symbol) ?? null,
         }));
@@ -208,7 +208,7 @@ export const getTrendDiscovery = async (): Promise<DiscoveryResponse> => {
         calculateCohortPerformance('1M', snapshotForPeriod(generatedAt, 30, history), currentPrices),
     ];
     try {
-        await saveDiscoverySnapshot(generatedAt, [...candidates, ...contenders]);
+        await saveDiscoverySnapshot(generatedAt, [...candidates, ...contenders], emergingCandidates, scanned.map(({ symbol }) => symbol));
     } catch (error) {
         if (!(error instanceof Error)) throw error;
         historyWarning = 'Discovery history storage is unavailable; current rankings are still live.';

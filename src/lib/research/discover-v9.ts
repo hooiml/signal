@@ -18,32 +18,29 @@ export const defaultDiscoveryFilterState: DiscoveryFilterState = {
     hideSaved: false,
 };
 
-/**
- * Formats the hourly persisted rank or score delta for Discover cards without inventing missing changes.
- */
-export function formatDiscoveryRankDelta(row: QualityDiscoveryResult): DiscoveryDeltaBadge | null {
-    if (typeof row.rankChange1Week === 'number' && Number.isFinite(row.rankChange1Week) && row.rankChange1Week !== 0) {
-        return {
-            label: row.rankChange1Week > 0 ? `▲ +${row.rankChange1Week}` : `▼ ${row.rankChange1Week}`,
-            tone: row.rankChange1Week > 0 ? 'up' : 'down',
-            title: '1-week rank change',
-        };
-    }
-    if (row.rankChange1Week === null && row.scoreChange1Day === null && row.scoreChange1Week === null) {
-        return {
+const formatChange = (change: number | null, period: string, title: string, unit = ''): DiscoveryDeltaBadge | null => {
+    if (typeof change !== 'number' || !Number.isFinite(change) || change === 0) return null;
+    return {
+        label: `${period} ${change > 0 ? '▲ +' : '▼ '}${change}${unit}`,
+        tone: change > 0 ? 'up' : 'down',
+        title,
+    };
+};
+
+export function formatDiscoveryBadges(row: QualityDiscoveryResult): readonly DiscoveryDeltaBadge[] {
+    const badges: DiscoveryDeltaBadge[] = [];
+    const rank = formatChange(row.rankChange1Week, '1W rank', '1-week rank change');
+    const score = formatChange(row.scoreChange1Day, '1D score', '1-day score change', ' pts');
+    if (rank) badges.push(rank);
+    if (score) badges.push(score);
+    if (row.isNewToRankedList === true) {
+        badges.push({
             label: 'New',
             tone: 'new',
             title: 'New in discovery scan',
-        };
+        });
     }
-    if (typeof row.scoreChange1Day === 'number' && Number.isFinite(row.scoreChange1Day) && row.scoreChange1Day !== 0) {
-        return {
-            label: row.scoreChange1Day > 0 ? `▲ +${row.scoreChange1Day} pts` : `▼ ${row.scoreChange1Day} pts`,
-            tone: row.scoreChange1Day > 0 ? 'up' : 'down',
-            title: '1-day score change',
-        };
-    }
-    return null;
+    return badges;
 }
 
 /**

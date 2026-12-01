@@ -16,6 +16,13 @@ event destinations, distinct monitoring rules, the MY-only Watchlist result and
 links from the attention popover and Discover. The full harness exercises both
 POST routes with isolated providers, including duplicate rejection.
 
+The same V9 suites cover guest note search and Discover history badges. Select
+a guest note and edit it on Overview, then select an owner thesis and edit it
+on Review. Verify the market and symbol in both destinations. In Trending and
+Early trends, check the visible `1W rank` and `1D score` periods. Only show
+`New` when the previous scan covered the stock and omitted it from that list.
+Cover first scans and unavailable history in the research harness.
+
 For V9 workspace changes, run `node scripts/v9-workspace-qa.mjs` against the local
 production server at `SIGNAL_QA_URL` (default `http://127.0.0.1:3000`). It exercises
 workspace navigation with fixture data and captures Market Pulse and its intraday timeline at 1280, 768

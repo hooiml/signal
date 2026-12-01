@@ -5,7 +5,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import { chromium } from 'playwright';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
-import { researchSnapshotFixture } from './harness/research-read-fixture.mjs';
+import { emptyEarningsCalendarFixture, researchSnapshotFixture } from './harness/research-read-fixture.mjs';
 
 const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000';
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname));
@@ -58,7 +58,7 @@ async function check(name, run) {
     try { await run(); report.checks.push(name); console.log(`PASS ${name}`); }
     catch (e) { report.failures.push({ name, error: e.stack }); console.error(`FAIL ${name}: ${e.message}`); }
 }
-const isMutation = r => r.method !== 'GET' && !(r.method === 'POST' && r.path === '/api/research/quotes');
+const isMutation = r => r.method !== 'GET' && !(r.method === 'POST' && ['/api/research/quotes', '/api/research/calendar'].includes(r.path));
 async function setup(width, theme, owner = false) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const page = await context.newPage(); page.setDefaultTimeout(12000); const requests = [];
@@ -107,6 +107,7 @@ async function setup(width, theme, owner = false) {
         if (url.pathname.startsWith('/api/research/benchmark/')) return route.fulfill({ json: { success: true, data: researchSnapshotFixture.data.benchmark } });
         if (url.pathname.startsWith('/api/research/filings/')) return route.fulfill({ json: { success: true, data: { symbol: 'AAPL', cik: '0000320193', issuer: 'Fixture Apple', filings: [] } } });
         if (url.pathname === '/api/research/quotes' && req.method() === 'POST') return route.fulfill({ json: { success: true, data: { fetchedAt: '2026-09-12T10:00:00.000Z', items: [] } } });
+        if (url.pathname === '/api/research/calendar' && req.method() === 'POST') return route.fulfill({ json: emptyEarningsCalendarFixture(req, url) });
         if (isMutation({ method: req.method(), path: url.pathname })) report.failures.push({ name: 'unexpected mutation', error: `${req.method()} ${url.pathname}` });
         return route.fulfill({ json: { success: false, error: 'Not in fixture' } });
     });
