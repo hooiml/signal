@@ -104,6 +104,16 @@ present values, exact agreement with each scenario, missing inputs and model lim
 Run `node scripts/v9-enhancements-qa.mjs` against the local production server
 via `SIGNAL_QA_URL` for case selection, responsive table layout and read-only exploration.
 
+For V9-E35, run `node scripts/harness/valuation-plan-storage.mjs` with PostgreSQL's
+bin directory on PATH or in `SIGNAL_TEST_PG_BIN`. This creates a disposable cluster
+and calls the owner valuation route against its migrated tables. Check independent US
+and MY assumptions, ticker-only callers, ambiguous and orphaned rows, assignment,
+inbox reminders and rollback retention. The production browser checks use fixture APIs.
+Run `node scripts/v9-enhancements-qa.mjs --valuation-scope-only` and
+`node scripts/research-owner-panels-qa.mjs` against the owned server via
+`SIGNAL_QA_URL`. Check save and reopen, the read-only legacy preview, the assignment
+request and guest exploration. See [valuation plan rollout and rollback](WORKFLOWS.md#market-specific-research-valuation-plans).
+
 For V9 workspace changes, run `node scripts/v9-workspace-qa.mjs` against the local
 production server at `SIGNAL_QA_URL` (default `http://127.0.0.1:3000`). It exercises
 workspace navigation with fixture data and captures Market Pulse and its intraday timeline at 1280, 768

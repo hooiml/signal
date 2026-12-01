@@ -10,6 +10,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isInboxItem = (value: unknown): value is ResearchInboxItem => {
     if (!isRecord(value)) return false;
     return typeof value.id === 'string' && typeof value.symbol === 'string'
+        && (value.market === undefined || value.market === 'US' || value.market === 'MY')
         && kinds.some((kind) => kind === value.kind)
         && urgencies.some((urgency) => urgency === value.urgency)
         && typeof value.title === 'string' && typeof value.detail === 'string' && typeof value.proximity === 'string'

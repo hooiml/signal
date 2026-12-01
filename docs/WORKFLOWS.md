@@ -63,6 +63,36 @@ columns or overwrite newer research revisions. No setup or migration is part of 
 The watchlist GET emits `Server-Timing` for `records`, `archived`, `mapping`, and `watchlist`
 (handler work before response serialization). Timings contain no symbols, records or connection details.
 
+### Market-specific Research valuation plans
+
+Provision the database before enabling the updated valuation editors. Fresh installs run
+`schema.sql`. The protected database setup also runs the same atomic migration. To apply
+only this migration, point PostgreSQL's connection settings at the intended database and run:
+
+```powershell
+node --input-type=module -e "import {readValuationPlanProvisioning as read} from './src/lib/research/valuation-plan-schema.mjs'; console.log(await read())" | psql -X -v ON_ERROR_STOP=1
+```
+
+The migration retains the original rows and timestamps in `research_valuation_plans_before_market`.
+It copies a plan to its owner's sole matching Research listing. Zero or multiple matches
+leave the original assumptions pending until the owner opens Valuation and assigns them
+to the displayed listing. Changing the watchlist later cannot assign a pending plan.
+
+The valuation endpoint accepts `?market=US` or `?market=MY`. A caller that omits the market
+can still load or save when that owner's Research records and scoped plans identify a single market.
+A pending plan returns HTTP 409 with its preview. Assignment takes a separate POST with an
+explicit market and the body `{"assignLegacy":true}`. It moves the existing payload intact.
+During a mixed-version rollout, **old server binaries** can read uniquely resolved plans through
+the compatibility view. Their old SQL write fails. Route valuation traffic to the updated binary
+before resuming saves.
+
+For rollback, pause valuation traffic and run `psql -X -v ON_ERROR_STOP=1 -f scripts/sql/valuation-plans-down.sql`
+before restoring the previous server. Its ticker-only table reopens at the pre-upgrade state.
+Every scoped edit and pending plan remains in `research_listing_valuation_plans_rollback`.
+Before upgrading again, reconcile those rows with any writes made after rollback, keeping
+both market plans when a ticker has two. Provisioning refuses to run while the rollback
+archive occupies that name. Retain a verified copy of each data set during reconciliation.
+
 ## Commit Messages
 
 Every commit subject must use a scoped Conventional Commit:

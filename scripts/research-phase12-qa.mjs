@@ -208,7 +208,7 @@ try {
             }
             if (url.pathname.startsWith('/api/research/valuation-plan/')) {
                 const symbol = decodeURIComponent(url.pathname.split('/').at(-1));
-                reviewRequests.push(`${request.method()} valuation ${symbol}`);
+                reviewRequests.push(`${request.method()} valuation ${url.searchParams.get('market')}:${symbol}`);
                 return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: createValuationPlan(symbol) }) });
             }
             if (url.pathname.startsWith('/api/research/calibration/')) {
@@ -339,7 +339,7 @@ try {
             await valuation.waitFor({ state: 'visible', timeout });
             await valuation.getByText('425.00 USD').waitFor({ state: 'visible', timeout });
             if ((await page.getByTestId('expectation-reality').count()) !== 0 || (await valuation.count()) !== 1) throw new Error('Valuation activation did not replace the prior tool');
-            if (!reviewRequests.includes('GET valuation MSFT')) throw new Error(`Valuation API was not called: ${reviewRequests.join(', ')}`);
+            if (!reviewRequests.includes('GET valuation US:MSFT')) throw new Error(`Valuation API did not read the selected listing: ${reviewRequests.join(', ')}`);
             if (watchlistRequestCount !== sharedRequestsBeforeValuation.watchlistRequestCount || symbolRequestCount !== sharedRequestsBeforeValuation.symbolRequestCount) throw new Error('Valuation independently refetched dashboard-owned Research state');
 
             const sharedRequestsBeforeDecisionReview = { watchlistRequestCount, symbolRequestCount };

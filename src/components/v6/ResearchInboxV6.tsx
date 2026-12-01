@@ -22,7 +22,7 @@ type Props = {
     readonly items: readonly ResearchWatchlistItem[];
     readonly records: readonly ResearchRecord[];
     readonly theme: ResearchThemeV6;
-    readonly onOpen: (symbol: string, tab: ResearchTabV6) => void;
+    readonly onOpen: (symbol: string, tab: ResearchTabV6, market?: ResearchRecord['market']) => void;
     readonly onSave: (record: ResearchRecord, mode: ResearchUpdateMode) => Promise<boolean>;
     readonly saveError: string | null;
     readonly onSummaryChange?: (summary: ResearchInboxSummaryV6) => void;
@@ -162,9 +162,9 @@ export const ResearchInboxV6 = ({ items, records, theme, onOpen, onSave, saveErr
         ids.forEach((id) => delete snoozed[id]);
         return { ...current, snoozed };
     });
-    const openItem = (symbol: string, tab: ResearchTabV6 = 'overview') => {
+    const openItem = (symbol: string, tab: ResearchTabV6 = 'overview', market?: ResearchRecord['market']) => {
         setMenuId(null);
-        onOpen(symbol, tab);
+        onOpen(symbol, tab, market);
         window.setTimeout(() => {
             const detail = document.getElementById('research-detail');
             if (!detail) return;
@@ -221,7 +221,7 @@ export const ResearchInboxV6 = ({ items, records, theme, onOpen, onSave, saveErr
                                 <button type="button" aria-expanded={menuId === group.symbol} aria-label={`Manage ${group.symbol} attention items`} onClick={() => setMenuId((current) => current === group.symbol ? null : group.symbol)} className={'min-h-10 rounded border px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ' + styles.row}>Manage</button>
                             </div>
                         <ol className="grid gap-2 min-[700px]:col-start-2 min-[700px]:row-start-1 min-[700px]:grid-cols-2 min-[1180px]:grid-cols-4">
-                            {group.items.map((item, itemIndex) => <ResearchInboxRowV6 key={item.id} item={item} theme={theme} unread={local.seen[item.id] !== inboxItemSignature(item)} change={inboxItemChange(item, previousSnapshot, hadPriorCheck)} onOpen={() => openItem(item.symbol)} className={itemIndex >= 2 && !expanded ? 'hidden min-[700px]:block' : ''} />)}
+                            {group.items.map((item, itemIndex) => <ResearchInboxRowV6 key={item.id} item={item} theme={theme} unread={local.seen[item.id] !== inboxItemSignature(item)} change={inboxItemChange(item, previousSnapshot, hadPriorCheck)} onOpen={() => openItem(item.symbol, 'overview', item.market)} className={itemIndex >= 2 && !expanded ? 'hidden min-[700px]:block' : ''} />)}
                         </ol>
                         {group.items.length > 2 && !expanded && <p className={'text-xs font-semibold min-[700px]:hidden ' + styles.textMuted}>+{group.items.length - 2} more for {group.symbol}</p>}
                         {menuId === group.symbol && <div className={'rounded border p-3 min-[700px]:col-span-2 min-[700px]:col-start-2 ' + styles.row}>

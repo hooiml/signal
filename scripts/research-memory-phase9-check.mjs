@@ -54,7 +54,7 @@ const [store, route, panel, panelStyles, reviewTools, wrapper] = await Promise.a
     readFile('src/components/v12/ResearchReviewToolsV12.tsx', 'utf8'),
     readFile('src/components/v7/ResearchIntegratedPageV7.tsx', 'utf8'),
 ]);
-assert.match(store, /CREATE TABLE IF NOT EXISTS research_valuation_plans/);
+assert.match(store, /INSERT INTO research_listing_valuation_plans/);
 assert.match(route, /export const GET/);
 assert.match(route, /export const POST/);
 assert.match(panel, /data-testid="valuation-reasoning-v9"/);

@@ -1,9 +1,11 @@
 'use client';
 
 import { formatResearchPrice } from '@/lib/research/price-format';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { OwnerAccessNotice } from '@/components/OwnerAccessNotice';
 import { ownerAccessIssue, type OwnerAccessIssue } from '@/lib/owner-access-client';
+import { normalizeResearchListingSymbol, researchListingKey } from '@/lib/research/listing-identity';
+import type { ResearchMarket } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import {
     createResearchValuationPlan,
@@ -16,54 +18,86 @@ import styles from './research-valuation-v9.module.css';
 
 type Props = {
     readonly ticker: string;
+    readonly market: ResearchMarket;
     readonly snapshot: ResearchSnapshot | null;
     /** Local-only exploration mode for guests or unsaved stocks (no owner API calls or saves). */
     readonly localOnly?: boolean;
 };
 
+type PlanState = { status: 'loading' | 'unavailable' | 'ready' } | { status: 'assignment'; legacyPlan: ResearchValuationPlan };
+
 const inputNumber = (value: number | null) => (value !== null && Number.isFinite(value) ? value : '');
 const axisNumber = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 15 });
+const assignmentRequiredCode = 'VALUATION_ASSIGNMENT_REQUIRED';
 
-export const ResearchValuationReasoningV9 = ({ ticker, snapshot, localOnly = false }: Props) => {
+const responseFields = async (response: Response): Promise<{ code?: unknown; data?: unknown }> => {
+    const payload: unknown = await response.json().catch(() => null);
+    return typeof payload === 'object' && payload !== null && !Array.isArray(payload) ? payload : {};
+};
+
+const planForTicker = (data: unknown, ticker: string) => {
+    const plan = parseResearchValuationPlan(data);
+    if (plan.ticker !== ticker) throw new Error('Valuation assumptions did not match the selected stock.');
+    return plan;
+};
+
+export const ResearchValuationReasoningV9 = (props: Props) => {
+    const ticker = normalizeResearchListingSymbol(props.ticker);
+    return <ListingValuationReasoning key={`${researchListingKey(props.market, ticker)}:${props.localOnly ? 'local' : 'owner'}`} {...props} ticker={ticker} />;
+};
+
+function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false }: Props) {
+    const endpoint = `/api/research/valuation-plan/${encodeURIComponent(ticker)}?market=${market}`;
+    const listing = `${ticker} (${market})`;
     const [plan, setPlan] = useState<ResearchValuationPlan>(() => createResearchValuationPlan(ticker));
-    const [loading, setLoading] = useState(!localOnly);
+    const [planState, setPlanState] = useState<PlanState>({ status: localOnly ? 'ready' : 'loading' });
+    const [loadAttempt, setLoadAttempt] = useState(0);
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
     const [accessIssue, setAccessIssue] = useState<OwnerAccessIssue | null>(null);
-    const [planLoaded, setPlanLoaded] = useState(localOnly);
     const [sensitivityCase, setSensitivityCase] = useState('base');
 
-    const load = useCallback(async () => {
-        if (localOnly) {
-            setPlan(createResearchValuationPlan(ticker));
-            setLoading(false);
-            setPlanLoaded(true);
-            setMessage(null);
-            setAccessIssue(null);
-            return;
-        }
-        setLoading(true);
+    const retryLoad = () => {
+        setPlanState({ status: 'loading' });
         setMessage(null);
         setAccessIssue(null);
-        try {
-            const planResponse = await fetch(`/api/research/valuation-plan/${encodeURIComponent(ticker)}`, { cache: 'no-store' });
-            const planPayload: unknown = await planResponse.json().catch(() => null);
-            const issue = ownerAccessIssue(planResponse.status, typeof planPayload === 'object' && planPayload !== null ? Reflect.get(planPayload, 'code') : undefined);
-            if (issue) { setAccessIssue(issue); return; }
-            if (!planResponse.ok || typeof planPayload !== 'object' || planPayload === null || Array.isArray(planPayload)) throw new Error('Valuation assumptions are unavailable.');
-            setPlan(parseResearchValuationPlan((planPayload as Record<string, unknown>).data));
-            setPlanLoaded(true);
-        } catch (error) {
-            setMessage(error instanceof Error ? error.message : 'Valuation assumptions are unavailable.');
-        } finally {
-            setLoading(false);
-        }
-    }, [localOnly, ticker]);
+        setLoadAttempt(attempt => attempt + 1);
+    };
 
-    useEffect(() => { void load(); }, [load]);
+    useEffect(() => {
+        if (localOnly) return;
+        const controller = new AbortController();
+        const load = async () => {
+            try {
+                const response = await fetch(endpoint, { cache: 'no-store', signal: controller.signal });
+                const { code, data } = await responseFields(response);
+                if (controller.signal.aborted) return;
+                const issue = ownerAccessIssue(response.status, code);
+                if (issue) {
+                    setAccessIssue(issue);
+                    setPlanState({ status: 'unavailable' });
+                    return;
+                }
+                if (response.status === 409 && code === assignmentRequiredCode) {
+                    setPlanState({ status: 'assignment', legacyPlan: planForTicker(data, ticker) });
+                    return;
+                }
+                if (!response.ok) throw new Error('Valuation assumptions are unavailable.');
+                setPlan(planForTicker(data, ticker));
+                setPlanState({ status: 'ready' });
+            } catch (error) {
+                if (controller.signal.aborted) return;
+                setMessage(error instanceof Error ? error.message : 'Valuation assumptions are unavailable.');
+                setPlanState({ status: 'unavailable' });
+            }
+        };
+        void load();
+        return () => controller.abort();
+    }, [endpoint, loadAttempt, localOnly, ticker]);
 
-    const marketPrice = snapshot?.symbol === ticker ? snapshot.quote.price ?? null : null;
-    const currency = snapshot?.symbol === ticker ? snapshot.quote.currency : null;
+    const quote = snapshot?.market === market && normalizeResearchListingSymbol(snapshot.symbol) === ticker ? snapshot.quote : null;
+    const marketPrice = quote?.price ?? null;
+    const currency = quote?.currency ?? null;
 
     const evaluation = useMemo(() => {
         try {
@@ -115,40 +149,71 @@ export const ResearchValuationReasoningV9 = ({ ticker, snapshot, localOnly = fal
         }));
     };
 
-    const save = async () => {
-        if (localOnly) return;
+    const save = async (assignLegacy = false) => {
+        if (localOnly || saving || planState.status !== (assignLegacy ? 'assignment' : 'ready')) return;
         setSaving(true);
         setMessage(null);
         setAccessIssue(null);
+        const failure = assignLegacy ? 'Could not assign saved assumptions. Reload valuation assumptions and try again.' : 'Could not save valuation assumptions.';
         try {
-            const normalized = parseResearchValuationPlan({ ...plan, ticker, updatedAt: new Date().toISOString() });
-            const response = await fetch(`/api/research/valuation-plan/${encodeURIComponent(ticker)}`, {
-                method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(normalized),
+            const body = assignLegacy ? { assignLegacy: true } : parseResearchValuationPlan({ ...plan, updatedAt: new Date().toISOString() });
+            const response = await fetch(endpoint, {
+                method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
             });
-            const payload: unknown = await response.json().catch(() => null);
-            const issue = ownerAccessIssue(response.status, typeof payload === 'object' && payload !== null ? Reflect.get(payload, 'code') : undefined);
+            const { code, data } = await responseFields(response);
+            const issue = ownerAccessIssue(response.status, code);
             if (issue) { setAccessIssue(issue); return; }
-            if (!response.ok || typeof payload !== 'object' || payload === null || Array.isArray(payload)) throw new Error('Could not save valuation assumptions.');
-            setPlan(parseResearchValuationPlan((payload as Record<string, unknown>).data));
-            setMessage('Valuation assumptions saved.');
+            if (response.status === 409 && code === assignmentRequiredCode) {
+                setPlanState({ status: 'assignment', legacyPlan: planForTicker(data, ticker) });
+                return;
+            }
+            if (!response.ok) throw new Error(failure);
+            const savedPlan = planForTicker(data, ticker);
+            setPlan(current => assignLegacy || current === plan ? savedPlan : current);
+            setPlanState({ status: 'ready' });
+            setMessage(assignLegacy ? 'Valuation assumptions assigned.' : 'Valuation assumptions saved.');
         } catch (error) {
-            setMessage(error instanceof Error ? error.message : 'Could not save valuation assumptions.');
+            setMessage(error instanceof Error ? error.message : failure);
         } finally {
             setSaving(false);
         }
     };
 
-    if (loading) return <section data-testid="valuation-reasoning-v9" aria-busy="true" className={styles.section}><p className={styles.status}>Loading valuation reasoning…</p></section>;
-    if (!planLoaded) return <section data-testid="valuation-reasoning-v9" className={styles.section}>
-        <div className={styles.titleGroup}><h3>Valuation reasoning · {ticker}</h3></div>
-        {accessIssue ? <OwnerAccessNotice issue={accessIssue} resource="Saved valuation model" onRetry={() => void load()} /> : <>
+    if (planState.status === 'loading') return <section data-testid="valuation-reasoning-v9" aria-busy="true" className={styles.section}><p className={styles.status}>Loading valuation reasoning…</p></section>;
+    if (planState.status === 'unavailable') return <section data-testid="valuation-reasoning-v9" className={styles.section}>
+        <div className={styles.titleGroup}><h3>Valuation reasoning · {listing}</h3></div>
+        {accessIssue ? <OwnerAccessNotice issue={accessIssue} resource="Saved valuation model" onRetry={retryLoad} /> : <>
             <p role="status" className={styles.status}>{message ?? 'Valuation assumptions could not be loaded.'}</p>
-            <button type="button" onClick={() => void load()} className={styles.retryBtn}>Retry valuation assumptions</button>
+            <button type="button" onClick={retryLoad} className={styles.retryBtn}>Retry valuation assumptions</button>
         </>}
     </section>;
 
+    if (planState.status === 'assignment') {
+        const { legacyPlan } = planState;
+        return <section data-testid="valuation-reasoning-v9" className={styles.section} aria-label={`Valuation reasoning for ${listing}`} aria-busy={saving}>
+            <div className={styles.titleGroup}>
+                <h3>Assign saved valuation assumptions</h3>
+                <p>This saved plan for {ticker} has no market. Review its assumptions before assigning it to {listing}. To assign it to another listing, open that listing first.</p>
+            </div>
+            <dl className={styles.inputGrid}>
+                <div className={styles.field}><dt>Current EPS</dt><dd>{legacyPlan.currentEps ?? 'Not entered'}</dd></div>
+                <div className={styles.field}><dt>Forecast years</dt><dd>{legacyPlan.years}</dd></div>
+                <div className={styles.field}><dt>Discount rate</dt><dd>{legacyPlan.annualDiscountRatePct}%</dd></div>
+                {legacyPlan.scenarios.map(scenario => <div className={styles.field} key={scenario.id}>
+                    <dt>{scenario.label}</dt><dd>{scenario.epsCagrPct}% EPS growth · {scenario.terminalPe}× terminal P/E</dd>
+                </div>)}
+            </dl>
+            <div className={styles.footerRow}>
+                <button type="button" onClick={() => void save(true)} disabled={saving} className={styles.saveBtn}>{saving ? 'Assigning…' : `Assign to ${listing}`}</button>
+                <button type="button" onClick={retryLoad} disabled={saving} className={styles.retryBtn}>Reload valuation assumptions</button>
+            </div>
+            {accessIssue && <OwnerAccessNotice issue={accessIssue} resource="Saved valuation model" />}
+            {message && <p role="status" className={styles.status}>{message}</p>}
+        </section>;
+    }
+
     return (
-        <section data-testid="valuation-reasoning-v9" className={styles.section} aria-label={`Valuation reasoning for ${ticker}`}>
+        <section data-testid="valuation-reasoning-v9" className={styles.section} aria-label={`Valuation reasoning for ${listing}`}>
             {!localOnly && accessIssue && <OwnerAccessNotice issue={accessIssue} resource="Saved valuation model" preserveDraft saveLabel="Save assumptions" />}
             <div className={styles.header}>
                 <div className={styles.titleGroup}>
@@ -156,7 +221,7 @@ export const ResearchValuationReasoningV9 = ({ ticker, snapshot, localOnly = fal
                     <p>This is an assumption model, not a fair-value oracle. Current EPS is explicit because Signal does not infer forward earnings from trailing P/E.</p>
                 </div>
                 <div className={styles.priceMeta}>
-                    <span>Market price</span>
+                    <span>Market price · {listing}</span>
                     <strong>{formatResearchPrice(marketPrice, currency)}</strong>
                 </div>
             </div>
@@ -295,4 +360,4 @@ export const ResearchValuationReasoningV9 = ({ ticker, snapshot, localOnly = fal
             {message && <p role="status" className={styles.status}>{message}</p>}
         </section>
     );
-};
+}

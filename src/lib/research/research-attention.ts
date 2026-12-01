@@ -5,6 +5,7 @@ import { listStoredResearchExpectationEvents } from './research-expectation-stor
 import { findStoredResearchValuationPlan } from './research-valuation-plan-store';
 import { listStoredDecisionCalibrations } from './research-decision-calibration-store';
 import { rankResearchAttentionItems } from './research-attention-rank';
+import { researchListingKey } from './listing-identity';
 
 const DAY_MS = 86_400_000;
 const daysUntil = (value: string, now: Date) => Math.ceil((new Date(`${value}T00:00:00Z`).getTime() - now.getTime()) / DAY_MS);
@@ -13,7 +14,7 @@ const stateItemsForRecord = async (record: ResearchRecord, now: Date): Promise<R
     const symbol = record.symbol;
     const [events, valuationPlan, calibrations] = await Promise.all([
         listStoredResearchExpectationEvents(symbol).catch(() => []),
-        findStoredResearchValuationPlan(symbol).catch(() => null),
+        findStoredResearchValuationPlan(symbol, record.market).catch(() => null),
         listStoredDecisionCalibrations(symbol).catch(() => []),
     ]);
     const items: ResearchInboxItem[] = [];
@@ -34,9 +35,9 @@ const stateItemsForRecord = async (record: ResearchRecord, now: Date): Promise<R
         });
     }
     if (valuationPlan && valuationPlan.currentEps === null) items.push({
-        id: `${symbol}-attention-valuation-input`, symbol, kind: 'valuation', urgency: 'action', title: 'Complete valuation evidence input',
+        id: `${researchListingKey(record.market, symbol)}-attention-valuation-input`, symbol, market: record.market, kind: 'valuation', urgency: 'action', title: 'Complete valuation evidence input',
         detail: 'A valuation plan exists but current EPS is missing. Add an evidence-backed EPS anchor before interpreting scenario values.',
-        proximity: 'EPS input missing', source: 'Valuation plan', eventDate: null, structuredTriggerRuleId: null,
+        proximity: `${record.market} · EPS input missing`, source: 'Valuation plan', eventDate: null, structuredTriggerRuleId: null,
     });
     const latestReview = record.reviewHistory.at(-1) ?? null;
     if (latestReview && !calibrations.some((entry) => entry.reviewId === latestReview.id)) {
@@ -50,10 +51,10 @@ const stateItemsForRecord = async (record: ResearchRecord, now: Date): Promise<R
     return items;
 };
 
-export const enrichResearchInboxWithAttention = async (base: ResearchInboxResponse, symbols: readonly string[], now = new Date(base.generatedAt)): Promise<ResearchInboxResponse> => {
+export const enrichResearchInboxWithAttention = async (base: ResearchInboxResponse, listings: readonly Pick<ResearchRecord, 'market' | 'symbol'>[], now = new Date(base.generatedAt)): Promise<ResearchInboxResponse> => {
     const state = await listResearchState();
-    const wanted = new Set(symbols);
-    const enriched = await Promise.all(state.records.filter((record) => wanted.has(record.symbol)).map((record) => stateItemsForRecord(record, now)));
+    const wanted = new Set(listings.map(({ market, symbol }) => researchListingKey(market, symbol)));
+    const enriched = await Promise.all(state.records.filter(record => wanted.has(researchListingKey(record.market, record.symbol))).map(record => stateItemsForRecord(record, now)));
     const deduped = new Map<string, ResearchInboxItem>();
     [...base.items, ...enriched.flat()].forEach((item) => deduped.set(item.id, item));
     return { ...base, items: rankResearchAttentionItems([...deduped.values()]) };

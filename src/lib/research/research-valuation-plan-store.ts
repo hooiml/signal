@@ -1,46 +1,74 @@
 import { sql } from '@/lib/db';
+import type { ResearchMarket } from '../types/research';
 import { normalizeResearchMemoryTicker } from './research-memory';
 import { createResearchValuationPlan, parseResearchValuationPlan, type ResearchValuationPlan } from './research-valuation-plan';
 
-const ensureValuationPlanTable = async () => {
-    await sql`
-        CREATE TABLE IF NOT EXISTS research_valuation_plans (
-            user_id VARCHAR(255) NOT NULL DEFAULT 'default',
-            ticker VARCHAR(20) NOT NULL,
-            payload JSONB NOT NULL,
-            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            PRIMARY KEY (user_id, ticker)
+export class ValuationConflictError extends Error {
+    constructor(message: string, readonly pendingPlan?: ResearchValuationPlan) { super(message); }
+}
+
+export class ValuationInputError extends Error {}
+
+const validateInput = <T>(parse: () => T): T => {
+    try { return parse(); }
+    catch (error) { throw new ValuationInputError(error instanceof Error ? error.message : 'Invalid valuation input.'); }
+};
+
+// All owner routes use the authenticated single-owner workspace ('default').
+// Resolve old ticker-only requests in the same database snapshot as the read or write.
+const resolvedPlan = (row: Record<string, unknown>): ResearchValuationPlan | null => {
+    if (row.pending != null) {
+        throw new ValuationConflictError('Assign the existing valuation plan to a market before saving.', parseResearchValuationPlan(row.pending));
+    }
+    if (!row.market) throw new ValuationConflictError('Specify a market for this ticker.');
+    return row.payload == null ? null : parseResearchValuationPlan(row.payload);
+};
+
+export const findStoredResearchValuationPlan = async (tickerInput: string, market?: ResearchMarket): Promise<ResearchValuationPlan | null> => {
+    const ticker = validateInput(() => normalizeResearchMemoryTicker(tickerInput));
+    const [row] = await sql`
+        WITH target AS (SELECT COALESCE(${market ?? null}::text, (
+            SELECT market_type FROM research_valuation_single_listings WHERE user_id = 'default' AND ticker = ${ticker}
+        )) AS market)
+        SELECT target.market, p.payload, pending.payload AS pending FROM target
+        LEFT JOIN research_listing_valuation_plans p ON p.user_id = 'default' AND p.ticker = ${ticker} AND p.market_type = target.market
+        LEFT JOIN research_listing_valuation_plans pending ON pending.user_id = 'default' AND pending.ticker = ${ticker} AND pending.market_type = 'UNASSIGNED'
+    `;
+    return resolvedPlan(row);
+};
+
+export const getStoredResearchValuationPlan = async (ticker: string, market?: ResearchMarket): Promise<ResearchValuationPlan> =>
+    (await findStoredResearchValuationPlan(ticker, market)) ?? createResearchValuationPlan(ticker);
+
+export const saveStoredResearchValuationPlan = async (input: unknown, market?: ResearchMarket): Promise<ResearchValuationPlan> => {
+    const plan = validateInput(() => parseResearchValuationPlan(input));
+    const [row] = await sql`
+        WITH target AS (SELECT COALESCE(${market ?? null}::text, (
+            SELECT market_type FROM research_valuation_single_listings WHERE user_id = 'default' AND ticker = ${plan.ticker}
+        )) AS market), pending AS (
+            SELECT payload FROM research_listing_valuation_plans
+            WHERE user_id = 'default' AND ticker = ${plan.ticker} AND market_type = 'UNASSIGNED'
+        ), saved AS (
+            INSERT INTO research_listing_valuation_plans (user_id, market_type, ticker, payload)
+            SELECT 'default', market, ${plan.ticker}, ${JSON.stringify(plan)}::jsonb FROM target
+            WHERE market IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pending)
+            ON CONFLICT (user_id, ticker, market_type) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()
+            RETURNING payload
         )
+        SELECT market, (SELECT payload FROM pending) AS pending, (SELECT payload FROM saved) AS payload FROM target
     `;
+    const saved = resolvedPlan(row);
+    if (!saved) throw new Error('Valuation plan was not saved.');
+    return saved;
 };
 
-const readPayload = (row: unknown, ticker: string): ResearchValuationPlan => {
-    if (typeof row !== 'object' || row === null || Array.isArray(row)) return createResearchValuationPlan(ticker);
-    const payload = (row as Record<string, unknown>).payload;
-    return parseResearchValuationPlan(payload);
-};
-
-export const findStoredResearchValuationPlan = async (tickerInput: string): Promise<ResearchValuationPlan | null> => {
-    await ensureValuationPlanTable();
-    const ticker = normalizeResearchMemoryTicker(tickerInput);
-    const rows = await sql`SELECT payload FROM research_valuation_plans WHERE user_id = 'default' AND ticker = ${ticker} LIMIT 1`;
-    return rows[0] ? readPayload(rows[0], ticker) : null;
-};
-
-export const getStoredResearchValuationPlan = async (tickerInput: string): Promise<ResearchValuationPlan> => {
-    const ticker = normalizeResearchMemoryTicker(tickerInput);
-    return (await findStoredResearchValuationPlan(ticker)) ?? createResearchValuationPlan(ticker);
-};
-
-export const saveStoredResearchValuationPlan = async (input: unknown): Promise<ResearchValuationPlan> => {
-    await ensureValuationPlanTable();
-    const plan = parseResearchValuationPlan(input);
-    await sql`
-        INSERT INTO research_valuation_plans (user_id, ticker, payload)
-        VALUES ('default', ${plan.ticker}, ${JSON.stringify(plan)})
-        ON CONFLICT (user_id, ticker) DO UPDATE SET
-            payload = EXCLUDED.payload,
-            updated_at = NOW()
+export const assignStoredResearchValuationPlan = async (tickerInput: string, market: ResearchMarket): Promise<ResearchValuationPlan> => {
+    const ticker = validateInput(() => normalizeResearchMemoryTicker(tickerInput));
+    const [row] = await sql`
+        UPDATE research_listing_valuation_plans SET market_type = ${market}
+        WHERE user_id = 'default' AND ticker = ${ticker} AND market_type = 'UNASSIGNED'
+        RETURNING payload
     `;
-    return plan;
+    if (!row) throw new ValuationConflictError('The legacy plan has already been assigned. Reload the listing.');
+    return parseResearchValuationPlan(row.payload);
 };

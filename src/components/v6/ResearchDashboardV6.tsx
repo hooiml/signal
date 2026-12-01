@@ -550,9 +550,9 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
     }, [quoteTargetKey, recordsLoadState, selectedKey]);
 
     const selectTicker = (symbol: string, focusDetail = false, tab: ResearchTabV6 = 'overview', startReview = false, historyMode: 'push' | 'replace' = 'push', listingMarket?: ResearchMarket) => {
+        if (listingMarket || focusDetail) setMarket(listingMarket ?? 'ALL');
         if (focusDetail) {
             setQuery('');
-            setMarket(listingMarket ?? 'ALL');
             setAction('ALL');
         }
         setWorkspace('research');
@@ -1144,6 +1144,7 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
                         <ResearchReviewToolsV12
                             theme={theme}
                             ticker={selected.symbol}
+                            market={selected.market}
                             record={savedSelectedRecord}
                             recordsState={recordsLoadState}
                             snapshot={liveSnapshots.current.get(selectedKey) ?? null}
@@ -1166,10 +1167,10 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
                             <span aria-hidden="true" className={'text-lg transition-transform group-open:rotate-180 ' + themeClasses.textMuted}>⌄</span>
                         </summary>
                         <div className={'border-t p-3 min-[700px]:p-4 ' + themeClasses.divider}>
-                            <ResearchInboxV6 items={items} records={inboxRecords} theme={theme} onOpen={(symbol, tab) => {
+                            <ResearchInboxV6 items={items} records={inboxRecords} theme={theme} onOpen={(symbol, tab, listingMarket) => {
                                 setProductAnalyticsWorkflowSource('inbox');
                                 trackProductAnalyticsEvent({ name: 'review_opened', surface: 'research', workspace: 'research', source: 'inbox' });
-                                selectTicker(symbol, false, tab);
+                                selectTicker(symbol, false, tab, false, 'push', listingMarket);
                             }} onSave={saveRecord} saveError={saveError} onSummaryChange={updateInboxSummary} />
                             <PositionPlanOverviewV6 records={records} items={items} theme={theme} />
                         </div>

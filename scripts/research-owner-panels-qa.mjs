@@ -55,6 +55,7 @@ try {
         const getStatus = Object.fromEntries(definitions.map(({ key }) => [key, 401]));
         const postStatus = Object.fromEntries(definitions.map(({ key }) => [key, 401]));
         let unlockTarget = null;
+        let inboxListingTest = false;
         context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
         await context.route('**/*', async route => {
             if (new URL(route.request().url()).origin !== origin) {
@@ -68,10 +69,10 @@ try {
             const url = new URL(request.url());
             const method = request.method();
             requests.push({ path: url.pathname, method, body: method === 'POST' ? request.postDataJSON() : null });
-            if (url.pathname === '/api/research/watchlist' && method === 'GET') return route.fulfill({ json: { success: true, data: [record], archivedSymbols: [] } });
+            if (url.pathname === '/api/research/watchlist' && method === 'GET') return route.fulfill({ json: { success: true, data: inboxListingTest ? [record, { ...record, market: 'MY' }] : [record], archivedSymbols: [] } });
             if (url.pathname.startsWith('/api/research/symbol/') && method === 'GET') return route.fulfill({ json: snapshot });
             if (url.pathname === '/api/research/quotes' && method === 'POST') return route.fulfill({ json: { success: true, data: [{ symbol: 'AAPL', success: true, data: snapshot.data }] } });
-            if (url.pathname === '/api/research/inbox' && method === 'POST') return route.fulfill({ json: { success: true, data: { generatedAt: snapshot.data.fetchedAt, monitoredCount: 1, items: [], warnings: [] } } });
+            if (url.pathname === '/api/research/inbox' && method === 'POST') return route.fulfill({ json: { success: true, data: { generatedAt: snapshot.data.fetchedAt, monitoredCount: 1, items: inboxListingTest ? [{ id: 'my-valuation', symbol: 'AAPL', market: 'MY', kind: 'valuation', urgency: 'action', title: 'MY valuation reminder', detail: 'Check MY valuation', proximity: 'EPS input missing', source: 'Valuation plan', eventDate: null, structuredTriggerRuleId: null }] : [], warnings: [] } } });
             if (url.pathname === '/api/owner/session' && method === 'POST') {
                 assert.equal(request.postDataJSON().secret, 'fixture-owner-only');
                 assert.ok(unlockTarget);
@@ -81,7 +82,17 @@ try {
             const definition = definitions.find(({ key }) => url.pathname === `/api/research/${key}/AAPL`);
             if (definition) {
                 assert.ok(method === 'GET' || method === 'POST', `Unexpected private request method: ${method}`);
+                if (definition.key === 'valuation-plan') assert.equal(url.searchParams.get('market'), inboxListingTest ? 'MY' : 'US', 'Classic valuation passes its selected market.');
                 const status = (method === 'GET' ? getStatus : postStatus)[definition.key];
+                if (definition.key === 'valuation-plan' && status === 409) {
+                    if (method === 'POST') {
+                        assert.deepEqual(request.postDataJSON(), { assignLegacy: true });
+                        getStatus[definition.key] = 200;
+                        postStatus[definition.key] = 200;
+                        return route.fulfill({ json: { success: true, data: createResearchValuationPlan('AAPL') } });
+                    }
+                    return route.fulfill({ status: 409, json: { success: false, code: 'VALUATION_ASSIGNMENT_REQUIRED', error: 'Assignment required', data: createResearchValuationPlan('AAPL') } });
+                }
                 if (definition.key === 'memory' && method === 'POST' && status === 401) getStatus.memory = 401;
                 if (status !== 200) return route.fulfill({ status, json: {
                     success: false,
@@ -202,6 +213,7 @@ try {
             const popupPromise = page.waitForEvent('popup');
             await unlock.click();
             const popup = await popupPromise;
+            await popup.waitForLoadState('networkidle');
             await popup.getByLabel('Access secret').fill('fixture-owner-only');
             await popup.getByRole('button', { name: 'Unlock', exact: true }).click();
             await popup.waitForURL(currentUrl);
@@ -222,6 +234,31 @@ try {
             postStatus[definition.key] = 200;
             await panel.getByRole('button', { name: definition.save, exact: true }).click();
             await panel.getByText(definition.saved, { exact: true }).waitFor();
+        }
+
+        if (width === 1280) {
+            getStatus['valuation-plan'] = 409;
+            postStatus['valuation-plan'] = 409;
+            await openWorkspace();
+            const panel = await selectPanel(definitions[2]);
+            await panel.getByRole('heading', { name: 'Assign saved valuation assumptions' }).waitFor();
+            assert.equal(await panel.getByLabel('Current EPS').count(), 0);
+            await panel.getByRole('button', { name: 'Assign to AAPL (US)' }).click();
+            await panel.getByText('Valuation assumptions assigned.').waitFor();
+            await panel.getByLabel('Current EPS').waitFor();
+
+            inboxListingTest = true;
+            await page.goto(`${base}/research?workspace=research&ticker=AAPL&market=US`, { waitUntil: 'domcontentloaded' });
+            const overview = page.getByTestId('research-overview');
+            await overview.waitFor();
+            await overview.locator('summary').click();
+            await page.getByRole('button', { name: 'Open AAPL research: MY valuation reminder' }).click();
+            await page.waitForURL(url => url.searchParams.get('market') === 'MY');
+            const tools = page.getByTestId('research-review-tools');
+            await tools.locator('details > summary').first().click();
+            const selected = await selectPanel(definitions[2]);
+            await selected.getByLabel('Current EPS').waitFor();
+            inboxListingTest = false;
         }
 
         getStatus.memory = 200;

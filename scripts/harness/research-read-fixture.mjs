@@ -42,7 +42,7 @@ export function researchReadFixture({ allowSchema = false, sqlOverride } = {}) {
             if (id === '@/lib/db') return { sql: sqlOverride ?? sql };
             if (id.startsWith('@/') || id.startsWith('.')) {
                 const resolved = id.startsWith('@/') ? path.resolve('src', id.slice(2)) : path.resolve(path.dirname(absolute), id);
-                return load(`${resolved}.ts`);
+                return load(resolved.endsWith('.ts') ? resolved : `${resolved}.ts`);
             }
             if (id === '@neondatabase/serverless') throw new Error('Real database access is forbidden in the fixture.');
             return localRequire(id);

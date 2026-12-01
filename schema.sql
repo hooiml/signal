@@ -104,6 +104,54 @@ CREATE TABLE IF NOT EXISTS research_records (
     PRIMARY KEY (user_id, symbol, market_type)
 );
 
+-- BEGIN VALUATION PLAN PROVISIONING
+DO $migration$
+BEGIN
+    PERFORM pg_advisory_xact_lock(35001, 35);
+    IF to_regclass('research_listing_valuation_plans_rollback') IS NOT NULL THEN
+        RAISE EXCEPTION 'Reconcile the archived listing plans and rollback-period edits before upgrading again.';
+    END IF;
+    IF to_regclass('research_listing_valuation_plans') IS NOT NULL THEN RETURN; END IF;
+
+    CREATE TABLE IF NOT EXISTS research_valuation_plans (
+        user_id VARCHAR(255) NOT NULL DEFAULT 'default', ticker VARCHAR(20) NOT NULL,
+        payload JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (user_id, ticker)
+    );
+    ALTER TABLE research_valuation_plans RENAME TO research_valuation_plans_before_market;
+    LOCK TABLE research_records IN SHARE MODE;
+    CREATE TABLE research_listing_valuation_plans (
+        user_id VARCHAR(255) NOT NULL DEFAULT 'default',
+        market_type VARCHAR(10) NOT NULL CHECK (market_type IN ('US', 'MY', 'UNASSIGNED')),
+        ticker VARCHAR(20) NOT NULL,
+        payload JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (user_id, ticker, market_type)
+    );
+    INSERT INTO research_listing_valuation_plans (user_id, ticker, market_type, payload, updated_at)
+        SELECT p.user_id, p.ticker, COALESCE((
+            SELECT MIN(r.market_type) FROM research_records r
+            WHERE r.user_id = p.user_id AND r.symbol = p.ticker
+            HAVING COUNT(DISTINCT r.market_type) = 1
+        ), 'UNASSIGNED'), p.payload, p.updated_at
+        FROM research_valuation_plans_before_market p;
+
+    CREATE VIEW research_valuation_single_listings AS
+        SELECT user_id, ticker, MIN(market_type) AS market_type FROM (
+            SELECT user_id, symbol AS ticker, market_type FROM research_records
+            UNION ALL
+            SELECT user_id, ticker, market_type FROM research_listing_valuation_plans
+            WHERE market_type <> 'UNASSIGNED'
+        ) listings GROUP BY user_id, ticker HAVING COUNT(DISTINCT market_type) = 1;
+
+    -- Old binaries can read uniquely identified plans. Their ticker-only upsert fails closed.
+    CREATE VIEW research_valuation_plans AS
+        SELECT p.user_id, p.ticker, p.payload, p.updated_at FROM research_listing_valuation_plans p
+        JOIN research_valuation_single_listings s USING (user_id, ticker, market_type);
+END
+$migration$;
+-- END VALUATION PLAN PROVISIONING
+
 CREATE TABLE IF NOT EXISTS research_archived_symbols (
     user_id VARCHAR(255) NOT NULL DEFAULT 'default',
     symbol VARCHAR(20) NOT NULL,

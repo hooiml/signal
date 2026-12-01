@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
-import type { ResearchRecord } from '@/lib/types/research';
+import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { getThemeV6, type ResearchThemeV6 } from '@/components/v6/research-v6';
 import { ResearchMemoryDockV7 } from '@/components/v7/ResearchMemoryDockV7';
@@ -25,6 +25,7 @@ type ResearchReviewLoadState = 'idle' | 'loading' | 'ready' | 'error';
 
 type ResearchReviewToolsV12Props = {
     readonly ticker: string;
+    readonly market: ResearchMarket;
     readonly theme: ResearchThemeV6;
     readonly record: ResearchRecord | null;
     readonly recordsState: Exclude<ResearchReviewLoadState, 'idle'>;
@@ -42,6 +43,7 @@ const tools: readonly { readonly id: ResearchReviewToolId; readonly label: strin
 
 export const ResearchReviewToolsV12 = ({
     ticker,
+    market,
     theme,
     record,
     recordsState,
@@ -101,7 +103,7 @@ export const ResearchReviewToolsV12 = ({
                     />
                 ) : null}
                 {activeTool === 'expectations' ? <ResearchExpectationRealityV8 key={`expectations:${ticker}`} ticker={ticker} /> : null}
-                {activeTool === 'valuation' ? <ResearchValuationReasoningV9 key={`valuation:${ticker}`} ticker={ticker} snapshot={snapshot} /> : null}
+                {activeTool === 'valuation' ? <ResearchValuationReasoningV9 ticker={ticker} market={market} snapshot={snapshot} /> : null}
                 {activeTool === 'decision-review' ? <ResearchDecisionCalibrationV10 key={`decision-review:${ticker}`} ticker={ticker} record={record} snapshot={snapshot} /> : null}
             </div> : null}
             </details>

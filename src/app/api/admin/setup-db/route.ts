@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { requireBearerSecret } from '@/lib/route-auth';
 import { sql } from '@/lib/db';
 import { readMarketIntradayProvisioning } from '@/lib/market-intraday-schema.mjs';
+import { readValuationPlanProvisioning } from '@/lib/research/valuation-plan-schema.mjs';
 
 export async function GET(request: Request) {
     const authError = requireBearerSecret(
@@ -100,6 +101,7 @@ export async function GET(request: Request) {
                 ADD COLUMN IF NOT EXISTS position_plan JSONB NOT NULL DEFAULT '{}'::jsonb
         `;
         await sql`ALTER TABLE research_records ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 1`;
+        await sql.query(await readValuationPlanProvisioning());
 
         await sql`
             CREATE TABLE IF NOT EXISTS research_archived_symbols (
