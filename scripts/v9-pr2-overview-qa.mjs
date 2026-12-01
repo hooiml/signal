@@ -377,7 +377,7 @@ try {
             await finCard.getByRole('button', { name: 'Cushion & Shares' }).click();
             await finCard.getByText('Balance-sheet cushion').waitFor();
             await finCard.getByText(/Net cash:/).waitFor();
-            await finCard.getByText(/Annual diluted average shares/).waitFor();
+            await finCard.getByRole('strong').filter({ hasText: 'Annual diluted average shares' }).waitFor();
             await finCard.getByRole('button', { name: 'Revenue & FCF' }).click();
 
             // V9-E20: MetricGlossary popovers on all 4 Overview metric tiles

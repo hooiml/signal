@@ -5,7 +5,6 @@ import type { SignalConfig } from '@/lib/signal-config';
 import type { SignalIntradayEntry, SignalIntradayResponse } from '@/lib/types/signal-intraday';
 import { readData, readPolicies } from '@/components/v8/read-data';
 
-type Scope = 'summary' | 'timeline';
 type Result = { key: string; data: SignalIntradayResponse | null };
 type PageRequest = { key: string; cursor: string; failed: boolean };
 type Driver = NonNullable<SignalIntradayEntry['accounting']>['drivers'][number];
@@ -19,10 +18,9 @@ const finite = (value: unknown): value is number => typeof value === 'number' &&
 const optionalNumber = (value: unknown) => value === null || finite(value);
 const score = (value: unknown) => finite(value) && value >= 0 && value <= 100;
 
-async function readToday(config: SignalConfig, day: string, scope: Scope, signal: AbortSignal, cursor?: string) {
+async function readToday(config: SignalConfig, day: string, signal: AbortSignal, cursor?: string) {
     const { market, mode, enableSocial } = config;
     const query = new URLSearchParams({ market, mode, enableSocial: String(enableSocial) });
-    if (scope === 'summary') query.set('limit', '1');
     if (cursor) {
         query.set('before', cursor);
         query.set('day', day);
@@ -54,29 +52,26 @@ async function readToday(config: SignalConfig, day: string, scope: Scope, signal
     return data;
 }
 
-/** Reuse a full timeline for the Home summary and isolate responses by UTC day and live read. */
-export function useV9MarketToday({ market, mode, enableSocial }: SignalConfig, day: string, scope: Scope | null, signalVersion: string | null): V9MarketTodayState {
-    const [summary, setSummary] = useState<Result | null>(null);
+export function useV9MarketToday({ market, mode, enableSocial }: SignalConfig, day: string, enabled: boolean, signalVersion: string | null): V9MarketTodayState {
     const [timeline, setTimeline] = useState<Result | null>(null);
     const [page, setPage] = useState<PageRequest | null>(null);
     const key = signalVersion === null ? null : `${day}:${market}:${mode}:${enableSocial}:${signalVersion}`;
-    const result = timeline?.key === key && (scope === 'timeline' || timeline.data) ? timeline : summary?.key === key && scope === 'summary' ? summary : null;
-    const activePage = page?.key === key && scope === 'timeline' ? page : null;
+    const result = timeline?.key === key ? timeline : null;
+    const activePage = enabled && page?.key === key ? page : null;
 
     useEffect(() => {
-        if (!key || !scope || result) return;
+        if (!key || !enabled || result) return;
         const controller = new AbortController();
-        const setResult = scope === 'summary' ? setSummary : setTimeline;
-        readToday({ market, mode, enableSocial }, day, scope, controller.signal)
-            .then(data => { if (!controller.signal.aborted) setResult({ key, data }); })
-            .catch(() => { if (!controller.signal.aborted) setResult({ key, data: null }); });
+        readToday({ market, mode, enableSocial }, day, controller.signal)
+            .then(data => { if (!controller.signal.aborted) setTimeline({ key, data }); })
+            .catch(() => { if (!controller.signal.aborted) setTimeline({ key, data: null }); });
         return () => controller.abort();
-    }, [day, enableSocial, key, market, mode, result, scope]);
+    }, [day, enableSocial, key, market, mode, result, enabled]);
 
     useEffect(() => {
         if (!activePage || activePage.failed) return;
         const controller = new AbortController();
-        readToday({ market, mode, enableSocial }, day, 'timeline', controller.signal, activePage.cursor)
+        readToday({ market, mode, enableSocial }, day, controller.signal, activePage.cursor)
             .then(older => {
                 if (controller.signal.aborted) return;
                 setTimeline(current => {
@@ -94,7 +89,7 @@ export function useV9MarketToday({ market, mode, enableSocial }: SignalConfig, d
     }, [activePage, day, enableSocial, market, mode]);
 
     if (!result) return { status: 'loading', day };
-    if (!result.data) return { status: 'error', day, retry: () => (scope === 'timeline' ? setTimeline : setSummary)(null) };
+    if (!result.data) return { status: 'error', day, retry: () => setTimeline(null) };
     const { data } = result;
     return {
         status: 'ready', day, data,
@@ -102,7 +97,7 @@ export function useV9MarketToday({ market, mode, enableSocial }: SignalConfig, d
         olderError: !!activePage?.failed,
         loadOlder: () => {
             const cursor = data.entries.at(-1)?.id;
-            if (key && scope === 'timeline' && data.hasEarlierCaptures && cursor) {
+            if (key && enabled && data.hasEarlierCaptures && cursor) {
                 setPage(current => current?.key === key && current.cursor === cursor && !current.failed ? current : { key, cursor, failed: false });
             }
         },

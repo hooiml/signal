@@ -349,8 +349,7 @@ try {
         const searchCountBefore = requests.length;
         const input = dialog.getByRole('textbox');
         await input.fill('commission compression');
-        await dialog.getByText('AAPL · Thesis break').waitFor();
-        await dialog.getByText('AAPL · Thesis break').click();
+        await dialog.getByRole('link', { name: /AAPL · Thesis break/ }).click();
         await page.waitForURL(u => u.searchParams.get('view') === 'research' && u.searchParams.get('ticker') === 'AAPL' && u.searchParams.get('market') === 'US' && u.searchParams.get('tab') === 'review');
         const thesis = page.getByLabel('Thesis invalidation');
         await thesis.waitFor();
@@ -361,15 +360,13 @@ try {
         // Search primary-document citation -> evidence tab
         dialog = await openCmd();
         await dialog.getByRole('textbox').fill('cloud storage and licensing');
-        await dialog.getByText(/AAPL · 10-K/).waitFor();
-        await dialog.getByText(/AAPL · 10-K/).click();
+        await dialog.getByRole('link', { name: /AAPL · 10-K/ }).click();
         await page.waitForURL(u => u.searchParams.get('view') === 'research' && u.searchParams.get('ticker') === 'AAPL' && u.searchParams.get('tab') === 'evidence');
 
         // Search monitoring rule -> monitoring tab
         dialog = await openCmd();
         await dialog.getByRole('textbox').fill('Price / earnings below 25');
-        await dialog.getByText('AAPL · Monitoring rule').waitFor();
-        await dialog.getByText('AAPL · Monitoring rule').click();
+        await dialog.getByRole('link', { name: /AAPL · Monitoring rule/ }).click();
         await page.waitForURL(u => u.searchParams.get('view') === 'research' && u.searchParams.get('ticker') === 'AAPL' && u.searchParams.get('tab') === 'monitoring');
 
         // Assert zero network requests carried authored search terms
@@ -380,7 +377,7 @@ try {
         await page.locator('aside').getByRole('button', { name: /MSFT/ }).click();
         await page.waitForURL(u => u.searchParams.get('ticker') === 'MSFT');
         await page.reload({ waitUntil: 'domcontentloaded' });
-        await page.getByTestId('v9-workspace').filter({ visible: true }).waitFor();
+        await page.locator('aside').getByText('Watchlist (3)', { exact: true }).waitFor();
         dialog = await openCmd();
         await dialog.locator('a', { hasText: 'MSFT' }).filter({ hasText: 'Recent' }).waitFor();
         await dialog.getByRole('button', { name: 'Close quick jump' }).click();
@@ -495,8 +492,7 @@ try {
         await page.getByRole('button', { name: /Quick jump/i }).click();
         const v9Dialog = page.getByRole('dialog');
         await v9Dialog.getByRole('textbox').fill('local services note');
-        await v9Dialog.getByText('AAPL · Notes').waitFor();
-        await v9Dialog.getByText('AAPL · Notes').click();
+        await v9Dialog.getByRole('link', { name: /AAPL · Notes/ }).click();
         await page.waitForURL(u => u.searchParams.get('view') === 'research' && u.searchParams.get('ticker') === 'AAPL' && u.searchParams.get('market') === 'US' && u.searchParams.get('tab') === 'overview');
         const note = page.getByLabel('Research note');
         await note.waitFor();

@@ -27,7 +27,7 @@ Every enhancement in this document must preserve the nine product rules in [`NEX
 | V9 Sidebar Module | Primary Files | Delivered Capabilities (up to PR #95) |
 | :--- | :--- | :--- |
 | **Market Pulse** (`?view=market`) | `V9MarketView.tsx`, `V9MarketSummaryRail.tsx`, `V9FearGreedCard.tsx`, `V9MarketInternals.tsx`, `V9MarketCompareStrip.tsx`, `V9MarketToday.tsx` | Luminous semi-circle score arc, 3-column Latest Market Brief, `V9FearGreedCard` under the score with 1Y modal chart and adaptive headlines rail (PR #95), `V9MarketCompareStrip` (US vs. MY & Momentum vs. Contrarian side-by-side, PR #94), Score Anatomy interactive input switches, VIX stress test, 3-check Cross-Market Internals grid (`/api/signals/internals`), and Intraday capture timeline (`What changed today?`). |
-| **Portfolio** (`?view=portfolio`) | `V9PortfolioDiscoverViews.tsx`, `V9FactorExposureView.tsx`, `ResearchHoldingsV8.tsx` | Three tabs: `Holdings` (cost-only `ResearchHoldingsV8`), `Factor exposure` (10-factor user-declared matrix with materiality filter and cell detail bar, PR #94), and `Manage portfolio` (`PortfolioRiskCockpit` for owners with batch `/api/research/quotes`; CSV holdings import, transaction import, reconciliation, and covered attribution for guests). |
+| **Portfolio** (`?view=portfolio`) | `V9PortfolioDiscoverViews.tsx`, `V9FactorExposureView.tsx`, `ResearchHoldingsV8.tsx` | Holdings and Factor exposure use eligible saved-stock quotes. What-if & Scenarios illustrates changes to accepted holdings. Manage portfolio contains imports, reconciliation, covered attribution, and the income, FX and policy views. Owners also have the position-plan cockpit. |
 | **Discover** (`?view=discover`) | `V9PortfolioDiscoverViews.tsx`, `ResearchDiscoverV8.tsx`, `ResearchTrendingV8.tsx`, `ResearchEarlyTrendsV8.tsx`, `ResearchPickerV8.tsx`, `ResearchCalendarV8.tsx`, `ResearchAlertsV8.tsx` | Five embedded tabs: `Trending` (top 10 US Leaders + expandable 10 Contenders), `Early trends` (Emerging & Confirmed stages), `Stock Picker` (configurable rules + browser-local paper baskets measured against VOO), `Calendar` (30D/90D 6-week UTC grid for earnings, reviews & macro releases with `calendarTarget` deep links), and `Alerts` (on-demand `/api/research/alerts` scan + structured trigger coverage). |
 | **Stock Research & Watchlist** (`?view=research`) | `V9ResearchView.tsx`, `V9ResearchDetails.tsx`, `ResearchValuationReasoningV9.tsx`, `V9WatchlistView.tsx`, `ResearchPeersV8.tsx`, `ResearchFilingsV8.tsx`, `V9GuestResearchRecovery.tsx` | Interactive SVG `PriceChart` (`1M`/`3M`/`1Y`/`5Y`) with hover scrub, click/drag/keyboard `Measure` span, saved review diamond pins, and up to 2 rebased **Peer Overlays** (PR #94); `Then vs now` due-review banner; 5-item `Research readiness` summary; 4 key metric tiles; 5-year `Annual Financials` (Revenue vs. FCF bars); `Target Entry Guardrail` slider; guest note conflict recovery; inline owner tabs (`Review`, `Cited evidence`, `Monitoring rules`); `Valuation reasoning` scenario range plot; `Peers` table; `Filings` SEC discovery; and full `Watchlist` with `Due this week` queue. |
 | **Learn & Glossary** (`?view=learn`) | `LearnDashboardV1.tsx`, `LearnShellV8.tsx`, `LearnMarketMetricLesson.tsx`, `MetricGlossary.tsx` | Embedded `LearnDashboardV1` supporting tracks v0.1 (Valuation), v0.2 (Business), v0.3 (Investment), v0.4 (Trading), and Market positioning lessons (`put-call`, `naaim`) via `?concept=` deep links. |
@@ -113,18 +113,17 @@ PR-1 merged shared, abortable batch quotes for Holdings, Factor exposure, Manage
 
 #### V9-E8 [PR-1 part 1 / PR-6 part 2] · Deduplicate `Holdings` Summary Cards + Add `What-if & Scenarios` Sandbox Tab
 
-PR-1 merged the single summary per currency. Owners can already open the [What-if sandbox](portfolio-what-if-sandbox.md) through `PortfolioRiskCockpitV6` in Manage portfolio.
-
-For PR-6, expose `?view=portfolio&tab=what-if` to owners and guests using their browser’s accepted holdings. Reuse `PortfolioWhatIfSandboxV6` and give owners one sandbox entry without mounting a second copy in Manage portfolio. Keep the 20-leg simulation session-only and stress illustrations deterministic. Test owner and guest access, deep-link reload and reset. Holdings without an eligible saved-stock quote stay unpriced and count toward missing coverage. Keep unmatched imported symbols out of quote requests.
+PR-1 merged the single summary per currency. In PR-6, owners and guests open the [What-if sandbox](portfolio-what-if-sandbox.md) at `/v9?view=portfolio&tab=what-if`. The tab reads accepted holdings and supports up to 20 session-only legs. Reset and reload clear the draft. Stress illustrations use only holdings with an eligible saved-stock quote in the holding currency. Unpriced holdings count toward missing coverage. The quote request contains only saved listings.
 
 #### V9-E9 [PR-6] · Portfolio Income (`Dividends`), FX Attribution (`Currency`), Policy Guardrails & Corporate Actions (`E6`)
 
-- **Portfolio scope** Three existing workflows need V9 entry points. Corporate-action resolution remains demand-gated.
+- **Portfolio scope** PR-6 brings three existing workflows into V9. Corporate-action resolution remains demand-gated.
   - **Dividend & Cash-Flow Plan** ([`docs/dividend-cashflow-calendar.md`](dividend-cashflow-calendar.md), `/api/research/dividends/[symbol]`)
   - **FX / Currency Return Decomposition** (`Currency` workspace — separates stock price return from USD/MYR FX impact for Malaysian investors holding US stocks)
   - **Policy Concentration Limits** (`Policy` workspace — single-name %, sector %, evidence coverage, and review-age advisory guardrails)
   - **Corporate-Action Resolution Assistant (`E6`)** (demand-gated additive split/reverse-split/symbol-change overlays for transaction reconciliation)
-- **Enhancement:** Expose `Dividends & Cash Flow`, `FX Impact`, and `Policy Checks` inside V9 Portfolio (as sub-views under `Manage portfolio` or compact collapsible panels) so portfolio users never have to leave `/v9`. Keep `E6` gated on real reconciliation usage per [`NEXT_PRODUCT_ROADMAP.md`](NEXT_PRODUCT_ROADMAP.md#task-7--corporate-action-resolution-assistant).
+- **PR-6 entry points.** Open **Manage portfolio** and select **Dividends & Cash Flow**, **FX Impact**, or **Policy Checks**. Each view has a direct link under `/v9?view=portfolio&tab=manage` using `planning=dividends`, `planning=fx`, or `planning=policy`. E6 remains demand-gated under [the corporate-action roadmap](NEXT_PRODUCT_ROADMAP.md#task-7--corporate-action-resolution-assistant).
+- **Coverage.** FX uses a saved plan cost and a quote in the same currency. Policy checks use saved planned allocations. Sector totals use an exact listing classification when available. For curated US stocks, a Discover group can supply the sector when it maps to a single sector. Other positive allocations remain visible as gaps in sector coverage.
 
 ---
 
@@ -228,6 +227,7 @@ Derive a news/social observation date only from the eligible articles or posts t
 
 #### V9-E19 [PR-9] · V9 `Learn & Glossary` Integration Fixes & Dedicated Glossary Index
 
+- The embedded Courses and Glossary tabs share the [term inventory](../src/lib/learn/glossary.ts). Glossary entries link to their V9 destinations, and switching back to Courses restores the selected track or lesson. The [browser verification guide](TESTING.md#v9-learn-and-glossary-qa) covers both Learn surfaces.
 - Expose Market positioning in the embedded Track selector on ordinary entry and verify existing concept deep links. The `/main-v8` and `/research-v8` commands in `LearnDashboardV1` belong to standalone `LearnShellV8`. Test embedded navigation through the V9 command palette and check standalone Learn separately.
 - Add a searchable Glossary tab with a term inventory covering market indicators, Market Internals, valuation ratios and Research/Portfolio terms. Share the existing popover IDs with the index, including `operating-margin`, `revenue-growth`, `internal-credit`, `internal-breadth`, `internal-safe-haven`, `internal-klci-trend`, `internal-myr-fx` and `internal-global-credit`. Preserve existing lesson IDs such as `pe` and `fcf-yield`. Verify each “Learn more” link selects the exact term, including Operating Margin, Revenue Growth and Market Internals, and that links back open the relevant V9 screen.
 - Scope surface, border and accent token changes to embedded Learn. Check both themes and preserve the standalone presentation.
@@ -250,8 +250,7 @@ PR-3 merged the topbar attention popover, sidebar due-review dots and Watchlist 
 
 #### V9-E7 [PR-10] · Resolve `V9HomeView` (`Morning Briefing` Hub vs. `Market Pulse` Default)
 
-- **Current V9 gap:** [`src/components/v9/V9HomeView.tsx`](../src/components/v9/V9HomeView.tsx) (690 lines) implements a timezone-aware (`home-schedule.ts`) Morning Briefing combining US + MY pulse cards, Today's Focus queue, Watchlist Pulse, and Portfolio summary — but [`V9Workspace.tsx`](../src/components/v9/V9Workspace.tsx#L55) aliases `?view=home` to `market`, leaving it unmounted.
-- **Open decision** Choose whether to mount `V9HomeView` as an optional Morning Briefing or retire it and extract `SignalSlot`. Record the behavior of `?view=home`, Back and mobile navigation for the chosen option before setting request expectations.
+- **Decision.** Retire the unused Morning Briefing. A direct `?view=home` visit opens Market Pulse for the selected configuration. Navigating away and using Back restores that URL and market. The mobile Market button opens the same Market Pulse view.
 
 #### V9-E21 [PR-7] · Encrypted Backup/Sync in `V8Settings` & Owner Capability Preview
 
@@ -261,7 +260,7 @@ PR-3 merged the topbar attention popover, sidebar due-review dots and Watchlist 
 #### V9-E22 [PR-10] · Platform Speed (`Q2`), Offline Cached Reading (`Q3`) & Accessibility Audit (`Q1`)
 
 - **Q2 · Performance.** Add direct V9 Market and stock Research entries to [the performance baseline](../scripts/performance-baseline.mjs) and measure time to the first useful reading. Assert zero shell score requests on initial Research, Portfolio, Discover and Learn entry. Load the selected market on Market Pulse and request the comparison market or mode when opened. Cover retry, switching and the chosen Home behavior. On MY, clearly label CNN Fear & Greed as US context.
-- **Q3 · Open offline decision.** Decide whether the last public market reading must survive reload. The existing fallback shows last-online time. A mounted reading can show its observation time while disconnected. If persistence across reload is selected, amend [the PWA cache contract](pwa-offline-web-push.md) first to define allowed public fields, configuration, source/time, expiry, cache miss and reconnect behavior. Preserve the exclusion of private research and portfolio data.
+- **Q3 · Offline reading lifetime.** Retain the selected public reading in the open workspace and show its snapshot date. Reconnect refreshes the selected configuration. An offline reload opens the static fallback with connection context only. See [the PWA cache contract](pwa-offline-web-push.md).
 - **Q1 · Accessibility.** At 200% zoom from a 1280px viewport, traverse sidebar and mobile navigation, command search, attention popover, research tabs, Quick Peek and glossary by keyboard. Verify visible focus, return focus on close and access to every control. With a screen reader, check the Market score/history and Fear & Greed charts, Research price/peer overlays and Annual Financials, and the portfolio factor matrix. Verify that values, dates and missing-data states are available as text or table data. Record and retest failures.
 
 ---

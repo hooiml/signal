@@ -19,6 +19,8 @@ Browser-local planning data remains in its existing browser storage and mounted-
 
 Changing the precache list is a security-sensitive change. Review every added URL for private or user-specific content, increment the cache version, and retain the obsolete-cache cleanup assertion.
 
+In an open V9 workspace, Market Pulse can display a previously loaded reading for the exact market, mode and source setting. While disconnected, it identifies the reading as offline and shows its snapshot date when known. If this page has no matching reading, it says so. Reconnecting refreshes the selected configuration. A disconnected reload or new navigation uses the static fallback and its last-online timestamp.
+
 ## Install and Update Lifecycle
 
 The App Router manifest defines Signal's identity, standalone display mode, start URL, colors, categories, and repository-owned vector icons. `PwaLifecycle` registers `/sw.js` with `updateViaCache: "none"`, reports offline state, exposes the deferred browser install prompt, and surfaces a waiting service worker.

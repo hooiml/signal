@@ -3,13 +3,16 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { researchReadFixture, researchSnapshotFixture } from './harness/research-read-fixture.mjs';
+import { v9PlatformReadFixture } from './harness/v9-platform-fixture.mjs';
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:3000';
 const DEFAULT_TIMEOUT_MS = 30_000;
 const SETTLE_MS = 5_000;
 const ROUTES = [
-    { id: 'market', path: '/main-v8', oppositePath: '/research-v8' },
-    { id: 'research', path: '/research-v8', oppositePath: '/main-v8' },
+    { id: 'market', surface: 'market', version: 8, path: '/main-v8', oppositePath: '/research-v8' },
+    { id: 'research', surface: 'research', version: 8, path: '/research-v8?ticker=AAPL&market=US', oppositePath: '/main-v8' },
+    { id: 'v9-market', surface: 'market', version: 9, path: '/v9?view=market&market=US&mode=standard&enableSocial=false' },
+    { id: 'v9-research', surface: 'research', version: 9, path: '/v9?view=research&ticker=AAPL&market=US' },
 ];
 
 const args = process.argv.slice(2);
@@ -26,8 +29,9 @@ const settleMs = Number(getArg('--settle') || SETTLE_MS);
 const runCount = Number(getArg('--runs') || 2);
 const throttle = !args.includes('--no-throttle');
 const fixtureMode = args.includes('--research-fixture');
-const routeFilter = getArg('--route') || (fixtureMode ? 'research' : 'all');
-const routes = ROUTES.filter(route => routeFilter === 'all' || route.id === routeFilter);
+const v9FixtureMode = args.includes('--v9-fixture');
+const routeFilter = getArg('--route') || (fixtureMode ? 'research' : v9FixtureMode ? 'v9' : 'all');
+const routes = ROUTES.filter(route => routeFilter === 'all' || route.id === routeFilter || (routeFilter === 'v9' && route.version === 9));
 const timestamp = new Date().toISOString().replace(/[.:]/g, '-');
 const evidenceDir = path.resolve(
     getArg('--output-dir')
@@ -56,9 +60,13 @@ const main = async () => {
     if (!Number.isFinite(timeoutMs) || timeoutMs < 1_000) throw new Error('Invalid timeout.');
     if (!Number.isFinite(settleMs) || settleMs < 0 || settleMs > 30_000) throw new Error('Invalid settle time.');
     if (!Number.isInteger(runCount) || runCount < 1 || runCount > 5) throw new Error('Runs must be between 1 and 5.');
-    if (!routes.length) throw new Error('Route must be market, research or all.');
-    if (fixtureMode && (routeFilter !== 'research' || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(baseUrl).hostname))) {
+    if (!routes.length) throw new Error('Route must be market, research, v9-market, v9-research, v9 or all.');
+    const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(baseUrl).hostname);
+    if (fixtureMode && (routeFilter !== 'research' || !loopback)) {
         throw new Error('Research fixture mode requires a loopback origin and the research route.');
+    }
+    if (v9FixtureMode && (fixtureMode || !loopback || routes.some(route => route.version !== 9))) {
+        throw new Error('V9 fixture mode requires a loopback origin and only V9 routes.');
     }
 
     await mkdir(evidenceDir, { recursive: true });
@@ -66,7 +74,7 @@ const main = async () => {
     const availability = await fetch(baseUrl, { signal: AbortSignal.timeout(timeoutMs) });
     if (!availability.ok) throw new Error(`Base URL returned HTTP ${availability.status}.`);
 
-    const browser = await chromium.launch({ headless: !args.includes('--headed') });
+    const browser = await chromium.launch({ headless: !args.includes('--headed'), executablePath: process.env.CHROME_PATH || undefined });
     const report = {
         command: 'npm run qa:performance',
         generatedAt: new Date().toISOString(),
@@ -74,7 +82,8 @@ const main = async () => {
         timeoutMs,
         settleMs,
         runCount,
-        dataMode: fixtureMode ? 'isolated SQL fixture; timings are not production speed evidence' : 'live application GETs (may execute existing writes)',
+        dataMode: v9FixtureMode ? 'isolated V9 API fixtures; local timings only'
+            : fixtureMode ? 'isolated SQL fixture; local timings only' : 'live application GETs (may execute existing writes)',
         throttle: throttle
             ? { latencyMs: 150, downloadBytesPerSecond: 200_000, uploadBytesPerSecond: 100_000, cpuRate: 4 }
             : null,
@@ -94,19 +103,9 @@ const main = async () => {
                 context.setDefaultTimeout(timeoutMs);
                 const page = await context.newPage();
                 const fixture = researchReadFixture({ allowSchema: args.includes('--baseline-schema') });
-                if (fixtureMode) {
+                if (fixtureMode || v9FixtureMode) {
                     fixture.parseSnapshot(researchSnapshotFixture);
-                    await context.route('**/api/**', async intercepted => {
-                        const request = intercepted.request();
-                        const pathname = new URL(request.url()).pathname;
-                        if (request.method() !== 'GET') return intercepted.abort();
-                        if (pathname === '/api/research/watchlist') {
-                            const response = await fixture.route.GET();
-                            return intercepted.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
-                        }
-                        if (pathname === '/api/research/symbol/AAPL') return intercepted.fulfill({ json: researchSnapshotFixture });
-                        return intercepted.abort();
-                    });
+                    await context.route('**/*', v9PlatformReadFixture(origin, { ownerWatchlist: fixture.route.GET }));
                 }
                 const client = await context.newCDPSession(page);
                 await client.send('Network.enable');
@@ -122,8 +121,8 @@ const main = async () => {
                     await client.send('Emulation.setCPUThrottlingRate', { rate: 4 });
                 }
 
-                await page.addInitScript(() => {
-                    window.__signalPerformance = { lcpMs: null, savedRecordMs: null, quoteReadyMs: null, providerSettledMs: null, marketReadyMs: null };
+                await page.addInitScript(({ version, surface }) => {
+                    window.__signalPerformance = { lcpMs: null, savedRecordMs: null, quoteReadyMs: null, providerSettledMs: null, marketReadyMs: null, firstUsefulReadingMs: null };
                     new PerformanceObserver((entries) => {
                         const latest = entries.getEntries().at(-1);
                         if (latest) window.__signalPerformance.lcpMs = latest.startTime;
@@ -135,20 +134,42 @@ const main = async () => {
                         const selected = new URL(location.href).searchParams.get('ticker');
                         const article = [...document.querySelectorAll('article[aria-label]')].find(element => element.getAttribute('aria-label') === `${expected.symbol} research`);
                         if (article && selected === expected.symbol) {
-                            metrics.savedRecordMs ??= performance.now();
+                            if (expected.savedRecordValidated) metrics.savedRecordMs ??= performance.now();
                             const status = document.querySelector('[aria-label="Provider data status"]');
-                            if (status && !status.textContent.includes('Loading provider data') && !status.textContent.includes('Refreshing…')) metrics.providerSettledMs ??= performance.now();
+                            if (status?.textContent.includes('Provider sources:')) metrics.providerSettledMs ??= performance.now();
                             if (expected.price && document.querySelector('[data-testid="research-price"]')?.textContent === expected.price) metrics.quoteReadyMs ??= performance.now();
                         }
-                        if (expected.market && document.querySelector('[aria-label="Market score and history"]')) metrics.marketReadyMs ??= performance.now();
+                        if (version === 9 && surface === 'research' && selected === expected.symbol && expected.providerValidated) {
+                            const quote = document.querySelector('[aria-label="Security price and key metrics"]');
+                            if (quote?.querySelector('h1')?.textContent === expected.company
+                                && quote.querySelector('strong')?.textContent === (expected.price ?? 'Unavailable')
+                                && quote.getBoundingClientRect().width > 0) {
+                                metrics.providerSettledMs ??= performance.now();
+                                if (expected.price) metrics.quoteReadyMs ??= performance.now();
+                            }
+                        }
+                        if (expected.market && document.querySelector('[aria-label="Market score and history"]')) {
+                            const score = document.querySelector('[data-testid="connected-score"]');
+                            if (version === 8 || (score?.textContent === expected.score && score.getBoundingClientRect().width > 0)) {
+                                metrics.marketReadyMs ??= performance.now();
+                            }
+                        }
+                        if (surface === 'market') metrics.firstUsefulReadingMs = metrics.marketReadyMs;
+                        else if (metrics.providerSettledMs !== null && expected.providerValidated && (!expected.price || metrics.quoteReadyMs !== null)) {
+                            metrics.firstUsefulReadingMs ??= performance.now();
+                        }
                     }, 50);
-                });
+                }, route);
 
                 const requests = [];
                 const failures = [];
                 const responses = [];
                 const responseJobs = [];
-                let expectedSymbol = null;
+                const routeUrl = new URL(route.path, baseUrl);
+                const expectedMarket = routeUrl.searchParams.get('market');
+                const expectedMode = routeUrl.searchParams.get('mode');
+                const expectedSocial = routeUrl.searchParams.get('enableSocial');
+                let expectedSymbol = routeUrl.searchParams.get('ticker');
                 page.on('pageerror', error => failures.push(error.message));
                 page.on('response', response => {
                     const url = new URL(response.url());
@@ -161,18 +182,32 @@ const main = async () => {
                             applicationCache: response.headers()['x-signal-cache'] ?? null });
                         if (!response.ok()) return;
                         const payload = await response.json();
-                        if (url.pathname === '/api/research/watchlist') {
+                        if (url.pathname === '/api/research/watchlist' && route.version === 8) {
                             const records = fixture.parseWatchlist(payload);
                             expectedSymbol = new URL(page.url()).searchParams.get('ticker') || records[0]?.symbol;
-                            if (records.some(record => record.symbol === expectedSymbol)) await page.evaluate(symbol => { window.__signalExpected = { symbol }; }, expectedSymbol);
+                            if (records.some(record => record.symbol === expectedSymbol)) await page.evaluate(symbol => {
+                                const existing = window.__signalExpected?.symbol === symbol ? window.__signalExpected : {};
+                                window.__signalExpected = { ...existing, symbol, savedRecordValidated: true };
+                            }, expectedSymbol);
                         } else if (url.pathname.startsWith('/api/research/symbol/')) {
                             const snapshot = fixture.parseSnapshot(payload);
-                            if (snapshot.symbol === expectedSymbol) {
-                                const price = snapshot.quote.price === null ? null : `${snapshot.quote.currency || 'Currency not supplied'} ${snapshot.quote.price.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
-                                await page.evaluate(({ symbol, price }) => { window.__signalExpected = { symbol, price, providerValidated: true }; }, { symbol: snapshot.symbol, price });
+                            if (snapshot.symbol === expectedSymbol && (expectedMarket === null || snapshot.market === expectedMarket)) {
+                                const { currency, price: quotePrice, name } = snapshot.quote;
+                                const price = quotePrice === null ? null : route.version === 9
+                                    ? `${currency ? `${currency} ` : ''}${quotePrice.toFixed(2)}`
+                                    : `${currency || 'Currency not supplied'} ${quotePrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                                await page.evaluate(expected => {
+                                    const existing = window.__signalExpected?.symbol === expected.symbol ? window.__signalExpected : {};
+                                    window.__signalExpected = { ...existing, ...expected, providerValidated: true };
+                                },
+                                    { symbol: snapshot.symbol, company: name || snapshot.symbol, price });
                             }
-                        } else if (url.pathname === '/api/signals/v2' && payload.success === true && Number.isFinite(payload.data?.composite_score)) {
-                            await page.evaluate(() => { window.__signalExpected = { market: true }; });
+                        } else if (route.surface === 'market' && url.pathname === '/api/signals/v2'
+                            && payload.success === true && Number.isFinite(payload.data?.composite_score)
+                            && (route.version === 8 || (url.searchParams.get('market') === expectedMarket
+                                && url.searchParams.get('mode') === expectedMode && url.searchParams.get('enableSocial') === expectedSocial
+                                && payload.data.mode === expectedMode && payload.data.metadata?.market === expectedMarket))) {
+                            await page.evaluate(score => { window.__signalExpected = { market: true, score }; }, payload.data.composite_score.toFixed(0));
                         }
                     })().catch(error => failures.push(`Response validation ${url.pathname}: ${error.message}`));
                     responseJobs.push(job);
@@ -195,14 +230,13 @@ const main = async () => {
                 });
 
                 const startedAt = Date.now();
-                await page.goto(new URL(route.path, baseUrl).toString(), {
+                await page.goto(routeUrl.toString(), {
                     waitUntil: 'domcontentloaded',
                     timeout: timeoutMs,
                 });
-                await page.waitForFunction(id => id === 'research'
-                    ? window.__signalPerformance?.savedRecordMs !== null && window.__signalPerformance?.providerSettledMs !== null
-                        && window.__signalExpected?.providerValidated && (!window.__signalExpected.price || window.__signalPerformance?.quoteReadyMs !== null)
-                    : window.__signalPerformance?.marketReadyMs !== null, route.id, { timeout: timeoutMs })
+                await page.waitForFunction(requireSavedRecord => Number.isFinite(window.__signalPerformance?.firstUsefulReadingMs)
+                    && (!requireSavedRecord || Number.isFinite(window.__signalPerformance.savedRecordMs)),
+                route.id === 'research', { timeout: timeoutMs })
                     .catch(() => failures.push('Usable-data readiness deadline exceeded (empty, invalid or failed responses are not counted as ready).'));
                 await page.waitForTimeout(settleMs);
                 await Promise.all(responseJobs);
@@ -234,8 +268,15 @@ const main = async () => {
                 });
 
                 const apiRequests = requests.filter((request) => request.path.startsWith('/api/'));
-                const oppositePrefetches = requests.filter((request) => {
-                    return request.path.startsWith(`${route.oppositePath}?_rsc=`);
+                const scoreRequests = apiRequests.filter(request => new URL(request.path, origin).pathname === '/api/signals/v2');
+                if (route.id === 'v9-research' && scoreRequests.length > 0) failures.push(`Stock Research made ${scoreRequests.length} shell score requests.`);
+                const oppositePrefetches = requests.filter(request => {
+                    const url = new URL(request.path, origin);
+                    if (!url.searchParams.has('_rsc')) return false;
+                    if (route.oppositePath) return url.pathname === route.oppositePath;
+                    if (url.pathname !== routeUrl.pathname) return false;
+                    const view = url.searchParams.get('view') ?? (url.searchParams.has('ticker') ? 'research' : 'market');
+                    return route.surface === 'market' ? view === 'research' : view === 'market' || view === 'home';
                 });
                 routeRuns.push({
                     run,
@@ -244,8 +285,9 @@ const main = async () => {
                     requestCount: requests.length,
                     apiRequestCount: apiRequests.length,
                     apiRequests,
+                    scoreRequests,
                     responses,
-                    sqlStatements: fixtureMode ? [...fixture.calls] : undefined,
+                    sqlStatements: fixtureMode || v9FixtureMode ? [...fixture.calls] : undefined,
                     oppositeRoutePrefetchCount: oppositePrefetches.length,
                     oppositeRoutePrefetches: oppositePrefetches,
                     failures,
@@ -267,6 +309,8 @@ const main = async () => {
                     medianSavedRecordMs: median(routeRuns.map(item => item.savedRecordMs).filter(Number.isFinite)),
                     medianQuoteReadyMs: median(routeRuns.map(item => item.quoteReadyMs).filter(Number.isFinite)),
                     medianMarketReadyMs: median(routeRuns.map(item => item.marketReadyMs).filter(Number.isFinite)),
+                    medianFirstUsefulReadingMs: median(routeRuns.map(item => item.firstUsefulReadingMs).filter(Number.isFinite)),
+                    maxScoreRequestCount: Math.max(...routeRuns.map(item => item.scoreRequests.length)),
                     maxApiRequestCount: Math.max(...routeRuns.map((item) => item.apiRequestCount)),
                     maxOppositeRoutePrefetchCount: Math.max(...routeRuns.map((item) => item.oppositeRoutePrefetchCount)),
                     failureCount: routeRuns.reduce((sum, item) => sum + item.failures.length, 0),
@@ -294,7 +338,8 @@ const main = async () => {
                 + `${route.summary.medianRequestCount} requests, `
                 + `${route.summary.maxApiRequestCount} API requests, `
                 + `${route.summary.maxOppositeRoutePrefetchCount} opposite-route prefetches, `
-                + `${route.summary.medianLcpMs ?? 'n/a'}ms LCP`,
+                + `${route.summary.medianLcpMs ?? 'n/a'}ms LCP, `
+                + `${route.summary.medianFirstUsefulReadingMs ?? 'n/a'}ms first useful reading`,
             );
         }
     }

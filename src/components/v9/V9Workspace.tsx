@@ -1,10 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
-import type { MarketSignal } from '@/lib/types/signal-v2';
 import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { loadPortfolioHoldingsSnapshot, PORTFOLIO_HOLDINGS_CHANGE_EVENT } from '@/lib/portfolio/holdings-client';
 import { GUEST_WORKSPACE_CLEARED_EVENT, readGuestRecords } from '@/lib/research/guest-workspace';
@@ -15,20 +14,16 @@ import { useReviewDay } from '@/lib/research/use-review-day';
 import { watchlistReview } from '@/lib/research/watchlist-review';
 import { researchListingKey } from '@/lib/research/listing-identity';
 import { DEFAULT_SIGNAL_CONFIG, readSignalConfig, type SignalConfig } from '@/lib/signal-config';
-import { parseLearnMetric } from '@/lib/learn/metric-links';
 import { marketRouteConfig } from '@/lib/legacy-routes';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
-import { getLivePulseSnapshot, isCompletePulse } from '@/lib/v9-live-market-pulse';
 import { resolveV9View } from '@/lib/v9-view';
-import { parseConnectedSignal } from '@/components/v8/MarketV8ConnectedData';
 import { parseWatchlist } from '@/components/v8/research-v8-connected-data';
 import { readData, readPolicies } from '@/components/v8/read-data';
 import { V8Settings } from '@/components/v8/V8Settings';
 import { V8CommandPalette } from '@/components/v8/V8CommandPalette';
 import { setV8ThemeChoice } from '@/components/v8/V8ThemeControl';
-import type { Market } from '@/components/v8/market-v8-fixtures';
 import { V9Navigation, workspaceHref, type V9View, type V9Href } from './v9-navigation';
-import { type SignalSlot } from './V9HomeView';
+import { useV9MarketSignal } from './useV9MarketSignal';
 import { V9MarketView } from './V9MarketView';
 import { V9ResearchView } from './V9ResearchView';
 import { V9WatchlistView } from './V9WatchlistView';
@@ -42,10 +37,16 @@ import { V9AttentionPopover } from './V9AttentionPopover';
 import base from '@/components/v8/market-v8.module.css';
 import styles from './v9-workspace.module.css';
 
-const LearnDashboard = dynamic(() => import('@/components/learn/LearnDashboardV1').then(module => module.LearnDashboardV1));
+const LearnWorkspace = dynamic(() => import('@/components/learn/LearnWorkspaceV9').then(module => module.LearnWorkspaceV9));
 const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : 'Data could not be loaded.');
-const loadingSlot: SignalSlot = { signal: null, loading: true, error: '' };
-type RequestedSignal = SignalSlot & { requestKey: string };
+function subscribeConnection(notify: () => void) {
+    window.addEventListener('online', notify);
+    window.addEventListener('offline', notify);
+    return () => {
+        window.removeEventListener('online', notify);
+        window.removeEventListener('offline', notify);
+    };
+}
 
 const navIcons: Record<Exclude<V9View, 'learn' | 'home'>, ReactNode> = {
     market: <path d="M3 12h4l3-7 4 14 3-7h4" />,
@@ -70,11 +71,12 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
     const ticker = requestedTicker || (lastStock?.market === market ? lastStock.symbol : market === 'MY' ? '1155' : 'AAPL');
     const [isDark, setIsDark] = useState(false);
 
-    const requestKey = `${mode}:${social}`;
-    const [usResult, setUsResult] = useState<RequestedSignal | null>(null);
-    const [myResult, setMyResult] = useState<RequestedSignal | null>(null);
-    const usSlot = usResult?.requestKey === requestKey ? usResult : loadingSlot;
-    const mySlot = myResult?.requestKey === requestKey ? myResult : loadingSlot;
+    const online = useSyncExternalStore(subscribeConnection, () => navigator.onLine, () => true);
+    const savedPulse = savedPulses?.find(({ config }) => config.market === market
+        && config.mode === mode && config.enableSocial === social);
+    const reading = useV9MarketSignal({ market, mode, enableSocial: social },
+        view === 'market' && defaults !== null && online, revision, savedPulse);
+    const activeSlot = defaults ? reading : { ...reading, loading: true };
     const [{ records: loadedRecords, workspace }, setWatchlist] = useState<{
         records: ResearchRecord[] | null;
         workspace: 'checking' | 'guest' | 'owner';
@@ -108,44 +110,6 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
         observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-v8-theme'] });
         return () => observer.disconnect();
     }, []);
-
-    // Fetch live US and MY signals in parallel
-    useEffect(() => {
-        if (!defaults) return;
-        const controller = new AbortController();
-        const loadMarket = (target: Market, setter: Dispatch<SetStateAction<RequestedSignal | null>>) => {
-            const config = { market: target, mode, enableSocial: social };
-            const saved = savedPulses?.find(pulse => pulse.config.market === target
-                && pulse.config.mode === mode && pulse.config.enableSocial === social);
-            setter(previous => previous?.requestKey === requestKey
-                ? { ...previous, loading: true, error: '' }
-                : { ...loadingSlot, requestKey });
-            const url = `/api/signals/v2?market=${target}&mode=${mode}&enableSocial=${social}`;
-            readData(url, controller.signal, readPolicies.score)
-                .then(payload => parseConnectedSignal(payload, target, mode))
-                .then((signal: MarketSignal) => {
-                    if (controller.signal.aborted) return;
-                    const receivedAt = new Date().toISOString();
-                    setter(previous => {
-                        const current = previous?.requestKey === requestKey ? previous : loadingSlot;
-                        const prior = getLivePulseSnapshot(current.signal) ?? saved;
-                        if (prior && !isCompletePulse(signal, config, prior)) {
-                            return { ...current, requestKey, loading: false, error: 'The refresh did not return a newer or matching score and chart.' };
-                        }
-                        return { requestKey, signal, loading: false, error: '', receivedAt };
-                    });
-                })
-                .catch(cause => {
-                    if (!controller.signal.aborted) setter(previous => ({
-                        ...(previous?.requestKey === requestKey ? previous : loadingSlot),
-                        requestKey, loading: false, error: errorText(cause),
-                    }));
-                });
-        };
-        loadMarket('US', setUsResult);
-        loadMarket('MY', setMyResult);
-        return () => controller.abort();
-    }, [mode, social, requestKey, defaults, revision, savedPulses]);
 
     // Load guest or owner watchlist records without unrequested writes
     useEffect(() => {
@@ -218,10 +182,11 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
 
     const href = useCallback<V9Href>((next, params) =>
         workspaceHref(next, { market, mode, enableSocial: social }, {
+            ...(view === 'research' && next === 'learn' && (params?.concept || params?.term) ? { ticker } : {}),
             ...(returnsToToday ? { returnTo: 'today' } : {}),
             ...(searchParams.get('tour') === '1' && (next === 'market' || next === 'research') ? { tour: '1' } : {}),
             ...params,
-        }), [market, mode, social, returnsToToday, searchParams]);
+        }), [market, mode, social, view, ticker, returnsToToday, searchParams]);
 
     const switchView = useCallback((next: V9View) => {
         const target = next === 'research' ? href(next, { ticker, market: tickerMarket }) : href(next);
@@ -262,18 +227,12 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
         window.history.replaceState(null, '', url);
     };
 
-    const activeSlot = market === 'MY' ? mySlot : usSlot;
-    const savedPulse = savedPulses?.find(({ config }) => config.market === market
-        && config.mode === mode && config.enableSocial === social);
     const utcDay = useReviewDay();
     const todayVisible = view === 'market' && (searchParams.get('tab') === 'today'
         || (!activeSlot.loading && (!activeSlot.signal || Object.keys(activeSlot.signal.components).length === 0)));
-    const usToday = useV9MarketToday({ market: 'US', mode, enableSocial: social }, utcDay,
-        todayVisible && market === 'US' ? 'timeline' : null,
-        usSlot.loading ? null : `${requestKey}:${usSlot.receivedAt ?? 'error'}`);
-    const myToday = useV9MarketToday({ market: 'MY', mode, enableSocial: social }, utcDay,
-        todayVisible && market === 'MY' ? 'timeline' : null,
-        mySlot.loading ? null : `${requestKey}:${mySlot.receivedAt ?? 'error'}`);
+    const today = useV9MarketToday({ market, mode, enableSocial: social }, utcDay,
+        todayVisible && defaults !== null && online,
+        activeSlot.loading ? null : `${mode}:${social}:${activeSlot.receivedAt ?? 'error'}`);
     const mergeSavedOwner = useCallback((saved: ResearchRecord) => {
         setWatchlist(current => {
             if (current.workspace !== 'owner' || !current.records) return current;
@@ -476,7 +435,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                         </div>
                     )}
 
-                    {view === 'learn' && <LearnDashboard key={searchParams.get('concept')} embedded initialConcept={parseLearnMetric(searchParams.get('concept') ?? undefined)} />}
+                    {view === 'learn' && <LearnWorkspace href={href} />}
 
                     {view === 'market' && savedPulses === null && !activeSlot.signal && (
                         <p role="status">The saved market reading is unavailable.</p>
@@ -485,16 +444,13 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                         <V9MarketView
                             savedPulse={savedPulse}
                             market={market}
-                            today={market === 'MY' ? myToday : usToday}
+                            today={today}
                             mode={mode}
                             social={social}
-                            signal={activeSlot.signal}
-                            usSlot={usSlot}
-                            mySlot={mySlot}
-                            loading={activeSlot.loading}
-                            error={activeSlot.error}
+                            activeSlot={activeSlot}
+                            online={online}
+                            savedPulses={savedPulses}
                             isDark={isDark}
-                            receivedAt={activeSlot.receivedAt}
                             exposureWorkspace={{ status: workspaceError ? 'error' : records ? 'ready' : 'loading', records: records ?? [], workspace: workspace === 'owner' ? 'owner' : 'guest' }}
                             onMarketChange={next => updateMarketPreference('market', next)}
                             onModeChange={next => updateMarketPreference('mode', next)}
