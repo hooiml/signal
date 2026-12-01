@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { chromium } from 'playwright';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
-import { researchSnapshotFixture } from './harness/research-read-fixture.mjs';
+import { emptyEarningsCalendarFixture, researchSnapshotFixture } from './harness/research-read-fixture.mjs';
 import { fulfillEarningsCalendarRead } from './qa-earnings-calendar-fixture.mjs';
 
 // Local fixture only: block external requests and unexpected writes.
@@ -139,6 +139,7 @@ async function setup(width, theme, owner = false, freshnessCase = null) {
         }
         if (url.pathname.startsWith('/api/research/symbol/') && req.method() === 'GET') return route.fulfill({ json: researchSnapshotFixture });
         if (url.pathname === '/api/research/quotes' && req.method() === 'POST') return route.fulfill({ json: { success: true, data: [{ symbol: 'AAPL', success: true, data: researchSnapshotFixture.data }] } });
+        if (url.pathname === '/api/research/calendar' && req.method() === 'POST') return route.fulfill({ json: emptyEarningsCalendarFixture(req, url) });
         if (url.pathname === '/api/signals/fear-greed' && req.method() === 'GET') return route.fulfill({ json: { success: true, data: { available: true, score: 31, rating: 'fear', previousClose: 35, oneWeekAgo: 44, oneMonthAgo: 56, updatedAt: '2026-09-12T00:00:00.000Z' } } });
         if (url.pathname === '/api/signals/internals' && req.method() === 'GET') return route.fulfill({ json: internalsFixture(url.searchParams.get('market')) });
         if ((url.pathname === '/api/research/chart/VOO' || url.pathname === '/api/research/chart/KLCI') && req.method() === 'GET') return route.fulfill({ json: benchmarkChartFixture(url.pathname.split('/').pop()) });

@@ -3,8 +3,9 @@ import {
     defaultDiscoveryFilterState,
     extractDiscoverySectors,
     filterDiscoveryRows,
-    formatDiscoveryRankDelta,
+    formatDiscoveryBadges,
 } from '../../src/lib/research/discover-v9';
+import { calculateHistorySignals, encodeDiscoverySnapshot, parseDiscoverySnapshot } from '../../src/lib/research/discovery-history';
 import {
     addPickerPreset,
     parsePickerPresets,
@@ -55,28 +56,70 @@ const makeRow = (overrides: Partial<QualityDiscoveryResult>): QualityDiscoveryRe
     ...overrides,
 });
 
-// 1. Rank/score delta formatting
-assert.deepEqual(formatDiscoveryRankDelta(makeRow({ rankChange1Week: 4 })), {
-    label: '▲ +4',
+// 1. Rank, score, and New badges
+assert.deepEqual(formatDiscoveryBadges(makeRow({ rankChange1Week: 4, scoreChange1Day: -3 })), [{
+    label: '1W rank ▲ +4',
     tone: 'up',
     title: '1-week rank change',
-});
-assert.deepEqual(formatDiscoveryRankDelta(makeRow({ rankChange1Week: -3 })), {
-    label: '▼ -3',
+}, {
+    label: '1D score ▼ -3 pts',
     tone: 'down',
-    title: '1-week rank change',
-});
-assert.deepEqual(formatDiscoveryRankDelta(makeRow({ rankChange1Week: null, scoreChange1Day: null, scoreChange1Week: null })), {
+    title: '1-day score change',
+}]);
+const noPeriodHistory = { rankChange1Week: null, scoreChange1Day: null, scoreChange1Week: null };
+assert.deepEqual(formatDiscoveryBadges(makeRow(noPeriodHistory)), []);
+assert.deepEqual(formatDiscoveryBadges(makeRow({ rankChange1Week: 0, scoreChange1Day: 0 })), []);
+assert.deepEqual(formatDiscoveryBadges(makeRow({ ...noPeriodHistory, isNewToRankedList: true })), [{
     label: 'New',
     tone: 'new',
     title: 'New in discovery scan',
-});
-assert.deepEqual(formatDiscoveryRankDelta(makeRow({ rankChange1Week: 0, scoreChange1Day: 5, scoreChange1Week: 5 })), {
-    label: '▲ +5 pts',
-    tone: 'up',
-    title: '1-day score change',
-});
-assert.equal(formatDiscoveryRankDelta(makeRow({ rankChange1Week: 0, scoreChange1Day: 0, scoreChange1Week: 0 })), null);
+}]);
+
+const currentTime = '2026-11-29T10:00:00.000Z';
+const previousTime = '2026-11-29T09:00:00.000Z';
+const msft = { symbol: 'MSFT', discoveryScore: 72, price: 400 };
+const nvda = { symbol: 'NVDA', discoveryScore: 75, price: 100 };
+const snapshotRows = encodeDiscoverySnapshot([msft, nvda], [nvda], ['MSFT', 'NVDA']);
+assert.deepEqual(snapshotRows.slice(0, -1), [{ ...msft, rank: 1 }, { ...nvda, rank: 2 }]);
+const previous = parseDiscoverySnapshot(previousTime, JSON.parse(JSON.stringify(snapshotRows)));
+const legacy = parseDiscoverySnapshot(previousTime, snapshotRows.slice(0, -1));
+assert.deepEqual(legacy.candidates, previous.candidates);
+assert.deepEqual(previous.earlyCandidates, [{ ...nvda, rank: 1 }]);
+
+const older = parseDiscoverySnapshot('2026-11-22T10:00:00.000Z', encodeDiscoverySnapshot([msft, nvda], [nvda, msft], ['MSFT', 'NVDA']));
+const priorDay = parseDiscoverySnapshot('2026-11-28T10:00:00.000Z', encodeDiscoverySnapshot([msft], [{ ...msft, discoveryScore: 78 }], ['MSFT']));
+const history = [older, previous, priorDay];
+const trendingMember = calculateHistorySignals('MSFT', 80, 1, currentTime, history);
+assert.equal(trendingMember.isNewToRankedList, false, 'prior membership counts even when the latest scan is too recent for period deltas');
+assert.equal(trendingMember.rankChange1Week, 0);
+assert.equal(trendingMember.scoreChange1Day, 8);
+const earlyEntrant = calculateHistorySignals('MSFT', 80, 1, currentTime, history, 'earlyCandidates');
+assert.equal(earlyEntrant.isNewToRankedList, true, 'latest Early trends omission counts even when trending and older Early trends contained the ticker');
+assert.equal(earlyEntrant.rankChange1Week, 1);
+assert.equal(earlyEntrant.scoreChange1Day, 2);
+assert.deepEqual(formatDiscoveryBadges(makeRow(earlyEntrant)).map(({ label }) => label), ['1W rank ▲ +1', '1D score ▲ +2 pts', 'New']);
+
+const signalsFor = (snapshots: Parameters<typeof calculateHistorySignals>[4]) =>
+    calculateHistorySignals('MSFT', 80, 1, currentTime, snapshots, 'earlyCandidates');
+const latestMember = parseDiscoverySnapshot(previousTime, encodeDiscoverySnapshot([nvda], [msft], ['MSFT', 'NVDA']));
+assert.deepEqual(formatDiscoveryBadges(makeRow(signalsFor([latestMember]))), []);
+assert.deepEqual(formatDiscoveryBadges(makeRow(signalsFor([]))), [], 'first scan or failed history read');
+assert.deepEqual(formatDiscoveryBadges(makeRow(signalsFor([legacy]))), [], 'legacy scan did not store the Early trends list');
+assert.equal(
+    calculateHistorySignals('MSFT', 80, 1, currentTime, [parseDiscoverySnapshot(previousTime, [{ ...nvda, rank: 1 }])]).isNewToRankedList,
+    false,
+    'legacy Trending history did not retain which missing symbols had provider coverage',
+);
+const noCoverage = parseDiscoverySnapshot(previousTime, encodeDiscoverySnapshot([nvda], [nvda], ['NVDA']));
+assert.equal(signalsFor([noCoverage]).isNewToRankedList, false, 'a provider gap for the current ticker cannot establish absence');
+const providerFailure = parseDiscoverySnapshot(previousTime, encodeDiscoverySnapshot([], [], []));
+assert.equal(signalsFor([providerFailure]).isNewToRankedList, false, 'an all-provider failure cannot establish absence');
+const measuredEmpty = parseDiscoverySnapshot(previousTime, encodeDiscoverySnapshot([], [], ['MSFT']));
+assert.equal(signalsFor([measuredEmpty]).isNewToRankedList, true, 'a measured empty list establishes absence');
+const malformed = parseDiscoverySnapshot(previousTime, [{ kind: 'ranked-list-history', earlyCandidates: [null], scannedSymbols: ['MSFT'] }]);
+const olderOmission = parseDiscoverySnapshot('2026-11-29T08:00:00.000Z', encodeDiscoverySnapshot([nvda], [nvda], ['MSFT', 'NVDA']));
+assert.equal(signalsFor([olderOmission, malformed]).isNewToRankedList, false, 'unusable latest list cannot be replaced by an older absence');
+assert.equal(signalsFor([{ ...measuredEmpty, generatedAt: currentTime }]).isNewToRankedList, false, 'the current observation cannot serve as its own comparator');
 
 // 2. Sector extraction and row filtering
 const rows = [

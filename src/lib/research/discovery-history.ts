@@ -7,7 +7,60 @@ export type StoredDiscoveryCandidate = {
 
 export type DiscoveryHistorySnapshot = {
     readonly generatedAt: string;
-    readonly candidates: readonly StoredDiscoveryCandidate[];
+    readonly candidates: readonly StoredDiscoveryCandidate[] | null;
+    readonly earlyCandidates?: readonly StoredDiscoveryCandidate[] | null;
+    readonly scannedSymbols?: ReadonlySet<string>;
+};
+
+type DiscoveryRankedList = 'candidates' | 'earlyCandidates';
+
+const rankedListMetadataKind = 'ranked-list-history';
+type UnrankedCandidate = Omit<StoredDiscoveryCandidate, 'rank'>;
+
+const rankedSnapshotRows = (candidates: readonly UnrankedCandidate[]): readonly StoredDiscoveryCandidate[] =>
+    candidates.map(({ symbol, discoveryScore, price }, index) => ({ symbol, rank: index + 1, discoveryScore, price }));
+
+export const encodeDiscoverySnapshot = (
+    candidates: readonly UnrankedCandidate[],
+    earlyCandidates: readonly UnrankedCandidate[],
+    scannedSymbols: readonly string[],
+) => [
+    ...rankedSnapshotRows(candidates),
+    // Older readers skip this entry and retain the Trending ranks in the preceding rows.
+    { kind: rankedListMetadataKind, earlyCandidates: rankedSnapshotRows(earlyCandidates), scannedSymbols },
+];
+
+const objectValue = (value: unknown): Record<string, unknown> | null =>
+    typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null;
+
+const parseSnapshotRows = (value: unknown): readonly StoredDiscoveryCandidate[] | null => {
+    if (!Array.isArray(value)) return null;
+    const candidates = value.map((item, index): StoredDiscoveryCandidate | null => {
+        const candidate = objectValue(item);
+        return candidate && typeof candidate.symbol === 'string' && candidate.symbol.length > 0
+            && candidate.rank === index + 1
+            && typeof candidate.discoveryScore === 'number' && Number.isFinite(candidate.discoveryScore)
+            && typeof candidate.price === 'number' && Number.isFinite(candidate.price)
+            ? { symbol: candidate.symbol, rank: candidate.rank, discoveryScore: candidate.discoveryScore, price: candidate.price }
+            : null;
+    });
+    if (!candidates.every((candidate): candidate is StoredDiscoveryCandidate => candidate !== null)) return null;
+    return new Set(candidates.map(({ symbol }) => symbol)).size === candidates.length ? candidates : null;
+};
+
+export const parseDiscoverySnapshot = (generatedAt: string, stored: unknown): DiscoveryHistorySnapshot => {
+    const metadata = Array.isArray(stored) ? objectValue(stored.at(-1)) : null;
+    if (metadata?.kind !== rankedListMetadataKind || !Array.isArray(stored)) {
+        return { generatedAt, candidates: parseSnapshotRows(stored) };
+    }
+    const scannedSymbols = metadata.scannedSymbols;
+    return {
+        generatedAt,
+        candidates: parseSnapshotRows(stored.slice(0, -1)),
+        earlyCandidates: parseSnapshotRows(metadata.earlyCandidates),
+        scannedSymbols: Array.isArray(scannedSymbols) && scannedSymbols.every((symbol) => typeof symbol === 'string' && symbol.length > 0)
+            ? new Set<string>(scannedSymbols) : undefined,
+    };
 };
 
 export type DiscoveryHistorySignals = {
@@ -16,6 +69,7 @@ export type DiscoveryHistorySignals = {
     readonly scoreChange1Month: number | null;
     readonly rankChange1Week: number | null;
     readonly firstSeenAt: string;
+    readonly isNewToRankedList: boolean;
 };
 
 export type CohortPerformance = {
@@ -34,8 +88,13 @@ const nearestSnapshot = (now: string, days: number, snapshots: readonly Discover
     return nearest && Math.abs(Date.parse(nearest.generatedAt) - target) <= toleranceDays * 86_400_000 ? nearest : null;
 };
 
-const priorCandidate = (symbol: string, now: string, days: number, snapshots: readonly DiscoveryHistorySnapshot[]) =>
-    nearestSnapshot(now, days, snapshots)?.candidates.find((candidate) => candidate.symbol === symbol) ?? null;
+const priorCandidate = (
+    symbol: string,
+    now: string,
+    days: number,
+    snapshots: readonly DiscoveryHistorySnapshot[],
+    list: DiscoveryRankedList,
+) => nearestSnapshot(now, days, snapshots)?.[list]?.find((candidate) => candidate.symbol === symbol) ?? null;
 
 export const calculateHistorySignals = (
     symbol: string,
@@ -43,19 +102,28 @@ export const calculateHistorySignals = (
     currentRank: number,
     generatedAt: string,
     snapshots: readonly DiscoveryHistorySnapshot[],
+    list: DiscoveryRankedList = 'candidates',
 ): DiscoveryHistorySignals => {
-    const priorDay = priorCandidate(symbol, generatedAt, 1, snapshots);
-    const priorWeek = priorCandidate(symbol, generatedAt, 7, snapshots);
-    const priorMonth = priorCandidate(symbol, generatedAt, 30, snapshots);
-    const seenDates = snapshots
-        .filter((snapshot) => snapshot.candidates.some((candidate) => candidate.symbol === symbol))
+    const generatedTime = Date.parse(generatedAt);
+    const priorScans = snapshots.filter((snapshot) => Date.parse(snapshot.generatedAt) < generatedTime);
+    const previous = priorScans.reduce<DiscoveryHistorySnapshot | null>((latest, snapshot) =>
+        !latest || Date.parse(snapshot.generatedAt) > Date.parse(latest.generatedAt) ? snapshot : latest, null);
+    const listSnapshots = priorScans.filter((snapshot) => snapshot[list] != null);
+    const priorDay = priorCandidate(symbol, generatedAt, 1, listSnapshots, list);
+    const priorWeek = priorCandidate(symbol, generatedAt, 7, listSnapshots, list);
+    const priorMonth = priorCandidate(symbol, generatedAt, 30, listSnapshots, list);
+    const seenDates = listSnapshots
+        .filter((snapshot) => snapshot[list]?.some((candidate) => candidate.symbol === symbol))
         .map((snapshot) => snapshot.generatedAt);
+    const previousCandidates = previous?.[list];
     return {
         scoreChange1Day: priorDay ? currentScore - priorDay.discoveryScore : null,
         scoreChange1Week: priorWeek ? currentScore - priorWeek.discoveryScore : null,
         scoreChange1Month: priorMonth ? currentScore - priorMonth.discoveryScore : null,
         rankChange1Week: priorWeek ? priorWeek.rank - currentRank : null,
         firstSeenAt: [...seenDates, generatedAt].sort()[0] ?? generatedAt,
+        isNewToRankedList: previous?.scannedSymbols?.has(symbol) === true
+            && previousCandidates?.some((candidate) => candidate.symbol === symbol) === false,
     };
 };
 
@@ -64,7 +132,7 @@ export const calculateCohortPerformance = (
     snapshot: DiscoveryHistorySnapshot | null,
     currentPrices: ReadonlyMap<string, number>,
 ): CohortPerformance => {
-    const returns = snapshot?.candidates.filter((candidate) => candidate.rank <= 10).flatMap((candidate) => {
+    const returns = snapshot?.candidates?.filter((candidate) => candidate.rank <= 10).flatMap((candidate) => {
         const current = currentPrices.get(candidate.symbol);
         return current === undefined || candidate.price <= 0 ? [] : [((current - candidate.price) / candidate.price) * 100];
     }) ?? [];
@@ -78,4 +146,4 @@ export const calculateCohortPerformance = (
 };
 
 export const snapshotForPeriod = (now: string, days: number, snapshots: readonly DiscoveryHistorySnapshot[]) =>
-    nearestSnapshot(now, days, snapshots);
+    nearestSnapshot(now, days, snapshots.filter((snapshot) => snapshot.candidates !== null));

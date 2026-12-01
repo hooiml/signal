@@ -7,7 +7,7 @@ import {
     defaultDiscoveryFilterState,
     extractDiscoverySectors,
     filterDiscoveryRows,
-    formatDiscoveryRankDelta,
+    formatDiscoveryBadges,
     type DiscoveryFilterState,
 } from '@/lib/research/discover-v9';
 import type { DiscoveryContender, InstitutionalOwnershipEvidence, QualityDiscoveryResult } from '@/lib/types/research-discovery';
@@ -149,15 +149,15 @@ export function ResearchTrendingV8({
             <li className={styles.head} aria-hidden="true"><span>#</span><span>Stock</span><span>Score</span><span className={styles.num}>3M</span><span className={styles.num}>6M</span><span>Risk</span><span>Category</span>{isV9 && <span />}</li>
             {filteredPool.map(({ row, rank, group }) => {
                 const isSaved = savedSet.has(row.symbol.trim().toUpperCase());
-                const delta = isV9 ? formatDiscoveryRankDelta(row) : null;
+                const badges = isV9 ? formatDiscoveryBadges(row) : [];
                 const rowButton = (
-                    <button type="button" onClick={() => onSelect(row.symbol)} aria-label={`Read ${row.symbol}, ${row.name}, rank ${rank}`}>
+                    <button type="button" onClick={() => onSelect(row.symbol)} aria-label={`Read ${row.symbol}, ${row.name}, rank ${rank}`} aria-description={badges.length > 0 ? badges.map(({ label }) => label).join(', ') : undefined}>
                         <span className={styles.rank}>{rank}</span>
                         <span className={styles.name}>
                             <span className={styles.titleLine}>
                                 <b>{row.symbol}</b>
                                 {isV9 && isSaved && <span className={styles.savedBadge} data-testid="discover-saved-badge">Saved</span>}
-                                {delta && <span className={styles.deltaBadge} data-tone={delta.tone} data-testid="discover-rank-delta" title={delta.title}>{delta.label}</span>}
+                                {badges.map(({ label, tone, title }) => <span key={title} className={styles.deltaBadge} data-tone={tone} data-testid="discover-rank-delta" title={title}>{label}</span>)}
                             </span>
                             <small>{row.name} · ${row.price.toFixed(2)}</small>
                         </span>

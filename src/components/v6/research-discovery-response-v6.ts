@@ -57,6 +57,7 @@ const isCandidate = (value: unknown): value is QualityDiscoveryResult => {
         && typeof value.sector === 'string' && typeof value.sectorRelativeStrengthPercent === 'number'
         && isNullableNumber(value.scoreChange1Day) && isNullableNumber(value.scoreChange1Week)
         && isNullableNumber(value.scoreChange1Month) && isNullableNumber(value.rankChange1Week)
+        && (value.isNewToRankedList === undefined || typeof value.isNewToRankedList === 'boolean')
         && typeof value.firstSeenAt === 'string' && isListedValue(value.earlyTrendStage, earlyTrendStages)
         && isRecord(value.valuation) && isListedValue(value.valuation.guardrail, valuationGuardrails)
         && isNullableNumber(value.valuation.priceEarnings) && isNullableNumber(value.valuation.priceSales)

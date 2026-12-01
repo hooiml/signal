@@ -84,6 +84,21 @@ assert.ok(thesisHits.some(hit => hit.symbol === 'AAPL' && hit.tab === 'review' &
 const multiWordHits = searchLocalResearchRecords([aapl, maybank], 'AAPL sticky ecosystem');
 assert.ok(multiWordHits.some(hit => hit.symbol === 'AAPL' && hit.tab === 'review' && hit.tag === 'Thesis'));
 
+const notes = 'Deposit margin watch';
+const listingsWithNotes = [
+    { ...maybank, notes },
+    { ...createResearchRecord({ symbol: maybank.symbol, market: 'US', companyName: 'US listing' }), notes },
+];
+const guestNoteHits = searchLocalResearchRecords(listingsWithNotes, '1155 deposit margin', { guest: true });
+assert.deepEqual(guestNoteHits.map(({ id, market, symbol, tab, tag }) => ({ id, market, symbol, tab, tag })), [
+    { id: 'note:MY:1155', market: 'MY', symbol: '1155', tab: 'overview', tag: 'Note' },
+    { id: 'note:US:1155', market: 'US', symbol: '1155', tab: 'overview', tag: 'Note' },
+]);
+assert.ok(guestNoteHits.every(hit => hit.subtitle === notes));
+const ownerNoteHits = searchLocalResearchRecords(listingsWithNotes, '1155 deposit margin');
+assert.equal(ownerNoteHits.length, 2);
+assert.ok(ownerNoteHits.every(hit => hit.tab === 'review' && hit.tag === 'Thesis'));
+
 // 4. Primary-document citation & accepted evidence search -> evidence tab
 const citationHits = searchLocalResearchRecords([aapl, maybank], 'exceeded capital expenditures');
 assert.ok(citationHits.some(hit => hit.symbol === 'AAPL' && hit.tab === 'evidence' && hit.tag === 'Citation'));
@@ -100,7 +115,7 @@ const manyRecords = Array.from({ length: 240 }, (_, index) => ({
     ...createResearchRecord({ symbol: `T${index}`, market: 'US', companyName: `Company ${index}` }),
     whyInterested: `${'long thesis note '.repeat(12)}unique-marker-${index}`,
 }));
-const boundedHits = searchLocalResearchRecords(manyRecords, 'long thesis note', 5);
+const boundedHits = searchLocalResearchRecords(manyRecords, 'long thesis note', { maxResults: 5 });
 assert.equal(boundedHits.length, 5);
 assert.ok(boundedHits.every(hit => hit.subtitle.length <= 110));
 assert.equal(searchLocalResearchRecords(manyRecords, 'unique-marker-220').length, 0);

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { formatDiscoveryRankDelta } from '@/lib/research/discover-v9';
+import { formatDiscoveryBadges } from '@/lib/research/discover-v9';
 import type { DiscoveryContender, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import styles from './v9-workspace.module.css';
 
@@ -52,7 +52,7 @@ export function V9DiscoverQuickPeekDrawer({
 
     if (!row) return null;
 
-    const delta = formatDiscoveryRankDelta(row);
+    const badges = formatDiscoveryBadges(row);
     const valuationMetrics = [
         { label: 'Guardrail', value: row.valuation.guardrail },
         { label: 'P/E Ratio', value: row.valuation.priceEarnings === null ? 'Unavailable' : `${row.valuation.priceEarnings.toFixed(1)}×` },
@@ -79,11 +79,11 @@ export function V9DiscoverQuickPeekDrawer({
                             <div className={styles.quickPeekTitleRow}>
                                 <h2 id="quick-peek-title" className={styles.quickPeekTitle}>{row.symbol}</h2>
                                 {isSaved && <span className={styles.quickPeekSavedPill} data-testid="quick-peek-saved-badge">Saved</span>}
-                                {delta && (
-                                    <span className={styles.quickPeekDeltaPill} data-tone={delta.tone} title={delta.title}>
-                                        {delta.label}
+                                {badges.map(({ label, tone, title }) => (
+                                    <span key={title} className={styles.quickPeekDeltaPill} data-tone={tone} title={title}>
+                                        {label}
                                     </span>
-                                )}
+                                ))}
                             </div>
                             <p className={styles.quickPeekSub}>{row.name}</p>
                             <p className={styles.quickPeekMeta}>{row.sector} · {row.category}</p>

@@ -42,9 +42,11 @@ const V9_STATIC_ITEMS = (v9: V9Href): readonly CommandItem[] => [
 export function V8CommandPalette({
     market = 'US',
     records = null,
+    guest = false,
 }: {
     market?: 'US' | 'MY';
     records?: readonly ResearchRecord[] | null;
+    guest?: boolean;
 }) {
     const v9 = useContext(V9Navigation);
     const dialogRef = useRef<HTMLDialogElement>(null);
@@ -118,7 +120,7 @@ export function V8CommandPalette({
             !lower || item.title.toLowerCase().includes(lower) || item.subtitle.toLowerCase().includes(lower) || item.tag.toLowerCase().includes(lower)
         );
         const localHits: CommandItem[] = trimmed
-            ? searchLocalResearchRecords(records ?? [], trimmed).map(hit => ({
+            ? searchLocalResearchRecords(records ?? [], trimmed, { guest }).map(hit => ({
                 id: hit.id,
                 title: hit.title,
                 subtitle: hit.subtitle,
@@ -160,7 +162,7 @@ export function V8CommandPalette({
         return trimmed
             ? [...localHits, ...directItems, ...recentItems, ...staticRoutes]
             : [...recentItems, ...staticRoutes];
-    }, [market, query, recentTickers, records, v9]);
+    }, [guest, market, query, recentTickers, records, v9]);
 
     const boundedIndex = items.length ? Math.min(activeIndex, items.length - 1) : 0;
 

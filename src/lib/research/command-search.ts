@@ -13,8 +13,8 @@ export type RecentTicker = {
     readonly visitedAt: string;
 };
 
-export type LocalResearchTab = 'review' | 'evidence' | 'monitoring';
-export type LocalResearchTag = 'Saved' | 'Thesis' | 'Evidence' | 'Citation' | 'Monitor';
+export type LocalResearchTab = 'overview' | 'review' | 'evidence' | 'monitoring';
+export type LocalResearchTag = 'Saved' | 'Note' | 'Thesis' | 'Evidence' | 'Citation' | 'Monitor';
 
 export type LocalResearchHit = {
     readonly id: string;
@@ -153,7 +153,7 @@ function formatMonitoringSnippets(record: ResearchRecord): string[] {
 export function searchLocalResearchRecords(
     records: readonly ResearchRecord[],
     query: string,
-    maxResults = 12,
+    { guest = false, maxResults = 12 }: { guest?: boolean; maxResults?: number } = {},
 ): LocalResearchHit[] {
     if (!records.length || maxResults <= 0) return [];
     const bounded = records.slice(0, MAX_RECORDS_SCANNED);
@@ -219,6 +219,22 @@ export function searchLocalResearchRecords(
                 tag: 'Saved',
                 score: 74,
             });
+        }
+
+        if (guest) {
+            if (matchesFieldWithContext(prefixLower, record.notes, needle, tokens)) {
+                consider({
+                    id: `note:${record.market}:${record.symbol}`,
+                    symbol: record.symbol,
+                    market: record.market,
+                    title: `${record.symbol} · Notes`,
+                    subtitle: truncateSnippet(record.notes, needle),
+                    tag: 'Note',
+                    tab: 'overview',
+                    score: record.notes.toLowerCase().includes(needle) ? 68 : 60,
+                });
+            }
+            continue;
         }
 
         // 2. Thesis & decision journal fields -> Review tab
