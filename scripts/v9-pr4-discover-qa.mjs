@@ -106,8 +106,8 @@ const discoveryFixture = {
     success: true,
     data: {
         generatedAt: fixtureTime.toISOString(),
-        universeSize: 50,
-        scannedCount: 50,
+        universeSize: 7,
+        scannedCount: 7,
         candidates: [
             makeDiscoveryRow({
                 symbol: 'AAPL',
@@ -209,6 +209,24 @@ const discoveryFixture = {
             { period: '1M', averageReturnPercent: 4.6, trackedCount: 5, winnerCount: 4 },
         ],
         historySnapshotCount: 12,
+        scanComparison: {
+            previousGeneratedAt: '2026-11-25T02:00:00.000Z',
+            candidates: [
+                { symbol: 'OLD', rank: 1, sector: 'Healthcare', risk: 'low' },
+                { symbol: 'NVDA', rank: 2, sector: 'Technology', risk: 'moderate' },
+                { symbol: 'AAPL', rank: 3, sector: 'Technology', risk: 'moderate' },
+                { symbol: 'CAT', rank: 4, sector: 'Industrials', risk: 'moderate' },
+                { symbol: 'MISSING', rank: 5, sector: 'Technology', risk: 'low' },
+                { symbol: 'COST', rank: 6, sector: 'Consumer Defensive', risk: 'low' },
+            ],
+            earlyCandidates: [
+                { symbol: 'OLD', rank: 1, sector: 'Healthcare', risk: 'low' },
+                { symbol: 'NVDA', rank: 2, sector: 'Technology', risk: 'moderate' },
+            ],
+            previousScannedSymbols: ['AAPL', 'LLY', 'NVDA', 'CAT', 'OLD', 'COST', 'MISSING'],
+            currentScannedSymbols: ['AAPL', 'LLY', 'NVDA', 'CAT', 'OLD', 'COST', 'MISSING'],
+            partialCoverage: false,
+        },
         warnings: [],
     },
 };
@@ -409,7 +427,7 @@ async function runCheck(name, fn) {
     }
 }
 
-async function setupContext({ width, theme, owner = false, seedGuest = true, seedDividends = true, blockPickerPresetWrite = false, corruptPickerPresets = false, dual = false }) {
+async function setupContext({ width, theme, owner = false, seedGuest = true, seedDividends = true, blockPickerPresetWrite = false, corruptPickerPresets = false, dual = false, noScanBaseline = false, partialScan = false, unknownMembership = false, incompleteList = false }) {
     const context = await browser.newContext({
         viewport: { width, height: 900 },
         colorScheme: theme,
@@ -462,7 +480,21 @@ async function setupContext({ width, theme, owner = false, seedGuest = true, see
 
         if (url.pathname === '/api/owner/session') return route.fulfill({ json: { success: true, data: { configured: owner, unlocked: owner } } });
         if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: owner ? (dual ? dualRecords : [aaplRecord, maybankRecord]) : [], archivedSymbols: [] } });
-        if (url.pathname === '/api/research/discovery') return route.fulfill({ json: discoveryFixture });
+        if (url.pathname === '/api/research/discovery') {
+            const fixture = structuredClone(discoveryFixture);
+            if (noScanBaseline) fixture.data.scanComparison = null;
+            if (incompleteList) fixture.data.scanComparison.candidates = null;
+            if (partialScan) {
+                fixture.data.scannedCount = 6;
+                fixture.data.scanComparison.partialCoverage = true;
+                fixture.data.scanComparison.currentScannedSymbols = ['AAPL', 'LLY', 'NVDA', 'CAT', 'OLD', 'COST'];
+            }
+            if (unknownMembership) {
+                fixture.data.scanComparison.previousScannedSymbols = fixture.data.scanComparison.previousScannedSymbols.filter(symbol => symbol !== 'LLY');
+                fixture.data.scanComparison.currentScannedSymbols = [...fixture.data.scanComparison.currentScannedSymbols.filter(symbol => symbol !== 'OLD'), 'OTHER'];
+            }
+            return route.fulfill({ json: fixture });
+        }
         if (url.pathname === '/api/research/calendar' && req.method() === 'POST') return route.fulfill({ json: dual ? dualCalendar : calendarFixture });
         if (url.pathname === '/api/research/alerts' && req.method() === 'POST') return route.fulfill({ json: dual ? dualAlerts : alertsFixture });
         if (url.pathname === '/api/signals/v2') return route.fulfill({ json: url.searchParams.get('market') === 'MY' ? mySignal : usSignal });
@@ -506,6 +538,11 @@ async function setupContext({ width, theme, owner = false, seedGuest = true, see
     await page.clock.install({ time: fixtureTime });
     page.on('pageerror', error => report.errors.push(error.message));
     page.on('console', msg => { if (msg.type() === 'error') report.errors.push(msg.text()); });
+    page.on('requestfailed', request => {
+        if (new URL(request.url()).origin === new URL(base).origin && !request.failure()?.errorText.includes('ABORTED')) {
+            report.errors.push(`Failed request ${request.url()}: ${request.failure()?.errorText}`);
+        }
+    });
     return { context, page, requests };
 }
 
@@ -515,9 +552,104 @@ async function assertNoOverflow(page, label) {
         scrollWidth: document.documentElement.scrollWidth,
     }));
     assert.ok(dims.scrollWidth <= dims.innerWidth, `${label}: horizontal overflow ${dims.scrollWidth} > ${dims.innerWidth}`);
+    const panel = page.getByTestId('discovery-scan-changes');
+    if (await panel.count() && await panel.locator('table').isVisible()) {
+        const bounds = await panel.evaluate(element => {
+            const panelBox = element.getBoundingClientRect();
+            const table = element.querySelector('table');
+            const box = table.getBoundingClientRect();
+            return { panelLeft: panelBox.left, panelRight: panelBox.right, left: box.left, right: box.right };
+        });
+        assert.ok(bounds.left >= bounds.panelLeft - 1 && bounds.right <= bounds.panelRight + 1,
+            `${label}: scan changes table extends outside panel ${JSON.stringify(bounds)}`);
+    }
 }
 
 try {
+    await runCheck('V9-E25 scan changes compare ranked lists, coverage and filters', async () => {
+        const ctx = await setupContext({ width: 1280, theme: 'light' });
+        try {
+            const page = ctx.page;
+            await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+            const changes = page.getByTestId('discovery-scan-changes');
+            await changes.locator('summary').click();
+            const row = symbol => changes.getByRole('row').filter({ hasText: symbol });
+            await row('AAPL').getByText('Moved up', { exact: true }).waitFor();
+            assert.match(await row('AAPL').innerText(), /#3\s+#1/);
+            await row('LLY').getByText('Entered', { exact: true }).waitFor();
+            await row('OLD').getByText('Left', { exact: true }).waitFor();
+            assert.match(await row('OLD').innerText(), /#1/);
+            await row('COST').getByText('Moved up', { exact: true }).waitFor();
+            await assertNoOverflow(page, 'scan-changes-1280-light');
+            await page.screenshot({ path: `${output}/scan-changes-1280-light.png` });
+            assert.equal(await changes.locator('time[datetime="2026-11-25T02:00:00.000Z"]').count(), 1);
+            assert.equal(await changes.locator('time[datetime="2026-11-26T02:00:00.000Z"]').count(), 1);
+            await page.getByRole('button', { name: /Show .* contenders/ }).click();
+            await row('COST').getByText('Moved up', { exact: true }).waitFor();
+            await page.getByTestId('discover-filter-bar').getByLabel('Filter by sector').selectOption('Technology');
+            assert.equal(await row('LLY').count(), 0);
+            assert.equal(await row('OLD').count(), 0);
+            await row('AAPL').waitFor();
+            await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'Low risk only' }).click();
+            assert.equal(await row('AAPL').count(), 0);
+            await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'Reset' }).click();
+            await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'Hide saved' }).click();
+            assert.equal(await row('AAPL').count(), 0);
+            await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
+            const earlyChanges = page.getByTestId('discovery-scan-changes');
+            await earlyChanges.locator('summary').click();
+            await earlyChanges.getByRole('row').filter({ hasText: 'LLY' }).getByText('Entered', { exact: true }).waitFor();
+            await earlyChanges.getByRole('row').filter({ hasText: 'OLD' }).getByText('Left', { exact: true }).waitFor();
+        } finally { await ctx.context.close(); }
+    });
+
+    await runCheck('V9-E25 unknown membership does not claim entry or exit', async () => {
+        const ctx = await setupContext({ width: 1280, theme: 'light', unknownMembership: true });
+        try {
+            await ctx.page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+            const changes = ctx.page.getByTestId('discovery-scan-changes');
+            await changes.locator('summary').click();
+            assert.equal(await changes.getByRole('row').filter({ hasText: 'LLY' }).count(), 0);
+            assert.equal(await changes.getByRole('row').filter({ hasText: 'OLD' }).count(), 0);
+        } finally { await ctx.context.close(); }
+    });
+
+    await runCheck('V9-E25 partial scan does not claim exits', async () => {
+        const ctx = await setupContext({ width: 1280, theme: 'light', partialScan: true });
+        try {
+            await ctx.page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+            const changes = ctx.page.getByTestId('discovery-scan-changes');
+            await changes.locator('summary').click();
+            await changes.getByText('Scan coverage was partial. Exits are hidden.').waitFor();
+            assert.equal(await changes.getByRole('row').filter({ hasText: 'Left' }).count(), 0);
+            assert.equal(await changes.getByRole('row').filter({ hasText: 'MISSING' }).count(), 0);
+        } finally { await ctx.context.close(); }
+    });
+
+    await runCheck('V9-E25 first scan does not claim changes', async () => {
+        const ctx = await setupContext({ width: 1280, theme: 'light', noScanBaseline: true });
+        try {
+            await ctx.page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+            const changes = ctx.page.getByTestId('discovery-scan-changes');
+            await changes.locator('summary').click();
+            await changes.getByText('No previous comparable scan is available for this list.').waitFor();
+            assert.equal(await changes.getByRole('row').filter({ hasText: /Entered|Moved up|Left/ }).count(), 0);
+        } finally { await ctx.context.close(); }
+    });
+
+    await runCheck('V9-E25 incomplete prior list retains both dates without claims', async () => {
+        const ctx = await setupContext({ width: 1280, theme: 'light', incompleteList: true });
+        try {
+            await ctx.page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+            const changes = ctx.page.getByTestId('discovery-scan-changes');
+            await changes.locator('summary').click();
+            await changes.getByText('The previous scan has incomplete rank or filter data for this list.').waitFor();
+            assert.equal(await changes.locator('time[datetime="2026-11-25T02:00:00.000Z"]').count(), 1);
+            assert.equal(await changes.locator('time[datetime="2026-11-26T02:00:00.000Z"]').count(), 1);
+            assert.equal(await changes.getByRole('row').count(), 0);
+        } finally { await ctx.context.close(); }
+    });
+
     // 1. V9-E10 + V9-E11 + V9-E12 Desktop Light (Guest)
     const guestDesktop = await setupContext({ width: 1280, theme: 'light', owner: false });
     await runCheck('V9-E12 Discover header subtitle lists all 5 tabs and US/MY scope', async () => {
@@ -788,7 +920,9 @@ try {
             const page = ctx.page;
             await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
             await page.getByTestId('research-trending').waitFor();
+            await page.getByTestId('discovery-scan-changes').locator('summary').click();
             await assertNoOverflow(page, `trending-${width}-${theme}`);
+            await page.screenshot({ path: `${output}/scan-changes-${width}-${theme}.png` });
             await page.screenshot({ path: `${output}/trending-${width}-${theme}.png` });
 
             await page.getByTestId('discover-peek-AAPL').click();

@@ -1,6 +1,7 @@
 import type {
     DiscoveryCategory,
     DiscoveryCatalyst,
+    DiscoveryComparisonRow,
     DiscoveryContender,
     DiscoveryResponse,
     EarlyTrendStage,
@@ -74,6 +75,36 @@ const isContender = (value: unknown): value is DiscoveryContender => {
     return typeof Object.fromEntries(Object.entries(value)).contenderReason === 'string';
 };
 
+const isSymbolList = (value: unknown): value is string[] =>
+    Array.isArray(value) && value.every(symbol => typeof symbol === 'string' && symbol.trim().length > 0)
+    && new Set(value).size === value.length;
+
+function comparisonRows(value: unknown): readonly DiscoveryComparisonRow[] | null {
+    if (!Array.isArray(value) || !value.every((row, index): row is DiscoveryComparisonRow =>
+        isRecord(row) && typeof row.symbol === 'string' && row.symbol.trim().length > 0
+        && row.rank === index + 1 && typeof row.sector === 'string' && row.sector.trim().length > 0
+        && (row.risk === 'low' || row.risk === 'moderate' || row.risk === 'high'))) return null;
+    return new Set(value.map(row => row.symbol)).size === value.length ? value : null;
+}
+
+function parseScanComparison(value: unknown, generatedAt: string, universeSize: number, scannedCount: number): DiscoveryResponse['scanComparison'] {
+    if (!isRecord(value) || typeof value.previousGeneratedAt !== 'string'
+        || !(Date.parse(value.previousGeneratedAt) < Date.parse(generatedAt))
+        || !isSymbolList(value.previousScannedSymbols) || !isSymbolList(value.currentScannedSymbols)
+        || typeof value.partialCoverage !== 'boolean') return null;
+    const previousSymbols = new Set(value.previousScannedSymbols);
+    return {
+        previousGeneratedAt: value.previousGeneratedAt,
+        candidates: comparisonRows(value.candidates),
+        earlyCandidates: comparisonRows(value.earlyCandidates),
+        previousScannedSymbols: value.previousScannedSymbols,
+        currentScannedSymbols: value.currentScannedSymbols,
+        partialCoverage: value.partialCoverage || scannedCount !== universeSize
+            || value.currentScannedSymbols.length !== universeSize || value.previousScannedSymbols.length !== universeSize
+            || !value.currentScannedSymbols.every(symbol => previousSymbols.has(symbol)),
+    };
+}
+
 export const parseDiscoveryResponseV6 = (payload: unknown): DiscoveryResponse => {
     if (!isRecord(payload) || payload.success !== true || !isRecord(payload.data)) throw new Error('Invalid trend discovery response.');
     const data = payload.data;
@@ -90,6 +121,7 @@ export const parseDiscoveryResponseV6 = (payload: unknown): DiscoveryResponse =>
     }
     return {
         generatedAt: data.generatedAt,
+        scanComparison: parseScanComparison(data.scanComparison, data.generatedAt, data.universeSize, data.scannedCount),
         universeSize: data.universeSize,
         scannedCount: data.scannedCount,
         candidates: data.candidates,

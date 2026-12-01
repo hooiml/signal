@@ -92,6 +92,23 @@ export type DiscoveryPerformance = {
     readonly winnerCount: number;
 };
 
+export type DiscoveryComparisonRow = {
+    readonly symbol: string;
+    readonly rank: number;
+    readonly sector: string;
+    readonly risk: DiscoveryRisk;
+};
+
+export type DiscoveryScanComparison = {
+    readonly previousGeneratedAt: string;
+    readonly candidates: readonly DiscoveryComparisonRow[] | null;
+    readonly earlyCandidates: readonly DiscoveryComparisonRow[] | null;
+    /** Symbols with enough ranking input coverage to check for absence. */
+    readonly previousScannedSymbols: readonly string[];
+    readonly currentScannedSymbols: readonly string[];
+    readonly partialCoverage: boolean;
+};
+
 export type DiscoveryResponse = {
     readonly generatedAt: string;
     readonly universeSize: number;
@@ -101,5 +118,6 @@ export type DiscoveryResponse = {
     readonly emergingCandidates: readonly QualityDiscoveryResult[];
     readonly performance: readonly DiscoveryPerformance[];
     readonly historySnapshotCount: number;
+    readonly scanComparison?: DiscoveryScanComparison | null;
     readonly warnings: readonly string[];
 };

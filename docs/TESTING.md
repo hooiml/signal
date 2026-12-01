@@ -71,6 +71,13 @@ Early trends, check the visible `1W rank` and `1D score` periods. Only show
 `New` when the previous scan covered the stock and omitted it from that list.
 Cover first scans and unavailable history in the research harness.
 
+For PR-12, run the full harness, lint, production build and post-build typecheck.
+The research fixtures compare dated Trending and Early trends ranks, including
+unknown membership, partial coverage, changed universes and active filters.
+Run `node scripts/v9-pr4-discover-qa.mjs` against the local production server
+using `SIGNAL_QA_URL`. At 1280, 768 and 375 pixels, open Scan changes, check
+the two UTC scan times and rank columns, then change filters and switch lists.
+
 For V9 workspace changes, run `node scripts/v9-workspace-qa.mjs` against the local
 production server at `SIGNAL_QA_URL` (default `http://127.0.0.1:3000`). It exercises
 workspace navigation with fixture data and captures Market Pulse and its intraday timeline at 1280, 768
