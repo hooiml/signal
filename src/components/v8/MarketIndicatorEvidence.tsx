@@ -1,5 +1,5 @@
 import { hasRetrievalTimestamp, marketEvidenceDay } from '@/lib/market-evidence-coverage';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { getIndicatorDisplayName } from '@/lib/indicator-registry';
 import { computeScoreAnatomy } from '@/lib/market-score-anatomy';
@@ -7,6 +7,7 @@ import { marketIndicatorClock } from '@/lib/market-indicator-clock';
 import { marketReadingLabel } from '@/lib/market-display';
 import { formatRawValue } from '@/components/v2/cockpit-utils';
 import { fullDate, indicatorReadingLabel, indicatorStatus } from './MarketV8ConnectedData';
+import { socialSourceSummaries } from './MarketV8Coverage';
 import base from './market-v8.module.css';
 import styles from './market-v8-connected.module.css';
 import { inputImpact } from './market-last-visit';
@@ -149,16 +150,18 @@ function IndicatorMiniSpark({
     );
 }
 
-export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshnessReference, referenceLabel, sourceEnabled, seriesByKey, compactCards, onSelect }: {
+export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshnessReference, referenceLabel, sourceEnabled, seriesByKey, compactCards, neutralFallbackScore, onSelect }: {
     signal: MarketSignal; inputKeys: string[]; configured: Record<string, number>; freshnessReference: string;
     referenceLabel?: string;
     sourceEnabled: boolean;
     seriesByKey?: Readonly<Record<string, readonly IndicatorSeriesPoint[]>>;
     compactCards?: boolean;
+    neutralFallbackScore?: number;
     onSelect: (key: string, trigger: HTMLButtonElement) => void;
 }) {
     const [expanded, setExpanded] = useState(false);
     const [anatomyOpen, setAnatomyOpen] = useState(false);
+    const detailsId = useId();
     const date = marketEvidenceDay(freshnessReference);
     const signalScopeKey = `${signal.metadata.market}:${signal.mode}:${signal.composite_score}:${date ?? ''}`;
     const [excludedState, setExcludedState] = useState<{ scope: string; keys: string[] }>({ scope: signalScopeKey, keys: [] });
@@ -321,7 +324,11 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
             })}
             {compactCards && missing.map(key => {
                 const configuredPct = (configured[key] ?? 0) * 100;
-                const clock = marketIndicatorClock(signal, key, freshnessReference);
+                const disabled = (key === 'social' || key === 'news') && !sourceEnabled;
+                const sources = key === 'social' && !disabled ? socialSourceSummaries(signal.metadata.source_availability) : [];
+                const schedule = marketIndicatorClock(signal, key, freshnessReference).release?.expectation;
+                const sourceDetailsId = `${detailsId}-${key}-source`;
+                const scoringDetailsId = `${detailsId}-${key}-scoring`;
                 return (
                     <MetricGlossary
                         key={key}
@@ -332,20 +339,22 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                             'data-indicator': key,
                             'data-available': false,
                             'aria-label': getIndicatorDisplayName(key),
+                            'aria-describedby': `${sourceDetailsId} ${scoringDetailsId}`,
                             className: `${styles.evidenceRow} ${styles.v9MissingCard}`,
                         }}
                     >
-                        <span className={styles.v9MissingHead}>
+                        <span>
                             <b>{getIndicatorDisplayName(key)}</b>
-                            <span className={styles.v9UnavailablePill}>Unavailable</span>
+                            <span id={sourceDetailsId} className={styles.v9MissingSources}>
+                                {sources.length > 0 ? sources.map(source => <small key={source}>{source}</small>)
+                                    : <small>{disabled ? 'Switched off in market settings' : 'No current reading'}</small>}
+                            </span>
+                            {!disabled && sources.length === 0 && schedule && <small className={styles.v9CadenceHint}>{schedule}</small>}
                         </span>
-                        <span className={styles.v9MissingBody}>
-                            {configuredPct > 0
-                                ? `${configuredPct.toFixed(1)}% configured weight · excluded from score, not treated as neutral.`
-                                : 'No current observation · excluded from score, not treated as neutral.'}
+                        <span id={scoringDetailsId}>
+                            <span className={styles.v9UnavailablePill}>{disabled ? 'Disabled' : 'Unavailable'}</span>
+                            {!disabled && configuredPct > 0 && <small>{Number(configuredPct.toFixed(1))}% {neutralFallbackScore === undefined ? 'configured weight' : `weight · counted at ${neutralFallbackScore}/100 (neutral)`}</small>}
                         </span>
-                        <small className={styles.v9CadenceHint}>{clock.release?.expectation ?? 'Release schedule unverified'}</small>
-                        <span className={styles.v9MissingLink}>Select for details ▸</span>
                     </MetricGlossary>
                 );
             })}

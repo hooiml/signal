@@ -94,7 +94,7 @@ export function marketRequestFixture({ allowSchema = false, signalSource, provid
             const resolved = id.startsWith('@/') ? path.resolve('src', id.slice(2)) : path.resolve(path.dirname(absolute), id);
             const name = path.basename(resolved);
             if (name === 'db') return { sql };
-            if (name === 'institutional-service') return { getLatestInstitutionalData: async () => { events.push('institutional'); return []; } };
+            if (name === 'institutional-service') return { getLatestInstitutionalData: async () => { events.push('institutional'); return providerReadings.institutionalData ?? []; } };
             if (name === 'market-calibration-service') return { getMarketCalibration: async ({ mode }) => {
                 events.push('calibration');
                 if (failure === 'calibration') throw new Error('Fixture calibration unavailable');

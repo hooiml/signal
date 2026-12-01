@@ -49,13 +49,18 @@ export const overallReadingText = (text: string) => text
 
 type SourceAvailability = NonNullable<MarketSignal['metadata']['source_availability']>;
 
+export function socialSourceSummaries(availability?: SourceAvailability): string[] {
+    const { reddit, stocktwits } = availability ?? {};
+    return [
+        reddit && `Reddit: ${reddit.status === 'unconfigured' ? 'OAuth is not configured' : reddit.status === 'no-results' ? 'no usable posts' : `${reddit.count} posts returned`}`,
+        stocktwits && `StockTwits: ${stocktwits.status === 'disabled' ? 'disabled by configuration' : stocktwits.status === 'no-results' ? 'no usable messages' : `${stocktwits.count} messages returned`}`,
+    ].filter((value): value is string => !!value);
+}
+
 export function missingInputExplanation(key: string, sourceEnabled: boolean, availability?: SourceAvailability) {
     if ((key === 'social' || key === 'news') && !sourceEnabled) return 'This input is switched off. Turn it on in the market controls to request current evidence.';
     if (key === 'social') {
-        const sources = availability ? [
-            availability.reddit && `Reddit: ${availability.reddit.status === 'unconfigured' ? 'OAuth is not configured' : availability.reddit.status === 'no-results' ? 'no posts returned' : `${availability.reddit.count} posts returned`}`,
-            availability.stocktwits && `StockTwits: ${availability.stocktwits.status === 'disabled' ? 'disabled by configuration' : availability.stocktwits.status === 'no-results' ? 'no messages returned' : `${availability.stocktwits.count} messages returned`}`,
-        ].filter((value): value is string => !!value) : [];
+        const sources = socialSourceSummaries(availability);
         return `${sources.length ? `${sources.join('; ')}. ` : ''}Social input is enabled, but the current response contains no usable sentiment observation. A missing reading is not neutral sentiment.`;
     }
     if (key === 'news') return availability?.news

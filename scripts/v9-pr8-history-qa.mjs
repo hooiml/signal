@@ -104,16 +104,22 @@ try {
             const outcomes = page.getByTestId('similar-score-outcomes');
             if (!await outcomes.isVisible()) await page.getByText('Historical outcomes', { exact: true }).first().click();
             for (const days of [7, 30]) {
-                const plot = page.getByTestId(`historical-return-distribution-${days}`);
-                await plot.waitFor();
-                const dots = plot.locator('[data-outcome-dot]');
-                assert.equal(await dots.count(), 6);
-                assert.equal(await plot.locator('[data-all-score-median]').count(), 1);
-                assert.match(await dots.first().getAttribute('aria-label'), /2026.*%.*score/i);
-                await dots.last().click();
-                assert.match(await plot.locator('[data-outcome-readout]').innerText(), /2026.*%/);
-                await dots.last().press('Home');
-                assert.match(await plot.locator('[data-outcome-readout]').innerText(), /2026.*%/);
+                const article = page.getByTestId(`similar-score-outcome-${days}`);
+                const bar = article.getByTestId(`outcome-direction-${days}`);
+                const rows = calibration.horizons.find(horizon => horizon.days === days).observations.filter(row => row.score === 50);
+                const up = Math.round(100 * rows.filter(row => row.forward_return_pct > 0).length / rows.length);
+                await bar.getByText(`${up}% went up`, { exact: true }).waitFor();
+                await bar.getByText(`${100 - up}% flat or down`, { exact: true }).waitFor();
+                const track = bar.locator('[aria-hidden="true"]');
+                const trackBox = await track.boundingBox();
+                const fillWidth = await track.locator('span').evaluate(el => el.getBoundingClientRect().width);
+                assert.ok(trackBox.width > 100 && Math.abs(fillWidth - trackBox.width * up / 100) < 1);
+                const summary = article.locator('summary');
+                await summary.press('Enter');
+                const periods = article.getByRole('list', { name: 'Individual past periods' }).getByRole('listitem');
+                assert.equal(await periods.count(), rows.length);
+                assert.match(await periods.first().innerText(), /2026.*%.*(Observed|Reconstructed)/s);
+                await summary.press('Enter');
             }
             const score = page.getByRole('region', { name: 'Market score and history' });
             const recorded = score.getByRole('button', { name: 'As recorded', exact: true });
@@ -235,10 +241,14 @@ try {
     });
     await retry.context.close();
     const mismatch = await setup(1280, 'light', { mismatch: true });
-    await scenario('inconsistent distribution is withheld', async () => {
-        await mismatch.page.getByText('Historical return distribution unavailable.').first().waitFor();
-        assert.equal(await mismatch.page.getByTestId('historical-return-distribution-7').count(), 0);
-        await mismatch.page.getByTestId('historical-return-distribution-30').waitFor();
+    await scenario('inconsistent individual returns leave valid aggregate bars visible', async () => {
+        for (const days of [7, 30]) {
+            const article = mismatch.page.getByTestId(`similar-score-outcome-${days}`);
+            await article.getByTestId(`outcome-direction-${days}`).waitFor();
+            await article.locator('summary').click();
+            if (days === 7) await article.getByText('Individual returns unavailable.').waitFor();
+            else assert.equal(await article.getByRole('listitem').count(), 6);
+        }
     });
     await mismatch.context.close();
 } finally {

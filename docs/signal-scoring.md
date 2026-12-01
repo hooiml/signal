@@ -45,6 +45,8 @@ Malaysia:
 
 Missing provider data on enabled inputs contributes a 50-point neutral fallback so outages do not amplify surviving indicators. Explicit user opt-out (`enableSocial=false`) removes `social`/`news` from the configured denominator and redistributes its weight proportionally across active inputs instead of treating opt-out as missing evidence.
 
+The V9 Current indicator evidence tile shows available provider status for missing US social sentiment and labels the neutral baseline when the score and weights can be reconciled. The fallback contributes to the composite while the social observation remains unavailable.
+
 ## Smooth Volatility Stress Ramp (US)
 
 For US signals, when VIX rises above `25`, VIX weight ramps smoothly from its baseline (`40%` with social enabled, or `47.1%` with social disabled) up to `60%` at `VIX >= 40`:
