@@ -4,13 +4,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { getIndicatorDisplayName } from '@/lib/indicator-registry';
 import { marketReadingLabel } from '@/lib/market-display';
-import { marketEvidenceCoverage, marketEvidenceDay } from '@/lib/market-evidence-coverage';
+import { marketEvidenceCoverage } from '@/lib/market-evidence-coverage';
 import { MARKET_SCORE_TIER_THRESHOLDS } from '@/lib/market-score-thresholds';
 import { inputImpact } from '@/components/v8/market-last-visit';
-import { fullDate, parseConnectedSignal } from '@/components/v8/MarketV8ConnectedData';
-import { readData, readPolicies } from '@/components/v8/read-data';
+import { fullDate } from '@/components/v8/MarketV8ConnectedData';
+import { getLivePulseSnapshot } from '@/lib/v9-live-market-pulse';
+import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import type { Market, Mode } from '@/components/v8/market-v8-fixtures';
-import type { SignalSlot } from './V9HomeView';
+import { useV9MarketSignal, type SignalSlot } from './useV9MarketSignal';
 import { V9SegmentedPill } from './V9Primitives';
 import styles from './v9-workspace.module.css';
 
@@ -42,7 +43,7 @@ function CompareMarketColumn({
     const signal = slot.signal;
     const referenceDate = signal ? (signal.metadata.snapshot_persistence?.snapshot_date ?? slot.receivedAt) : undefined;
     const coverage = signal ? marketEvidenceCoverage(signal, referenceDate) : null;
-    const snapshotDay = signal ? marketEvidenceDay(signal.metadata.snapshot_persistence?.snapshot_date ?? slot.receivedAt) : null;
+    const snapshotDay = getLivePulseSnapshot(signal)?.snapshotDate;
     const tone: Tone = signal ? toneForTier(signal.tier) : 'neutral';
     const { neutralLower, neutralUpper } = MARKET_SCORE_TIER_THRESHOLDS;
 
@@ -123,8 +124,9 @@ export function V9MarketCompareStrip({
     market,
     mode,
     social,
-    usSlot,
-    mySlot,
+    activeSlot,
+    online,
+    savedPulses,
     onSelectMarket,
     onSelectMode,
     onClose,
@@ -132,61 +134,26 @@ export function V9MarketCompareStrip({
     readonly market: Market;
     readonly mode: Mode;
     readonly social: boolean;
-    readonly usSlot: SignalSlot;
-    readonly mySlot: SignalSlot;
+    readonly activeSlot: SignalSlot;
+    readonly online: boolean;
+    readonly savedPulses: SavedMarketPulse[] | null;
     readonly onSelectMarket: (next: Market) => void;
     readonly onSelectMode: (next: Mode) => void;
     readonly onClose: () => void;
 }) {
     const [tab, setTab] = useState<CompareTab>('markets');
+    const heading = useRef<HTMLHeadingElement>(null);
+    useEffect(() => { heading.current?.focus(); }, []);
     const otherMode: Mode = mode === 'standard' ? 'contrarian' : 'standard';
-    const otherKey = `${market}:${otherMode}:${social}`;
-    const [otherState, setOtherState] = useState<{
-        readonly key: string;
-        readonly signal: MarketSignal | null;
-        readonly loading: boolean;
-        readonly error: string;
-    } | null>(null);
+    const compareMarket = tab === 'markets' ? (market === 'US' ? 'MY' : 'US') : market;
+    const compareMode = tab === 'modes' ? otherMode : mode;
+    const [revision, setRevision] = useState(0);
+    const saved = savedPulses?.find(({ config }) => config.market === compareMarket
+        && config.mode === compareMode && config.enableSocial === social);
+    const other = useV9MarketSignal({ market: compareMarket, mode: compareMode, enableSocial: social }, online, revision, saved);
 
-    const activeSlot = market === 'MY' ? mySlot : usSlot;
-    const otherLoaded = otherState?.key === otherKey ? otherState : null;
-    const fetchedKeyRef = useRef<string | null>(null);
-
-    useEffect(() => {
-        if (tab !== 'modes' || fetchedKeyRef.current === otherKey) return;
-        fetchedKeyRef.current = otherKey;
-        const controller = new AbortController();
-        const url = `/api/signals/v2?market=${market}&mode=${otherMode}&enableSocial=${social}`;
-        const timer = window.setTimeout(() => {
-            setOtherState({ key: otherKey, signal: null, loading: true, error: '' });
-            readData(url, controller.signal, readPolicies.score)
-                .then(payload => parseConnectedSignal(payload, market, otherMode))
-                .then(signal => {
-                    if (!controller.signal.aborted) {
-                        setOtherState({ key: otherKey, signal, loading: false, error: '' });
-                    }
-                })
-                .catch(cause => {
-                    if (!controller.signal.aborted) {
-                        fetchedKeyRef.current = null;
-                        setOtherState({
-                            key: otherKey,
-                            signal: null,
-                            loading: false,
-                            error: cause instanceof Error ? cause.message : 'Comparison reading could not be loaded.',
-                        });
-                    }
-                });
-        }, 0);
-        return () => {
-            window.clearTimeout(timer);
-            controller.abort();
-            if (fetchedKeyRef.current === otherKey) fetchedKeyRef.current = null;
-        };
-    }, [market, otherKey, otherMode, social, tab]);
-
-    const momentumSignal = mode === 'standard' ? activeSlot.signal : (otherLoaded?.signal ?? null);
-    const contrarianSignal = mode === 'contrarian' ? activeSlot.signal : (otherLoaded?.signal ?? null);
+    const momentumSignal = mode === 'standard' ? activeSlot.signal : other.signal;
+    const contrarianSignal = mode === 'contrarian' ? activeSlot.signal : other.signal;
 
     const modeRows = useMemo(() => {
         if (!momentumSignal || !contrarianSignal) return [];
@@ -225,7 +192,7 @@ export function V9MarketCompareStrip({
         <section className={`${styles.card} ${styles.compareStrip}`} aria-label="Market comparison" data-testid="v9-market-compare">
             <div className={styles.compareHead}>
                 <div className={styles.compareHeadLeft}>
-                    <h2>Compare readings</h2>
+                    <h2 ref={heading} tabIndex={-1}>Compare readings</h2>
                     <V9SegmentedPill
                         ariaLabel="Comparison view"
                         value={tab}
@@ -241,6 +208,7 @@ export function V9MarketCompareStrip({
                 </button>
             </div>
 
+            {other.error && online && <button type="button" className={styles.ghostBtn} onClick={() => setRevision(value => value + 1)}>Retry comparison</button>}
             {tab === 'markets' ? (
                 <>
                     <div className={styles.compareGrid}>
@@ -248,14 +216,14 @@ export function V9MarketCompareStrip({
                             title="US Market"
                             market="US"
                             active={market === 'US'}
-                            slot={usSlot}
+                            slot={market === 'US' ? activeSlot : other}
                             onSwitch={() => onSelectMarket('US')}
                         />
                         <CompareMarketColumn
                             title="Malaysia · Bursa"
                             market="MY"
                             active={market === 'MY'}
-                            slot={mySlot}
+                            slot={market === 'MY' ? activeSlot : other}
                             onSwitch={() => onSelectMarket('MY')}
                         />
                     </div>
@@ -267,8 +235,8 @@ export function V9MarketCompareStrip({
                 <>
                     <div className={styles.compareGrid}>
                         {([
-                            ['standard', 'Momentum', momentumSignal, mode === 'standard' ? activeSlot.loading : (otherLoaded?.loading ?? true), mode === 'standard' ? activeSlot.error : (otherLoaded?.error ?? '')],
-                            ['contrarian', 'Contrarian', contrarianSignal, mode === 'contrarian' ? activeSlot.loading : (otherLoaded?.loading ?? true), mode === 'contrarian' ? activeSlot.error : (otherLoaded?.error ?? '')],
+                            ['standard', 'Momentum', momentumSignal, mode === 'standard' ? activeSlot.loading : other.loading, mode === 'standard' ? activeSlot.error : other.error],
+                            ['contrarian', 'Contrarian', contrarianSignal, mode === 'contrarian' ? activeSlot.loading : other.loading, mode === 'contrarian' ? activeSlot.error : other.error],
                         ] as const).map(([lens, label, sig, isLoading, err]) => {
                             const tone: Tone = sig ? toneForTier(sig.tier) : 'neutral';
                             return (

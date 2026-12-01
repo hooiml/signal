@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { marketTimestampLabel } from '@/lib/market-display';
 import type { SignalIntradayEntry } from '@/lib/types/signal-intraday';
 import { signed, type Market } from '@/components/v8/market-v8-fixtures';
@@ -29,18 +28,6 @@ function ScoreTransition({ entry }: { entry: SignalIntradayEntry }) {
         <strong>{entry.previousScore === null ? `${entry.score}/100` : `${entry.previousScore} → ${entry.score}/100`}</strong>
         {entry.delta !== null && <span className={styles.todayDelta} data-direction={direction}>{signed(entry.delta, 0)} pts</span>}
     </span>;
-}
-
-export function V9MarketTodaySummary({ market, href, state }: { market: Market; href: string; state: V9MarketTodayState }) {
-    const latest = state.status === 'ready' ? state.data.entries[0] : null;
-    return <div className={styles.pulseToday}>
-        <Link href={href} prefetch={false} className={styles.textLink} aria-label={`What changed today? ${marketName(market)}`}>What changed today? →</Link>
-        {state.status !== 'error' && <div className={styles.todayPreview}>
-            {latest ? <><CaptureTime value={latest.capturedAt} /><ScoreTransition entry={latest} /><span>{statusText[latest.status]}</span></>
-                : state.status === 'loading' ? 'Checking today’s captures…'
-                    : 'No captures for this UTC day yet.'}
-        </div>}
-    </div>;
 }
 
 export function V9MarketTodayPanel({ market, state }: { market: Market; state: V9MarketTodayState }) {

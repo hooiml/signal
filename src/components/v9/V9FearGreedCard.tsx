@@ -121,10 +121,11 @@ function FearGreedModalChart({ history, tone }: { readonly history: readonly Fea
                         aria-valuenow={at}
                         aria-valuetext={`${fullDate(active.date)}, ${active.score} out of 100, ${formatRating(active.rating)}`}
                         onKeyDown={event => {
-                            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
                             event.preventDefault();
                             setHoverIndex(null);
-                            const next = event.key === 'Home' ? 0 : event.key === 'End' ? history.length - 1 : Math.max(0, Math.min(history.length - 1, cursor + (event.key === 'ArrowRight' ? 1 : -1)));
+                            const step = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 1 : -1;
+                            const next = event.key === 'Home' ? 0 : event.key === 'End' ? history.length - 1 : Math.max(0, Math.min(history.length - 1, cursor + step));
                             setCursor(next);
                         }}
                         onPointerMove={event => {
@@ -266,7 +267,7 @@ export function V9FearGreedCard() {
                     <div>
                         <h2>CNN Fear &amp; Greed</h2>
                         <p className={styles.v9FngSub}>
-                            External gauge · not scored{updatedDay ? ` · ${marketTimestampLabel(updatedDay)}` : ''}
+                            US sentiment context · Not scored{updatedDay ? ` · ${marketTimestampLabel(updatedDay)}` : ''}
                         </p>
                     </div>
                     {fngState.status === 'loading' ? (
@@ -296,7 +297,7 @@ export function V9FearGreedCard() {
                                 <div className={styles.v9FngSparkWrap}>
                                     <div className={styles.v9FngSparkPlot}>
                                         <div className={styles.v9FngSparkSvgWrap}>
-                                            <svg viewBox="0 0 180 54" preserveAspectRatio="none" role="img" aria-label="CNN Fear & Greed 52-week trend">
+                                            <svg viewBox="0 0 180 54" preserveAspectRatio="none" role="img" aria-label={`CNN Fear & Greed history from ${fullDate(history[0].date)} to ${fullDate(history.at(-1)!.date)}, range ${Math.round(spark.min)} to ${Math.round(spark.max)} out of 100`}>
                                                 <defs>
                                                     <linearGradient id={sparkGradId} x1="0" x2="0" y1="0" y2="1">
                                                         <stop stopColor={sparkStroke} stopOpacity="0.28" />
@@ -341,6 +342,7 @@ export function V9FearGreedCard() {
                                 </div>
                             )}
                         </div>
+                        {!hasHistory && <p className={styles.v9FngNote}>52-week history is unavailable.</p>}
 
                         {(fng.previousClose !== null || fng.oneWeekAgo !== null || fng.oneMonthAgo !== null) && (
                             <dl className={styles.v9FngRefRow}>
@@ -351,7 +353,7 @@ export function V9FearGreedCard() {
                         )}
 
                         <div className={styles.v9FngFooter}>
-                            <span>US sentiment reference</span>
+                            <span>External gauge</span>
                             {hasHistory && (
                                 <button ref={triggerRef} type="button" className={styles.textLink} onClick={openModal}>
                                     See 1Y chart →
@@ -376,7 +378,7 @@ export function V9FearGreedCard() {
                         <div className={styles.v9FngModalHead}>
                             <div>
                                 <h2 id="v9-fng-modal-title">CNN Fear &amp; Greed · 1-year record</h2>
-                                <p className={styles.v9FngSub}>External sentiment history · context only</p>
+                                <p className={styles.v9FngSub}>US sentiment context · External history</p>
                             </div>
                             <button type="button" className={styles.v9FngModalClose} onClick={closeModal} aria-label="Close Fear & Greed chart">
                                 ×

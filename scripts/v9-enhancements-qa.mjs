@@ -6,10 +6,12 @@ import ts from 'typescript';
 import { chromium } from 'playwright';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
 import { researchSnapshotFixture } from './harness/research-read-fixture.mjs';
+import { accessibilityContext, auditV9Accessibility } from './harness/v9-accessibility-qa.mjs';
 
 const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000';
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname));
 const output = '.tmp/v9-enhancements';
+const accessibilityOnly = process.argv.includes('--accessibility');
 await mkdir(output, { recursive: true });
 
 const cache = new Map();
@@ -57,6 +59,12 @@ const usSignal = await (await marketFixture.route.GET(marketFixture.request('mar
 const usContrarianSignal = await (await marketFixture.route.GET(marketFixture.request('market=US&mode=contrarian&enableSocial=false'))).json();
 const mySignal = await (await marketFixture.route.GET(marketFixture.request('market=MY&mode=standard&enableSocial=false'))).json();
 assert.ok(usSignal.success && Object.keys(usSignal.data?.components ?? {}).length >= 2, 'US fixture needs >= 2 indicators');
+if (accessibilityOnly) {
+    mySignal.data.metadata.score_history = [
+        { date: '2026-09-10', score: 42, tier: 'neutral', origin: 'observed' },
+        { date: '2026-09-11', score: 67, tier: 'buy', origin: 'reconstructed' },
+    ];
+}
 
 const peerMsftPoints = Array.from({ length: 66 }, (_, i) => {
     const dt = new Date(Date.UTC(2026, 6, 8 + i));
@@ -129,6 +137,32 @@ aaplSnapshot.chart.points = Array.from({ length: 66 }, (_, i) => {
 });
 aaplSnapshot.technicals.low52Week = 175;
 aaplSnapshot.technicals.high52Week = 242;
+if (accessibilityOnly) {
+    aaplSnapshot.fundamentals = {
+        ...aaplSnapshot.fundamentals, source: 'Yahoo Finance', reportingPeriod: '2025-09-30', cash: 10e9, debt: 5e9,
+        grossMarginPercent: 41, operatingMarginPercent: 25,
+        history: ['2024-09-30', '2025-09-30'].map((reportingPeriod, index) => ({
+            reportingPeriod, comparableAnnual: true, currency: 'USD', source: 'Yahoo Finance',
+            annualRevenue: (90 + index * 10) * 1e9, freeCashFlow: index ? 12e9 : null,
+            revenueGrowthPercent: null, annualNetIncome: null, debt: null, cash: null,
+            grossMarginPercent: 40 + index, operatingMarginPercent: 24 + index,
+            shares: (10 - index) * 1e9, shareChangePercent: index ? -10 : null,
+        })),
+    };
+}
+
+const discoveryRow = {
+    symbol: 'MSFT', name: 'Microsoft Corp.', price: 425.5, momentum3MonthPercent: 18.4,
+    momentum6MonthPercent: 28.2, distanceFromMa50Percent: 5.5, averageDollarVolume: 1_200_000_000,
+    volumeSpikeRatio: 1.25, maxDailyMovePercent: 3.1, annualizedVolatilityPercent: 21.4,
+    aboveMa50: true, aboveMa200: true, trendScore: 86, riskScore: 11, risk: 'low',
+    reasons: ['Sustained trend'], flags: [], qualityScore: 89, discoveryScore: 88,
+    category: 'quality compounder', qualityReasons: ['Positive free cash flow'], sector: 'Technology',
+    sectorRelativeStrengthPercent: 5.2, scoreChange1Day: null, scoreChange1Week: null,
+    scoreChange1Month: null, rankChange1Week: null, firstSeenAt: '2026-09-10T00:00:00Z',
+    earlyTrendStage: 'confirmed', catalyst: null, ownership: null,
+    valuation: { guardrail: 'fair', priceEarnings: 31.2, priceSales: 10.4, freeCashFlowYieldPercent: 2.8 },
+};
 
 const baseRecord = createResearchRecord({ symbol: 'AAPL', market: 'US', companyName: 'Apple Inc.' });
 const ownerRecord = {
@@ -193,7 +227,7 @@ const fngHistory = Array.from({ length: 40 }, (_, i) => {
 });
 
 const report = { checks: [], failures: [], errors: [] };
-const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
+const browser = accessibilityOnly ? null : await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
 
 async function runCheck(name, fn) {
     try {
@@ -206,9 +240,9 @@ async function runCheck(name, fn) {
     }
 }
 
-async function createPage(width, theme, owner = false) {
-    const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
-    const page = await context.newPage();
+async function createPage(width, theme, owner = false, existingContext) {
+    const context = existingContext ?? await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const page = context.pages()[0] ?? await context.newPage();
     page.setDefaultTimeout(12000);
     page.on('pageerror', e => report.errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') report.errors.push(m.text()); });
@@ -242,10 +276,15 @@ async function createPage(width, theme, owner = false) {
         if (url.pathname === '/api/signals/replay') return route.fulfill({ json: { success: true, data: { market: 'US', mode: 'standard', enableSocial: false, summaries: [] } } });
         if (url.pathname === '/api/signals/internals') return route.fulfill({ json: { success: true, data: { market: 'US', available: false, updatedAt: null, items: [] } } });
         if (url.pathname === '/api/signals/fear-greed') return route.fulfill({ json: { success: true, data: { available: true, score: 31, rating: 'fear', previousClose: 35, oneWeekAgo: 44, oneMonthAgo: 56, updatedAt: '2026-09-12T00:00:00.000Z', history: fngHistory } } });
+        if (accessibilityOnly && url.pathname === '/api/research/discovery') return route.fulfill({ json: { success: true, data: {
+            generatedAt: '2026-09-12T00:00:00Z', universeSize: 1, scannedCount: 1, candidates: [discoveryRow],
+            contenders: [], emergingCandidates: [], performance: [], historySnapshotCount: 0, warnings: [],
+        } } });
         if (url.pathname.startsWith('/api/research/symbol/')) return route.fulfill({ json: { success: true, data: aaplSnapshot } });
         if (url.pathname.startsWith('/api/research/chart/')) {
             const sym = decodeURIComponent(url.pathname.split('/').at(-1) || 'AAPL').toUpperCase();
-            return route.fulfill({ json: { success: true, data: { symbol: sym, market: 'US', fetchedAt: '2026-09-12T00:00:00Z', chart: { interval: '1d', points: sym === 'MSFT' ? peerMsftPoints : aaplSnapshot.chart.points } } } });
+            const peerPoints = accessibilityOnly ? peerMsftPoints.slice(1) : peerMsftPoints;
+            return route.fulfill({ json: { success: true, data: { symbol: sym, market: 'US', fetchedAt: '2026-09-12T00:00:00Z', chart: { interval: '1d', points: sym === 'MSFT' ? peerPoints : aaplSnapshot.chart.points } } } });
         }
         if (url.pathname.startsWith('/api/research/valuation-plan/')) return route.fulfill({ json: { success: true, data: valuationPlan } });
         if (url.pathname.startsWith('/api/research/valuation-history/')) return route.fulfill({ json: { success: true, data: { symbol: 'AAPL', market: 'US', observations: [], capabilities: {}, warnings: [] } } });
@@ -255,6 +294,13 @@ async function createPage(width, theme, owner = false) {
 }
 
 try {
+    if (accessibilityOnly) {
+        const zoom = await accessibilityContext();
+        try {
+            const { page } = await createPage(1280, 'light', true, zoom.context);
+            await auditV9Accessibility({ page, base, zoom, runCheck, report, output });
+        } finally { await zoom.close(); }
+    } else {
     for (const [width, theme] of [[1280, 'dark'], [1280, 'light'], [375, 'dark']]) {
         const { context, page } = await createPage(width, theme, true);
 
@@ -390,9 +436,11 @@ try {
         assert.equal(planRequests, 0, 'guest local-only valuation must not call owner valuation-plan API');
     });
     await guest.context.close();
+    }
 } finally {
-    await browser.close();
-    await writeFile(`${output}/report.json`, JSON.stringify(report, null, 2));
+    await browser?.close();
+    const reportName = accessibilityOnly ? 'accessibility' : 'report';
+    await writeFile(`${output}/${reportName}.json`, JSON.stringify(report, null, 2));
 }
 
 if (report.failures.length || report.errors.length) {

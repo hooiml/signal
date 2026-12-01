@@ -237,8 +237,7 @@ PR-3 merged the topbar attention popover, sidebar due-review dots and Watchlist 
 
 #### V9-E7 [PR-10] · Resolve `V9HomeView` (`Morning Briefing` Hub vs. `Market Pulse` Default)
 
-- **Current V9 gap:** [`src/components/v9/V9HomeView.tsx`](../src/components/v9/V9HomeView.tsx) (690 lines) implements a timezone-aware (`home-schedule.ts`) Morning Briefing combining US + MY pulse cards, Today's Focus queue, Watchlist Pulse, and Portfolio summary — but [`V9Workspace.tsx`](../src/components/v9/V9Workspace.tsx#L55) aliases `?view=home` to `market`, leaving it unmounted.
-- **Open decision** Choose whether to mount `V9HomeView` as an optional Morning Briefing or retire it and extract `SignalSlot`. Record the behavior of `?view=home`, Back and mobile navigation for the chosen option before setting request expectations.
+- **Decision.** Retire the unused Morning Briefing. A direct `?view=home` visit opens Market Pulse for the selected configuration. Navigating away and using Back restores that URL and market. The mobile Market button opens the same Market Pulse view.
 
 #### V9-E21 [PR-7] · Encrypted Backup/Sync in `V8Settings` & Owner Capability Preview
 
@@ -248,7 +247,7 @@ PR-3 merged the topbar attention popover, sidebar due-review dots and Watchlist 
 #### V9-E22 [PR-10] · Platform Speed (`Q2`), Offline Cached Reading (`Q3`) & Accessibility Audit (`Q1`)
 
 - **Q2 · Performance.** Add direct V9 Market and stock Research entries to [the performance baseline](../scripts/performance-baseline.mjs) and measure time to the first useful reading. Assert zero shell score requests on initial Research, Portfolio, Discover and Learn entry. Load the selected market on Market Pulse and request the comparison market or mode when opened. Cover retry, switching and the chosen Home behavior. On MY, clearly label CNN Fear & Greed as US context.
-- **Q3 · Open offline decision.** Decide whether the last public market reading must survive reload. The existing fallback shows last-online time. A mounted reading can show its observation time while disconnected. If persistence across reload is selected, amend [the PWA cache contract](pwa-offline-web-push.md) first to define allowed public fields, configuration, source/time, expiry, cache miss and reconnect behavior. Preserve the exclusion of private research and portfolio data.
+- **Q3 · Offline reading lifetime.** Retain the selected public reading in the open workspace and show its snapshot date. Reconnect refreshes the selected configuration. An offline reload opens the static fallback with connection context only. See [the PWA cache contract](pwa-offline-web-push.md).
 - **Q1 · Accessibility.** At 200% zoom from a 1280px viewport, traverse sidebar and mobile navigation, command search, attention popover, research tabs, Quick Peek and glossary by keyboard. Verify visible focus, return focus on close and access to every control. With a screen reader, check the Market score/history and Fear & Greed charts, Research price/peer overlays and Annual Financials, and the portfolio factor matrix. Verify that values, dates and missing-data states are available as text or table data. Record and retest failures.
 
 ---
