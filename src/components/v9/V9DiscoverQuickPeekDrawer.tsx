@@ -2,15 +2,19 @@
 
 import { useEffect, useId, useRef } from 'react';
 import { formatDiscoveryBadges } from '@/lib/research/discover-v9';
-import type { DiscoveryContender, QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import type { DiscoveryContender, DiscoveryRankHistoryEntry, QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import { DiscoveryRankHistory } from './DiscoveryRankHistory';
+import { discoveryTrendText, earningsTimingText, hasDiscoveryTrend, signedPercent } from './discovery-evidence-text';
 import styles from './v9-workspace.module.css';
 
-const signedPercent = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(1)}%`;
-const timingText = (timing: 'pre-market' | 'after-hours' | 'time-not-supplied') =>
-    timing === 'pre-market' ? 'before open' : timing === 'after-hours' ? 'after close' : 'time not supplied';
+function TrendStat({ label, value, available }: { label: string; value: number; available?: boolean }) {
+    const direction = hasDiscoveryTrend(value, available) && value !== 0 ? (value < 0 ? 'down' : 'up') : undefined;
+    return <div><small>{label}</small><strong data-direction={direction}>{discoveryTrendText(value, available)}</strong></div>;
+}
 
 export function V9DiscoverQuickPeekDrawer({
     row,
+    history,
     isSaved,
     saving,
     saveError,
@@ -20,6 +24,7 @@ export function V9DiscoverQuickPeekDrawer({
     onSaveToWatchlist,
 }: {
     readonly row: QualityDiscoveryResult | DiscoveryContender | null;
+    readonly history: readonly DiscoveryRankHistoryEntry[];
     readonly isSaved: boolean;
     readonly saving: boolean;
     readonly saveError: string;
@@ -98,14 +103,8 @@ export function V9DiscoverQuickPeekDrawer({
                             <div className={styles.quickPeekPrice}>${row.price.toFixed(2)}</div>
                         </div>
                         <div className={styles.quickPeekTrendStats}>
-                            <div>
-                                <small>3M trend</small>
-                                <strong data-direction={row.momentum3MonthPercent < 0 ? 'down' : 'up'}>{signedPercent(row.momentum3MonthPercent)}</strong>
-                            </div>
-                            <div>
-                                <small>6M trend</small>
-                                <strong data-direction={row.momentum6MonthPercent < 0 ? 'down' : 'up'}>{signedPercent(row.momentum6MonthPercent)}</strong>
-                            </div>
+                            <TrendStat label="3M trend" value={row.momentum3MonthPercent} available={row.momentum3MonthAvailable} />
+                            <TrendStat label="6M trend" value={row.momentum6MonthPercent} available={row.momentum6MonthAvailable} />
                             <div>
                                 <small>vs 50D avg</small>
                                 <strong>{signedPercent(row.distanceFromMa50Percent)}</strong>
@@ -164,7 +163,7 @@ export function V9DiscoverQuickPeekDrawer({
                         <h3>Upcoming Catalyst</h3>
                         {row.catalyst ? (
                             <p className={styles.quickPeekCatalyst}>
-                                <strong>Earnings · {row.catalyst.date}</strong> · {timingText(row.catalyst.timing)}
+                                <strong>Earnings · {row.catalyst.date}</strong> · {earningsTimingText(row.catalyst.timing)}
                                 <span>Unconfirmed · {row.catalyst.source}</span>
                             </p>
                         ) : (
@@ -172,6 +171,7 @@ export function V9DiscoverQuickPeekDrawer({
                         )}
                     </section>
 
+                    <DiscoveryRankHistory columns={[{ symbol: row.symbol, entries: history }]} />
                     {'contenderReason' in row && (
                         <p className={styles.quickPeekMeta}>Contender note: {row.contenderReason}</p>
                     )}

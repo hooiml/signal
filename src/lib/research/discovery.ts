@@ -1,7 +1,7 @@
 import type { DiscoveryCandidate, DiscoveryCatalyst, DiscoveryContender, DiscoveryResponse, DiscoveryResult, QualityDiscoveryResult } from '../types/research-discovery';
 import { scoreDiscoveryQuality } from './discovery-quality';
 import { scoreDiscoveryCandidate } from './discovery-score';
-import { calculateCohortPerformance, calculateHistorySignals, selectDiscoveryScanComparison, snapshotForPeriod, type DiscoveryScanMetadata } from './discovery-history';
+import { calculateCohortPerformance, calculateHistorySignals, selectDiscoveryRankHistory, selectDiscoveryScanComparison, snapshotForPeriod, type DiscoveryScanMetadata } from './discovery-history';
 import { sectorForSymbol, sectorRelativeStrength } from './discovery-sectors';
 import { listDiscoverySnapshots, saveDiscoverySnapshot } from './discovery-store';
 import { classifyEarlyTrend, classifyValuation } from './discovery-opportunity';
@@ -23,6 +23,8 @@ const discoveryScanScope: DiscoveryScanMetadata['scope'] = {
 const percentChange = (current: number, prior: number | undefined): number =>
     prior === undefined || prior === 0 ? 0 : Number((((current - prior) / prior) * 100).toFixed(1));
 
+const hasMomentumBaseline = (prior: number | undefined): boolean => prior !== undefined && Number.isFinite(prior) && prior !== 0;
+
 const annualizedVolatility = (closes: readonly number[]): number => {
     const returns = closes.slice(-61).slice(1).map((close, index) => {
         const prior = closes.slice(-61)[index];
@@ -42,12 +44,16 @@ const toCandidate = (symbol: string, data: YahooResearchResult): DiscoveryCandid
     const averageVolume = data.technicals.averageVolume20 ?? 0;
     const peakRecentVolume = Math.max(...volumes.slice(-20), averageVolume);
     const dailyMoves = closes.slice(-61).slice(1).map((close, index) => Math.abs(percentChange(close, closes.slice(-61)[index])));
+    const baseline3Month = closes.at(-64);
+    const baseline6Month = closes.at(-127);
     return {
         symbol,
         name: data.name ?? symbol,
         price,
-        momentum3MonthPercent: percentChange(price, closes.at(-64)),
-        momentum6MonthPercent: percentChange(price, closes.at(-127)),
+        momentum3MonthPercent: percentChange(price, baseline3Month),
+        momentum6MonthPercent: percentChange(price, baseline6Month),
+        momentum3MonthAvailable: hasMomentumBaseline(baseline3Month),
+        momentum6MonthAvailable: hasMomentumBaseline(baseline6Month),
         distanceFromMa50Percent: percentChange(price, data.technicals.ma50),
         averageDollarVolume: Math.round(averageVolume * price),
         volumeSpikeRatio: averageVolume === 0 ? 0 : Number((peakRecentVolume / averageVolume).toFixed(1)),
@@ -72,7 +78,7 @@ const scanBatch = async (symbols: readonly string[]): Promise<readonly (Discover
             const recentBars = data.chart.points.slice(-20);
             return {
                 candidate: scoreDiscoveryCandidate(candidate),
-                coversRanking: candidate.price > 0 && data.history.closes.length >= 127
+                coversRanking: candidate.price > 0 && candidate.momentum3MonthAvailable === true && candidate.momentum6MonthAvailable === true
                     && data.technicals.averageVolume20 !== null && recentBars.length === 20
                     && recentBars.every(({ volume }) => volume !== null),
             };
@@ -238,12 +244,15 @@ export const getTrendDiscovery = async (): Promise<DiscoveryResponse> => {
     const incompleteEnrichment = new Set(enrichment.filter(({ coversRanking }) => !coversRanking).map(({ candidate }) => candidate.symbol));
     const unconfirmedCount = enriched.filter((candidate) => candidate.category === 'unconfirmed').length;
     const scannedSymbols = scanned.map(({ symbol }) => symbol);
+    const coveredCandidates = observations.filter(({ candidate, coversRanking }) => coversRanking && !incompleteEnrichment.has(candidate.symbol))
+        .map(({ candidate: { symbol, risk } }) => ({ symbol, risk, sector: sectorForSymbol(symbol) }));
     const scan: DiscoveryScanMetadata = {
         scope: discoveryScanScope,
-        coveredSymbols: observations.filter(({ candidate, coversRanking }) => coversRanking && !incompleteEnrichment.has(candidate.symbol))
-            .map(({ candidate }) => candidate.symbol),
+        coveredSymbols: coveredCandidates.map(({ symbol }) => symbol),
+        filterEvidence: coveredCandidates,
     };
     const scanComparison = selectDiscoveryScanComparison(generatedAt, scan, history);
+    const rankHistory = selectDiscoveryRankHistory(generatedAt, scan, history);
     try {
         await saveDiscoverySnapshot(generatedAt, [...candidates, ...contenders], emergingCandidates, scannedSymbols, scan);
     } catch (error) {
@@ -261,6 +270,7 @@ export const getTrendDiscovery = async (): Promise<DiscoveryResponse> => {
         performance,
         historySnapshotCount: history.length,
         scanComparison,
+        rankHistory,
         warnings: [
             scanned.length < discoveryUniverse.length ? `${discoveryUniverse.length - scanned.length} symbols were unavailable and excluded.` : null,
             unconfirmedCount > 0 ? `${unconfirmedCount} shortlisted symbols could not be confirmed with SEC fundamentals.` : null,

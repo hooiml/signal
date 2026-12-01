@@ -1,13 +1,17 @@
 import type { MarketRegion } from '../signal-config';
-import type { DiscoveryComparisonRow, DiscoveryRisk, DiscoveryScanComparison } from '../types/research-discovery';
+import type {
+    DiscoveryComparisonRow,
+    DiscoveryRankedList,
+    DiscoveryRankHistoryCoverage,
+    DiscoveryRankHistoryRow,
+    DiscoveryRankHistoryScan,
+    DiscoveryRisk,
+    DiscoveryScanComparison,
+} from '../types/research-discovery';
 
-export type StoredDiscoveryCandidate = {
-    readonly symbol: string;
-    readonly rank: number;
+export type StoredDiscoveryCandidate = DiscoveryRankHistoryRow & {
     readonly discoveryScore: number;
     readonly price: number;
-    readonly sector?: string;
-    readonly risk?: DiscoveryRisk;
 };
 
 type DiscoveryScanScope = {
@@ -19,6 +23,7 @@ type DiscoveryScanScope = {
 export type DiscoveryScanMetadata = {
     readonly scope: DiscoveryScanScope;
     readonly coveredSymbols: readonly string[];
+    readonly filterEvidence?: readonly DiscoveryRankHistoryCoverage[];
 };
 
 export type DiscoveryHistorySnapshot = {
@@ -28,9 +33,8 @@ export type DiscoveryHistorySnapshot = {
     readonly scannedSymbols?: ReadonlySet<string>;
     readonly scanScope?: DiscoveryScanScope;
     readonly coveredSymbols?: ReadonlySet<string>;
+    readonly filterEvidence?: ReadonlyMap<string, DiscoveryRankHistoryCoverage>;
 };
-
-type DiscoveryRankedList = 'candidates' | 'earlyCandidates';
 
 const rankedListMetadataKind = 'ranked-list-history';
 type UnrankedCandidate = Omit<StoredDiscoveryCandidate, 'rank'>;
@@ -38,7 +42,8 @@ type UnrankedCandidate = Omit<StoredDiscoveryCandidate, 'rank'>;
 const rankedSnapshotRows = (candidates: readonly UnrankedCandidate[]): readonly StoredDiscoveryCandidate[] =>
     candidates.map(({ symbol, discoveryScore, price, sector, risk }, index) => ({
         symbol, rank: index + 1, discoveryScore, price,
-        ...(sector !== undefined && risk !== undefined ? { sector, risk } : {}),
+        ...(sector !== undefined ? { sector } : {}),
+        ...(risk !== undefined ? { risk } : {}),
     }));
 
 export const encodeDiscoverySnapshot = (
@@ -72,6 +77,22 @@ const parseScanScope = (value: unknown): DiscoveryScanScope | undefined => {
 
 const isRisk = (value: unknown): value is DiscoveryRisk => value === 'low' || value === 'moderate' || value === 'high';
 
+const parseFilterEvidence = ({ sector, risk }: Record<string, unknown>) => ({
+    ...(typeof sector === 'string' && sector.trim() ? { sector } : {}),
+    ...(isRisk(risk) ? { risk } : {}),
+});
+
+export const parseDiscoveryRankCoverage = (value: unknown): readonly DiscoveryRankHistoryCoverage[] | undefined => {
+    if (!Array.isArray(value)) return undefined;
+    const candidates = Array.from(value, (item): DiscoveryRankHistoryCoverage | null => {
+        const candidate = objectValue(item);
+        if (!candidate || typeof candidate.symbol !== 'string' || !candidate.symbol.trim()) return null;
+        return { symbol: candidate.symbol, ...parseFilterEvidence(candidate) };
+    });
+    if (!candidates.every((candidate): candidate is DiscoveryRankHistoryCoverage => candidate !== null)) return undefined;
+    return new Set(candidates.map(({ symbol }) => symbol)).size === candidates.length ? candidates : undefined;
+};
+
 const parseSnapshotRows = (value: unknown): readonly StoredDiscoveryCandidate[] | null => {
     if (!Array.isArray(value)) return null;
     const candidates = Array.from(value, (item, index): StoredDiscoveryCandidate | null => {
@@ -82,8 +103,7 @@ const parseSnapshotRows = (value: unknown): readonly StoredDiscoveryCandidate[] 
             && typeof candidate.price === 'number' && Number.isFinite(candidate.price)
             ? {
                 symbol: candidate.symbol, rank: candidate.rank, discoveryScore: candidate.discoveryScore, price: candidate.price,
-                ...(typeof candidate.sector === 'string' && candidate.sector.trim() && isRisk(candidate.risk)
-                    ? { sector: candidate.sector, risk: candidate.risk } : {}),
+                ...parseFilterEvidence(candidate),
             }
             : null;
     });
@@ -100,6 +120,7 @@ export const parseDiscoverySnapshot = (generatedAt: string, stored: unknown): Di
     const scan = objectValue(metadata.scan);
     const scanScope = parseScanScope(scan?.scope);
     const coveredSymbols = parseSymbols(scan?.coveredSymbols);
+    const filterEvidence = parseDiscoveryRankCoverage(scan?.filterEvidence);
     return {
         generatedAt,
         candidates: parseSnapshotRows(stored.slice(0, -1)),
@@ -107,6 +128,7 @@ export const parseDiscoverySnapshot = (generatedAt: string, stored: unknown): Di
         scannedSymbols: scannedSymbols && new Set(scannedSymbols),
         scanScope,
         coveredSymbols: coveredSymbols && new Set(coveredSymbols),
+        filterEvidence: filterEvidence && new Map(filterEvidence.map((candidate) => [candidate.symbol, candidate])),
     };
 };
 
@@ -115,15 +137,59 @@ const scopesMatch = (current: DiscoveryScanScope, previous: DiscoveryScanScope |
     && current.universe.length === previous.universe.length
     && current.universe.every((symbol, index) => symbol === previous.universe[index]);
 
-const toComparisonRows = (
+const toRankHistoryRows = (
     candidates: readonly StoredDiscoveryCandidate[] | null | undefined,
     universe: ReadonlySet<string>,
     scanned: ReadonlySet<string> | undefined,
-): readonly DiscoveryComparisonRow[] | null => {
-    if (!candidates?.every((candidate): candidate is StoredDiscoveryCandidate & DiscoveryComparisonRow =>
-        candidate.sector !== undefined && candidate.risk !== undefined && universe.has(candidate.symbol)
-        && (scanned === undefined || scanned.has(candidate.symbol)))) return null;
-    return candidates.map(({ symbol, rank, sector, risk }) => ({ symbol, rank, sector, risk }));
+): readonly DiscoveryRankHistoryRow[] | null => {
+    if (!candidates?.every(({ symbol }) => universe.has(symbol) && (scanned === undefined || scanned.has(symbol)))) return null;
+    return candidates.map(({ symbol, rank, sector, risk }) => ({
+        symbol, rank,
+        ...(sector !== undefined ? { sector } : {}),
+        ...(risk !== undefined ? { risk } : {}),
+    }));
+};
+
+const requireComparisonFilters = (rows: readonly DiscoveryRankHistoryRow[] | null): readonly DiscoveryComparisonRow[] | null =>
+    rows?.every((row): row is DiscoveryComparisonRow => row.sector !== undefined && row.risk !== undefined) ? rows : null;
+
+const getSnapshotCoverage = (snapshot: DiscoveryHistorySnapshot, universe: ReadonlySet<string>) => {
+    const scanned = snapshot.scannedSymbols && [...snapshot.scannedSymbols].every((symbol) => universe.has(symbol))
+        ? snapshot.scannedSymbols : undefined;
+    const recordedCoverage = snapshot.coveredSymbols ? [...snapshot.coveredSymbols] : [];
+    const checked = recordedCoverage.every((symbol) => scanned?.has(symbol)) ? recordedCoverage : [];
+    return { scanned, checked };
+};
+
+export const recentDiscoveryRankHistory = <T extends { readonly generatedAt: string }>(
+    generatedAt: string,
+    scans: readonly T[],
+): readonly T[] => {
+    const currentTime = Date.parse(generatedAt);
+    const byTime = new Map<number, T>();
+    for (const scan of scans) {
+        const time = Date.parse(scan.generatedAt);
+        if (time < currentTime && !byTime.has(time)) byTime.set(time, scan);
+    }
+    return [...byTime.entries()].sort(([left], [right]) => right - left).slice(0, 5).map(([, scan]) => scan);
+};
+
+export const selectDiscoveryRankHistory = (
+    generatedAt: string,
+    scan: DiscoveryScanMetadata,
+    snapshots: readonly DiscoveryHistorySnapshot[],
+): readonly DiscoveryRankHistoryScan[] => {
+    const universe = new Set(scan.scope.universe);
+    return recentDiscoveryRankHistory(generatedAt, snapshots.filter((snapshot) => scopesMatch(scan.scope, snapshot.scanScope)))
+        .map((snapshot) => {
+            const { scanned, checked } = getSnapshotCoverage(snapshot, universe);
+            return {
+                generatedAt: snapshot.generatedAt,
+                candidates: toRankHistoryRows(snapshot.candidates, universe, scanned),
+                earlyCandidates: toRankHistoryRows(snapshot.earlyCandidates, universe, scanned),
+                checkedCandidates: checked.map((symbol) => snapshot.filterEvidence?.get(symbol) ?? { symbol }),
+            };
+        });
 };
 
 export const selectDiscoveryScanComparison = (
@@ -141,15 +207,12 @@ export const selectDiscoveryScanComparison = (
     if (!previous) return null;
 
     const universe = new Set(scan.scope.universe);
-    const previousScanned = previous.scannedSymbols && [...previous.scannedSymbols].every((symbol) => universe.has(symbol))
-        ? previous.scannedSymbols : undefined;
-    const recordedCoverage = previous.coveredSymbols ? [...previous.coveredSymbols] : [];
-    const previousScannedSymbols = recordedCoverage.every((symbol) => previousScanned?.has(symbol)) ? recordedCoverage : [];
+    const { scanned: previousScanned, checked: previousScannedSymbols } = getSnapshotCoverage(previous, universe);
     const currentScannedSymbols = [...new Set(scan.coveredSymbols)].filter((symbol) => universe.has(symbol));
     return {
         previousGeneratedAt: previous.generatedAt,
-        candidates: toComparisonRows(previous.candidates, universe, previousScanned),
-        earlyCandidates: toComparisonRows(previous.earlyCandidates, universe, previousScanned),
+        candidates: requireComparisonFilters(toRankHistoryRows(previous.candidates, universe, previousScanned)),
+        earlyCandidates: requireComparisonFilters(toRankHistoryRows(previous.earlyCandidates, universe, previousScanned)),
         previousScannedSymbols,
         currentScannedSymbols,
         partialCoverage: previousScannedSymbols.length !== universe.size || currentScannedSymbols.length !== universe.size,

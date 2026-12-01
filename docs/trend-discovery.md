@@ -89,6 +89,12 @@ Open **Scan changes** in Trending or Early trends to compare the current scan wi
 
 Sector, Low risk only and Hide saved apply to both scans, using each scan's recorded sector and risk and the same current set of saved stocks. Ranks keep their original positions. A filter change cannot turn a stock that is still ranked into an exit. An entry requires evidence that the previous scan covered the stock. An exit requires a known previous rank and confirmed absence in the current scan. Partial coverage withholds exits. First scans and older history without comparable metadata show an unavailable comparison.
 
+## Comparing candidates in V9
+
+In Trending or Early trends, choose **Compare candidates** when at least two stocks match the visible scan. The two selectors use the active filters and include Trending contenders only when expanded. Compare shows the original list ranks, scores, trend and quality evidence, and available earnings dates from the loaded scan. **Save** adds only the selected listing to the watchlist. **Return to scan** restores the scan position and keeps the filters. With **Hide saved** on, a newly saved stock drops out of the list on return.
+
+Quick Peek and comparison show up to five earlier UTC scan times from the 35-day Discovery history window for the same market, universe, ranking version and list. Sector and risk use the values recorded for each scan. Hide saved uses the watchlist when the detail was opened. A rank keeps its published position. **Checked but unranked** requires a usable list and evidence that the scan checked the listing under the active filters. **Outside active filters** identifies a known mismatch. **Unknown coverage** means the archive cannot establish the result. A scan with no comparable history shows no earlier dates.
+
 ## Early Trends
 
 The Early Trends view reuses the same liquid universe and risk rules but looks for controlled moves before they become extended. `Emerging` requires a positive six-month trend, price above MA200, at least 5% three-month momentum, and price from 2% below through 6% above MA50. `Confirmed` allows price up to 12% above MA50 with at least 8% three-month momentum. Moves above 35% in three months or more than 12% above MA50 are labelled `Extended` and do not enter the early list.
