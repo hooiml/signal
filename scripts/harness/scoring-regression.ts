@@ -6,6 +6,7 @@ import { getHomeSessionContext } from '../../src/lib/home-schedule';
 import { buildBreadthContext, buildFinancialConditionsContext, buildYieldCurveContext, parseFredSeriesObservation, parseMalaysiaBenchmarkPage } from '../../src/lib/market-context';
 import { getSourceIndicatorCount, shouldEnableSourceIndicator } from '../../src/lib/source-indicator';
 import { calculateMarketCalibration, getCalibrationZone, selectHistoricalValidationCases, selectSimilarScoreOutcomes } from '../../src/lib/market-calibration';
+import { getOutcomeDistribution } from '../../src/components/v8/market-v8-outcome-distribution';
 import { marketEvidenceCoverage } from '../../src/lib/market-evidence-coverage';
 import { reconstructUsMarketScores } from '../../src/lib/market-score-reconstruction';
 import { recalculateUsScoreV220 } from '../../src/lib/market-score-history';
@@ -538,6 +539,44 @@ function runMarketCalibrationTests() {
     const outcomeWithoutPlot = selectSimilarScoreOutcomes(70, malformedObservations)[0];
     assertEqual(outcomeWithoutPlot?.state, 'established', 'malformed plot data does not hide a valid current-zone outcome');
     assertEqual(outcomeWithoutPlot?.observations.length, 0, 'malformed plot observations are withheld as one inconsistent distribution');
+    assertEqual(getOutcomeDistribution(outcomeWithoutPlot), null, 'invalid detail records do not draw a distribution');
+    assertEqual(getOutcomeDistribution(insufficientOutcomes[0]), null, 'distributions retain the minimum sample gate');
+
+    const dateAt = (day: number) => new Date(Date.UTC(2026, 0, day)).toISOString().slice(0, 10);
+    const distributionCalibration = calculateMarketCalibration({
+        mode: 'standard', benchmarkSymbol: 'VOO', benchmarkName: 'Vanguard S&P 500 ETF',
+        snapshots: [
+            ...Array.from({ length: 6 }, (_, index) => ({
+                date: dateAt(index + 1), score: index % 2 === 0 ? 65 : 84, tier: 'buy' as const,
+                origin: index === 0 ? 'reconstructed' as const : 'observed' as const,
+            })),
+            { date: dateAt(7), score: 64, tier: 'neutral' },
+            { date: dateAt(8), score: 85, tier: 'strong-buy' },
+            { date: dateAt(9), score: 70, tier: 'buy', validationEligible: false },
+            { date: dateAt(14), score: 70, tier: 'buy' },
+        ],
+        prices: Array.from({ length: 40 }, (_, index) => ({ date: dateAt(index + 1), close: 100 })),
+    });
+    const [weekOutcome, monthOutcome] = selectSimilarScoreOutcomes(70, distributionCalibration);
+    const weekDistribution = getOutcomeDistribution(weekOutcome);
+    const monthDistribution = getOutcomeDistribution(monthOutcome);
+    const repeatedDate = weekDistribution!.dots[0].observation.date;
+    const otherDate = weekDistribution!.dots[1].observation.date;
+    assertEqual(getOutcomeDistribution({ ...weekOutcome, observations: weekOutcome.observations.map(row =>
+        row.date === otherDate ? { ...row, date: repeatedDate } : row) }), null, 'duplicate dates cannot stand in for distinct similar days');
+    assertEqual(weekOutcome.observations.length, 9, 'seven-day detail still includes all eligible score zones');
+    assertEqual(weekDistribution?.dots.length, 7, 'seven-day plot uses only observations inside the selected score boundaries');
+    assertEqual(monthDistribution?.dots.length, 6, 'thirty-day plot excludes the observation without a mature thirty-day outcome');
+    assertEqual(weekDistribution?.dots[0].observation.origin, 'reconstructed', 'a reconstructed day retains its provenance');
+    assertEqual(weekDistribution?.dots[0].x, 50, 'identical zero returns have a finite center position');
+    assertEqual(weekDistribution?.medianX, 50, 'the all-score median shares the return scale');
+    assertEqual(weekDistribution?.rowCount, 7, 'identical returns have individually selectable rows');
+
+    distributionCalibration.horizons[0].observations[0].score = 64;
+    const [inconsistentWeek, intactMonth] = selectSimilarScoreOutcomes(70, distributionCalibration);
+    assertEqual(inconsistentWeek.cohort?.sample_count, 7, 'a detail mismatch preserves the valid seven-day summary');
+    assertEqual(getOutcomeDistribution(inconsistentWeek), null, 'a zone count mismatch withholds only the inconsistent distribution');
+    assertEqual(getOutcomeDistribution(intactMonth)?.dots.length, 6, 'an inconsistent week leaves the thirty-day plot usable');
 
     const validationCases = calculateMarketCalibration({
         mode: 'standard', benchmarkSymbol: 'VOO', benchmarkName: 'Vanguard S&P 500 ETF',

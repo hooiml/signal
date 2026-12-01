@@ -473,7 +473,7 @@ try {
             await historyPage.getByRole('heading', { name: /Reading on 11 Sept? 2026/ }).waitFor();
             assert.equal(await historyPage.getByTestId('connected-score').innerText(), '54');
             await score.getByRole('button', { name: 'As recorded', exact: true }).waitFor({ state: 'hidden' });
-            await historyPage.getByRole('button', { name: 'Return to current ↗' }).click();
+            await historyPage.getByRole('button', { name: /Return to latest/ }).click();
             await historyPage.getByRole('checkbox', { name: 'Include social in score', exact: true }).check();
             await historyPage.waitForURL(url => url.searchParams.get('enableSocial') === 'true');
             await slider.waitFor({ state: 'visible' });

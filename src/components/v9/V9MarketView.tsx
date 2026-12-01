@@ -86,20 +86,7 @@ export function V9MarketView({
         return () => controller.abort();
     }, [currentInternals, market]);
 
-    return <>
-        {compareOpen && usSlot && mySlot && (
-            <V9MarketCompareStrip
-                market={market}
-                mode={mode}
-                social={social}
-                usSlot={usSlot}
-                mySlot={mySlot}
-                onSelectMarket={next => { onMarketChange(next); }}
-                onSelectMode={next => { onModeChange(next); }}
-                onClose={() => setCompareOpen(false)}
-            />
-        )}
-        <EmbeddedMarketView
+    return <EmbeddedMarketView
         config={{ market, mode, enableSocial: social }}
         signal={signal}
         savedPulse={savedPulse}
@@ -143,7 +130,11 @@ export function V9MarketView({
                 loading={internalsLoading}
             />
         )}
-        renderToolbar={(advanced, toggleAdvanced) => (
+        renderToolbar={(advanced, toggleAdvanced, rewound) => (<>
+            {!rewound && compareOpen && usSlot && mySlot && <V9MarketCompareStrip
+                market={market} mode={mode} social={social} usSlot={usSlot} mySlot={mySlot}
+                onSelectMarket={onMarketChange} onSelectMode={onModeChange} onClose={() => setCompareOpen(false)}
+            />}
             <div className={styles.marketToolbar}>
                 <div className={styles.marketControlGroup}>
                     <V9SegmentedPill
@@ -172,17 +163,17 @@ export function V9MarketView({
                             </span>
                             <span className={styles.v9LiquidLabel}>{market === 'MY' ? 'Include news in score' : 'Include social in score'}</span>
                         </label>
-                        {social && !loading && signal && (market === 'US' ? !signal.components.social : !signal.components.news) && (
+                        {!rewound && social && !loading && signal && (market === 'US' ? !signal.components.social : !signal.components.news) && (
                             <span className={styles.v9MissingToolbarPill}>unavailable</span>
                         )}
                     </span>
                     <details>
                         <summary>About these settings</summary>
                         <p>{mode === 'standard' ? 'Momentum reads higher scores as stronger trend confirmation.' : 'Contrarian reads higher scores as crowding risk and lower scores as potential opportunity.'}</p>
-                        <p>{marketSourceToggleStatus(market, social, signal, loading, error)}</p>
+                        {!rewound && <p>{marketSourceToggleStatus(market, social, signal, loading, error)}</p>}
                     </details>
                 </div>
-                <div className={styles.marketControlGroup}>
+                {!rewound && <div className={styles.marketControlGroup}>
                     {usSlot && mySlot && (
                         <button
                             type="button"
@@ -198,9 +189,8 @@ export function V9MarketView({
                     <button type="button" className={styles.ghostBtn} onClick={onReload} disabled={loading}>
                         {loading ? 'Refreshing…' : 'Reload data'}
                     </button>
-                </div>
+                </div>}
             </div>
-        )}
-    />
-    </>;
+        </>)}
+    />;
 }

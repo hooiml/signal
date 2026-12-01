@@ -37,6 +37,7 @@ const { marketEvidenceCoverage } = load('src/lib/market-evidence-coverage.ts');
 const { getMarketReplaySnapshot } = load('src/lib/market-replay.ts');
 const { parseMarketReplaySnapshot } = load('src/lib/types/market-replay.ts');
 const { parseCboePutCallRatio, parseNaaimExposure } = load('src/lib/market-indicators.ts');
+const { getScoreHistoryInflections, scoreHistoryTurningPoint } = load('src/lib/market-history-turning-points.ts');
 const observed = '2026-10-20T20:00:00.000Z';
 const earlier = '2026-10-19T20:00:00.000Z';
 const later = '2026-10-21T20:00:00.000Z';
@@ -300,4 +301,51 @@ for (const [record, expectedBasis] of [[repeatedProvider.snapshot, 'observed'], 
     }
 }
 
-console.log('Market provenance regression passed: provider dates through real orchestration, same/new/revised/undated observations, legacy clock normalization, unchanged scoring, snapshot/replay preservation and comparable chart units.');
+const point = (day, value, options) => ({ date: `2026-10-${day}`, value, origin: 'observed', ...options });
+const scorePoints = [
+    point(10, 48), point(11, 67), point(12, 41), point(13, 67),
+    point(15, 7), point(16, 97, { origin: 'reconstructed' }), point(17, 36, { modelVersion: '2.0.0' }),
+    point(18, 6, { modelVersion: '2.1.0' }), point(19, 85, { modelVersion: '2.2.0' }),
+];
+assert.deepEqual(getScoreHistoryInflections(scorePoints).map(({ current: { date }, scoreDelta }) => [date, scoreDelta]), [
+    ['2026-10-13', 26], ['2026-10-12', -26],
+], 'Rank the two largest UTC daily moves and exclude gaps, backfills and model breaks.');
+const [rally] = getScoreHistoryInflections(scorePoints);
+const config = { market: 'US', mode: 'standard', enableSocial: false };
+const [archiveInput] = replay.components;
+const input = (key, score, weight, properties = {}) => ({ ...archiveInput, key, displayName: key, score, weight, ...properties });
+const beforeInputs = [
+    input('Volatility', 40, 0.5), input('Options', 80, 0.2),
+    input('Proxy', 10, 0.2), input('Unknown reading', 0, 0.5, { rawValue: null }),
+];
+const afterInputs = [
+    input('Options', 20, 0.2), input('Volatility', 80, 0.5),
+    input('Proxy', 100, 0.6, { unit: 'scaled model points' }), input('Unknown reading', 100, 0.5),
+    input('New input', 100, 0.5),
+];
+const withPoint = ({ date, value }, components) => ({
+    ...replay,
+    summary: { ...replay.summary, date, score: value },
+    metadata: { scoring_model_version: '2.2.0', my_news_eligibility_version: 1 },
+    components,
+});
+const turningBefore = withPoint(rally.previous, beforeInputs);
+const turningAfter = withPoint(rally.current, afterInputs);
+const annotate = (before, after, settings = config) => scoreHistoryTurningPoint(rally, {
+    [rally.previous.date]: before,
+    [rally.current.date]: after,
+}, settings);
+assert.deepEqual(annotate(turningBefore, turningAfter), {
+    date: '2026-10-13', previousDate: '2026-10-12', scoreDelta: 26, driverName: 'Volatility', driverDelta: 20,
+}, 'Use only comparable observations in the move direction and preserve their archived score × weight delta.');
+assert.equal(annotate(turningBefore, undefined), null);
+assert.equal(annotate(turningBefore, { ...turningAfter, metadata: {} }), null, 'Unknown version prevents attribution.');
+assert.equal(annotate(turningBefore, { ...turningAfter, summary: { ...turningAfter.summary, date: rally.previous.date } }), null);
+assert.equal(annotate(turningBefore, { ...turningAfter, summary: { ...turningAfter.summary, score: 68 } }), null);
+assert.equal(annotate(turningBefore, { ...turningAfter, summary: { ...turningAfter.summary, origin: 'reconstructed', hasFullEvidence: false } }), null);
+assert.equal(annotate(turningBefore, { ...turningAfter, components: afterInputs.filter(component => component.key !== 'Volatility') }), null,
+    'Opposing contributions, absent readings and incompatible units do not explain a rise.');
+assert.equal(annotate(turningBefore, { ...turningAfter, metadata: { ...turningAfter.metadata, my_news_eligibility_version: 2 } }, { ...config, market: 'MY', enableSocial: true }), null,
+    'Changed news eligibility prevents a MY callout when news is scored.');
+
+console.log('Market provenance regression passed: provider dates through real orchestration, same/new/revised/undated observations, legacy clock normalization, unchanged scoring, comparable archive units and turning-point contributions.');

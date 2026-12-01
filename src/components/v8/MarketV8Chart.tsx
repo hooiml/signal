@@ -128,8 +128,9 @@ function historyPointLabel(point: Point, view: ScoreHistoryView) {
         : `${source} · ${point.modelVersion ? `Model v${point.modelVersion}` : 'Model version unknown'}`;
 }
 
-export function MarketChart({ points, selectedDate, onSelect, raw = false, name = 'Market condition score', sourced = false, replayAvailable = true, compactLegend = false, historyView, dateLabels, benchmarkOverlay, enableTrend = false, trendWindowDays = 14 }: {
+export function MarketChart({ points, selectedDate, onSelect, onRewind, turningDates, raw = false, name = 'Market condition score', sourced = false, replayAvailable = true, compactLegend = false, historyView, dateLabels, benchmarkOverlay, enableTrend = false, trendWindowDays = 14 }: {
     points: Point[]; selectedDate?: string; onSelect?: (point: Point) => void; raw?: boolean; name?: string;
+    onRewind?: (point: Point) => void; turningDates?: readonly string[];
     sourced?: boolean; replayAvailable?: boolean; compactLegend?: boolean; historyView?: ScoreHistoryView;
     dateLabels?: readonly [string, string, string]; benchmarkOverlay?: BenchmarkOverlaySeries; enableTrend?: boolean; trendWindowDays?: number;
 }) {
@@ -320,7 +321,13 @@ export function MarketChart({ points, selectedDate, onSelect, raw = false, name 
                             setHoverIndex(null);
                             const next = event.key === 'Home' ? 0 : event.key === 'End' ? points.length - 1 : Math.max(0, Math.min(points.length - 1, committed + (event.key === 'ArrowRight' ? 1 : -1)));
                             setCursor(next); if (sourced) onSelect(points[next]);
-                        } else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(points[at]); }
+                        } else if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            if (onRewind) {
+                                setHoverIndex(null);
+                                onRewind(points[committed]);
+                            } else onSelect(points[at]);
+                        }
                     }}
                     onPointerMove={event => {
                         if (event.pointerType === 'mouse' && onSelect) setHoverIndex(nearestIndex(event.clientX, event.currentTarget));
@@ -330,7 +337,7 @@ export function MarketChart({ points, selectedDate, onSelect, raw = false, name 
                         if (!onSelect) return;
                         const nearest = nearestIndex(event.clientX, event.currentTarget);
                         setHoverIndex(null);
-                        setCursor(nearest); onSelect(points[nearest]);
+                        setCursor(nearest); (onRewind ?? onSelect)(points[nearest]);
                     }}>
                     <defs>
                         <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
@@ -362,6 +369,11 @@ export function MarketChart({ points, selectedDate, onSelect, raw = false, name 
                             const segD = connected ? segmentByIndex.get(index) : undefined;
                             return (
                                 <g key={point.date} data-origin={point.origin ?? 'unavailable'}>
+                                    {turningDates?.includes(point.date) && <circle
+                                        data-turning-date={point.date} cx={location.x} cy={location.y} r={4}
+                                        fill="var(--surface)" stroke={accentStroke} strokeWidth={2}
+                                        vectorEffect="non-scaling-stroke"
+                                    />}
                                     {segD && (
                                         <path
                                             d={segD}
@@ -455,6 +467,6 @@ export function MarketChart({ points, selectedDate, onSelect, raw = false, name 
             {overlayData && <div className={styles.axisRight} data-testid="benchmark-overlay-axis" aria-hidden="true">{overlayData.ticks.map((tick, index) => <span key={index}>{tick}</span>)}</div>}
         </div>
         <div className={overlayData ? `${styles.chartDates} ${styles.chartDatesWithRight}` : styles.chartDates}><span>{fullDate(firstDate)}</span><span>{fullDate(middleDate)}</span><span>{fullDate(lastDate)}</span></div>
-        {onSelect && <span className={styles.chartHint}>{historyView === 'recalculated' ? 'Hover, click or use arrow keys to inspect a recalculated score.' : sourced ? replayAvailable ? 'Hover, click or use arrow keys to preview. Use Open historical snapshot to enter replay.' : 'Hover, click or use arrow keys to inspect a stored score.' : 'Select a date to investigate · keyboard: ← → then Enter'}</span>}
+        {onSelect && <span className={styles.chartHint}>{onRewind ? 'Hover or use the arrow keys to inspect a date. Click or press Enter to rewind.' : historyView === 'recalculated' ? 'Hover, click or use arrow keys to inspect a recalculated score.' : sourced ? replayAvailable ? 'Hover, click or use arrow keys to preview. Use Open historical snapshot to enter replay.' : 'Hover, click or use arrow keys to inspect a stored score.' : 'Select a date to investigate · keyboard: ← → then Enter'}</span>}
     </div>;
 }

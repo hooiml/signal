@@ -51,7 +51,7 @@ function payload(mode, variant = 'offset') {
         score: item.score, weight: item.weight, raw_value: item.value, last_updated: item.last_updated,
         timestamp_basis: item.metadata.timestamp_basis, retrieved_at: item.metadata.retrieved_at, unit: item.metadata.unit }));
     const previous = current.map(item => ({ ...item, retrieved_at: '2026-10-19T15:02:00Z',
-        ...(item.key === 'vix' && variant === 'offset' ? { score: 50, weight: .49 } : {}),
+        ...(item.key === 'vix' && variant === 'offset' ? { score: item.score / 2, weight: item.weight * 2 } : {}),
         ...(item.key === 'put_call' ? { last_updated: '2026-10-19T10:00:00Z' } : {}),
         ...(item.key === 'aaii' ? { last_updated: '2026-10-19' } : {}),
     }));
@@ -183,7 +183,7 @@ try {
         const surveyReading = await accounting.locator('details details').filter({ hasText: 'AAII' }).innerText();
         assert.match(surveyReading, /Observed 20 Oct 2026/);
         assert.doesNotMatch(surveyReading, /00:00:00/, 'A date-only report must not imply midnight precision.');
-        assert.match(await accounting.innerText(), /9\.80 points/);
+        assert.ok((await accounting.innerText()).includes(`${Math.abs(vix.score_effect).toFixed(2)} points`));
         await geometry(page, width, 'accounting-and-leading-evidence');
         await accounting.screenshot({ path: `${output}/accounting-${width}.png` });
         await hero.screenshot({ path: `${output}/leading-evidence-${width}.png` });
