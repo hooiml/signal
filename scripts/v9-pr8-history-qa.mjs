@@ -1,0 +1,248 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import ts from 'typescript';
+import { chromium } from 'playwright';
+import { marketRequestFixture } from './harness/market-request-fixture.mjs';
+
+const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000';
+assert.ok(['127.0.0.1', 'localhost'].includes(new URL(base).hostname));
+const output = '.tmp/v9-pr8-qa';
+await mkdir(output, { recursive: true });
+const modules = new Map();
+function load(file) {
+    const absolute = path.resolve(file);
+    if (modules.has(absolute)) return modules.get(absolute).exports;
+    const mod = { exports: {} }; modules.set(absolute, mod);
+    const require = id => load(`${id.startsWith('@/') ? path.resolve('src', id.slice(2)) : path.resolve(path.dirname(absolute), id)}.ts`);
+    const code = ts.transpileModule(readFileSync(absolute, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+    new Function('require', 'module', 'exports', code)(require, mod, mod.exports);
+    return mod.exports;
+}
+const { calculateMarketCalibration } = load('src/lib/market-calibration.ts');
+const snapshots = Array.from({ length: 7 }, (_, i) => ({ date: `2026-07-0${i + 1}`, score: i === 6 ? 75 : 50, tier: 'neutral', origin: i % 2 ? 'reconstructed' : 'observed' }));
+const prices = Array.from({ length: 70 }, (_, i) => ({ date: new Date(Date.UTC(2026, 6, i + 1)).toISOString().slice(0, 10), close: 100 + Math.sin(i / 3) * 5 + i / 10 }));
+const calibration = calculateMarketCalibration({ snapshots, prices, mode: 'standard', benchmarkSymbol: 'VOO', benchmarkName: 'VOO', generatedAt: '2026-09-12T20:00:00Z' });
+const fixture = marketRequestFixture();
+const seeds = {};
+for (const market of ['US', 'MY']) for (const mode of ['standard', 'contrarian']) for (const social of ['true', 'false']) {
+    seeds[`${market}:${mode}:${social}`] = await (await fixture.route.GET(fixture.request(`market=${market}&mode=${mode}&enableSocial=${social}`))).json();
+}
+const history = [
+    ['2026-09-08', 45, 'reconstructed'],
+    ['2026-09-09', 40, 'observed'],
+    ['2026-09-10', 60, 'observed'],
+    ['2026-09-11', 48, 'observed'],
+    ['2026-09-12', 50, 'observed'],
+];
+const signal = seeds['US:standard:false'].data;
+signal.composite_score = 50;
+signal.metadata.historical_validation = calibration;
+signal.metadata.score_history = history.map(([date, score, origin]) => ({ date, score, origin, model_version: '2.2.0', tier: 'neutral' }));
+signal.metadata.score_delta = { snapshot_date: '2026-09-12', previous_date: '2026-09-11', previous_score: 48, delta: 2, label: 'Previous day' };
+const summary = ([date, score, origin]) => ({ date, score, tier: 'neutral', origin, coverageNote: null, hasFullEvidence: origin === 'observed', updatedAt: `${date}T20:00:00Z` });
+const detail = row => ({ summary: summary(row), confidenceLevel: 'normal', agreementPercent: 60, majoritySignal: 'NEUTRAL', components: [{ key: 'vix', displayName: 'VIX', rawValue: row[1], score: row[1], weight: 1, signal: 'neutral', lastUpdated: `${row[0]}T19:00:00Z`, timestampBasis: 'observed', unit: 'points' }], scoreDrivers: [], indexTrend: [], signalQuality: {}, interpretationContext: {}, metadata: { scoring_model_version: '2.2.0' } });
+const report = { base, checks: [], failures: [], errors: [], requests: [] };
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
+async function scenario(name, fn) {
+    try { await fn(); report.checks.push(name); console.log(`PASS ${name}`); }
+    catch (error) { report.failures.push({ name, error: error.stack }); console.error(`FAIL ${name}: ${error.message}`); }
+}
+async function setup(width, theme, options = {}) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const page = await context.newPage(); page.setDefaultTimeout(12000);
+    page.on('pageerror', error => report.errors.push(error.message));
+    page.on('console', message => {
+        if (message.type() !== 'error') return;
+        const location = message.location().url;
+        const expectedFailure = location.includes('/api/signals/replay') && (
+            (options.failDate && location.includes(`date=${options.failDate}`) && message.text().includes('404'))
+            || (options.outage && location.includes('date=') && message.text().includes('503'))
+        );
+        if (!expectedFailure) report.errors.push(`${message.text()} ${location}`);
+    });
+    page.on('requestfailed', request => { if (!request.failure()?.errorText.includes('ERR_ABORTED')) report.errors.push(`${request.url()}: ${request.failure()?.errorText}`); });
+    await context.route('**/*', async route => {
+        const req = route.request(), url = new URL(req.url());
+        if (url.origin !== new URL(base).origin) return route.abort();
+        if (!url.pathname.startsWith('/api/')) return route.continue();
+        if (url.pathname === '/api/signals/v2') {
+            const key = `${url.searchParams.get('market') || 'US'}:${url.searchParams.get('mode') || 'standard'}:${url.searchParams.get('enableSocial') || 'true'}`;
+            const payload = structuredClone(seeds[key]);
+            if (options.mismatch && key === 'US:standard:false') payload.data.metadata.historical_validation.horizons[0].observations[0].score = 75;
+            return route.fulfill({ json: payload });
+        }
+        if (url.pathname === '/api/signals/replay') {
+            const params = url.searchParams;
+            report.requests.push({ replay: Object.fromEntries(params) });
+            const date = params.get('date');
+            if (!date) return route.fulfill({ json: { success: true, data: { market: params.get('market'), mode: params.get('mode'), enableSocial: params.get('enableSocial') === 'true', summaries: history.map(summary) } } });
+            const row = history.find(item => item[0] === date);
+            if (date === options.delayedDate) await options.delay;
+            if (options.outage?.active) return route.fulfill({ status: 503, json: { success: false, error: 'Fixture archive outage.' } });
+            if (!row || row[2] !== 'observed' || date === options.failDate) return route.fulfill({ status: 404, json: { success: false, error: 'Fixture snapshot unavailable.' } });
+            const result = detail(row);
+            if (date === options.wrongDate) result.summary.date = '2026-09-01';
+            return route.fulfill({ json: { success: true, data: result } });
+        }
+        if (url.pathname === '/api/owner/session') return route.fulfill({ json: { success: true, data: { configured: false, unlocked: false } } });
+        if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: [], archivedSymbols: [] } });
+        if (url.pathname === '/api/signals/internals') return route.fulfill({ json: { success: true, data: { market: url.searchParams.get('market'), available: false, updatedAt: null, items: [] } } });
+        if (req.method() !== 'GET') report.failures.push({ name: 'unexpected mutation', error: `${req.method()} ${url.pathname}` });
+        return route.fulfill({ status: 200, json: { success: false, error: 'Not included in fixture.' } });
+    });
+    await page.goto(`${base}/v9?view=market&market=US&mode=standard&enableSocial=false`, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('region', { name: 'Market score and history' }).waitFor();
+    return { context, page };
+}
+
+try {
+    for (const [width, theme] of [[1280, 'light'], [768, 'dark'], [375, 'light'], [375, 'dark']]) {
+        const { context, page } = await setup(width, theme);
+        await scenario(`distribution and history ${width} ${theme}`, async () => {
+            const outcomes = page.getByTestId('similar-score-outcomes');
+            if (!await outcomes.isVisible()) await page.getByText('Historical outcomes', { exact: true }).first().click();
+            for (const days of [7, 30]) {
+                const plot = page.getByTestId(`historical-return-distribution-${days}`);
+                await plot.waitFor();
+                const dots = plot.locator('[data-outcome-dot]');
+                assert.equal(await dots.count(), 6);
+                assert.equal(await plot.locator('[data-all-score-median]').count(), 1);
+                assert.match(await dots.first().getAttribute('aria-label'), /2026.*%.*score/i);
+                await dots.last().click();
+                assert.match(await plot.locator('[data-outcome-readout]').innerText(), /2026.*%/);
+                await dots.last().press('Home');
+                assert.match(await plot.locator('[data-outcome-readout]').innerText(), /2026.*%/);
+            }
+            const score = page.getByRole('region', { name: 'Market score and history' });
+            const recorded = score.getByRole('button', { name: 'As recorded', exact: true });
+            if (await recorded.count() === 0) await score.locator('summary[aria-label="Score model details"]').click();
+            await recorded.click();
+            await page.getByTestId('score-history-turning-points').waitFor();
+            assert.equal(await page.getByTestId('score-history-turning-point').count(), 2);
+            await score.getByRole('button', { name: '6M', exact: true }).click();
+            assert.equal(await page.getByTestId('score-history-turning-point').count(), 0);
+            await score.getByRole('button', { name: '1M', exact: true }).click();
+            await page.getByTestId('score-history-turning-points').waitFor();
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
+            await score.screenshot({ path: `${output}/history-${width}-${theme}.png` });
+            await outcomes.screenshot({ path: `${output}/outcomes-${width}-${theme}.png` });
+        });
+        await context.close();
+    }
+    const { context, page } = await setup(1280, 'light', { failDate: '2026-09-11' });
+    await scenario('keyboard rewind and score-only fallback', async () => {
+        const score = page.getByRole('region', { name: 'Market score and history' });
+        await score.locator('summary[aria-label="Score model details"]').click();
+        await score.getByRole('button', { name: 'As recorded', exact: true }).click();
+        const slider = score.getByRole('slider', { name: 'Market condition score' });
+        await slider.press('End');
+        await slider.press('ArrowLeft');
+        await slider.press('Enter');
+        await page.getByRole('region', { name: 'Historical snapshot' }).waitFor();
+        await page.getByText('Historical indicator records unavailable').waitFor();
+        assert.equal(await page.getByRole('region', { name: 'Explore indicators' }).count(), 0);
+        await page.getByRole('button', { name: /Return to latest/ }).click();
+        await page.getByRole('region', { name: 'Explore indicators' }).waitFor();
+    });
+    await context.close();
+    const happy = await setup(1280, 'light');
+    await scenario('one-click rewind shows the matching archived component', async () => {
+        const score = happy.page.getByRole('region', { name: 'Market score and history' });
+        const compare = happy.page.getByRole('button', { name: 'Compare', exact: true });
+        const comparisonHeading = happy.page.getByRole('heading', { name: 'Compare readings' });
+        await compare.click();
+        await comparisonHeading.waitFor();
+        await score.locator('summary[aria-label="Score model details"]').click();
+        await score.getByRole('button', { name: 'As recorded', exact: true }).click();
+        const slider = score.getByRole('slider', { name: 'Market condition score' });
+        const box = await slider.boundingBox();
+        await slider.click({ position: { x: box.width * 0.5, y: box.height * 0.5 } });
+        await happy.page.getByRole('heading', { name: /Reading on 10 Sept? 2026/ }).waitFor();
+        const evidence = happy.page.getByRole('region', { name: 'Archived indicator evidence' });
+        await evidence.getByText('Raw 60 points').waitFor();
+        assert.equal(await compare.count(), 0);
+        assert.equal(await comparisonHeading.count(), 0);
+        await score.getByRole('button', { name: '1M', exact: true }).click();
+        await happy.page.getByRole('heading', { name: /Reading on 10 Sept? 2026/ }).waitFor();
+        await evidence.getByText('Raw 60 points').waitFor();
+        assert.equal(await happy.page.getByRole('region', { name: 'Explore indicators' }).count(), 0);
+        assert.ok(report.requests.some(item => item.replay?.date === '2026-09-10' && item.replay.market === 'US' && item.replay.mode === 'standard' && item.replay.enableSocial === 'false'));
+        await happy.page.getByRole('button', { name: /Return to latest/ }).click();
+        await compare.waitFor();
+        await comparisonHeading.waitFor();
+        await happy.page.getByRole('region', { name: 'Explore indicators' }).waitFor();
+        await happy.page.getByTestId('score-history-turning-point').first().click();
+        await happy.page.getByRole('region', { name: 'Historical snapshot' }).waitFor();
+        await happy.page.getByRole('button', { name: /Return to latest/ }).click();
+        await slider.press('Home');
+        await slider.press('Enter');
+        await happy.page.getByRole('heading', { name: /Reading on 8 Sept? 2026/ }).waitFor();
+        await happy.page.getByText('Historical indicator records unavailable').waitFor();
+        assert.equal(report.requests.filter(item => item.replay?.date === '2026-09-08').length, 0);
+    });
+    await happy.context.close();
+    let release;
+    const delay = new Promise(resolve => { release = resolve; });
+    const slow = await setup(1280, 'light', { delayedDate: '2026-09-10', delay });
+    await scenario('configuration change discards a delayed snapshot', async () => {
+        const score = slow.page.getByRole('region', { name: 'Market score and history' });
+        await score.locator('summary[aria-label="Score model details"]').click();
+        await score.getByRole('button', { name: 'As recorded', exact: true }).click();
+        const slider = score.getByRole('slider', { name: 'Market condition score' });
+        await slider.press('Home');
+        await slider.press('ArrowRight');
+        await slider.press('ArrowRight');
+        await slider.press('Enter');
+        await slow.page.getByRole('heading', { name: /Reading on 10 Sept? 2026/ }).waitFor();
+        await slow.page.getByRole('button', { name: 'Malaysia · Bursa', exact: true }).click();
+        await slow.page.waitForURL(url => url.searchParams.get('market') === 'MY');
+        release();
+        await slow.page.getByRole('region', { name: 'Explore indicators' }).waitFor();
+        assert.equal(await slow.page.getByRole('heading', { name: /Reading on 10 Sept? 2026/ }).count(), 0);
+        assert.equal(await slow.page.getByText('Raw 60 points').count(), 0);
+    });
+    release();
+    await slow.context.close();
+    const wrong = await setup(1280, 'light', { wrongDate: '2026-09-10' });
+    await scenario('wrong-date archive is rejected', async () => {
+        const score = wrong.page.getByRole('region', { name: 'Market score and history' });
+        await score.locator('summary[aria-label="Score model details"]').click();
+        await score.getByRole('button', { name: 'As recorded', exact: true }).click();
+        const slider = score.getByRole('slider', { name: 'Market condition score' });
+        await slider.press('Home');
+        await slider.press('ArrowRight');
+        await slider.press('ArrowRight');
+        await slider.press('Enter');
+        await wrong.page.getByRole('heading', { name: /Reading on 10 Sept? 2026/ }).waitFor();
+        await wrong.page.getByText('Historical indicator records unavailable').waitFor();
+        assert.equal(await wrong.page.getByText('Raw 60 points').count(), 0);
+    });
+    await wrong.context.close();
+    const outage = { active: true };
+    const retry = await setup(1280, 'light', { outage });
+    await scenario('turning-point archive outage can be retried', async () => {
+        const score = retry.page.getByRole('region', { name: 'Market score and history' });
+        await score.locator('summary[aria-label="Score model details"]').click();
+        await score.getByRole('button', { name: 'As recorded', exact: true }).click();
+        await retry.page.getByTestId('score-history-turning-points-status').waitFor();
+        assert.equal(await retry.page.getByTestId('score-history-turning-point').count(), 0);
+        outage.active = false;
+        await retry.page.getByTestId('score-history-turning-points-retry').click();
+        await retry.page.getByTestId('score-history-turning-point').first().waitFor();
+        assert.equal(await retry.page.getByTestId('score-history-turning-points-status').count(), 0);
+    });
+    await retry.context.close();
+    const mismatch = await setup(1280, 'light', { mismatch: true });
+    await scenario('inconsistent distribution is withheld', async () => {
+        await mismatch.page.getByText('Historical return distribution unavailable.').first().waitFor();
+        assert.equal(await mismatch.page.getByTestId('historical-return-distribution-7').count(), 0);
+        await mismatch.page.getByTestId('historical-return-distribution-30').waitFor();
+    });
+    await mismatch.context.close();
+} finally {
+    await browser.close();
+    await writeFile(`${output}/report.json`, JSON.stringify(report, null, 2));
+}
+if (report.failures.length || report.errors.length) process.exitCode = 1;

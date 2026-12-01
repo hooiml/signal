@@ -35,6 +35,17 @@ and the dividend, FX and advisory policy views under Manage portfolio. Run
 `node scripts/v9-pr1-quotes-qa.mjs` on the same build for the existing Portfolio
 and Watchlist quote contracts.
 
+For PR-8 Market Pulse history, run the full harness, lint, production build and
+post-build typecheck. Run `node scripts/v9-pr8-history-qa.mjs`,
+`node scripts/v9-workspace-qa.mjs` and `node scripts/v9-enhancements-qa.mjs`
+against the same local production server via `SIGNAL_QA_URL`. The PR-8 fixtures
+exercise both return strips, the all-score median, archived turning-point
+contributions and inline rewind across chart ranges and screen sizes. Check
+score-only dates, selection changes during a replay request, and return to the
+latest evidence. Captures and the request report are under `.tmp/v9-pr8-qa/`.
+These checks use historical fixtures. Prospective registration requires the
+separate [v2.2.0 approval and feasibility evidence](FORWARD_VALIDATION_V220.md#feasibility-and-registration-gate).
+
 For V9 Market Pulse freshness, run `npm run test:scoring`, `npm run test:social-sentiment`,
 the full harness, and `node scripts/harness/market-score-anatomy-regression.mjs`.
 The fixture checks cover the scored 24-hour window, missing publication times, older

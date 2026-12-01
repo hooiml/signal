@@ -11,7 +11,7 @@ import { V8Settings } from './V8Settings';
 import { V8CommandPalette } from './V8CommandPalette';
 import { V8FirstVisit } from './V8FirstVisit';
 import { readSignalConfig, type SignalConfig } from '@/lib/signal-config';
-import { readData as read, readPolicies } from './read-data';
+import { readData as read, ReadFailure, readPolicies } from './read-data';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import { getLivePulseSnapshot, isCompletePulse } from '@/lib/v9-live-market-pulse';
@@ -26,6 +26,8 @@ import { MarketIndicatorEvidence, type IndicatorSeriesPoint } from './MarketIndi
 import layout from './market-v8-connected.module.css';
 import { MarketV8Exposure, type MarketExposureWorkspace } from './MarketV8Exposure';
 import { MarketV8Outcomes } from './MarketV8Outcomes';
+import { MarketSnapshotEvidence } from './MarketSnapshotEvidence';
+import { ScoreHistoryTurningPointCallouts, useScoreHistoryTurningPoints } from './ScoreHistoryTurningPoints';
 import { MarketMobileSection } from './MarketMobileSection';
 import { marketEvidenceCoverage, marketEvidenceDay } from '@/lib/market-evidence-coverage';
 import { buildMarketBrief } from '@/lib/market-brief';
@@ -59,6 +61,12 @@ const RANGE_MONTHS: Readonly<Record<string, number>> = {
 };
 const V9_CHART_RANGES = ['1M', '3M', '6M', '1Y', '3Y', '5Y', 'All'] as const;
 const V8_CHART_RANGES = ['1M', '3M', 'All'] as const;
+function historyCutoff(latest: string | undefined, range: string) {
+    const months = RANGE_MONTHS[range];
+    if (!months || !latest) return -Infinity;
+    const cutoff = new Date(`${latest}T00:00:00Z`);
+    return cutoff.setUTCMonth(cutoff.getUTCMonth() - months);
+}
 // V9's trend is a display-only trailing average, sized for the selected calendar range.
 // Keep the raw scores available through the presentation toggle and point inspection.
 const V9_TREND_WINDOW_DAYS: Readonly<Record<string, number>> = {
@@ -82,7 +90,7 @@ type EmbeddedMarket = {
     exposureWorkspace?: MarketExposureWorkspace;
     todayPanel: ReactNode;
     onReload: () => void;
-    renderToolbar: (advanced: boolean, toggleAdvanced: () => void) => ReactNode;
+    renderToolbar: (advanced: boolean, toggleAdvanced: () => void, rewound: boolean) => ReactNode;
     renderSavedSummaryRail?: (pulse: SavedMarketPulse, loading: boolean) => ReactNode;
     renderSummaryRail?: (args: {
         readonly signal: MarketSignal;
@@ -153,6 +161,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
     const [social, setSocial] = useState(initialConfig.enableSocial);
     const [revision, setRevision] = useState(0);
     const [archiveRevision, setArchiveRevision] = useState(0);
+    const [replayRevision, setReplayRevision] = useState(0);
     const [tabState, setTabState] = useState<MarketTab>('What changed');
     const [standaloneInvestigationOpen, setStandaloneInvestigationOpen] = useState(false);
     const requestedInvestigation = params.get('investigation');
@@ -163,6 +172,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
     const [historical, setHistorical] = useState<Point | null>(null);
     const [currentPoint, setCurrentPoint] = useState<Point | null>(null);
     const [replayPoint, setReplayPoint] = useState<Point | null>(null);
+    const chartPanel = useRef<HTMLElement>(null);
     const [range, setRange] = useState('3M');
     const [showBenchmarkOverlay, setShowBenchmarkOverlay] = useState(true);
     const [benchmarkState, setBenchmarkState] = useState<{
@@ -318,20 +328,31 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
         const controller = new AbortController();
         const date = historical.date;
         const cached = archiveData?.snapshots[date];
-        setReplay({ date, snapshot: cached ?? null, loading: !cached, error: '' });
-        if (!cached) void (async () => {
+        const scoreOnly = (isEmbedded ? historical.origin !== 'observed' : historical.origin === 'reconstructed')
+            || archiveData?.summaries.some(row => row.date === date && !row.hasFullEvidence);
+        if (scoreOnly) {
+            setReplay({ date, snapshot: null, loading: false, error: '' });
+            return;
+        }
+        setReplay({ date, snapshot: null, loading: true, error: '' });
+        void (async () => {
             try {
-                const snapshot = parseMarketReplaySnapshot(await read(`/api/signals/replay?${query}&date=${date}`, controller.signal, readPolicies.archive));
-                if (snapshot.summary.date !== date) throw new Error('Archive date mismatch.');
+                const snapshot = cached?.summary.score === historical.value && !replayRevision ? cached : parseMarketReplaySnapshot(await read(`/api/signals/replay?${query}&date=${encodeURIComponent(date)}`, controller.signal, readPolicies.archive));
+                if (snapshot.summary.date !== date || snapshot.summary.origin !== 'observed' || snapshot.summary.score !== historical.value) throw new Error('The archived record does not match the selected score.');
+                if (historical.modelVersion && snapshot.metadata.scoring_model_version && historical.modelVersion !== snapshot.metadata.scoring_model_version) throw new Error('The archived record uses a different scoring model.');
+                if (!snapshot.summary.hasFullEvidence || !snapshot.components.length) {
+                    if (!controller.signal.aborted) setReplay({ date, snapshot: null, loading: false, error: '' });
+                    return;
+                }
                 if (!controller.signal.aborted) setReplay({ date, snapshot, loading: false, error: '' });
             } catch (error) {
-                if (!controller.signal.aborted) setReplay({ date, snapshot: null, loading: false, error: errorText(error) });
+                if (!controller.signal.aborted) setReplay({ date, snapshot: null, loading: false, error: error instanceof ReadFailure && error.status === 404 ? '' : errorText(error) });
             }
         })();
         return () => controller.abort();
     // Archive progress must not restart a replay read or erase its loading/error state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [historical, query, revision]);
+    }, [historical, isEmbedded, query, replayRevision]);
 
     useEffect(() => {
         if (!isV9Rail || !showBenchmarkOverlay || historical) return;
@@ -475,10 +496,8 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
         },
     } : data;
     const latest = history.at(-1)?.date;
-    const cutoff = latest ? new Date(`${latest}T00:00:00Z`) : null;
-    const rangeMonths = RANGE_MONTHS[range];
-    if (cutoff && rangeMonths) cutoff.setUTCMonth(cutoff.getUTCMonth() - rangeMonths);
-    const windowHistory = range === 'All' ? history : history.filter(point => !cutoff || Date.parse(point.date) >= cutoff.getTime());
+    const cutoff = historyCutoff(latest, range);
+    const windowHistory = range === 'All' ? history : history.filter(point => Date.parse(point.date) >= cutoff);
     const defaultHistoryView = matchingSavedPulse && !windowHistory.some(point => point.recalculatedV220) ? 'recorded' : 'recalculated';
     const chartView = hasHistoryViews && !savedPreview ? historical ? 'recorded' : historyView ?? defaultHistoryView : undefined;
     const recalculated = chartView === 'recalculated';
@@ -513,14 +532,22 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
         ? `Scored weight ${currentCoverage.observedPct.toFixed(1)}% (${currentCoverage.scoredCount}/${currentCoverage.configuredCount}) · ${currentCoverage.verifiedPartition ? 'Freshness partition verified' : 'Fresh/stale split not fully verifiable'}`
         : 'Historical source-weight percentage unavailable for this point.';
     const archived = historical && replay.date === historical.date ? replay.snapshot : null;
+    const archivedEvidence = historical && <MarketSnapshotEvidence date={historical.date} snapshot={archived}
+        loading={historical.origin !== 'reconstructed' && (replay.date !== historical.date || replay.loading)}
+        error={replay.date === historical.date ? replay.error : ''}
+        coverageNote={savedPreview?.history.find(point => point.date === historical.date)?.coverageNote ?? data?.metadata.score_history?.find(point => point.date === historical.date)?.coverage_note}
+        onRetry={() => setReplayRevision(value => value + 1)} />;
     const score = historical ? archived?.summary.score ?? historical.value : data?.composite_score;
     const scoreDelta = comparisonData?.metadata.score_delta;
     const changeSummary = comparisonNotice ?? (typeof scoreDelta?.delta === 'number' && Number.isFinite(scoreDelta.delta)
         ? `${Math.abs(scoreDelta.delta) < 0.005 ? 'Score unchanged' : `${signed(scoreDelta.delta)} score points`} · ${scoreDelta.previous_date ? `since ${fullDate(scoreDelta.previous_date)}` : 'prior date unavailable'}`
         : 'Score comparison unavailable');
-    const useV9TopStage = Boolean(isEmbedded && embedded?.renderSummaryRail && !historical);
+    const useV9TopStage = isV9Rail;
+    const canRewind = useV9TopStage && !recalculated && Boolean(hasScore || savedPreview);
+    const turns = useScoreHistoryTurningPoints(chartPoints, { market, mode, enableSocial: social },
+        canRewind && !savedPreview && (range === '1M' || range === '3M'), archiveData?.snapshots);
     const activeBenchmarkOverlay: BenchmarkOverlaySeries | undefined =
-        useV9TopStage && !savedPreview && showBenchmarkOverlay && benchmarkState.key === benchmarkKey && benchmarkState.points.length >= 2
+        useV9TopStage && !historical && !savedPreview && showBenchmarkOverlay && benchmarkState.key === benchmarkKey && benchmarkState.points.length >= 2
             ? {
                 label: benchmarkLabel,
                 shortLabel: benchmarkShortLabel,
@@ -535,7 +562,8 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
             size="sm"
             value={range}
             onChange={setRange}
-            options={V9_CHART_RANGES.map(value => ({ value, label: value }))}
+            options={V9_CHART_RANGES.filter(value => !historical || Date.parse(historical.date) >= historyCutoff(latest, value))
+                .map(value => ({ value, label: value }))}
         />
     ) : (
         <div className={styles.range} role="group" aria-label="Chart range">
@@ -546,7 +574,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
         <div className={useV9TopStage ? `${styles.chartHeader} ${layout.v9ChartHeader}` : styles.chartHeader}>
             <div className={layout.v9ChartTitleRow}>
                 <h2>Market condition score</h2>
-                {useV9TopStage && !savedPreview && (
+                {useV9TopStage && !savedPreview && !historical && (
                     <details className={layout.v9ChartInfo}>
                         <summary aria-label="Score model details">i</summary>
                         <div className={layout.v9ChartInfoCard}>
@@ -577,7 +605,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
             </div>
             {useV9TopStage ? (
                 <div className={layout.v9ChartControls}>
-                    {!savedPreview && <label className={layout.v9OverlayToggle}>
+                    {!historical && !savedPreview && <label className={layout.v9OverlayToggle}>
                         <input
                             type="checkbox"
                             checked={showBenchmarkOverlay}
@@ -606,12 +634,19 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
             </p>
         )}
         {savedPreview && <p className={layout.v9ChartStatus}>Saved score history · {chartPoints.length} {chartPoints.length === 1 ? 'snapshot' : 'snapshots'}</p>}
-        <MarketChart key={`${key}-${range}-${latest}-${historical?.date}-${chartView}`} points={chartPoints} sourced compactLegend={isEmbedded}
+        <MarketChart key={`${key}-${range}-${latest}-${chartView}`} points={chartPoints} sourced compactLegend={isEmbedded}
             historyView={chartView} replayAvailable={!savedPreview && advanced && !recalculated} benchmarkOverlay={activeBenchmarkOverlay} enableTrend={isEmbedded}
             trendWindowDays={V9_TREND_WINDOW_DAYS[range] ?? 14}
             dateLabels={recalculated && windowHistory.length > 0 ? [windowHistory[0].date, windowHistory[Math.floor(windowHistory.length / 2)].date, windowHistory.at(-1)!.date] : undefined}
             selectedDate={embedded ? preview?.date : historical ? replayPoint?.date ?? historical.date : currentPoint?.date}
+            onRewind={canRewind ? enterReplay : undefined}
+            turningDates={turns.turningPoints.map(point => point.date)}
             onSelect={point => historical ? setReplayPoint(point) : setCurrentPoint(point)} />
+        <ScoreHistoryTurningPointCallouts turningPoints={turns.turningPoints} unavailable={turns.unavailable}
+            onRetry={turns.retry} retrying={turns.retrying} onSelect={date => {
+            const point = chartPoints.find(item => item.date === date);
+            if (point) enterReplay(point);
+        }} />
         {savedCoverageNote && <div className={styles.chartFoot}><span>{savedCoverageNote}</span></div>}
     </>;
     const archiveStates = Object.values(archiveData?.states ?? {});
@@ -644,11 +679,11 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
             : undefined;
     const scorePanelBody = (
         <>
-            {historical && data ? <div className={styles.scoreStrip}><div className={styles.score}><strong data-testid="connected-score">{score}</strong><span>/100</span></div><span className={`${styles.zone} ${tierClasses[(historical ? archived?.summary.tier : data.tier) ?? 'neutral']}`}>{archived?.summary.tier ? marketReadingLabel(archived.summary.tier) : 'Stored reading'}</span><div className={`${styles.scoreMeta} ${styles.scoreDelta}`}><b>{!historical && data.metadata.score_delta?.delta != null ? signed(data.metadata.score_delta.delta) : '—'} <small>points</small></b><span>{!historical ? `vs ${fullDate(data.metadata.score_delta?.previous_date)}` : 'Current comparison withheld'}</span></div><div className={styles.scoreMeta}><b>{historical ? archived ? `${archived.agreementPercent.toFixed(0)}%` : '—' : `${data.confidence.agreement_pct.toFixed(0)}%`} <small>agreement</small></b><span>Not forecast accuracy</span></div><button className={styles.coverageButton} disabled={!!historical} onClick={() => openTab('Evidence')}><b>{historical ? archived?.components.length ?? '—' : `${Object.keys(data.components).length}/${inputKeys.length}`} <small>scored inputs</small></b><span>{!historical ? `${Math.round((data.metadata.coverage_adjustment?.active_weight ?? Object.values(data.components).reduce((sum, item) => sum + item.weight, 0)) * 100)}% included weight ↗` : 'Archived evidence only'}</span></button></div> : null}
+            {!isEmbedded && historical && data ? <div className={styles.scoreStrip}><div className={styles.score}><strong data-testid="connected-score">{score}</strong><span>/100</span></div><span className={`${styles.zone} ${tierClasses[(historical ? archived?.summary.tier : data.tier) ?? 'neutral']}`}>{archived?.summary.tier ? marketReadingLabel(archived.summary.tier) : 'Stored reading'}</span><div className={`${styles.scoreMeta} ${styles.scoreDelta}`}><b>{!historical && data.metadata.score_delta?.delta != null ? signed(data.metadata.score_delta.delta) : '—'} <small>points</small></b><span>{!historical ? `vs ${fullDate(data.metadata.score_delta?.previous_date)}` : 'Current comparison withheld'}</span></div><div className={styles.scoreMeta}><b>{historical ? archived ? `${archived.agreementPercent.toFixed(0)}%` : '—' : `${data.confidence.agreement_pct.toFixed(0)}%`} <small>agreement</small></b><span>Not forecast accuracy</span></div><button className={styles.coverageButton} disabled={!!historical} onClick={() => openTab('Evidence')}><b>{historical ? archived?.components.length ?? '—' : `${Object.keys(data.components).length}/${inputKeys.length}`} <small>scored inputs</small></b><span>{!historical ? `${Math.round((data.metadata.coverage_adjustment?.active_weight ?? Object.values(data.components).reduce((sum, item) => sum + item.weight, 0)) * 100)}% included weight ↗` : 'Archived evidence only'}</span></button></div> : null}
             {chart}
             {data && !savedPreview && <>
                 {recalculated ? <div className={styles.chartFoot}><span>Snapshot replay is available from observed points in As recorded.</span></div>
-                : <div className={styles.chartFoot}>{!embedded && <span>{preview ? `${fullDate(preview.date)} · ${preview.value}/100 · ${preview.origin ?? 'Origin unavailable'}` : 'Select a point to preview its evidence.'}</span>}{previewCoverage && <span className={styles.v81PreviewCoverage}>{previewCoverage}</span>}{advanced && <button className={styles.textButton} disabled={!preview || !previewArchive?.hasFullEvidence} onClick={() => preview && enterReplay(preview)}>Open historical snapshot</button>}<span>{advanced && preview && (!archiveData || archiveData.loading) ? 'Checking snapshot availability…' : advanced && preview && !previewArchive?.hasFullEvidence ? 'No full archived snapshot is available for this point.' : ''}</span></div>}
+                : !(isEmbedded && historical) && <div className={styles.chartFoot}>{!embedded && <span>{preview ? `${fullDate(preview.date)} · ${preview.value}/100 · ${preview.origin ?? 'Origin unavailable'}` : 'Select a point to preview its evidence.'}</span>}{previewCoverage && <span className={styles.v81PreviewCoverage}>{previewCoverage}</span>}{advanced && <button className={styles.textButton} disabled={!preview || !previewArchive?.hasFullEvidence} onClick={() => preview && enterReplay(preview)}>Open historical snapshot</button>}<span>{advanced && preview && (!archiveData || archiveData.loading) ? 'Checking snapshot availability…' : advanced && preview && !previewArchive?.hasFullEvidence ? 'No full archived snapshot is available for this point.' : ''}</span></div>}
             <details className={layout.historyDetails}><summary>History and comparison details</summary><div className={styles.chartFoot}><span>{recalculated ? `${chartPoints.length} recalculated scores shown (${range})` : `${chartPoints.length} snapshots shown (${range}) · ${history.length} in returned history · observed and ${chartView ? 'backfilled' : 'reconstructed'}`}</span>{advanced && <button className={styles.textButton} disabled={!!historical} onClick={() => openTab('History')}>Historical calibration →</button>}{!recalculated && <span>{historical ? `Selected snapshot ${fullDate(historical.date)}` : snapshotDay ? `Snapshot ${fullDate(snapshotDay)}` : referenceLabel}</span>}</div>
                 {!historical && !recalculated && (comparisonNotice
                     ? <div className={styles.seriesSummary}><span>{comparisonNotice}</span></div>
@@ -682,7 +717,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
     );
 
     return <>
-      {embedded?.renderToolbar(advanced, toggleAdvanced)}
+      {embedded?.renderToolbar(advanced, toggleAdvanced, Boolean(historical))}
       <div className={embedded ? `${styles.app} ${styles.embedded}` : styles.app} onKeyDown={event => { if (event.key === 'Escape' && selected) closeInspector(); }}>
         {!embedded && <>
             <a className={styles.skip} href="#market-content">Skip to market conditions</a>
@@ -697,12 +732,20 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                 <div className={styles.mainColumn}>
                     {resetNotice && <p role="status">{resetNotice}</p>}
                     {selected && <div className={styles.inspectorAccess}><span role="status"><MetricGlossary metric={metricForIndicator(selected)}>{data?.components[selected]?.display_name ?? getIndicatorDisplayName(selected)}</MetricGlossary> detail updated.</span><button onClick={() => rail.current?.focus({ preventScroll: true })}>Move to indicator detail</button></div>}
-                    {!savedPreview && (!data || !hasScore || historical) && <div className={styles.hero}><div className={styles.heroKicker}><span>{market==='US'?'United States':'Malaysia'} / {historical?'Historical snapshot':'Market conditions'}</span><span className={styles.fixtureBadge}>{historical ? `Snapshot ${fullDate(historical.date)}` : snapshotDay ? `Snapshot ${fullDate(snapshotDay)}` : data ? referenceLabel : "Awaiting source data"}</span></div><h1>{historical ? `Reading on ${fullDate(historical.date)}` : !data ? loading?'Market conditions':'Market data unavailable.' : !hasScore?'No observations. No market call.':data.metadata.interpretation_context?.regime ?? data.interpretation.action}</h1><p>{historical?'Archived scores and evidence are kept separate from the current reading.':data && !hasScore ? 'No current component observations were returned. Stored history remains separate.' : data?.interpretation.reasoning ?? 'Current values will appear when the service returns. No demo values are substituted.'}</p></div>}
+                    {!savedPreview && (!data || !hasScore || (!isEmbedded && historical)) && <div className={styles.hero}><div className={styles.heroKicker}><span>{market==='US'?'United States':'Malaysia'} / {historical?'Historical snapshot':'Market conditions'}</span><span className={styles.fixtureBadge}>{historical ? `Snapshot ${fullDate(historical.date)}` : snapshotDay ? `Snapshot ${fullDate(snapshotDay)}` : data ? referenceLabel : "Awaiting source data"}</span></div><h1>{historical ? `Reading on ${fullDate(historical.date)}` : !data ? loading?'Market conditions':'Market data unavailable.' : !hasScore?'No observations. No market call.':data.metadata.interpretation_context?.regime ?? data.interpretation.action}</h1><p>{historical?'Archived scores and evidence are kept separate from the current reading.':data && !hasScore ? 'No current component observations were returned. Stored history remains separate.' : data?.interpretation.reasoning ?? 'Current values will appear when the service returns. No demo values are substituted.'}</p></div>}
                     {!savedPreview && loadError && <div className={styles.warning} role="alert"><b>{loadError}</b><span>{data?'The previous response is retained for this same configuration.':'No replacement score has been inferred.'}</span>{embedded && <button type="button" className={styles.secondaryButton} onClick={reload}>Retry</button>}</div>}
                     {!savedPreview && loading && !data && <div className={styles.loadingSkeleton} role="status" aria-label="Loading current scores, evidence coverage and score history"><div><span>Composite reading</span><span className={styles.skeletonLine} /></div><div><span>Evidence coverage</span><span className={styles.skeletonLine} /></div><div><span>Score history</span><span className={styles.skeletonLine} /></div></div>}{!savedPreview && loading && data && <p role="status">Reloading this configuration; the previous response remains visible with its original date.</p>}
                     {useV9TopStage && (hasScore || savedPreview) && (
-                        <div className={layout.v9TopStage} data-testid="v9-top-stage">
-                            <div className={layout.v9LeftRail}>
+                        <div className={layout.v9TopStage} data-testid="v9-top-stage" data-rewound={Boolean(historical)}>
+                            {historical ? <section className={`${styles.historyBanner} ${layout.rewindBanner}`} aria-label="Historical snapshot">
+                                <div><h2>Reading on {fullDate(historical.date)}</h2>
+                                    <span>{market} · {mode === 'standard' ? 'Momentum' : 'Contrarian'} · {market === 'MY' ? 'News' : 'Social'} {social ? 'on' : 'off'} · {historical.origin ?? 'Origin unavailable'}</span></div>
+                                <strong><span data-testid="connected-score">{score}</span> / 100</strong>
+                                <button type="button" onClick={() => {
+                                    returnCurrent();
+                                    requestAnimationFrame(() => chartPanel.current?.querySelector<SVGSVGElement>('[role="slider"]')?.focus({ preventScroll: true }));
+                                }}>Return to latest</button>
+                            </section> : <div className={layout.v9LeftRail}>
                                 {savedPreview
                                     ? embedded?.renderSavedSummaryRail?.(savedPreview, loading)
                                     : data && embedded?.renderSummaryRail?.({
@@ -716,11 +759,12 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                                         onOpenContext: () => openTab('Context'),
                                     })}
                                 {hasScore && embedded?.renderSecondaryRail?.()}
-                            </div>
-                            <section className={styles.scorePanel} aria-label="Market score and history">
+                            </div>}
+                            <section className={styles.scorePanel} aria-label="Market score and history" ref={chartPanel}>
                                 {scorePanelBody}
                             </section>
-                            {data && hasScore && <aside className={layout.v9HeadlinesRail} aria-label="Market headlines">
+                            {historical && archivedEvidence}
+                            {!historical && data && hasScore && <aside className={layout.v9HeadlinesRail} aria-label="Market headlines">
                                 <div className={layout.v9HeadlinesHead}>
                                     <h2>What is moving {market === 'MY' ? 'Malaysia · Bursa' : 'US markets'}</h2>
                                     <p className={layout.v9HeadlinesSub}>Context only · outside Signal’s composite score</p>
@@ -760,7 +804,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                             </aside>}
                         </div>
                     )}
-                    {data && hasScore && <>
+                    {data && hasScore && !(useV9TopStage && historical) && <>
                         {historical && <div className={styles.historyBanner}><span>{fullDate(historical.date)} · {archived?.summary.origin ?? data.metadata.score_history?.find(point=>point.date===historical.date)?.origin ?? 'Origin unavailable'}</span><button onClick={returnCurrent}>Return to current ↗</button></div>}
                         {useV9TopStage ? (
                             <>
@@ -798,7 +842,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                                     <section className={`${styles.scorePanel} ${layout.history}`} aria-label="Market score and history">
                                         {scorePanelBody}
                                     </section>
-                                    {historical ? <section className={styles.panel} aria-label="Archived indicator evidence"><h2>Evidence for {fullDate(historical.date)}</h2>{replay.loading?<p role="status">Loading this archived record…</p>:archived?<><p>{archived.summary.coverageNote ?? 'Observed snapshot. Individual source timestamps remain distinct from snapshot capture.'}</p><div className={styles.contextList}>{archived.components.map(item=><details key={item.key}><summary><span><b>{item.displayName}</b><small>Raw {item.rawValue ?? 'unavailable'} {item.unit ?? '· unit unavailable'} · normalized {item.score ?? 'unavailable'} / 100</small></span><span aria-hidden="true">＋</span></summary><p><MetricGlossary metric={metricForIndicator(item.key)}>{item.displayName}</MetricGlossary></p><dl className={`${styles.keyValues} ${styles.observationTimes}`}><div><dt>Stored weight</dt><dd>{item.weight===null?'Unavailable':`${(item.weight*100).toFixed(1)}%`}</dd></div><div><dt>Contribution</dt><dd>{item.score===null||item.weight===null?'Unavailable':`${(item.score*item.weight).toFixed(2)} points`}</dd></div><div><dt>{item.timestampBasis === 'observed' ? 'Observed' : item.timestampBasis === 'retrieved' ? 'Retrieved' : 'Recorded time · basis unavailable'}</dt><dd>{marketTimestampLabel(item.lastUpdated)}</dd></div>{item.timestampBasis === 'observed' && item.retrievedAt && <div><dt>Retrieved</dt><dd>{marketTimestampLabel(item.retrievedAt)}</dd></div>}</dl><p>No present-day values are used.</p></details>)}</div></>:<div className={styles.unavailable}><b>Historical indicator records unavailable</b><p>{replay.error} <button onClick={() => setRevision(value => value + 1)}>Retry snapshot</button> This date retains its stored score only. Current context, articles and outcomes are withheld.</p><p>{data.metadata.score_history?.find(point=>point.date===historical.date)?.coverage_note}</p></div>}</section> : <div ref={indicatorsRef} tabIndex={-1} className={layout.evidenceSlot} data-inspecting={!!selected}>
+                                    {historical ? archivedEvidence : <div ref={indicatorsRef} tabIndex={-1} className={layout.evidenceSlot} data-inspecting={!!selected}>
                                         <div className={layout.evidenceList}>
                                             <MarketIndicatorEvidence key={key} signal={data} inputKeys={inputKeys} configured={configured} freshnessReference={assessmentReference} referenceLabel={referenceLabel} sourceEnabled={social} onSelect={openIndicator} />
                                         </div>
@@ -840,7 +884,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                                     </div>
                                 </section>
                             )}
-                            <MarketV8Outcomes signal={data} onHistory={() => { setAdvanced(true); openTab('History'); }} compactWhenEmpty={isEmbedded && !advanced} />
+                            <MarketV8Outcomes signal={data} onHistory={() => { setAdvanced(true); openTab('History'); }} compactWhenEmpty={isEmbedded && !advanced} showDistribution={isEmbedded} />
                             {!noSavedForMarket && (
                                 <MarketV8Exposure key={market} signal={data} researchHref={embedded ? researchHref : undefined} savedWorkspace={embedded?.exposureWorkspace} />
                             )}

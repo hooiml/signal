@@ -204,15 +204,12 @@ Derive a news/social observation date only from the eligible articles or posts t
 
 #### V9-E16 [PR-8] · Similar-Score Historical Distribution Strip ("Similar Days as Dots", `M4`)
 
-- **Current V9 gap:** `MarketV8Outcomes` displays 7D and 30D median returns and hit rates, hiding outcome spread and downside tail frequency.
-- Render one dot per eligible observation in the active score zone for each 7D/30D horizon. `selectSimilarScoreOutcomes` supplies all horizon observations alongside the selected cohort. Filter by the cohort zone and verify the plotted count equals `cohort.sample_count` before drawing. Retain sample thresholds, observed/reconstructed labels, the all-score median tick, accessible date/return details and overlap/non-prediction disclosures.
+- The 7D and 30D summaries show one selectable dot per eligible observation in the current score zone. Each strip checks its own sample and observed counts, keeps the minimum sample threshold and marks the all-score median on the same scale. Select a dot to inspect its date, return and observed or reconstructed origin.
 
 #### V9-E17 [PR-8] · Score History Turning-Point Callouts & Historical Snapshot Scrub Rewind (`M2`)
 
-- **Current V9 gap:** V9's smooth score history chart lets users hover historical points, and `Detailed view` opens replay separately, but the chart itself doesn't explain *why* major inflections happened or rewind the page's evidence rows inline.
-- **Enhancement:**
-  1. Annotate the 1–2 largest daily inflections on `1M`/`3M` only when archived inputs for the compared dates and configuration support a driver delta.
-  2. Reuse `/api/signals/replay` for observed points in As recorded. Bind the preview to the selected date, market, mode and source settings. Show the archived breakdown when present. For score-only dates show “Historical indicator records unavailable” and withhold live evidence. Provide a persistent date banner and “Return to latest” action.
+- The 1M and 3M recorded charts mark up to two of the largest daily moves. A callout names a contributing indicator only when both dates have comparable archived inputs for the selected configuration.
+- Click a recorded point, or select it with the arrow keys and press Enter, to rewind Market Pulse inline. The date banner identifies the score and configuration. Observed points read their archived breakdown through `/api/signals/replay`. Score-only dates show “Historical indicator records unavailable”. **Return to latest** restores the current assessment.
 
 #### V9-E18 [PR-5 part 1: `E4` / PR-8 part 2: `E5`] · Forward-Validation Lab (`E4` Discovery Spec → `E5` V9 Calibration Panel)
 
@@ -220,6 +217,7 @@ Derive a news/social observation date only from the eligible articles or posts t
 - **Enhancement:**
   1. **PR-5 (E4)** The [v2.2.0 prospective evaluation policy](FORWARD_VALIDATION_V220.md) defines the four-input US cohort, volatility ramp, attempt window, source eligibility, benchmark and outcome rules. Its historical approval record identifies the earlier six-input scorer. The new policy awaits owner approval and source/benchmark feasibility evidence.
   2. **PR-8 (E5)** Require explicit sign-off on the v2.2.0 contract and commit it in-repo before enrolling observations. Register the approved configuration before its first observation. Keep prospective records distinct from backfills and historical calibration, and show immature or missing benchmark outcomes as unresolved. A model change starts a separate cohort. The historical dots and rewind can proceed independently. See [the forward-validation criteria](NEXT_PRODUCT_ROADMAP.md#task-6--forward-validation-lab).
+  3. **Gate checked 2026-12-01.** E5 remains blocked. The four-input policy still needs owner approval at a named commit, an excluded multi-window source trial with a missing-input rejection, and a VOO benchmark trial that establishes entitlement, retention and comparable closing prices. Cohort registration, enrollment and the prospective panel await that evidence.
 
 ---
 

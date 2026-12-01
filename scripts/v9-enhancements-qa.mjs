@@ -332,7 +332,7 @@ try {
             await page.getByRole('button', { name: 'Compare', exact: true }).click();
             const compare = page.getByTestId('v9-market-compare');
             await compare.waitFor();
-            await compare.getByText('Malaysia · Bursa').waitFor();
+            await compare.getByRole('heading', { name: 'Malaysia · Bursa', exact: true }).waitFor();
             await compare.getByRole('button', { name: 'Momentum vs. Contrarian' }).click();
             await compare.getByRole('columnheader', { name: 'Contrarian' }).waitFor();
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'no horizontal overflow');
