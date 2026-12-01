@@ -47,6 +47,8 @@ Missing provider data on enabled inputs contributes a 50-point neutral fallback 
 
 The V9 Current indicator evidence tile shows available provider status for missing US social sentiment and labels the neutral baseline when the score and weights can be reconciled. The fallback contributes to the composite while the social observation remains unavailable.
 
+Beside the US social checkbox, Market Pulse shows the two scores the service calculated from the same inputs and interpretation mode. The selected value must match the current composite. When both settings round to the same score, the explanation says so. A completed response with no usable social reading explains the neutral fallback for an enabled source. Incomplete pairs and pending or failed requests have no numeric comparison.
+
 ## Smooth Volatility Stress Ramp (US)
 
 For US signals, when VIX rises above `25`, VIX weight ramps smoothly from its baseline (`40%` with social enabled, or `47.1%` with social disabled) up to `60%` at `VIX >= 40`:
@@ -127,6 +129,8 @@ For US dates before complete snapshot logging began, the calibration reconstruct
 The visible US score history may also contain dates labelled Backfilled. Backfilling uses the latest source reading available on or before the target date, carries market-close readings across non-trading days, and never overwrites an observed snapshot. Retained historical social readings are used when present; otherwise social-enabled history uses raw sentiment `0` (normalized score `50`). Social-disabled history omits that driver and redistributes its configured weight proportionally across active inputs (matching model v2.2.0). Coverage notes must identify historical, carried, or unavailable sources. Backfilled remains distinct from observed in machine-readable provenance and calibration.
 
 Calibration uses the newest 1,000 snapshots within the benchmark's ten-year window and an explicitly revalidated one-hour cache. This keeps the interactive signal response bounded while allowing completed forward-return observations to advance.
+
+Under each V9 weekly and monthly outcome bar, the text compares the displayed whole-percent up rates for similar scores and all scores for that benchmark and horizon. The period disclosure gives the middle 50% of similar-score returns when the individual records reconcile with the cohort. The endpoints use linear interpolation at the 25th and 75th percentiles of the sorted returns.
 
 The long-range US timeline may additionally include one limited reconstruction per week from 2020 onward. These rows use the historical VIX close with social and every unavailable positioning input held at the documented neutral contribution. They carry `long_range_reconstruction_version: 1`, `cadence: weekly`, and `validation_eligible: false` in snapshot metadata. They extend only the synchronized score-versus-VOO timeline; forward outcomes, score-zone statistics, mismatch cases, evidence levels, and the unconditional baseline must exclude them. The benchmark and snapshot lookup use a ten-year provider window so the `3Y`, `5Y`, and `All` timeline ranges can display the stored context.
 

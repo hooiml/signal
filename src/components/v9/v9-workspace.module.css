@@ -1833,6 +1833,8 @@ a.ghostBtn { color: var(--link); }
     flex-wrap: wrap;
     gap: 6px;
 }
+.v9ToggleWithStatus:has(.socialComparison) { max-width: 36ch; }
+.socialComparison { flex-basis: 100%; color: var(--muted); font-size: var(--text-sm); line-height: 1.45; }
 .v9MissingToolbarPill {
     display: inline-flex;
     align-items: center;

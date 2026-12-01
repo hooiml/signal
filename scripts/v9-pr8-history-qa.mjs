@@ -71,6 +71,7 @@ async function setup(width, theme, options = {}) {
             const key = `${url.searchParams.get('market') || 'US'}:${url.searchParams.get('mode') || 'standard'}:${url.searchParams.get('enableSocial') || 'true'}`;
             const payload = structuredClone(seeds[key]);
             if (options.mismatch && key === 'US:standard:false') payload.data.metadata.historical_validation.horizons[0].observations[0].score = 75;
+            if (options.missingBaseline && key === 'US:standard:false') payload.data.metadata.historical_validation.horizons[1].baseline.positive_return_rate_pct = null;
             return route.fulfill({ json: payload });
         }
         if (url.pathname === '/api/signals/replay') {
@@ -110,12 +111,26 @@ try {
                 const up = Math.round(100 * rows.filter(row => row.forward_return_pct > 0).length / rows.length);
                 await bar.getByText(`${up}% went up`, { exact: true }).waitFor();
                 await bar.getByText(`${100 - up}% flat or down`, { exact: true }).waitFor();
+                const baseline = calibration.horizons.find(horizon => horizon.days === days).baseline;
+                const all = Math.round(baseline.positive_return_rate_pct);
+                const comparison = article.getByTestId(`outcome-comparison-${days}`);
+                const frequency = up === all ? 'equally often' : up > all ? 'more often' : 'less often';
+                assert.match(await comparison.innerText(), new RegExp(`VOO rose ${frequency}`));
+                assert.match(await comparison.innerText(), new RegExp(`${up}%`));
+                assert.match(await comparison.innerText(), new RegExp(`${all}%`));
                 const track = bar.locator('[aria-hidden="true"]');
                 const trackBox = await track.boundingBox();
                 const fillWidth = await track.locator('span').evaluate(el => el.getBoundingClientRect().width);
                 assert.ok(trackBox.width > 100 && Math.abs(fillWidth - trackBox.width * up / 100) < 1);
                 const summary = article.locator('summary');
                 await summary.press('Enter');
+                const returns = rows.map(row => row.forward_return_pct).sort((a, b) => a - b);
+                const percentile = fraction => {
+                    const index = (returns.length - 1) * fraction, lower = Math.floor(index), upper = Math.ceil(index);
+                    return returns[lower] + (returns[upper] - returns[lower]) * (index - lower);
+                };
+                const formatted = value => `${value > 0 ? '+' : ''}${new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(value)}%`;
+                assert.equal(await article.getByTestId(`outcome-middle-range-${days}`).innerText(), `Middle 50% of returns ranged from ${formatted(percentile(.25))} to ${formatted(percentile(.75))} (25th to 75th percentile).`);
                 const periods = article.getByRole('list', { name: 'Individual past periods' }).getByRole('listitem');
                 assert.equal(await periods.count(), rows.length);
                 assert.match(await periods.first().innerText(), /2026.*%.*(Observed|Reconstructed)/s);
@@ -133,7 +148,13 @@ try {
             await page.getByTestId('score-history-turning-points').waitFor();
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
             await score.screenshot({ path: `${output}/history-${width}-${theme}.png` });
+            for (const days of [7, 30]) await page.getByTestId(`similar-score-outcome-${days}`).locator('summary').click();
             await outcomes.screenshot({ path: `${output}/outcomes-${width}-${theme}.png` });
+            if (width === 375) for (const days of [7, 30]) {
+                const article = page.getByTestId(`similar-score-outcome-${days}`);
+                await article.evaluate(element => element.scrollIntoView({ block: 'center' }));
+                await article.screenshot({ path: `${output}/outcome-${days}-${width}-${theme}.png` });
+            }
         });
         await context.close();
     }
@@ -248,9 +269,18 @@ try {
             await article.locator('summary').click();
             if (days === 7) await article.getByText('Individual returns unavailable.').waitFor();
             else assert.equal(await article.getByRole('listitem').count(), 6);
+            assert.equal(await article.getByTestId(`outcome-middle-range-${days}`).count(), days === 7 ? 0 : 1);
         }
     });
     await mismatch.context.close();
+    const missingBaseline = await setup(1280, 'light', { missingBaseline: true });
+    await scenario('missing monthly baseline rate keeps bar and evidence without comparison', async () => {
+        const article = missingBaseline.page.getByTestId('similar-score-outcome-30');
+        await article.getByTestId('outcome-direction-30').waitFor();
+        await article.getByText(/Evidence:/).waitFor();
+        assert.equal(await article.getByTestId('outcome-comparison-30').count(), 0);
+    });
+    await missingBaseline.context.close();
 } finally {
     await browser.close();
     await writeFile(`${output}/report.json`, JSON.stringify(report, null, 2));

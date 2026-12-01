@@ -96,7 +96,7 @@ unavailable = true;
 assert.equal(await readSavedMarketPulses(), null);
 console.log('Saved Market Pulse regression passed for config batches, bounded reads, positive evidence, archive ordering, persisted provenance and fallbacks.');
 
-const { getLivePulseSnapshot, isCompletePulse } = load('src/lib/v9-live-market-pulse.ts');
+const { getLivePulseSnapshot, isCompletePulse, socialScoreExplanation } = load('src/lib/v9-live-market-pulse.ts');
 const savedDate = '2026-11-26';
 const savedAt = `${savedDate}T20:01:30.000Z`;
 const nextDate = '2026-11-27';
@@ -156,3 +156,16 @@ assert.equal(getLivePulseSnapshot(transient), null, 'An unsaved response has no 
 assert.equal(isCompletePulse(transient, config, baseline), false, 'An unsaved response cannot displace a complete archive');
 assert.equal(isCompletePulse(transient, config), true, 'A usable unsaved score can show when no archive exists');
 console.log('Live Market Pulse regression passed for score/chart pairing, freshness, configuration, and partial responses.');
+
+const socialOff = livePulse({ social: false });
+const toggle = { source: 'social', active: false, with_source_score: 72.9, without_source_score: point.score, current_score: point.score };
+socialOff.metadata.counterfactuals = { source_toggle: toggle };
+assert.match(socialScoreExplanation(socialOff, false), /Both settings give the same rounded score/);
+assert.equal(socialScoreExplanation(socialOff, true), null);
+for (const inconsistent of [
+    { source: 'news' }, { active: true }, { current_score: 72 }, { without_source_score: 72 },
+    { with_source_score: null }, { with_source_score: NaN }, { with_source_score: 101 },
+]) {
+    socialOff.metadata.counterfactuals.source_toggle = { ...toggle, ...inconsistent };
+    assert.equal(socialScoreExplanation(socialOff, false), null, JSON.stringify(inconsistent));
+}

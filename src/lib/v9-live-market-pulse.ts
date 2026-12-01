@@ -48,3 +48,30 @@ export function isCompletePulse(signal: MarketSignal | null, config: SignalConfi
         && current.score === signal.composite_score && current.tier === signal.tier
         && (hasEarlierPoint || !previous.history?.some(point => point.date < previous.snapshotDate));
 }
+
+const isScore = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
+
+/** Both settings are evaluated by the scorer on the inputs of this one response. */
+export function socialScoreExplanation(signal: MarketSignal, enabled: boolean): string | null {
+    const toggle = signal.metadata.counterfactuals?.source_toggle;
+    if (signal.metadata.market !== 'US' || signal.metadata.source_included !== enabled
+        || toggle?.source !== 'social' || toggle.active !== enabled
+        || toggle.current_score !== signal.composite_score) return null;
+
+    const { with_source_score: included, without_source_score: excluded } = toggle;
+    if (included === null && excluded === null && toggle.unavailable_reason && !signal.components.social) {
+        return enabled
+            ? 'No usable social reading. With social on, its weight uses the neutral fallback of 50/100.'
+            : 'No usable social reading. Social is off for this score.';
+    }
+    if (!isScore(included) || !isScore(excluded) || toggle.unavailable_reason
+        || (enabled ? included : excluded) !== signal.composite_score
+        || Boolean(signal.components.social?.enabled && signal.components.social.weight > 0) !== enabled) return null;
+
+    const withSocial = Math.round(included);
+    const withoutSocial = Math.round(excluded);
+    const reading = enabled ? 'This score includes the social reading.' : 'Social is available and excluded from the current score.';
+    const equal = withSocial === withoutSocial ? ' Both settings give the same rounded score.' : '';
+    return `Score with social ${withSocial}/100. Without social ${withoutSocial}/100. ${reading}${equal}`;
+}
