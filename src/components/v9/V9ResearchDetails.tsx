@@ -72,6 +72,6 @@ export function V9ResearchDetails({ detail, symbol, market, snapshot, ownerRecor
             advanced={detail === 'valuation' && !!ownerRecord} record={ownerRecord ?? undefined} editHref={href('review')}
             onBenchmarkRequest={benchmark.request} benchmarkError={benchmark.error} benchmarkLoading={benchmark.loading}
         />}
-        {snapshot && detail === 'valuation' && <ResearchValuationReasoningV9 key={`${market}:${symbol}:${ownerRecord ? 'owner' : 'local'}`} ticker={symbol} snapshot={snapshot} localOnly={!ownerRecord} />}
+        {detail === 'valuation' && (ownerRecord || snapshot) && <ResearchValuationReasoningV9 ticker={symbol} market={market} snapshot={snapshot} localOnly={!ownerRecord} />}
     </section>;
 }

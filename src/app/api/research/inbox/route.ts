@@ -47,7 +47,7 @@ export const POST = async (request: Request): Promise<NextResponse> => {
         if (inputs.some((input) => input === null)) return NextResponse.json({ success: false, error: 'Invalid research inbox input.' }, { status: 400 });
         const parsed = inputs.filter((input): input is ResearchInboxInput => input !== null);
         const base = await getResearchInbox(parsed);
-        const enriched = await enrichResearchInboxWithAttention(base, parsed.map((input) => input.symbol));
+        const enriched = await enrichResearchInboxWithAttention(base, parsed);
         return NextResponse.json({ success: true, data: enriched });
     } catch (error) {
         return NextResponse.json({

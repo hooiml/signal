@@ -24,9 +24,8 @@ const blankPlan = {
     ],
     updatedAt: '2026-08-29T12:00:00.000Z',
 };
-let savedPlan = null;
-
 const runViewport = async (browser, viewport) => {
+    let savedPlan = null;
     const context = await browser.newContext({ viewport, colorScheme: 'dark' });
     const page = await context.newPage();
     const blocking = [];
@@ -41,6 +40,7 @@ const runViewport = async (browser, viewport) => {
         if (url.pathname.startsWith('/api/research/memory/')) return request.method() === 'GET' ? json({ success: true, data: [] }) : json({ success: true, data: request.postDataJSON() }, 201);
         if (url.pathname.startsWith('/api/research/expectations/')) return json({ success: true, data: [] });
         if (url.pathname.startsWith('/api/research/valuation-plan/')) {
+            if (url.searchParams.get('market') !== record.market) return json({ success: false, error: 'Unexpected listing market' }, 400);
             if (request.method() === 'GET') return json({ success: true, data: savedPlan ?? blankPlan });
             savedPlan = request.postDataJSON(); return json({ success: true, data: savedPlan });
         }
@@ -50,12 +50,12 @@ const runViewport = async (browser, viewport) => {
         return json({ success: true, data: {} });
     });
 
-    await page.goto(`${baseUrl}/research?ticker=MSFT`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${baseUrl}/research?workspace=research&ticker=MSFT&market=US`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('research-review-tools').locator('details > summary').first().click();
     await page.getByTestId('research-review-tools').getByRole('button', { name: /Valuation/ }).click();
     const panel = page.getByTestId('valuation-reasoning-v9');
-    await panel.waitFor({ state: 'visible', timeout: 30000 });
-    check((await panel.textContent())?.includes('Market price') && (await panel.textContent())?.includes('$420'), `${viewport.width}: provider market price should be visible`);
+    await panel.getByText('420.00 USD').waitFor({ state: 'visible', timeout: 30000 });
+    check((await panel.textContent())?.includes('Market price · MSFT (US)'), `${viewport.width}: the quote should identify the selected listing`);
     check((await panel.textContent())?.includes('Enter a current EPS supported by your source'), `${viewport.width}: explicit EPS evidence gap should be disclosed`);
 
     const eps = panel.getByLabel('Current EPS');
@@ -84,7 +84,6 @@ const runViewport = async (browser, viewport) => {
 const browser = await chromium.launch({ headless: true });
 try {
     await runViewport(browser, { width: 1280, height: 900 });
-    savedPlan = null;
     await runViewport(browser, { width: 375, height: 812 });
 } finally { await browser.close(); }
 if (failures.length) { console.error(failures.join('\n')); process.exit(1); }

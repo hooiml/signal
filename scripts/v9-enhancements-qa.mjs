@@ -13,6 +13,7 @@ assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname));
 const output = '.tmp/v9-enhancements';
 const accessibilityOnly = process.argv.includes('--accessibility');
 const socialOnly = process.argv.includes('--social-only');
+const valuationScopeOnly = process.argv.includes('--valuation-scope-only');
 await mkdir(output, { recursive: true });
 
 const cache = new Map();
@@ -273,7 +274,9 @@ async function createPage(width, theme, owner = false, existingContext, options 
     const page = context.pages()[0] ?? await context.newPage();
     page.setDefaultTimeout(12000);
     page.on('pageerror', e => report.errors.push(e.message));
-    page.on('console', m => { if (m.type() === 'error') report.errors.push(m.text()); });
+    page.on('console', m => {
+        if (m.type() === 'error' && !(valuationScopeOnly && /Failed to load resource: the server responded with a status of (409|503)/.test(m.text()))) report.errors.push(m.text());
+    });
     if (owner) {
         await context.addInitScript(() => {
             localStorage.setItem('signal-portfolio-holdings-v1', JSON.stringify({
@@ -293,7 +296,7 @@ async function createPage(width, theme, owner = false, existingContext, options 
         if (url.origin !== new URL(base).origin) return route.abort();
         if (!url.pathname.startsWith('/api/')) return route.continue();
         if (url.pathname === '/api/owner/session') return route.fulfill({ json: { success: true, data: { configured: owner, unlocked: owner } } });
-        if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: owner ? [ownerRecord] : [], archivedSymbols: [] } });
+        if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: owner ? (options.records ?? [ownerRecord]) : [], archivedSymbols: [] } });
         if (url.pathname === '/api/signals/v2') {
             const mkt = url.searchParams.get('market');
             const mode = url.searchParams.get('mode');
@@ -314,13 +317,15 @@ async function createPage(width, theme, owner = false, existingContext, options 
             generatedAt: '2026-09-12T00:00:00Z', universeSize: 1, scannedCount: 1, candidates: [discoveryRow],
             contenders: [], emergingCandidates: [], performance: [], historySnapshotCount: 0, warnings: [],
         } } });
-        if (url.pathname.startsWith('/api/research/symbol/')) return route.fulfill({ json: { success: true, data: aaplSnapshot } });
+        if (url.pathname.startsWith('/api/research/symbol/')) return options.snapshotUnavailable
+            ? route.fulfill({ status: 503, json: { success: false, error: 'Fixture snapshot unavailable.' } })
+            : route.fulfill({ json: { success: true, data: aaplSnapshot } });
         if (url.pathname.startsWith('/api/research/chart/')) {
             const sym = decodeURIComponent(url.pathname.split('/').at(-1) || 'AAPL').toUpperCase();
             const peerPoints = accessibilityOnly ? peerMsftPoints.slice(1) : peerMsftPoints;
             return route.fulfill({ json: { success: true, data: { symbol: sym, market: 'US', fetchedAt: '2026-09-12T00:00:00Z', chart: { interval: '1d', points: sym === 'MSFT' ? peerPoints : aaplSnapshot.chart.points } } } });
         }
-        if (url.pathname.startsWith('/api/research/valuation-plan/')) return route.fulfill({ json: { success: true, data: valuationPlan } });
+        if (url.pathname.startsWith('/api/research/valuation-plan/')) return options.planRoute ? options.planRoute(route, url) : route.fulfill({ json: { success: true, data: valuationPlan } });
         if (url.pathname.startsWith('/api/research/valuation-history/')) return route.fulfill({ json: { success: true, data: { symbol: 'AAPL', market: 'US', observations: [], capabilities: {}, warnings: [] } } });
         return route.fulfill({ json: { success: true, data: {} } });
     });
@@ -328,7 +333,80 @@ async function createPage(width, theme, owner = false, existingContext, options 
 }
 
 try {
-    if (socialOnly) {
+    if (valuationScopeOnly) {
+        // In-memory network fixture: proves browser requests and UI state, not SQL persistence.
+        const plans = new Map();
+        const requests = [];
+        let ambiguous = false;
+        const planRoute = async (route, url) => {
+            const request = route.request();
+            const market = url.searchParams.get('market');
+            const body = request.method() === 'POST' ? request.postDataJSON() : null;
+            requests.push({ market, method: request.method(), body });
+            assert.ok(['US', 'MY'].includes(market), `Market missing from ${request.url()}`);
+            if (ambiguous && !(body && body.assignLegacy === true)) return route.fulfill({ status: 409, json: { success: false, code: 'VALUATION_ASSIGNMENT_REQUIRED', error: 'Assignment required', data: valuationPlan } });
+            if (body?.assignLegacy === true) {
+                assert.deepEqual(body, { assignLegacy: true });
+                ambiguous = false;
+                plans.set(market, structuredClone(valuationPlan));
+            } else if (body) plans.set(market, body);
+            return route.fulfill({ json: { success: true, data: plans.get(market) ?? valuationPlan } });
+        };
+        const fixture = await createPage(1280, 'light', true, undefined, { records: [ownerRecord, { ...ownerRecord, market: 'MY' }], planRoute });
+        const { page } = fixture;
+        const open = async market => {
+            await page.goto(`${base}/v9?view=research&ticker=AAPL&market=${market}&tab=valuation`, { waitUntil: 'domcontentloaded' });
+            const panel = page.getByTestId('valuation-reasoning-v9');
+            await panel.waitFor();
+            return panel;
+        };
+        await runCheck('listing-scoped saves and reloads use separate markets', async () => {
+            for (const [market, value] of [['US', '11.11'], ['MY', '22.22']]) {
+                const panel = await open(market);
+                await panel.getByLabel('Current EPS').fill(value);
+                await panel.getByRole('button', { name: 'Save assumptions' }).click();
+                await panel.getByText('Valuation assumptions saved.').waitFor();
+            }
+            for (const [market, value] of [['US', '11.11'], ['MY', '22.22']]) {
+                const panel = await open(market);
+                await panel.getByLabel('Current EPS').waitFor();
+                assert.equal(await panel.getByLabel('Current EPS').inputValue(), value);
+            }
+            assert.deepEqual(requests.filter(item => item.method === 'POST').map(item => item.market), ['US', 'MY']);
+        });
+        await runCheck('ambiguous legacy plan requires explicit assignment', async () => {
+            ambiguous = true;
+            const panel = await open('US');
+            await panel.getByRole('heading', { name: 'Assign saved valuation assumptions' }).waitFor();
+            assert.equal(await panel.getByLabel('Current EPS').count(), 0);
+            assert.equal(await panel.getByRole('button', { name: 'Save assumptions' }).count(), 0);
+            await panel.getByRole('button', { name: 'Assign to AAPL (US)' }).click();
+            await panel.getByText('Valuation assumptions assigned.').waitFor();
+            assert.equal(await panel.getByLabel('Current EPS').inputValue(), '6.75');
+            assert.deepEqual(requests.at(-1), { market: 'US', method: 'POST', body: { assignLegacy: true } });
+        });
+        await fixture.context.close();
+        ambiguous = true;
+        const unavailable = await createPage(1280, 'light', true, undefined, { planRoute, snapshotUnavailable: true });
+        await runCheck('owner can assign legacy plan when snapshot is unavailable', async () => {
+            await unavailable.page.goto(`${base}/v9?view=research&ticker=AAPL&market=US&tab=valuation`, { waitUntil: 'domcontentloaded' });
+            const panel = unavailable.page.getByTestId('valuation-reasoning-v9');
+            await panel.getByRole('heading', { name: 'Assign saved valuation assumptions' }).waitFor();
+            await panel.getByRole('button', { name: 'Assign to AAPL (US)' }).click();
+            await panel.getByText('Valuation assumptions assigned.').waitFor();
+            assert.deepEqual(requests.at(-1), { market: 'US', method: 'POST', body: { assignLegacy: true } });
+        });
+        await unavailable.context.close();
+        const guest = await createPage(1280, 'light', false);
+        await runCheck('guest valuation makes no owner plan requests', async () => {
+            let count = 0;
+            guest.page.on('request', request => { if (request.url().includes('/api/research/valuation-plan/')) count++; });
+            await guest.page.goto(`${base}/v9?view=research&ticker=AAPL&market=US&tab=valuation`, { waitUntil: 'domcontentloaded' });
+            await guest.page.getByTestId('valuation-reasoning-v9').getByLabel('Current EPS').fill('6.75');
+            assert.equal(count, 0);
+        });
+        await guest.context.close();
+    } else if (socialOnly) {
         for (const [width, theme] of [[1280, 'dark'], [768, 'light'], [375, 'dark']]) {
             const { context, page } = await createPage(width, theme);
             await runCheck(`social source coverage ${width} ${theme}`, async () => {
@@ -626,7 +704,7 @@ try {
     }
 } finally {
     await browser?.close();
-    const reportName = socialOnly ? 'social' : accessibilityOnly ? 'accessibility' : 'report';
+    const reportName = valuationScopeOnly ? 'valuation-scope' : socialOnly ? 'social' : accessibilityOnly ? 'accessibility' : 'report';
     await writeFile(`${output}/${reportName}.json`, JSON.stringify(report, null, 2));
 }
 

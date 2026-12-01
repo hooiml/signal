@@ -8,6 +8,7 @@ export type ResearchInboxUrgency = 'action' | 'upcoming';
 export type ResearchInboxItem = {
     readonly id: string;
     readonly symbol: string;
+    readonly market?: ResearchInboxInput['market'];
     readonly kind: ResearchInboxKind;
     readonly urgency: ResearchInboxUrgency;
     readonly title: string;
