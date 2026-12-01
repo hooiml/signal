@@ -9,6 +9,13 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+For V9 Portfolio PR-6, run `node scripts/v9-portfolio-planning-qa.mjs` against the
+local production server at `SIGNAL_QA_URL`. The combined owner and guest fixtures
+exercise the What-if & Scenarios deep link, draft reset and reload, stress coverage,
+and the dividend, FX and advisory policy views under Manage portfolio. Run
+`node scripts/v9-pr1-quotes-qa.mjs` on the same build for the existing Portfolio
+and Watchlist quote contracts.
+
 For V9 Market Pulse freshness, run `npm run test:scoring`, `npm run test:social-sentiment`,
 the full harness, and `node scripts/harness/market-score-anatomy-regression.mjs`.
 The fixture checks cover the scored 24-hour window, missing publication times, older

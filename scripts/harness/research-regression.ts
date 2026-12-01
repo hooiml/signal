@@ -1087,6 +1087,19 @@ const runInvestmentPolicyTests = () => {
     assertEqual(firstKinds.includes('sector-allocation'), true, 'investment policy flags aggregate sector allocation');
     assertEqual(firstKinds.includes('ready-valuation'), true, 'investment policy applies the optional Ready valuation guardrail');
     assertEqual(assessments[1]?.violations.some((item) => item.kind === 'sector-allocation'), true, 'investment policy applies a sector breach to each planned position in that sector');
+    const missingSectors = assessInvestmentPolicy([
+        { record: { ...first, positionPlan: { ...first.positionPlan, plannedAllocationPercent: 25 } }, sector: null },
+        { record: { ...second, positionPlan: { ...second.positionPlan, plannedAllocationPercent: 20 } }, sector: null },
+    ], policy, '2026-07-26');
+    assertEqual(missingSectors[0]?.sector, 'Unclassified', 'unknown sectors remain explicit');
+    assertEqual(missingSectors.some((item) => item.violations.some((violation) => violation.kind === 'sector-allocation')), false, 'unknown sectors do not form a shared allocation bucket');
+    assertEqual(missingSectors[0]?.violations.some((item) => item.kind === 'single-allocation'), true, 'single-name limits still apply without sector classification');
+    const reviewedWithoutSector = assessInvestmentPolicy([{
+        record: appendResearchReview({ ...second, positionPlan: { ...second.positionPlan, plannedAllocationPercent: 20 } }, '2026-07-20T08:00:00.000Z'),
+        sector: null,
+    }], policy, '2026-07-26')[0];
+    assertEqual(reviewedWithoutSector?.reviewAgeDays, 6, 'known review age remains available when the sector is missing');
+    assertEqual(reviewedWithoutSector?.compliant, false, 'missing sector for a positive allocation cannot pass the policy');
 
     const evidenceAndAge = assessInvestmentPolicy([{
         record: { ...first, bullCase: 'Unsourced thesis.', lastReviewedAt: '2025-01-01' },
@@ -1313,6 +1326,22 @@ const runCurrencyPerformanceTests = () => {
     assertEqual(myr.fxReturnPercent, 10, 'currency performance calculates USD appreciation in an MYR base');
     assertEqual(myr.totalReturnPercent, 22, 'currency performance compounds price and FX before manual adjustments');
     assertEqual(myr.relativeToSavedBenchmarkPercent, 14, 'currency performance compares with saved benchmark context when available');
+
+    const dualListingSettings = parseCurrencyPerformanceSettings({
+        ...defaultCurrencyPerformanceSettings,
+        adjustments: [
+            { symbol: 'MSFT', dividendsPercent: 9, feesPercent: 5 },
+            { symbol: 'MSFT', market: 'US', dividendsPercent: 2, feesPercent: 1 },
+            { symbol: 'MSFT', market: 'MY', dividendsPercent: 3, feesPercent: 0 },
+            { symbol: 'MSFT', market: 'MY', dividendsPercent: 2, feesPercent: 0 },
+        ],
+    });
+    const myListing = { ...record, market: 'MY' as const, positionPlan: { ...record.positionPlan, currency: 'MYR' } };
+    assertEqual(dualListingSettings.adjustments.length, 3, 'currency performance accepts one adjustment per listing and retains the legacy entry');
+    assertEqual(calculateCurrencyPerformance(record, 110, dualListingSettings, false).dividendsPercent, 2, 'US returns use the adjustment for the US listing');
+    assertEqual(calculateCurrencyPerformance(myListing, 110, dualListingSettings, false).dividendsPercent, 3, 'MY returns use the adjustment for the MY listing');
+    const legacyOnly = { ...dualListingSettings, adjustments: dualListingSettings.adjustments.filter((item) => item.market === undefined) };
+    assertEqual(calculateCurrencyPerformance(myListing, 110, legacyOnly, false).dividendsPercent, 0, 'ambiguous symbol-only adjustments do not affect cross-listed returns');
 
     const myBase = createResearchRecord({ symbol: 'MAYBANK', market: 'MY', companyName: 'Maybank' });
     const usd = calculateCurrencyPerformance({
