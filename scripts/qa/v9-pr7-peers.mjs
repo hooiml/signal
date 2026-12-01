@@ -25,9 +25,14 @@ function snapshotFor(symbol, market) {
         annualRevenue: 10000, annualNetIncome: 300, freeCashFlow: 300, debt: market === 'MY' ? 50 : 100,
         cash: market === 'MY' ? 30 : 120, shares: null, shareChangePercent: null,
         revenueGrowthPercent: 10, grossMarginPercent: 40, operatingMarginPercent: market === 'MY' ? 0 : 22,
-        reportingPeriod: '2025-12-31', source: 'Yahoo Finance',
+        reportingPeriod: market === 'MY' ? '2025-06-30' : '2025-09-27', source: 'Yahoo Finance',
     };
-    Object.assign(data.fundamentals, annual, { history: [{ ...annual, currency }] });
+    const prior = symbol === 'MSFT' ? [['2022-09-30', 40], ['2023-09-30', null]]
+        : market === 'MY' ? [['2024-06-30', -4.25], ['2023-06-30', -2]]
+        : [['2023-09-30', 22], ['2024-09-28', 22]];
+    const history = [{ ...annual, currency }, ...prior.map(([reportingPeriod, operatingMarginPercent]) =>
+        ({ ...annual, currency, reportingPeriod, operatingMarginPercent }))];
+    Object.assign(data.fundamentals, annual, { history });
     Object.assign(data.valuation, { priceEarnings: market === 'MY' ? null : 25, priceSales: 2, reportingPeriod: annual.reportingPeriod });
     return data;
 }
@@ -139,6 +144,31 @@ export async function checkPeers({ page, base, records, output, width }) {
     assert.equal(chartReads.length, 2);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     if (output) await page.screenshot({ path: `${output}/compare-${width}.png` });
+
+    const trend = table.getByRole('rowgroup', { name: 'Annual operating margins' });
+    const yearCells = year => trend.getByRole('row', { name: new RegExp('^Year ended in ' + year) }).getByRole('cell');
+    const cellLines = async year => (await yearCells(year).allInnerTexts()).map(text => text.split('\n'));
+    assert.deepEqual(await cellLines(2023), [['22%', '2023-09-30'], ['-2%', '2023-06-30']]);
+    assert.deepEqual(await cellLines(2024), [['22%', '2024-09-28', '0 pp'], ['-4.25%', '2024-06-30', '-2.25 pp']]);
+    assert.deepEqual(await cellLines(2025), [['22%', '2025-09-27', '0 pp'], ['0%', '2025-06-30', '+4.25 pp']]);
+    const bounds = await yearCells(2025).evaluateAll(cells => cells.map(cell => {
+        const { left, right } = cell.getBoundingClientRect();
+        return { left, right, fits: cell.scrollWidth <= cell.clientWidth + 1 };
+    }));
+    assert.ok(bounds.every(cell => cell.fits && cell.left >= 0 && cell.right <= width + 1));
+    assert.ok(bounds[0].right <= bounds[1].left + 1);
+    if (output) {
+        await trend.evaluate(element => element.scrollIntoView({ block: 'center' }));
+        await trend.screenshot({ path: `${output}/margin-trends-${width}.png` });
+    }
+
+    await second.selectOption('US:MSFT');
+    await table.getByRole('columnheader', { name: 'MSFT (US)' }).waitFor();
+    await yearCells(2025).nth(1).getByText('22%', { exact: true }).waitFor();
+    assert.deepEqual(await cellLines(2023), [['22%', '2023-09-30'], ['2023-09-30']]);
+    assert.deepEqual(await cellLines(2024), [['22%', '2024-09-28', '0 pp'], ['']]);
+    assert.deepEqual(await cellLines(2025), [['22%', '2025-09-27', '0 pp'], ['22%', '2025-09-27']]);
+    assert.equal(await trend.getByText('2022-09-30').count(), 0);
 
     await page.goto(`${base}/v9?view=research&ticker=P8&market=US&tab=peers`, { waitUntil: 'domcontentloaded' });
     await peers.getByText('Industry and sector information is unavailable for P8.').waitFor();

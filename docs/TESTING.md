@@ -21,6 +21,12 @@ Results and restore screenshots are written to `.tmp/v9-pr7/`. For a focused rer
 append a scenario name (`citation-owner`, `citation-guest`, `peers`, `insights`,
 `backup`, `owner-preview` or `guest-export`).
 
+The `peers` scenario also compares operating margins over the three calendar years
+ending with the newest fiscal year end in either listing's annual history. At all
+three widths it checks exact fiscal dates, positive, negative and flat year-on-year
+changes in percentage points, and switching to a peer with a missing year and
+a reported period without a margin.
+
 Run `node scripts/harness/research-backup-storage.mjs` to exercise owner writes and
 restore against disposable PostgreSQL. Set `SIGNAL_TEST_PG_BIN` to the PostgreSQL
 bin directory when its commands are outside PATH. The test uses the repository

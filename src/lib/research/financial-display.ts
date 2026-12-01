@@ -128,13 +128,23 @@ export function annualMarginComparison(
     field: AnnualMarginField,
 ): AnnualMarginComparison | null {
     if (!f || !f.source || !f.reportingPeriod) return null;
-    const candidates = f.history.filter(row => row.reportingPeriod === f.reportingPeriod);
+    const current = f.history.find(row => row.reportingPeriod === f.reportingPeriod);
+    if (!current || current.source !== f.source || current[field] !== f[field]) return null;
+    return annualMarginChangeAt(f.history, current.reportingPeriod, field);
+}
+
+export function annualMarginChangeAt(
+    history: readonly ResearchFundamentalPeriod[],
+    reportingPeriod: string,
+    field: AnnualMarginField,
+): AnnualMarginComparison | null {
+    const candidates = history.filter(row => row.reportingPeriod === reportingPeriod);
     if (candidates.length !== 1) return null;
     const current = candidates[0];
     const currentTime = Date.parse(current.reportingPeriod);
-    if (!Number.isFinite(currentTime) || current.source !== f.source || !current.currency.trim()
-        || current.comparableAnnual === false || !finite(current[field]) || current[field] !== f[field]) return null;
-    const earlier = f.history.filter(row => Date.parse(row.reportingPeriod) < currentTime)
+    if (!Number.isFinite(currentTime) || !current.currency.trim()
+        || current.comparableAnnual === false || !finite(current[field])) return null;
+    const earlier = history.filter(row => Date.parse(row.reportingPeriod) < currentTime)
         .sort((a, b) => Date.parse(b.reportingPeriod) - Date.parse(a.reportingPeriod));
     const previous = earlier[0];
     if (!previous || earlier.filter(row => row.reportingPeriod === previous.reportingPeriod).length !== 1

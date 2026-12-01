@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { readResearchSnapshot } from '@/components/v8/read-research-snapshot';
-import { balanceSheetCushion, compactFinancialAmount, financialPercentage } from '@/lib/research/financial-display';
+import { annualMarginChangeAt, balanceSheetCushion, compactFinancialAmount, financialPercentage } from '@/lib/research/financial-display';
 import { researchListingKey } from '@/lib/research/listing-identity';
 import { financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { researchPriceCurrency } from '@/lib/research/price-format';
@@ -87,6 +87,35 @@ const groups: readonly { readonly title: string; readonly metrics: readonly (rea
     ] },
 ];
 
+function AnnualOperatingMarginRows({ readings }: { readonly readings: readonly Reading[] }) {
+    const histories = readings.map(({ snapshot }) => (snapshot?.fundamentals.history ?? []).filter(({ reportingPeriod }) => {
+        const date = new Date(reportingPeriod);
+        return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === reportingPeriod;
+    }).sort((a, b) => a.reportingPeriod.localeCompare(b.reportingPeriod)));
+    const latestYear = Math.max(...histories.flat().map(row => Number(row.reportingPeriod.slice(0, 4))));
+    const years = Number.isFinite(latestYear) ? [latestYear - 2, latestYear - 1, latestYear] : [];
+
+    return <tbody aria-label="Annual operating margins">
+        <tr><th scope="rowgroup" colSpan={3}>Annual operating margins
+            <span className={styles.periodDetail}>Fiscal year ends and changes from the prior year in percentage points (pp).</span>
+        </th></tr>
+        {years.map(year => <tr key={year}>
+            <th scope="row">Year ended in {year}</th>
+            {histories.map((history, index) => <td key={index}>
+                {history.filter(row => Number(row.reportingPeriod.slice(0, 4)) === year).map(row => {
+                    const change = annualMarginChangeAt(history, row.reportingPeriod, 'operatingMarginPercent');
+                    return <div key={row.reportingPeriod}>
+                        {row.operatingMarginPercent !== null && <strong>{financialPercentage(row.operatingMarginPercent)}</strong>}
+                        <time className={styles.periodDetail} dateTime={row.reportingPeriod}>{row.reportingPeriod}</time>
+                        {change && <span className={styles.periodDetail}>{change.deltaPercentagePoints.toLocaleString('en-US', { signDisplay: 'exceptZero' })} pp</span>}
+                    </div>;
+                })}
+            </td>)}
+        </tr>)}
+        {!years.length && <tr><td colSpan={3}>{readings.some(reading => reading.loading) ? 'Loading annual history…' : 'Annual history unavailable.'}</td></tr>}
+    </tbody>;
+}
+
 export function V9ResearchCompare({ records, subject }: {
     readonly records: readonly ResearchRecord[] | null;
     readonly subject: Listing & Reading;
@@ -140,6 +169,7 @@ export function V9ResearchCompare({ records, subject }: {
                         const record = options.get(key);
                         return <th key={label} scope="col">{record?.symbol} ({record?.market})</th>;
                     })}</tr></thead>
+                    <AnnualOperatingMarginRows readings={[first, second]} />
                     {groups.map(({ title, metrics }) => <tbody key={title}>
                         <tr><th scope="rowgroup" colSpan={3}>{title}</th></tr>
                         {metrics.map(([label, read]) => <tr key={label}>
