@@ -34,7 +34,8 @@ const holding = (accountLabel, market, symbol, quantity, currency) => ({ account
 const snapshot = { version: 1, updatedAt: now, holdings: [
     holding('Core', 'US', 'AAPL', 2, 'USD'), holding('Second', 'US', 'AAPL', 1, 'USD'),
     holding('Core', 'US', 'MSFT', 1, 'USD'), holding('Core', 'US', 'ZZZZ', 1, 'USD'),
-    holding('Core', 'US', 'OUT', 1, 'USD'), holding('Bursa', 'MY', 'AAPL', 10, 'MYR'),
+    holding('Core', 'US', 'OUT', 1, 'USD'), holding('FX desk', 'US', 'AAPL', 5, 'MYR'),
+    holding('Bursa', 'MY', 'AAPL', 6, 'MYR'), holding('Retirement', 'MY', 'AAPL', 4, 'MYR'),
 ], cashBalances: [{ accountLabel: 'Core', currency: 'USD', balance: 5000, importedAt: now, provenanceLabel: 'Fixture' }] };
 const quotes = { 'US:AAPL': [100, 'USD'], 'US:MSFT': [200, 'USD'], 'US:OUT': [100, 'USD'], 'MY:AAPL': [20, 'MYR'] };
 const event = (symbol, displayDate) => ({ id: `${symbol}-${displayDate}`, symbol, market: 'US', type: 'earnings', title: 'Earnings announcement', detail: 'Fixture', source: 'Nasdaq earnings calendar', sourceDate: displayDate, displayDate, timezone: 'UTC', freshness: 'scheduled', urgency: 'upcoming', targetHref: `/research?ticker=${symbol}&tab=events`, earningsTiming: 'time-not-supplied' });
@@ -42,7 +43,7 @@ const events = [event('AAPL', '2026-12-01'), event('MSFT', '2026-12-07'), event(
 const report = { checks: [], failures: [], errors: [], requests: [], quoteRequests: [] };
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
 let mode = 'success';
-async function setup(width, { large = false } = {}) {
+async function setup(width, { large = false, pendingCalendar } = {}) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const page = await context.newPage();
     page.setDefaultTimeout(12000);
@@ -53,7 +54,9 @@ async function setup(width, { large = false } = {}) {
         const record = createResearchRecord({ symbol: `B${String(i).padStart(2, '0')}`, market: 'US', companyName: `Fixture ${i}` });
         return { ...record, monitoringRules: { ...record.monitoringRules, earningsWithinDays: 7 } };
     }), { ...createResearchRecord({ symbol: 'ZEND', market: 'US', companyName: 'Second batch' }), monitoringRules: { ...records[0].monitoringRules } }, { ...createResearchRecord({ symbol: 'SIXTEENCHARSTOCK', market: 'US', companyName: 'Long symbol' }), monitoringRules: { ...records[0].monitoringRules } }] : records;
-    const localSnapshot = large ? { ...snapshot, holdings: [...snapshot.holdings, holding('Core', 'US', 'ZEND', 1, 'USD')] } : snapshot;
+    const localSnapshot = large ? { ...snapshot, holdings: [
+        ...snapshot.holdings, holding('Core', 'US', 'ZEND', 1, 'USD'), holding('Second', 'US', 'ZEND', 2, 'USD'),
+    ] } : snapshot;
     await context.addInitScript(data => localStorage.setItem('signal-portfolio-holdings-v1', JSON.stringify(data)), localSnapshot);
     await context.route('**/*', async route => {
         const req = route.request();
@@ -72,10 +75,13 @@ async function setup(width, { large = false } = {}) {
         }
         if (url.pathname === '/api/research/calendar') {
             report.requests.push({ url: url.toString(), method: req.method(), body: req.postDataJSON() });
+            if (pendingCalendar) await pendingCalendar;
             if (mode === 'fail' || (mode === 'partial' && req.postDataJSON().some(item => item.symbol === 'ZEND'))) return route.fulfill({ status: 502, json: { success: false, error: 'Fixture unavailable' } });
             const ticker = url.searchParams.get('ticker');
             const permitted = new Set(req.postDataJSON().map(item => item.symbol));
-            const responseEvents = [...events, ...(large ? [event('ZEND', '2026-12-02')] : [])].filter(item => permitted.has(item.symbol) && (!ticker || item.symbol === ticker));
+            const responseEvents = [...events, ...(large ? [event('ZEND', '2026-12-02')] : [])].filter(item =>
+                permitted.has(item.symbol) && (!ticker || item.symbol === ticker) && (mode !== 'missing-aapl' || item.symbol !== 'AAPL')
+            );
             return route.fulfill({ json: { success: true, data: { generatedAt: now, rangeDays: 30, timezone: 'UTC', events: mode === 'empty' ? [] : responseEvents, macroEvents: [], warnings: mode === 'warning' ? ['Fixture provider warning'] : [] } } });
         }
         return route.fulfill({ json: { success: true, data: {} } });
@@ -87,30 +93,119 @@ async function check(name, fn) {
     catch (error) { report.failures.push({ name, error: error.stack }); console.error(`FAIL ${name}: ${error.message}`); }
 }
 
+function earningsCurrency(region, currency) {
+    return region.getByRole('heading', { level: 4, name: new RegExp(`^${currency} ·`) }).locator('..');
+}
+
+function pricedValue(text, currency, suffix = '') {
+    if (text === '—' || text === 'Price unavailable') return null;
+    const value = Number(text.replace(/[^\d.]/g, ''));
+    const formatted = new Intl.NumberFormat('en', { style: 'currency', currency }).format(value);
+    assert.equal(text.replace(/\s/g, ' '), `${formatted}${suffix}`.replace(/\s/g, ' '));
+    return value;
+}
+
+async function checkStockHoldings(page, width) {
+    const accounts = page.getByRole('radio', { name: 'By account', exact: true });
+    const stocks = page.getByRole('radio', { name: 'By stock', exact: true });
+    const accountTable = page.getByRole('region', { name: 'Imported holdings table' });
+    assert.ok(await accounts.isChecked());
+    const accountRows = await accountTable.locator('tbody tr').evaluateAll(rows => rows.map(row =>
+        [...row.cells].map(cell => cell.innerText)
+    ));
+    assert.equal(accountRows.length, snapshot.holdings.length);
+    const accountGroups = new Map();
+    const accountTotals = { USD: 0, MYR: 0 };
+    for (const [account, stock, quantity, averageCost, , , marketValue] of accountRows) {
+        const [symbol, market] = stock.split('\n');
+        const currency = averageCost.startsWith('$') ? 'USD' : 'MYR';
+        const key = `${market}:${symbol} · ${currency}`;
+        const value = pricedValue(marketValue, currency);
+        accountTotals[currency] += value ?? 0;
+        const group = accountGroups.get(key) ?? { currency, positions: [] };
+        group.positions.push({ account, quantity: Number(quantity), value });
+        accountGroups.set(key, group);
+    }
+    assert.deepEqual(accountTotals, { USD: 600, MYR: 200 });
+    assert.deepEqual([...accountGroups.keys()].sort(), [
+        'MY:AAPL · MYR', 'US:AAPL · MYR', 'US:AAPL · USD', 'US:MSFT · USD', 'US:OUT · USD', 'US:ZZZZ · USD',
+    ]);
+    assert.deepEqual(accountGroups.get('US:AAPL · USD').positions, [
+        { account: 'Core', quantity: 2, value: 200 }, { account: 'Second', quantity: 1, value: 100 },
+    ]);
+    assert.deepEqual(accountGroups.get('US:AAPL · MYR').positions, [{ account: 'FX desk', quantity: 5, value: null }]);
+    assert.deepEqual(accountGroups.get('US:ZZZZ · USD').positions, [{ account: 'Core', quantity: 1, value: null }]);
+
+    const quoteCount = report.quoteRequests.length;
+    const calendarCount = report.requests.length;
+    await stocks.check();
+    const stockRegion = page.getByRole('region', { name: 'Holdings by stock' });
+    await stockRegion.waitFor();
+    assert.equal(await accountTable.count(), 0);
+    assert.equal(await stockRegion.locator('details').count(), accountGroups.size);
+    assert.equal(await stockRegion.locator('details[open]').count(), 0);
+    const stockTotals = { USD: 0, MYR: 0 };
+    const byAccount = (a, b) => a.account.localeCompare(b.account);
+    for (const [key, { currency, positions }] of accountGroups) {
+        const summary = stockRegion.locator('summary').filter({ has: page.getByText(key, { exact: true }) });
+        const [quantity, valueText] = await summary.locator('span').allInnerTexts();
+        const combinedQuantity = positions.reduce((total, position) => total + position.quantity, 0);
+        assert.equal(quantity, `${combinedQuantity} ${combinedQuantity === 1 ? 'share' : 'shares'}`);
+        const value = pricedValue(valueText, currency, ' priced value');
+        const pricedPositions = positions.filter(position => position.value !== null);
+        assert.equal(value, pricedPositions.length ? pricedPositions.reduce((total, position) => total + position.value, 0) : null);
+        if (value === null) assert.equal(valueText, 'Price unavailable');
+        stockTotals[currency] += value ?? 0;
+
+        if (width === 1280 && key === 'US:AAPL · USD') {
+            await summary.focus();
+            await summary.press('Enter');
+        } else await summary.click();
+        const table = summary.locator('..').getByRole('table');
+        await table.waitFor();
+        const expanded = await table.locator('tbody tr').evaluateAll(rows => rows.map(row =>
+            [...row.cells].map(cell => cell.innerText)
+        ));
+        const stockPositions = expanded.map(([account, quantity, valueText]) => {
+            const value = pricedValue(valueText, currency);
+            if (value === null) assert.equal(valueText, 'Price unavailable');
+            return { account, quantity: Number(quantity), value };
+        });
+        assert.deepEqual(stockPositions.sort(byAccount), [...positions].sort(byAccount));
+    }
+    assert.deepEqual(stockTotals, accountTotals);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'horizontal overflow');
+    await stockRegion.screenshot({ path: `${output}/holdings-by-stock-${width}.png` });
+    await accounts.check();
+    await accountTable.waitFor();
+    assert.equal(await stockRegion.count(), 0);
+    assert.equal(report.quoteRequests.length, quoteCount);
+    assert.equal(report.requests.length, calendarCount);
+}
+
 try {
     for (const width of [1280, 768, 375]) {
         mode = 'success';
         const { context, page } = await setup(width);
+        const region = page.getByRole('region', { name: 'Earnings in the next seven days' });
         await check(`earnings exposure ${width}px`, async () => {
             await page.goto(`${base}/v9?view=portfolio`, { waitUntil: 'domcontentloaded' });
-            const region = page.getByRole('region', { name: 'Earnings in the next seven days' });
-            await region.waitFor();
-            await region.getByRole('link', { name: /AAPL.*2026-12-01/ }).waitFor();
+            const usd = earningsCurrency(region, 'USD');
+            const myr = earningsCurrency(region, 'MYR');
+            await usd.getByRole('heading', { name: 'USD · 83.3% of priced holdings with listed earnings · 0 listings missing earnings coverage', exact: true }).waitFor();
+            await myr.getByRole('heading', { name: 'MYR · Share unavailable · 1 listing missing earnings coverage', exact: true }).waitFor();
+            await myr.getByText(/MYR\s*200\.00 in priced holdings · cash excluded/).waitFor();
             const text = await region.innerText();
             assert.match(text, /MSFT/);
             assert.match(text, /ZZZZ/);
             assert.doesNotMatch(text, /OUT/);
-            assert.match(text, /USD · 83\.3% of priced holdings with listed earnings/);
-            assert.match(text, /\$500\.00 reporting \/ \$600\.00 in priced holdings/);
-            assert.match(text, /MYR · Share unavailable[\s\S]*MYR\s*200\.00 in priced holdings/);
-            assert.match(text, /MYR/);
+            assert.equal(await usd.getByText('$500.00 reporting / $600.00 in priced holdings · cash excluded', { exact: true }).count(), 1);
+            assert.equal(await usd.locator('details').count(), 0);
             assert.match(text, /estimat|unconfirmed/i);
-            assert.match(text, /unavailable|missing|without/i);
-            assert.match(text, /MYR · Share unavailable/);
-            assert.equal(await region.getByRole('link', { name: /AAPL.*2026-12-01/ }).count(), 1);
+            assert.equal(await usd.getByRole('link', { name: /AAPL.*2026-12-01/ }).count(), 1);
             assert.match(text, /ZZZZ[\s\S]*price unavailable/);
-            await region.getByText('Missing earnings coverage (1)').click();
-            assert.match(await region.innerText(), /MY:AAPL · market outside Calendar coverage/);
+            await myr.getByText('Missing earnings coverage (1)', { exact: true }).click();
+            assert.deepEqual(await myr.locator('details li').allInnerTexts(), ['MY:AAPL · market outside Calendar coverage']);
             const request = report.requests.at(-1);
             const requestUrl = new URL(request.url);
             assert.equal(request.method, 'POST');
@@ -119,9 +214,16 @@ try {
             assert.equal(requestUrl.searchParams.get('market'), 'US');
             assert.deepEqual(request.body.map(item => `${item.market}:${item.symbol}`).sort(), ['US:AAPL', 'US:MSFT', 'US:OUT', 'US:UNHELD', 'US:ZZZZ']);
             for (const item of request.body) assert.deepEqual(item, { symbol: item.symbol, market: 'US', nextReviewAt: null, lastReviewedAt: null, reviewAgeDays: null, earningsWithinDays: 30 });
+            assert.deepEqual(report.quoteRequests.at(-1), [
+                { market: 'MY', symbol: 'AAPL' }, { market: 'US', symbol: 'AAPL' }, { market: 'US', symbol: 'DISABLED' },
+                { market: 'US', symbol: 'MSFT' }, { market: 'US', symbol: 'OUT' }, { market: 'US', symbol: 'UNHELD' }, { market: 'US', symbol: 'ZZZZ' },
+            ]);
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'horizontal overflow');
             await region.screenshot({ path: `${output}/earnings-${width}.png` });
-            await region.getByRole('link', { name: /AAPL.*2026-12-01/ }).click();
+        });
+        await check(`holdings by stock ${width}px`, () => checkStockHoldings(page, width));
+        await check(`earnings Calendar handoff ${width}px`, async () => {
+            await earningsCurrency(region, 'USD').getByRole('link', { name: /AAPL.*2026-12-01/ }).click();
             await page.waitForURL(url => url.searchParams.get('view') === 'discover');
             const target = new URL(page.url());
             assert.equal(target.searchParams.get('discover'), 'calendar');
@@ -134,15 +236,33 @@ try {
         await context.close();
     }
     mode = 'fail';
-    const { context, page } = await setup(1280);
-    await check('calendar failure and retry', async () => {
-        await page.goto(`${base}/v9?view=portfolio`, { waitUntil: 'domcontentloaded' });
-        const region = page.getByRole('region', { name: 'Earnings in the next seven days' });
+    const { promise: pendingCalendar, resolve: releaseCalendar } = Promise.withResolvers();
+    const { context, page } = await setup(1280, { pendingCalendar });
+    const region = page.getByRole('region', { name: 'Earnings in the next seven days' });
+    const usd = earningsCurrency(region, 'USD');
+    await check('calendar loading withholds missing earnings counts', async () => {
+        try {
+            await page.goto(`${base}/v9?view=portfolio`, { waitUntil: 'domcontentloaded' });
+            await region.getByText('Checking earnings coverage…', { exact: true }).waitFor();
+            await usd.getByText('$600.00 in priced holdings · cash excluded', { exact: true }).waitFor();
+            assert.deepEqual((await region.getByRole('heading', { level: 4 }).allInnerTexts()).sort(), ['MYR · Share unavailable', 'USD · Share unavailable']);
+            assert.equal(await region.locator('details').count(), 0);
+        } finally {
+            releaseCalendar();
+        }
+    });
+    await check('calendar unavailable and retry', async () => {
         await region.getByText('Calendar coverage unavailable.').waitFor();
-        assert.match(await region.innerText(), /Share unavailable/);
+        await usd.getByRole('heading', { name: 'USD · Share unavailable · 4 listings missing earnings coverage', exact: true }).waitFor();
+        assert.equal(await usd.getByText('$600.00 in priced holdings · cash excluded', { exact: true }).count(), 1);
+        await usd.getByText('Missing earnings coverage (4)', { exact: true }).click();
+        assert.deepEqual((await usd.locator('details li').allInnerTexts()).sort(), [
+            'US:AAPL · Calendar request failed', 'US:MSFT · Calendar request failed',
+            'US:OUT · Calendar request failed', 'US:ZZZZ · Calendar request failed',
+        ]);
         mode = 'success';
         await region.getByRole('button', { name: 'Retry earnings' }).click();
-        await region.getByRole('link', { name: /AAPL.*2026-12-01/ }).waitFor();
+        await usd.getByRole('heading', { name: 'USD · 83.3% of priced holdings with listed earnings · 0 listings missing earnings coverage', exact: true }).waitFor();
     });
     await context.close();
     for (const state of ['empty', 'warning']) {
@@ -152,13 +272,25 @@ try {
             await fixturePage.page.goto(`${base}/v9?view=portfolio`, { waitUntil: 'domcontentloaded' });
             const region = fixturePage.page.getByRole('region', { name: 'Earnings in the next seven days' });
             if (state === 'warning') await region.getByRole('button', { name: 'Retry earnings' }).waitFor();
-            else await region.getByText(/Missing earnings coverage/).first().waitFor();
-            const text = await region.innerText();
-            assert.match(text, /Share unavailable/);
-            assert.doesNotMatch(text, /0\.0% of priced holdings/);
+            const usd = earningsCurrency(region, 'USD');
+            await usd.getByRole('heading', { name: 'USD · Share unavailable · 4 listings missing earnings coverage', exact: true }).waitFor();
+            await usd.getByText('Missing earnings coverage (4)', { exact: true }).click();
+            assert.match(await usd.locator('details').innerText(), state === 'empty' ? /no earnings date supplied/ : /Calendar request failed/);
         });
         await fixturePage.context.close();
     }
+    mode = 'missing-aapl';
+    const missingDatePage = await setup(1280);
+    await check('a priced listing without an earnings date stays in the denominator', async () => {
+        await missingDatePage.page.goto(`${base}/v9?view=portfolio`, { waitUntil: 'domcontentloaded' });
+        const region = missingDatePage.page.getByRole('region', { name: 'Earnings in the next seven days' });
+        const usd = earningsCurrency(region, 'USD');
+        await usd.getByRole('heading', { name: 'USD · 33.3% of priced holdings with listed earnings · 1 listing missing earnings coverage', exact: true }).waitFor();
+        assert.equal(await usd.getByText('$200.00 reporting / $600.00 in priced holdings · cash excluded', { exact: true }).count(), 1);
+        await usd.getByText('Missing earnings coverage (1)', { exact: true }).click();
+        assert.deepEqual(await usd.locator('details li').allInnerTexts(), ['US:AAPL · no earnings date supplied']);
+    });
+    await missingDatePage.context.close();
     mode = 'success';
     const beforeBatches = report.requests.length;
     const beforeQuotes = report.quoteRequests.length;
@@ -182,12 +314,17 @@ try {
     await check('partial batch failure retains successful events', async () => {
         await partialPage.page.goto(`${base}/v9?view=portfolio`, { waitUntil: 'domcontentloaded' });
         const region = partialPage.page.getByRole('region', { name: 'Earnings in the next seven days' });
+        const usd = earningsCurrency(region, 'USD');
         await region.getByRole('button', { name: 'Retry earnings' }).waitFor();
-        await region.getByRole('link', { name: /AAPL.*2026-12-01/ }).waitFor();
+        await usd.getByRole('link', { name: /AAPL.*2026-12-01/ }).waitFor();
         assert.equal(await region.getByRole('link', { name: /ZEND/ }).count(), 0);
-        const details = region.locator('details', { hasText: 'ZEND' });
-        await details.locator('summary').click();
-        assert.match(await details.innerText(), /ZEND.*Calendar request failed/i);
+        await usd.getByRole('heading', { name: 'USD · 100.0% of priced holdings with listed earnings · 4 listings missing earnings coverage', exact: true }).waitFor();
+        assert.equal(await usd.getByText('$300.00 reporting / $300.00 in priced holdings · cash excluded', { exact: true }).count(), 1);
+        await usd.getByText('Missing earnings coverage (4)', { exact: true }).click();
+        assert.deepEqual((await usd.locator('details li').allInnerTexts()).sort(), [
+            'US:MSFT · Calendar request failed', 'US:OUT · Calendar request failed',
+            'US:ZEND · Calendar request failed', 'US:ZZZZ · Calendar request failed',
+        ]);
     });
     await partialPage.context.close();
 } finally {

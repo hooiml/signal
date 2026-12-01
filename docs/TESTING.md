@@ -51,6 +51,10 @@ For PR-14, run `node scripts/v9-pr14-earnings-qa.mjs` on the local production se
 using `SIGNAL_QA_URL`. The Holdings fixtures exercise the seven-day UTC window,
 same-symbol listings across markets, multiple accounts, unpriced positions,
 currency denominators, Calendar links and retry at desktop, tablet and phone widths.
+Switch between By account and By stock and expand the stock rows to reconcile
+quantities and priced values by listing and currency. The same suite checks
+missing earnings coverage beside each currency's share, including a listing
+held in two accounts, a pending Calendar request and a failed batch.
 
 For PR-8 Market Pulse history, run the full harness, lint, production build and
 post-build typecheck. Run `node scripts/v9-pr8-history-qa.mjs`,
