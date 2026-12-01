@@ -2759,6 +2759,7 @@ a.ghostBtn { color: var(--link); }
     .searchTrigger { max-width: none; min-width: 40px; flex: 0 1 auto; }
     .searchTrigger .kbd { display: none; }
     .pageContent { padding: 16px 14px 88px; gap: 16px; }
+    .weeklyReview [data-review-actions] { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
     .pulseGrid, .pulseGrid[data-layout=focused], .dailyStripBody { grid-template-columns: minmax(0, 1fr); }
     .mobileQuickPills { display: flex; }
     .quotePrice { text-align: left; }
