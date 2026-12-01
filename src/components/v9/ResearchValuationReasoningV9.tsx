@@ -9,6 +9,7 @@ import {
     createResearchValuationPlan,
     evaluateResearchValuationPlan,
     parseResearchValuationPlan,
+    researchValuationSensitivity,
     type ResearchValuationPlan,
 } from '@/lib/research/research-valuation-plan';
 import styles from './research-valuation-v9.module.css';
@@ -20,7 +21,8 @@ type Props = {
     readonly localOnly?: boolean;
 };
 
-const inputNumber = (value: number | null) => (value === null ? '' : String(value));
+const inputNumber = (value: number | null) => (value !== null && Number.isFinite(value) ? value : '');
+const axisNumber = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 15 });
 
 export const ResearchValuationReasoningV9 = ({ ticker, snapshot, localOnly = false }: Props) => {
     const [plan, setPlan] = useState<ResearchValuationPlan>(() => createResearchValuationPlan(ticker));
@@ -29,6 +31,7 @@ export const ResearchValuationReasoningV9 = ({ ticker, snapshot, localOnly = fal
     const [message, setMessage] = useState<string | null>(null);
     const [accessIssue, setAccessIssue] = useState<OwnerAccessIssue | null>(null);
     const [planLoaded, setPlanLoaded] = useState(localOnly);
+    const [sensitivityCase, setSensitivityCase] = useState('base');
 
     const load = useCallback(async () => {
         if (localOnly) {
@@ -70,6 +73,7 @@ export const ResearchValuationReasoningV9 = ({ ticker, snapshot, localOnly = fal
         }
     }, [plan, marketPrice]);
     const result = evaluation.result;
+    const sensitivity = researchValuationSensitivity(result, sensitivityCase);
 
     const rangePlot = useMemo(() => {
         if (!result || !result.scenarioResults.length) return null;
@@ -98,18 +102,15 @@ export const ResearchValuationReasoningV9 = ({ ticker, snapshot, localOnly = fal
     }, [marketPrice, result]);
 
     const updateShared = (key: 'currentEps' | 'years' | 'annualDiscountRatePct', value: string) => {
-        if (value.trim() === '') {
-            if (key === 'currentEps') setPlan((current) => ({ ...current, currentEps: null, updatedAt: new Date().toISOString() }));
-            return;
-        }
-        setPlan((current) => ({ ...current, [key]: Number(value), updatedAt: new Date().toISOString() }));
+        const number = value.trim() !== '' ? Number(value) : key === 'currentEps' ? null : NaN;
+        setPlan((current) => ({ ...current, [key]: number, updatedAt: new Date().toISOString() }));
     };
 
     const updateScenario = (id: string, key: 'epsCagrPct' | 'terminalPe', value: string) => {
-        if (value.trim() === '') return;
+        const number = value.trim() === '' ? NaN : Number(value);
         setPlan((current) => ({
             ...current,
-            scenarios: current.scenarios.map((scenario) => scenario.id === id ? { ...scenario, [key]: Number(value) } : scenario),
+            scenarios: current.scenarios.map((scenario) => scenario.id === id ? { ...scenario, [key]: number } : scenario),
             updatedAt: new Date().toISOString(),
         }));
     };
@@ -163,15 +164,15 @@ export const ResearchValuationReasoningV9 = ({ ticker, snapshot, localOnly = fal
             <div className={styles.inputGrid}>
                 <label className={styles.field}>
                     <span>Current EPS {currency ? `(${currency})` : '(same currency as market price)'}</span>
-                    <input aria-label="Current EPS" inputMode="decimal" value={inputNumber(plan.currentEps)} onChange={(event) => updateShared('currentEps', event.target.value)} className={styles.input} placeholder="Enter evidence-backed EPS" />
+                    <input aria-label="Current EPS" type="number" step="any" inputMode="decimal" value={inputNumber(plan.currentEps)} onChange={(event) => updateShared('currentEps', event.target.value)} className={styles.input} placeholder="Enter evidence-backed EPS" />
                 </label>
                 <label className={styles.field}>
                     <span>Forecast years</span>
-                    <input aria-label="Forecast years" type="number" min="1" max="10" value={plan.years} onChange={(event) => updateShared('years', event.target.value)} className={styles.input} />
+                    <input aria-label="Forecast years" type="number" min="1" max="10" value={inputNumber(plan.years)} onChange={(event) => updateShared('years', event.target.value)} className={styles.input} />
                 </label>
                 <label className={styles.field}>
                     <span>Discount rate %</span>
-                    <input aria-label="Discount rate percent" inputMode="decimal" value={plan.annualDiscountRatePct} onChange={(event) => updateShared('annualDiscountRatePct', event.target.value)} className={styles.input} />
+                    <input aria-label="Discount rate percent" type="number" step="any" inputMode="decimal" value={inputNumber(plan.annualDiscountRatePct)} onChange={(event) => updateShared('annualDiscountRatePct', event.target.value)} className={styles.input} />
                 </label>
             </div>
 
@@ -179,7 +180,7 @@ export const ResearchValuationReasoningV9 = ({ ticker, snapshot, localOnly = fal
 
             {plan.currentEps === null ? (
                 <p className={styles.notice}>Enter a current EPS supported by your source before scenario values are calculated. This prevents trailing P/E from being silently re-labeled as forward earnings evidence.</p>
-            ) : result ? (
+            ) : (
                 <>
                     {rangePlot && (
                         <div
@@ -217,7 +218,7 @@ export const ResearchValuationReasoningV9 = ({ ticker, snapshot, localOnly = fal
 
                     <div className={styles.scenarioGrid}>
                         {plan.scenarios.map((scenario) => {
-                            const evaluated = result.scenarioResults.find((item) => item.id === scenario.id);
+                            const evaluated = result?.scenarioResults.find((item) => item.id === scenario.id);
                             const gapTone = evaluated && evaluated.gapPct !== null ? (evaluated.gapPct >= 0 ? 'up' : 'down') : undefined;
                             return (
                                 <article key={scenario.id} className={styles.scenarioCol}>
@@ -228,11 +229,11 @@ export const ResearchValuationReasoningV9 = ({ ticker, snapshot, localOnly = fal
                                     <div className={styles.scenarioInputs}>
                                         <label className={styles.field}>
                                             <span>EPS CAGR %</span>
-                                            <input aria-label={`${scenario.label} EPS CAGR percent`} inputMode="decimal" value={scenario.epsCagrPct} onChange={(event) => updateScenario(scenario.id, 'epsCagrPct', event.target.value)} className={styles.input} />
+                                            <input aria-label={`${scenario.label} EPS CAGR percent`} type="number" step="any" inputMode="decimal" value={inputNumber(scenario.epsCagrPct)} onChange={(event) => updateScenario(scenario.id, 'epsCagrPct', event.target.value)} className={styles.input} />
                                         </label>
                                         <label className={styles.field}>
                                             <span>Terminal P/E</span>
-                                            <input aria-label={`${scenario.label} terminal PE`} inputMode="decimal" value={scenario.terminalPe} onChange={(event) => updateScenario(scenario.id, 'terminalPe', event.target.value)} className={styles.input} />
+                                            <input aria-label={`${scenario.label} terminal PE`} type="number" step="any" inputMode="decimal" value={inputNumber(scenario.terminalPe)} onChange={(event) => updateScenario(scenario.id, 'terminalPe', event.target.value)} className={styles.input} />
                                         </label>
                                     </div>
                                     {evaluated && (
@@ -248,7 +249,37 @@ export const ResearchValuationReasoningV9 = ({ ticker, snapshot, localOnly = fal
                         })}
                     </div>
                 </>
-            ) : null}
+            )}
+
+            <section className={styles.sensitivity} aria-label="Valuation sensitivity">
+                <div className={styles.header}>
+                    <div className={styles.titleGroup}>
+                        <h3>Valuation sensitivity</h3>
+                        {sensitivity && <p>Present value per share with starting EPS {plan.currentEps}, a {plan.years}-year horizon and a {plan.annualDiscountRatePct}% discount rate. The center is the selected case.</p>}
+                    </div>
+                    <label className={styles.field}>
+                        <span>Sensitivity case</span>
+                        <select className={styles.input} value={sensitivityCase} onChange={event => setSensitivityCase(event.target.value)}>
+                            {plan.scenarios.map(scenario => <option key={scenario.id} value={scenario.id}>{scenario.label}</option>)}
+                        </select>
+                    </label>
+                </div>
+                {sensitivity ? <>
+                    <table className={styles.sensitivityTable} aria-label={`${sensitivity.label} valuation sensitivity`}>
+                        <thead><tr>
+                            <th scope="col">EPS growth</th>
+                            {sensitivity.terminalPes.map(pe => <th key={pe} scope="col">P/E {axisNumber.format(pe)}×</th>)}
+                        </tr></thead>
+                        <tbody>{sensitivity.rows.map((row, r) => <tr key={row.epsCagrPct}>
+                            <th scope="row">{axisNumber.format(row.epsCagrPct)}%</th>
+                            {row.values.map((value, c) => <td key={sensitivity.terminalPes[c]} className={r === 1 && c === 1 ? styles.centerValue : undefined}>
+                                {formatResearchPrice(value, currency)}
+                            </td>)}
+                        </tr>)}</tbody>
+                    </table>
+                    {sensitivity.rows.some(row => row.values.includes(null)) && <p className={styles.status}>Unavailable cells fall outside the model’s growth or terminal P/E limits.</p>}
+                </> : <p className={styles.status}>Valuation sensitivity unavailable. Enter valid assumptions for the scenarios above.</p>}
+            </section>
 
             <div className={styles.footerRow}>
                 <div className={styles.impliedBlock}>

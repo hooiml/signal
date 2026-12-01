@@ -19,6 +19,9 @@ try {
     node scripts/harness/research-read-regression.mjs
     if ($LASTEXITCODE -ne 0) { throw "Research read regression failed with exit code $LASTEXITCODE" }
 
+    node scripts/research-memory-phase9-check.mjs
+    if ($LASTEXITCODE -ne 0) { throw "Valuation scenario regression failed with exit code $LASTEXITCODE" }
+
     node scripts/harness/discover-scan-storage-regression.mjs
     if ($LASTEXITCODE -ne 0) { throw "Discover scan storage regression failed with exit code $LASTEXITCODE" }
 }
