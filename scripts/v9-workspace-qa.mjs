@@ -104,7 +104,7 @@ async function scenario(name, fn) {
 async function setup(width, theme, owner = false, freshnessCase = null) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const page = await context.newPage(); page.setDefaultTimeout(12000);
-    page.on('pageerror', error => report.errors.push(error.message));
+    page.on('pageerror', error => report.errors.push(`${page.url()}: ${error.message}`));
     page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
     page.on('requestfailed', request => { if (!request.failure()?.errorText.includes('ERR_ABORTED')) report.errors.push(`${request.url()}: ${request.failure()?.errorText}`); });
     await context.route('**/*', async route => {

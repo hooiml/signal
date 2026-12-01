@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { watchlistReview, type WatchlistReview } from '@/lib/research/watchlist-review';
 import type { ResearchRecord } from '@/lib/types/research';
@@ -36,6 +36,8 @@ export function V9AttentionPopover({
     const [open, setOpen] = useState(false);
     const wrapRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
+    const closeRef = useRef<HTMLButtonElement>(null);
+    const popoverId = useId();
 
     const dueReviews = useMemo(() => {
         if (workspace !== 'owner' || !records?.length) return [];
@@ -54,32 +56,44 @@ export function V9AttentionPopover({
 
     useEffect(() => {
         if (!open) return;
+        closeRef.current?.focus({ preventScroll: true });
         const onPointerDown = (event: PointerEvent) => {
             if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) {
                 setOpen(false);
             }
         };
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                event.preventDefault();
-                setOpen(false);
-                triggerRef.current?.focus({ preventScroll: true });
-            }
-        };
         document.addEventListener('pointerdown', onPointerDown);
-        window.addEventListener('keydown', onKeyDown);
-        return () => {
-            document.removeEventListener('pointerdown', onPointerDown);
-            window.removeEventListener('keydown', onKeyDown);
-        };
+        return () => document.removeEventListener('pointerdown', onPointerDown);
     }, [open]);
+
+    function closePopover() {
+        setOpen(false);
+        triggerRef.current?.focus({ preventScroll: true });
+    }
+
+    function scanAlerts() {
+        closeRef.current?.focus({ preventScroll: true });
+        alertsScan.scan();
+    }
 
     const triggerLabel = attentionCount > 0
         ? `Reviews and alerts (${dueReviews.length} due reviews, ${alertCount} triggered alerts)`
         : 'Reviews and alerts';
 
     return (
-        <div ref={wrapRef} className={styles.attentionWrap}>
+        <div
+            ref={wrapRef}
+            className={styles.attentionWrap}
+            onBlur={event => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+            }}
+            onKeyDown={event => {
+                if (open && event.key === 'Escape') {
+                    event.preventDefault();
+                    closePopover();
+                }
+            }}
+        >
             <button
                 ref={triggerRef}
                 type="button"
@@ -87,6 +101,7 @@ export function V9AttentionPopover({
                 aria-label={triggerLabel}
                 aria-haspopup="dialog"
                 aria-expanded={open}
+                aria-controls={open ? popoverId : undefined}
                 data-open={open}
                 data-testid="attention-trigger"
                 onClick={() => setOpen(prev => !prev)}
@@ -101,6 +116,7 @@ export function V9AttentionPopover({
 
             {open && (
                 <div
+                    id={popoverId}
                     className={styles.attentionPopover}
                     role="dialog"
                     aria-label="Reviews and alerts"
@@ -112,13 +128,11 @@ export function V9AttentionPopover({
                             <small>Loaded reviews · on-demand alerts</small>
                         </div>
                         <button
+                            ref={closeRef}
                             type="button"
                             className={styles.attentionClose}
                             aria-label="Close reviews and alerts"
-                            onClick={() => {
-                                setOpen(false);
-                                triggerRef.current?.focus({ preventScroll: true });
-                            }}
+                            onClick={closePopover}
                         >
                             ✕
                         </button>
@@ -175,7 +189,7 @@ export function V9AttentionPopover({
                                 <p className={styles.attentionEmpty}>
                                     Manual check across {alertsScan.monitoredCount} saved {alertsScan.monitoredCount === 1 ? 'stock' : 'stocks'} — no background polling.
                                 </p>
-                                <button type="button" className={styles.attentionActionBtn} onClick={alertsScan.scan}>
+                                <button type="button" className={styles.attentionActionBtn} onClick={scanAlerts}>
                                     Check alerts now
                                 </button>
                             </div>
@@ -186,7 +200,7 @@ export function V9AttentionPopover({
                         ) : alertsScan.status === 'error' ? (
                             <div className={styles.attentionPrompt}>
                                 <p className={styles.attentionError} role="alert">{alertsScan.error}</p>
-                                <button type="button" className={styles.attentionActionBtn} onClick={alertsScan.scan}>
+                                <button type="button" className={styles.attentionActionBtn} onClick={scanAlerts}>
                                     Retry check
                                 </button>
                             </div>
@@ -194,7 +208,7 @@ export function V9AttentionPopover({
                             <div className={styles.attentionResults}>
                                 <div className={styles.attentionMetaRow}>
                                     <span>{alertsScan.data?.monitoredCount ?? 0} checked · {alertsScan.sortedAlerts.length} alert{alertsScan.sortedAlerts.length === 1 ? '' : 's'}</span>
-                                    <button type="button" className={styles.textLink} onClick={alertsScan.scan}>
+                                    <button type="button" className={styles.textLink} onClick={scanAlerts}>
                                         Re-check
                                     </button>
                                 </div>

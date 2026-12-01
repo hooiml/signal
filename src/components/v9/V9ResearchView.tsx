@@ -329,10 +329,18 @@ function PriceChart({
         return Math.round(ratio * (coords.length - 1));
     };
 
-    const peerAtIndex = (peerSeries: (typeof rebasedPeerPaths)[number], idx: number) => {
-        if (!peerSeries.pts.length) return null;
-        return peerSeries.pts.reduce((best, pt) => (Math.abs(pt.index - idx) < Math.abs(best.index - idx) ? pt : best), peerSeries.pts[0]);
-    };
+    const rebasedReadout = activeCoord?.pct == null ? null : `${symbol} ${activeCoord.pct >= 0 ? '+' : ''}${activeCoord.pct.toFixed(1)}%`;
+    const peerReadouts = overlayActive ? selectedPeers.map(peer => {
+        const status = peerCharts[`${market}:${peer}`];
+        if (!status || status === 'loading') return `${peer} loading`;
+        const matched = rebased?.peers.find(series => series.symbol === peer)?.points.find(point => point.date === active?.time.slice(0, 10));
+        return matched ? `${peer} ${matched.pct >= 0 ? '+' : ''}${matched.pct.toFixed(1)}%` : `${peer} unavailable for this date`;
+    }) : [];
+    const selectedPriceValue = active ? [
+        active.time.slice(0, 10),
+        overlayActive ? rebasedReadout ?? `${symbol} rebased return unavailable` : fmtPrice(active.close, currency),
+        ...peerReadouts,
+    ].join(', ') : undefined;
 
     return (
         <div className={styles.chartBox}>
@@ -371,14 +379,11 @@ function PriceChart({
                     )}
                 </div>
                 <span className={styles.chartMeta}>
-                    {overlayActive && activeCoord && activeCoord.pct !== null ? (
+                    {overlayActive && active ? (
                         <>
-                            <strong>{symbol} {activeCoord.pct >= 0 ? '+' : ''}{activeCoord.pct.toFixed(1)}%</strong>
-                            {rebasedPeerPaths.map(peer => {
-                                const pt = peerAtIndex(peer, activeIdx);
-                                return pt ? ` · ${peer.symbol} ${pt.pct >= 0 ? '+' : ''}${pt.pct.toFixed(1)}%` : '';
-                            }).join('')}
-                            {active ? ` · ${active.time.slice(0, 10)}` : ''}
+                            <strong>{rebasedReadout ?? `${symbol} rebased return unavailable`}</strong>
+                            {peerReadouts.map(readout => ` · ${readout}`)}
+                            {` · ${active.time.slice(0, 10)}`}
                         </>
                     ) : activePin ? (
                         <>
@@ -399,7 +404,7 @@ function PriceChart({
             </div>
 
             {coords.length > 1 && peerSuggestions.length > 0 && (
-                <div className={styles.peerOverlayBar} aria-label="Overlay peer comparison" data-testid="v9-peer-overlay-bar">
+                <div className={styles.peerOverlayBar} role="group" aria-label="Overlay peer comparison" data-testid="v9-peer-overlay-bar">
                     <span className={styles.peerOverlayLabel}>Compare on chart</span>
                     <div className={styles.peerOverlayPills}>
                         {peerSuggestions.map(peer => {
@@ -475,20 +480,21 @@ function PriceChart({
                     aria-valuemin={0}
                     aria-valuemax={coords.length - 1}
                     aria-valuenow={activeIdx}
-                    aria-valuetext={active ? `${active.time.slice(0, 10)}, ${fmtPrice(active.close, currency)}` : undefined}
+                    aria-valuetext={selectedPriceValue}
                     onKeyDown={event => {
                         if (event.key === 'Escape') {
                             if (measureMode || validSpan || spanStart !== null) { event.preventDefault(); clearMeasurement(); }
                             return;
                         }
-                        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
                         event.preventDefault();
                         const current = focusIndex ?? activeIdx;
+                        const step = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 1 : -1;
                         const next = event.key === 'Home'
                             ? 0
                             : event.key === 'End'
                                 ? coords.length - 1
-                                : Math.max(0, Math.min(coords.length - 1, current + (event.key === 'ArrowRight' ? 1 : -1)));
+                                : Math.max(0, Math.min(coords.length - 1, current + step));
                         setHoverIndex(null);
                         setFocusIndex(next);
                         if (event.shiftKey && !overlayActive) {

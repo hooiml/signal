@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { MarketInternalsPayload } from '@/app/api/signals/internals/route';
-import type { MarketSignal } from '@/lib/types/signal-v2';
+import { getLivePulseSnapshot, isCompletePulse } from '@/lib/v9-live-market-pulse';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import { EmbeddedMarketView } from '@/components/v8/MarketV8Connected';
 import { marketSourceToggleStatus } from '@/components/v8/MarketV8ConnectedData';
@@ -13,7 +13,7 @@ import { V9CrossMarketStrip, V9MarketSavedRail, V9MarketSummaryRail } from './V9
 import { V9FearGreedCard } from './V9FearGreedCard';
 import { V9MarketInternalsGrid } from './V9MarketInternals';
 import { V9MarketCompareStrip } from './V9MarketCompareStrip';
-import type { SignalSlot } from './V9HomeView';
+import type { SignalSlot } from './useV9MarketSignal';
 import type { V9MarketTodayState } from './useV9MarketToday';
 import { V9SegmentedPill } from './V9Primitives';
 import styles from './v9-workspace.module.css';
@@ -23,13 +23,10 @@ export function V9MarketView({
     today,
     mode,
     social,
-    signal,
+    activeSlot,
+    online,
     savedPulse,
-    usSlot,
-    mySlot,
-    loading,
-    error,
-    receivedAt,
+    savedPulses,
     isDark,
     exposureWorkspace,
     onMarketChange,
@@ -41,13 +38,10 @@ export function V9MarketView({
     readonly today: V9MarketTodayState;
     readonly mode: Mode;
     readonly social: boolean;
-    readonly signal: MarketSignal | null;
+    readonly activeSlot: SignalSlot;
+    readonly online: boolean;
     readonly savedPulse?: SavedMarketPulse | null;
-    readonly usSlot?: SignalSlot;
-    readonly mySlot?: SignalSlot;
-    readonly loading: boolean;
-    readonly error: string;
-    readonly receivedAt?: string;
+    readonly savedPulses: SavedMarketPulse[] | null;
     readonly isDark?: boolean;
     readonly exposureWorkspace?: MarketExposureWorkspace;
     readonly onMarketChange: (next: Market) => void;
@@ -55,7 +49,11 @@ export function V9MarketView({
     readonly onSocialChange: (next: boolean) => void;
     readonly onReload: () => void;
 }) {
+    const { signal, loading, error, receivedAt } = activeSlot;
+    const hasLiveReading = isCompletePulse(signal, { market, mode, enableSocial: social }, savedPulse);
+    const observation = hasLiveReading ? getLivePulseSnapshot(signal)?.snapshotDate : savedPulse?.snapshotDate;
     const [compareOpen, setCompareOpen] = useState(false);
+    const compareTrigger = useRef<HTMLButtonElement>(null);
     const [internalsByMarket, setInternalsByMarket] = useState<Partial<Record<Market, MarketInternalsPayload>>>({});
     const currentInternals = internalsByMarket[market] ?? null;
     const internalsLoading = currentInternals === null;
@@ -87,16 +85,20 @@ export function V9MarketView({
     }, [currentInternals, market]);
 
     return <>
-        {compareOpen && usSlot && mySlot && (
+        {!online && <p role="status">{hasLiveReading || savedPulse
+            ? <>Offline reading · {observation ? <>Snapshot <time dateTime={observation}>{observation}</time></> : 'Observation date unavailable'}</>
+            : 'Offline · No reading loaded for this configuration.'}</p>}
+        {compareOpen && (
             <V9MarketCompareStrip
                 market={market}
                 mode={mode}
                 social={social}
-                usSlot={usSlot}
-                mySlot={mySlot}
+                activeSlot={activeSlot}
+                online={online}
+                savedPulses={savedPulses}
                 onSelectMarket={next => { onMarketChange(next); }}
                 onSelectMode={next => { onModeChange(next); }}
-                onClose={() => setCompareOpen(false)}
+                onClose={() => { setCompareOpen(false); compareTrigger.current?.focus(); }}
             />
         )}
         <EmbeddedMarketView
@@ -183,19 +185,17 @@ export function V9MarketView({
                     </details>
                 </div>
                 <div className={styles.marketControlGroup}>
-                    {usSlot && mySlot && (
-                        <button
-                            type="button"
-                            className={styles.ghostBtn}
-                            aria-expanded={compareOpen}
-                            aria-pressed={compareOpen}
-                            onClick={() => setCompareOpen(value => !value)}
-                        >
-                            Compare
-                        </button>
-                    )}
+                    <button
+                        ref={compareTrigger}
+                        type="button"
+                        className={styles.ghostBtn}
+                        aria-expanded={compareOpen}
+                        onClick={() => setCompareOpen(value => !value)}
+                    >
+                        Compare
+                    </button>
                     <button type="button" className={styles.ghostBtn} aria-pressed={advanced} onClick={toggleAdvanced}>Advanced Market</button>
-                    <button type="button" className={styles.ghostBtn} onClick={onReload} disabled={loading}>
+                    <button type="button" className={styles.ghostBtn} onClick={onReload} disabled={loading || !online}>
                         {loading ? 'Refreshing…' : 'Reload data'}
                     </button>
                 </div>

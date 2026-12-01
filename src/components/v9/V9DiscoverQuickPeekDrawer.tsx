@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { formatDiscoveryBadges } from '@/lib/research/discover-v9';
 import type { DiscoveryContender, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import styles from './v9-workspace.module.css';
@@ -28,27 +28,20 @@ export function V9DiscoverQuickPeekDrawer({
     readonly onOpenResearch: (symbol: string) => void;
     readonly onSaveToWatchlist?: (symbol: string, name: string) => void;
 }) {
-    const closeBtnRef = useRef<HTMLButtonElement>(null);
-    const openerRef = useRef<HTMLElement | null>(null);
+    const titleId = useId();
+    const dialogRef = useRef<HTMLDialogElement>(null);
+    const hasRow = row !== null;
 
     useEffect(() => {
-        if (!row) return;
-        openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        const focusTimer = window.setTimeout(() => closeBtnRef.current?.focus({ preventScroll: true }), 0);
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                event.preventDefault();
-                onClose();
-            }
-        };
-        window.addEventListener('keydown', onKeyDown);
+        if (!hasRow || !dialogRef.current) return;
+        const dialog = dialogRef.current;
+        const opener = document.activeElement;
+        dialog.showModal();
         return () => {
-            window.clearTimeout(focusTimer);
-            window.removeEventListener('keydown', onKeyDown);
-            const opener = openerRef.current;
-            if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+            dialog.close();
+            if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
         };
-    }, [row, onClose]);
+    }, [hasRow]);
 
     if (!row) return null;
 
@@ -61,23 +54,23 @@ export function V9DiscoverQuickPeekDrawer({
     ];
 
     return (
-        <div
-            className={styles.quickPeekBackdrop}
-            onClick={onClose}
+        <dialog
+            ref={dialogRef}
+            className={styles.quickPeekDrawer}
+            aria-labelledby={titleId}
+            data-testid="discover-quick-peek-drawer"
+            onCancel={event => { event.preventDefault(); onClose(); }}
+            onClick={event => {
+                if (event.target !== event.currentTarget) return;
+                const box = event.currentTarget.getBoundingClientRect();
+                if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) onClose();
+            }}
         >
-            <aside
-                className={styles.quickPeekDrawer}
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="quick-peek-title"
-                data-testid="discover-quick-peek-drawer"
-                onClick={event => event.stopPropagation()}
-            >
                 <div className={styles.quickPeekBody}>
                     <div className={styles.quickPeekHead}>
                         <div className={styles.quickPeekIdentity}>
                             <div className={styles.quickPeekTitleRow}>
-                                <h2 id="quick-peek-title" className={styles.quickPeekTitle}>{row.symbol}</h2>
+                                <h2 id={titleId} className={styles.quickPeekTitle}>{row.symbol}</h2>
                                 {isSaved && <span className={styles.quickPeekSavedPill} data-testid="quick-peek-saved-badge">Saved</span>}
                                 {badges.map(({ label, tone, title }) => (
                                     <span key={title} className={styles.quickPeekDeltaPill} data-tone={tone} title={title}>
@@ -89,7 +82,7 @@ export function V9DiscoverQuickPeekDrawer({
                             <p className={styles.quickPeekMeta}>{row.sector} · {row.category}</p>
                         </div>
                         <button
-                            ref={closeBtnRef}
+                            autoFocus
                             type="button"
                             className={styles.quickPeekClose}
                             aria-label="Close quick peek"
@@ -209,7 +202,6 @@ export function V9DiscoverQuickPeekDrawer({
                         </button>
                     </div>
                 </div>
-            </aside>
-        </div>
+        </dialog>
     );
 }
