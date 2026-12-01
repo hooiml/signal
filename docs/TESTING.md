@@ -27,6 +27,12 @@ returns at all three widths. The comparison uses stock and benchmark closing
 prices on both UTC dates (VOO for US listings and FBM KLCI for MY). Missing
 history, a missing close and a decision awaiting review have explicit gaps.
 
+The `peers` scenario also compares operating margins over the three calendar years
+ending with the newest fiscal year end in either listing's annual history. At all
+three widths it checks exact fiscal dates, positive, negative and flat year-on-year
+changes in percentage points, and switching to a peer with a missing year and
+a reported period without a margin.
+
 Run `node scripts/harness/research-backup-storage.mjs` to exercise owner writes and
 restore against disposable PostgreSQL. Set `SIGNAL_TEST_PG_BIN` to the PostgreSQL
 bin directory when its commands are outside PATH. The test uses the repository
