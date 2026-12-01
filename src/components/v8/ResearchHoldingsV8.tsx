@@ -12,6 +12,7 @@ import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { V9QuoteBatchStatus } from '@/components/v9/useV9QuoteBatch';
 import { V9Navigation } from '@/components/v9/v9-navigation';
+import { V9HoldingsEarnings } from '@/components/v9/V9HoldingsEarnings';
 import styles from './research-holdings-v8.module.css';
 import { V8EmptyState } from './V8Primitives';
 
@@ -137,6 +138,8 @@ export function ResearchHoldingsV8({
                     </section>;
                 })}
             </div> : null}
+            {v9Href && snapshot.holdings.length > 0 && <V9HoldingsEarnings
+                records={records} rows={reconciled} summaries={summaries} href={v9Href} />}
             {snapshot.holdings.length ? <div className={styles.tableWrap} role="region" aria-label="Imported holdings table" tabIndex={0}>
                 <table>
                     <caption className={styles.visuallyHidden}>{livePricing && hasAnyPriced ? 'Imported holdings with live market values' : 'Imported holdings at cost'}</caption>
