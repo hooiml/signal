@@ -29,6 +29,31 @@ const FINANCIALS_MODE_OPTIONS: readonly { readonly value: FinancialsMode; readon
 const isPositive = (value: number | null | undefined): value is number =>
     typeof value === 'number' && Number.isFinite(value) && value > 0;
 
+function FinancialChartData({ columns, rows }: {
+    readonly columns: readonly string[];
+    readonly rows: readonly (readonly [string, ...string[]])[];
+}) {
+    return (
+        <details className={styles.finChartData}>
+            <summary>View chart data</summary>
+            <table>
+                <caption>Annual financials chart data</caption>
+                <thead>
+                    <tr><th scope="col">Fiscal period</th>{columns.map(column => <th scope="col" key={column}>{column}</th>)}</tr>
+                </thead>
+                <tbody>
+                    {rows.map(([period, ...values]) => (
+                        <tr key={period}>
+                            <th scope="row">{period}</th>
+                            {columns.map((column, index) => <td key={column}>{values[index]}</td>)}
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </details>
+    );
+}
+
 export function V9AnnualFinancialsCard({
     snapshot,
     financialsHref,
@@ -117,7 +142,7 @@ export function V9AnnualFinancialsCard({
                             <span><i className={styles.finSwatchRev} aria-hidden="true" />Revenue</span>
                             <span><i className={styles.finSwatchFcf} aria-hidden="true" />Free Cash Flow</span>
                         </div>
-                        <div className={styles.finBars}>
+                        <div className={styles.finBars} aria-hidden="true">
                             {annuals.map(period => {
                                 const revH = Math.max(8, Math.round(((period.annualRevenue ?? 0) / maxAnnualVal) * 106));
                                 const fcfH = Math.max(6, Math.round((Math.max(0, period.freeCashFlow ?? 0) / maxAnnualVal) * 106));
@@ -132,6 +157,10 @@ export function V9AnnualFinancialsCard({
                                 );
                             })}
                         </div>
+                        <FinancialChartData
+                            columns={['Revenue', 'Free cash flow']}
+                            rows={annuals.map(period => [period.reportingPeriod, fmtCompact(period.annualRevenue, period.currency), fmtCompact(period.freeCashFlow, period.currency)])}
+                        />
                         {hasNegativeFcf && (
                             <p className={styles.finNote}>
                                 Negative free cash flow years are floored at the baseline; check exact values in Financials &amp; valuation.
@@ -172,7 +201,7 @@ export function V9AnnualFinancialsCard({
                                 )}
                             </div>
                         </div>
-                        <div className={styles.finBars}>
+                        <div className={styles.finBars} aria-hidden="true">
                             {marginPeriods.map(period => {
                                 const grossH = period.gross !== null ? Math.max(8, Math.round((Math.abs(period.gross) / maxMarginAbs) * 96)) : 0;
                                 const opH = period.operating !== null ? Math.max(8, Math.round((Math.abs(period.operating) / maxMarginAbs) * 96)) : 0;
@@ -206,6 +235,10 @@ export function V9AnnualFinancialsCard({
                                 );
                             })}
                         </div>
+                        <FinancialChartData
+                            columns={['Gross margin', 'Operating margin']}
+                            rows={marginPeriods.map(period => [period.reportingPeriod, financialPercentage(period.gross), financialPercentage(period.operating)])}
+                        />
                     </>
                 ) : hasLatestMargins ? (
                     <div className={styles.finFallbackGrid}>
@@ -285,7 +318,8 @@ export function V9AnnualFinancialsCard({
                             )}
                         </div>
                         {shareSeries && sharePoints.length > 0 ? (
-                            <div className={styles.shareBars}>
+                            <>
+                            <div className={styles.shareBars} aria-hidden="true">
                                 {sharePoints.map(pt => (
                                     <div
                                         key={pt.reportingPeriod}
@@ -310,6 +344,11 @@ export function V9AnnualFinancialsCard({
                                     </div>
                                 ))}
                             </div>
+                            <FinancialChartData
+                                columns={[shareSeries.shareBasisLabel, 'Annual change']}
+                                rows={sharePoints.map(point => [point.reportingPeriod, compactShareCount(point.shares), financialPercentage(point.shareChangePercent)])}
+                            />
+                            </>
                         ) : (
                             <p className={styles.finEmpty}>
                                 Comparable multi-year share counts were not supplied.

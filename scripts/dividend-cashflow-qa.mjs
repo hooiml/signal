@@ -154,6 +154,24 @@ const installRoutes = async (page, providerMode, evidence) => {
                 body: JSON.stringify({ success: true, data: [researchRecord, malaysiaResearchRecord], archivedSymbols: [] }),
             });
         }
+        if (url.pathname === '/api/research/quotes' && request.method() === 'POST') {
+            const identities = request.postDataJSON();
+            const eligible = new Set(['US:MSFT', 'MY:1155.KL']);
+            if (!Array.isArray(identities) || identities.some((item) =>
+                !item || Object.keys(item).sort().join(',') !== 'market,symbol'
+                || !eligible.has(`${item.market}:${item.symbol}`))) {
+                evidence.unexpectedResearchRequests.push('Invalid quote batch');
+                return route.fulfill({ status: 400, json: { success: false, error: 'Invalid QA quote batch' } });
+            }
+            const items = identities.map(({ symbol, market }) => ({
+                success: true,
+                data: {
+                    symbol, market, providerSymbol: symbol, fetchedAt: new Date().toISOString(),
+                    quote: { name: symbol, currency: market === 'MY' ? 'MYR' : 'USD', price: symbol === 'MSFT' ? 450 : null, dailyChangePercent: null },
+                },
+            }));
+            return route.fulfill({ json: { success: true, data: { fetchedAt: new Date().toISOString(), items } } });
+        }
         if (url.pathname === '/api/research/calendar' && request.method() === 'POST') {
             return route.fulfill({
                 status: 200,

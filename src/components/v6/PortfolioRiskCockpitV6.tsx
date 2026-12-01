@@ -81,7 +81,7 @@ const loadChart = async (symbol: string, market: ResearchMarket, signal: AbortSi
     }
 };
 
-export const PortfolioRiskCockpitV6 = ({ records, items, theme, saving, saveError, onSave, onOpen }: {
+export const PortfolioRiskCockpitV6 = ({ records, items, theme, saving, saveError, onSave, onOpen, showWhatIfSandbox = true }: {
     readonly records: readonly ResearchRecord[];
     readonly items: readonly ResearchWatchlistItem[];
     readonly theme: ResearchThemeV6;
@@ -89,6 +89,7 @@ export const PortfolioRiskCockpitV6 = ({ records, items, theme, saving, saveErro
     readonly saveError: string | null;
     readonly onSave: (record: ResearchRecord, mode?: ResearchUpdateMode) => Promise<boolean>;
     readonly onOpen: (symbol: string, market: ResearchMarket) => void;
+    readonly showWhatIfSandbox?: boolean;
 }) => {
     const [customShock, setCustomShock] = useState(-10);
     const [savedScenarios, setSavedScenarios] = useState<readonly SavedPortfolioScenario[]>([]);
@@ -205,7 +206,7 @@ export const PortfolioRiskCockpitV6 = ({ records, items, theme, saving, saveErro
             <PortfolioTransactionReconciliationV6 items={items} theme={theme} />
             <PortfolioCoveredAttributionV6 items={items} theme={theme} />
             <PortfolioFactorExposureV6 records={records} items={items} theme={theme} saving={saving} saveError={saveError} onSave={onSave} />
-            <PortfolioWhatIfSandboxV6 records={records} items={items} theme={theme} />
+            {showWhatIfSandbox && <PortfolioWhatIfSandboxV6 records={records} items={items} theme={theme} />}
 
             {summary.holdings.length === 0 ? (
                 <div className={'mt-5 rounded-lg border p-8 text-center ' + styles.panel}>

@@ -1,0 +1,248 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import ts from 'typescript';
+import { chromium } from 'playwright';
+import { marketRequestFixture } from './harness/market-request-fixture.mjs';
+import { researchSnapshotFixture } from './harness/research-read-fixture.mjs';
+
+const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000';
+assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname));
+const modules = new Map();
+function loadTs(file) {
+    const absolute = path.resolve(file);
+    if (modules.has(absolute)) return modules.get(absolute).exports;
+    const mod = { exports: {} }; modules.set(absolute, mod);
+    const req = id => loadTs(`${id.startsWith('@/') ? path.resolve('src', id.slice(2)) : path.resolve(path.dirname(absolute), id)}.ts`);
+    new Function('require', 'module', 'exports', ts.transpileModule(readFileSync(absolute, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(req, mod, mod.exports);
+    return mod.exports;
+}
+const { createResearchRecord, appendResearchReview } = loadTs('src/lib/research/records.ts');
+const initialRecord = createResearchRecord({ symbol: 'MSFT', market: 'US', companyName: 'Microsoft' });
+const record = appendResearchReview({
+    ...initialRecord,
+    positionPlan: { ...initialRecord.positionPlan, currency: 'USD', averageCost: 100, plannedAllocationPercent: 60 },
+}, '2025-01-01T00:00:00.000Z');
+const today = new Date().toISOString().slice(0, 10);
+const paymentDate = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
+const dividendUrl = 'https://www.nasdaq.com/market-activity/stocks/msft/dividend-history';
+const marketFixture = marketRequestFixture();
+const signals = Object.fromEntries(await Promise.all(['US', 'MY'].map(async market => {
+    const response = await marketFixture.route.GET(marketFixture.request(`market=${market}&mode=standard&enableSocial=false`));
+    return [market, await response.json()];
+})));
+await mkdir('.tmp/v9-portfolio-qa', { recursive: true });
+const holdingBase = {
+    accountLabel: 'Private QA account', market: 'US', currency: 'USD',
+    importedAt: '2026-07-26T10:00:00.000Z', provenanceLabel: 'QA',
+};
+const holdings = {
+    version: 1,
+    updatedAt: '2026-07-26T10:00:00.000Z',
+    holdings: [
+        { ...holdingBase, symbol: 'MSFT', quantity: 10, averageCost: 100 },
+        { ...holdingBase, symbol: 'UNMATCHED', quantity: 2, averageCost: 50 },
+    ],
+    cashBalances: [{
+        accountLabel: holdingBase.accountLabel, currency: 'USD', balance: 500,
+        importedAt: holdingBase.importedAt, provenanceLabel: 'QA',
+    }],
+};
+const dividendEvent = {
+    providerEventId: `MSFT:${today}:${today}:${paymentDate}:0.91`,
+    symbol: 'MSFT', market: 'US', status: 'declared', declarationDate: today,
+    recordDate: today, exDate: today, paymentDate, amountPerShare: 0.91,
+    currency: 'USD', provider: 'Nasdaq dividends', sourceUrl: dividendUrl,
+    fetchedAt: new Date().toISOString(),
+};
+const browser = await chromium.launch({ headless: true });
+const failures = [];
+async function check(name, fn) {
+    try {
+        await fn();
+        console.log(`PASS ${name}`);
+    } catch (error) {
+        failures.push(`${name}: ${error.stack || error}`);
+        console.error(`FAIL ${name}: ${error.message}`);
+    }
+}
+async function setup(owner, width, quoteCurrency = 'USD', blockPlanningWrites = false) {
+    const context = await browser.newContext({ viewport: { width, height: width < 500 ? 812 : 900 }, serviceWorkers: 'block' });
+    await context.addInitScript(({ h, guest }) => {
+        if (!localStorage.getItem('signal-portfolio-holdings-v1')) localStorage.setItem('signal-portfolio-holdings-v1', JSON.stringify(h));
+        if (guest && !localStorage.getItem('signal.guest-research.v1')) localStorage.setItem('signal.guest-research.v1', JSON.stringify({ version: 1, guestId: '11111111-1111-4111-8111-111111111111', records: [{ symbol: 'MSFT', market: 'US', companyName: 'Microsoft', notes: 'private-qa-note' }] }));
+    }, { h: holdings, guest: !owner });
+    if (blockPlanningWrites) await context.addInitScript(() => {
+        const original = Storage.prototype.setItem;
+        Storage.prototype.setItem = function setItem(key, value) {
+            if (['signal-currency-performance-v1', 'signal-investment-policy-v1'].includes(key)) {
+                throw new Error('Storage unavailable for QA');
+            }
+            return original.call(this, key, value);
+        };
+    });
+    const requests = [], errors = [];
+    await context.route('**/*', async route => {
+        const req = route.request(), url = new URL(req.url());
+        if (url.origin !== new URL(base).origin) return route.abort();
+        if (!url.pathname.startsWith('/api/')) return route.continue();
+        requests.push({ method: req.method(), path: url.pathname, query: url.search, body: req.postData() || '' });
+        if (url.pathname === '/api/owner/session') return route.fulfill({ json: { success: true, data: { configured: owner, unlocked: owner } } });
+        if (url.pathname === '/api/signals/v2') return route.fulfill({ json: signals[url.searchParams.get('market') === 'MY' ? 'MY' : 'US'] });
+        if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: owner ? [record] : [], archivedSymbols: [] } });
+        if (url.pathname.startsWith('/api/research/chart/')) return route.fulfill({ json: { success: true, data: { symbol: url.pathname.split('/').at(-1), market: 'US', fetchedAt: new Date().toISOString(), chart: { interval: '1d', points: researchSnapshotFixture.data.chart.points } } } });
+        if (url.pathname === '/api/research/quotes') {
+            const items = req.postDataJSON().map(({ symbol, market }) => ({
+                success: true,
+                data: {
+                    symbol, market, providerSymbol: symbol, fetchedAt: '2026-11-01T00:00:00Z',
+                    quote: { name: symbol, currency: quoteCurrency, price: 120, dailyChangePercent: 0 },
+                },
+            }));
+            return route.fulfill({ json: { success: true, data: { fetchedAt: '2026-11-01T00:00:00Z', items } } });
+        }
+        if (url.pathname === '/api/research/dividends/MSFT') return route.fulfill({
+            json: { success: true, data: {
+                symbol: 'MSFT', market: 'US', fetchedAt: dividendEvent.fetchedAt,
+                provider: 'Nasdaq dividends', sourceUrl: dividendUrl, events: [dividendEvent],
+            } },
+        });
+        errors.push(`unexpected API ${req.method()} ${url.pathname}`);
+        return route.fulfill({ status: 404, json: { success: false, error: 'Unexpected QA route' } });
+    });
+    const page = await context.newPage(); page.setDefaultTimeout(12000);
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => { if ((message.type() === 'error' || message.type() === 'warning') && !message.text().includes('Service Worker registration blocked by Playwright')) errors.push(message.text()); });
+    page.on('requestfailed', request => { if (!request.failure()?.errorText.includes('ERR_ABORTED')) errors.push(`request failed ${request.url()}`); });
+    return { context, page, requests, errors };
+}
+try {
+    for (const owner of [true, false]) for (const width of [1280, 768, 375]) {
+        const role = owner ? 'owner' : 'guest';
+        const { context, page, requests, errors } = await setup(owner, width);
+        await check(`${role} ${width}px sandbox and planning`, async () => {
+            await page.goto(`${base}/v9?view=portfolio&tab=what-if`, { waitUntil: 'domcontentloaded' });
+            assert.equal(await page.getByRole('navigation', { name: 'Portfolio views' }).getByRole('link', { name: 'What-if & Scenarios' }).getAttribute('aria-current'), 'page');
+            const sandbox = page.getByTestId('portfolio-what-if');
+            await sandbox.getByText('No hypothetical legs').waitFor();
+            const stress = page.getByTestId('v9-portfolio-stress');
+            await stress.getByText('1 of 2 holdings priced').waitFor();
+            const stressBefore = await stress.innerText();
+            assert.match(stressBefore, /−10%/);
+            assert.match(stressBefore, /−20%/);
+            assert.match(stressBefore, /1,200\.00/);
+            assert.match(stressBefore, /120\.00/);
+            assert.match(stressBefore, /240\.00/);
+            assert.equal(await sandbox.count(), 1);
+            await sandbox.getByRole('button', { name: 'Add leg' }).click();
+            await sandbox.getByLabel('Leg 1 account').selectOption('Private QA account');
+            await sandbox.getByLabel('Leg 1 symbol').fill('MSFT');
+            await sandbox.getByLabel('Leg 1 market').selectOption('US');
+            await sandbox.getByLabel('Leg 1 currency').selectOption('USD');
+            await sandbox.getByLabel('Leg 1 side').selectOption('buy');
+            await sandbox.getByLabel('Leg 1 quantity').fill('5');
+            await sandbox.getByLabel('Leg 1 assumed price').fill('110');
+            await sandbox.getByText(/Buy effect: quantity 10 → 15/).waitFor();
+            await sandbox.getByText(/1 unmatched · 1 missing value/).waitFor();
+            assert.equal(await stress.innerText(), stressBefore, 'hypothetical basket changed accepted-holdings stress');
+            assert.equal(await page.evaluate(() => localStorage.getItem('signal-portfolio-holdings-v1')), JSON.stringify(holdings));
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await sandbox.getByText('No hypothetical legs').waitFor();
+            await stress.getByText('1 of 2 holdings priced').waitFor();
+            assert.equal(await stress.innerText(), stressBefore, 'stress illustration changed on reload');
+            await sandbox.getByRole('button', { name: 'Add leg' }).click();
+            await sandbox.getByRole('button', { name: 'Reset' }).click();
+            await sandbox.getByText('No hypothetical legs').waitFor();
+            await page.goto(`${base}/v9?view=portfolio&tab=manage`, { waitUntil: 'domcontentloaded' });
+            await page.getByRole('navigation', { name: 'Portfolio planning views' }).waitFor();
+            if (owner) await page.getByRole('region', { name: /portfolio exposure and risk cockpit/i }).waitFor();
+            else await page.getByRole('region', { name: /read-only holdings snapshot/i }).waitFor();
+            assert.equal(await page.getByTestId('portfolio-what-if').count(), 0);
+            const nav = page.getByRole('navigation', { name: 'Portfolio planning views' });
+            for (const [label, testId] of [['Dividends & Cash Flow', 'dividend-cashflow-calendar'], ['FX Impact', 'currency-performance'], ['Policy Checks', 'investment-policy-guardrails']]) {
+                await nav.getByRole('link', { name: label }).click();
+                const region = page.getByTestId(testId); await region.waitFor();
+                assert.equal(await nav.getByRole('link', { name: label }).getAttribute('aria-current'), 'page');
+                if (testId === 'dividend-cashflow-calendar') {
+                    await region.getByLabel('Dividend cash-flow account').selectOption('Private QA account');
+                    await region.getByText(/1 declared event in view/i).waitFor();
+                    await region.getByRole('button', { name: 'Confirm / edit' }).click();
+                    await region.getByRole('button', { name: 'Save local event' }).click();
+                    await region.getByText(/Illustrative gross:/).waitFor();
+                    await region.getByText(/10 shares × USD 0.91 = USD 9.1/).waitFor();
+                    await region.getByRole('button', { name: 'Add cash flow' }).click();
+                    await region.getByLabel('Movement').selectOption('contribution');
+                    await region.getByLabel('Amount').fill('1000');
+                    await region.getByRole('button', { name: 'Save local event' }).click();
+                    await region.getByText(/Planning event saved at local revision 2/).waitFor();
+                    await region.locator('[data-dividend-cashflow-event]').filter({ hasText: 'Contribution' }).waitFor();
+                }
+                if (testId === 'currency-performance') {
+                    await region.getByLabel('Entry USD/MYR').fill('4');
+                    await region.getByLabel('Current USD/MYR').fill('5');
+                    await region.getByRole('button', { name: 'Save assumptions' }).click();
+                    await region.getByText('Currency assumptions saved in this browser.').waitFor();
+                    if (owner) {
+                        await region.getByText('Price return', { exact: true }).waitFor();
+                        await region.getByText('+20.00%').waitFor();
+                        await region.getByText('+25.00%').waitFor();
+                        await region.getByText('+50.00%').waitFor();
+                    } else await region.getByText(/currency is unknown/).waitFor();
+                }
+                if (testId === 'investment-policy-guardrails') {
+                    await region.getByLabel('Maximum review age').fill('42');
+                    await region.getByRole('button', { name: 'Save policy' }).click();
+                    await region.getByText('Policy saved in this browser.').waitFor();
+                    await region.getByText(/review prompts only/).waitFor();
+                    if (owner) {
+                        await region.getByText(/single-name limit/).waitFor();
+                        await region.getByText(/above the sector limit/).waitFor();
+                        await region.getByText(/saved review is older/).waitFor();
+                        if (width === 375) {
+                            const textBounds = await region.getByText(/single-name limit/).boundingBox();
+                            const actionBounds = await region.getByRole('button', { name: 'Open research' }).boundingBox();
+                            assert.ok(textBounds && actionBounds && textBounds.width >= 200, 'policy assessment text is too narrow');
+                            assert.ok(actionBounds.y >= textBounds.y + textBounds.height, 'policy actions overlap the assessment text');
+                        }
+                    } else await region.getByText(/dated personal review/).waitFor();
+                }
+                const overflow = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth);
+                assert.ok(overflow <= 1, `${label} overflows ${overflow}px`);
+                await page.screenshot({ path: `.tmp/v9-portfolio-qa/${role}-${width}-${testId}.png`, fullPage: true });
+            }
+            await page.getByRole('navigation', { name: 'Portfolio views' }).getByRole('link', { name: 'What-if & Scenarios' }).click();
+            await sandbox.getByText('No hypothetical legs').waitFor();
+            const network = JSON.stringify(requests);
+            assert.ok(!network.includes('UNMATCHED') && !network.includes('Private QA account') && !network.includes('private-qa-note'), 'private or unmatched data sent over network');
+            assert.ok(!requests.some(r => r.path === '/api/research/watchlist' && r.method !== 'GET'), 'research mutation occurred');
+            assert.deepEqual(errors, []);
+            await page.screenshot({ path: `.tmp/v9-portfolio-qa/${role}-${width}.png`, fullPage: true });
+        });
+        await context.close();
+    }
+    const mismatch = await setup(true, 1280, 'MYR');
+    await check('mismatched quote currency remains unpriced', async () => {
+        const quoteResponse = mismatch.page.waitForResponse(response => response.url().includes('/api/research/quotes') && response.status() === 200);
+        await mismatch.page.goto(`${base}/v9?view=portfolio&tab=what-if`, { waitUntil: 'domcontentloaded' });
+        await quoteResponse;
+        await mismatch.page.getByTestId('v9-portfolio-stress').getByText('0 of 2 holdings priced').waitFor();
+        assert.ok(!JSON.stringify(mismatch.requests).includes('UNMATCHED'));
+        assert.deepEqual(mismatch.errors, []);
+    });
+    await mismatch.context.close();
+    const unavailable = await setup(true, 1280, 'USD', true);
+    await check('planning write failures are visible', async () => {
+        await unavailable.page.goto(`${base}/v9?view=portfolio&tab=manage&planning=fx`, { waitUntil: 'domcontentloaded' });
+        const fx = unavailable.page.getByTestId('currency-performance');
+        await fx.getByRole('button', { name: 'Save assumptions' }).click();
+        await fx.getByText('Unable to save currency assumptions in this browser.').waitFor();
+        await unavailable.page.getByRole('link', { name: 'Policy Checks' }).click();
+        const policy = unavailable.page.getByTestId('investment-policy-guardrails');
+        await policy.getByRole('button', { name: 'Save policy' }).click();
+        await policy.getByText('Unable to save policy limits in this browser.').waitFor();
+        assert.deepEqual(unavailable.errors, []);
+    });
+    await unavailable.context.close();
+} finally { await browser.close(); }
+if (failures.length) { failures.forEach(f => console.error(f)); process.exitCode = 1; }

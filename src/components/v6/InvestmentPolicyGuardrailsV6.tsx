@@ -10,8 +10,9 @@ import {
     type InvestmentPolicy,
 } from '@/lib/research/investment-policy';
 import { readInvestmentPolicy, writeInvestmentPolicy } from '@/lib/research/investment-policy-client';
+import { researchListingKey } from '@/lib/research/listing-identity';
 import { enqueueResearchWorkflowTaskClient } from '@/lib/research/workflow-queue-client';
-import type { ResearchRecord } from '@/lib/types/research';
+import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { getThemeV6, type ResearchThemeV6 } from './research-v6';
 
 const percentFields: readonly {
@@ -23,12 +24,13 @@ const percentFields: readonly {
     { key: 'minEvidenceCoveragePercent', label: 'Minimum evidence coverage' },
 ];
 
-export const InvestmentPolicyGuardrailsV6 = ({ records, items, initialSymbol, theme, onOpen }: {
+export const InvestmentPolicyGuardrailsV6 = ({ records, items, initialSymbol, theme, onOpen, embedded = false }: {
     readonly records: readonly ResearchRecord[];
     readonly items: readonly ResearchWatchlistItem[];
     readonly initialSymbol?: string;
     readonly theme: ResearchThemeV6;
-    readonly onOpen: (symbol: string) => void;
+    readonly onOpen: (symbol: string, market: ResearchMarket) => void;
+    readonly embedded?: boolean;
 }) => {
     const styles = getThemeV6(theme);
     const [policy, setPolicy] = useState<InvestmentPolicy>(defaultInvestmentPolicy);
@@ -40,18 +42,41 @@ export const InvestmentPolicyGuardrailsV6 = ({ records, items, initialSymbol, th
         return () => window.clearTimeout(timer);
     }, []);
 
-    const assessments = useMemo(() => [...assessInvestmentPolicy(records.map((record) => ({
-        record,
-        sector: items.find((item) => item.symbol === record.symbol)?.sector ?? 'Unclassified',
-    })), policy)].sort((left, right) => Number(right.symbol === initialSymbol) - Number(left.symbol === initialSymbol)), [initialSymbol, items, policy, records]);
+    const assessments = useMemo(() => {
+        const itemByListing = new Map(items.map((item) => [researchListingKey(item.market, item.symbol), item]));
+        const entries = records.map((record) => {
+            const sector = itemByListing.get(researchListingKey(record.market, record.symbol))?.sector?.trim() || 'Unclassified';
+            return { record, sector: embedded && /^(unknown|unclassified|other)$/i.test(sector) ? null : sector };
+        });
+        const sectorCoverageIncomplete = entries.some(({ record, sector }) => sector === null && (record.positionPlan.plannedAllocationPercent ?? 0) > 0);
+        return assessInvestmentPolicy(entries, policy).map((assessment, index) => {
+            const { record, sector } = entries[index];
+            const allocation = record.positionPlan.plannedAllocationPercent;
+            const missingAllocation = embedded && allocation === null;
+            const missingSector = sector === null && (allocation ?? 0) > 0;
+            const sectorComparisonIncomplete = (allocation ?? 0) > 0 && sectorCoverageIncomplete;
+            const incomplete = missingAllocation || sectorComparisonIncomplete;
+            return {
+                ...assessment,
+                market: record.market,
+                missingAllocation,
+                missingSector,
+                sectorComparisonIncomplete,
+                incomplete,
+                compliant: assessment.compliant && !incomplete,
+                canQueue: !embedded || !records.some((other) => other.symbol === record.symbol && other.market !== record.market),
+            };
+        }).sort((left, right) => Number(right.symbol === initialSymbol) - Number(left.symbol === initialSymbol));
+    }, [embedded, initialSymbol, items, policy, records]);
     const violationCount = assessments.reduce((total, item) => total + item.violations.length, 0);
     const compliantCount = assessments.filter((item) => item.compliant).length;
     const incompleteReviewCount = assessments.filter((item) => item.reviewAgeDays === null).length;
+    const Heading = embedded ? 'h2' : 'h1';
 
     return <section data-testid="investment-policy-guardrails" aria-labelledby="investment-policy-title" className="min-w-0 flex-1">
         <div className="max-w-3xl">
             <p className={'text-xs font-semibold uppercase tracking-[0.1em] ' + styles.positive}>Personal decision discipline</p>
-            <h1 id="investment-policy-title" className={'mt-1 text-xl font-bold ' + styles.textPrimary}>Investment-policy guardrails</h1>
+            <Heading id="investment-policy-title" className={'mt-1 text-xl font-bold ' + styles.textPrimary}>Investment-policy guardrails</Heading>
             <p className={'mt-2 text-sm leading-6 ' + styles.textSecondary}>
                 Compare saved plans and decisions with your browser-local limits. Violations are review prompts only and never block, downgrade, or rewrite a saved decision.
             </p>
@@ -84,10 +109,14 @@ export const InvestmentPolicyGuardrailsV6 = ({ records, items, initialSymbol, th
                         Require cheap or fair valuation for Ready/DCA
                     </label>
                     <button type="button" onClick={() => {
-                        setPolicy(writeInvestmentPolicy(policy));
-                        setSavedStatus('Policy saved in this browser.');
+                        try {
+                            setPolicy(writeInvestmentPolicy(policy));
+                            setSavedStatus('Policy saved in this browser.');
+                        } catch {
+                            setSavedStatus('Unable to save policy limits in this browser.');
+                        }
                     }} className="min-h-11 rounded bg-emerald-500 px-4 text-sm font-bold text-slate-950">Save policy</button>
-                    {savedStatus ? <p role="status" className={'text-xs ' + styles.positive}>{savedStatus}</p> : null}
+                    {savedStatus ? <p role="status" className={'text-xs ' + styles.textSecondary}>{savedStatus}</p> : null}
                 </div>
             </section>
 
@@ -106,24 +135,26 @@ export const InvestmentPolicyGuardrailsV6 = ({ records, items, initialSymbol, th
                 {queueStatus ? <p role="status" className={'mt-3 text-xs ' + styles.positive}>{queueStatus}</p> : null}
                 <h2 id="policy-assessment-title" className="sr-only">Policy assessment</h2>
                 {assessments.length > 0 ? <ul className={'mt-4 divide-y border-y ' + styles.divider}>
-                    {assessments.map((assessment) => <li key={assessment.symbol} className="py-4">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
+                    {assessments.map((assessment) => <li key={researchListingKey(assessment.market, assessment.symbol)} className="py-4">
+                        <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
                             <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <h3 className={'text-sm font-bold ' + styles.textPrimary}>{assessment.symbol}</h3>
+                                    <h3 className={'text-sm font-bold ' + styles.textPrimary}>{assessment.symbol}{embedded ? ` · ${assessment.market}` : ''}</h3>
                                     <span className={'text-xs ' + styles.textMuted}>{assessment.sector}</span>
                                     <span className={'rounded border px-2 py-0.5 text-[10px] font-bold uppercase ' + (assessment.compliant ? styles.positive : styles.risk)}>
-                                        {investmentPolicyAssessmentLabel(assessment)}
+                                        {assessment.incomplete && assessment.violations.length === 0 ? 'Inputs incomplete' : investmentPolicyAssessmentLabel(assessment)}
                                     </span>
                                 </div>
                                 <p className={'mt-1 text-[11px] ' + styles.textMuted}>{assessment.evidenceCoveragePercent}% evidence coverage · {investmentPolicyReviewLabel(assessment)}</p>
+                                {assessment.missingAllocation && <p className={'mt-2 text-xs ' + styles.textMuted}>Save a planned allocation in Research to check the single-name limit.</p>}
+                                {assessment.sectorComparisonIncomplete && <p className={'mt-2 text-xs ' + styles.textMuted}>{assessment.missingSector ? 'Sector classification is unavailable for this listing.' : 'Other planned allocations are missing sector classifications. Sector totals are partial.'}</p>}
                                 {assessment.violations.length > 0 ? <ul className="mt-2 space-y-1">
                                     {assessment.violations.map((violation) => <li key={violation.kind} className={'text-xs leading-5 ' + styles.risk}>{violation.message}</li>)}
-                                </ul> : <p className={'mt-2 text-xs ' + styles.textSecondary}>{assessment.compliant ? 'No current saved input exceeds these guardrails.' : 'Review age is unavailable, so this record cannot yet be assessed as within policy.'}</p>}
+                                </ul> : !assessment.incomplete && <p className={'mt-2 text-xs ' + styles.textSecondary}>{assessment.compliant ? 'No current saved input exceeds these guardrails.' : 'Review age is unavailable, so this record cannot yet be assessed as within policy.'}</p>}
                             </div>
                             <div className="flex shrink-0 flex-wrap gap-2">
-                                <button type="button" onClick={() => onOpen(assessment.symbol)} className={'min-h-10 rounded border px-3 text-xs font-semibold ' + styles.row}>Open research</button>
-                                {!assessment.compliant ? <button type="button" aria-label={`Queue ${assessment.symbol} policy review`} onClick={() => {
+                                <button type="button" onClick={() => onOpen(assessment.symbol, assessment.market)} className={'min-h-10 rounded border px-3 text-xs font-semibold ' + styles.row}>Open research</button>
+                                {!assessment.compliant && assessment.canQueue ? <button type="button" aria-label={`Queue ${assessment.symbol} policy review`} onClick={() => {
                                     const result = enqueueResearchWorkflowTaskClient({
                                         symbol: assessment.symbol,
                                         templateId: 'thesis-challenge',

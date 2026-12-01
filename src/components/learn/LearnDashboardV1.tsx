@@ -1,7 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useMemo, useState } from 'react';
-import { V9Navigation } from '@/components/v9/v9-navigation';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { LearnShellV8 } from './LearnShellV8';
 import { LearnMarketMetricLesson } from './LearnMarketMetricLesson';
@@ -28,10 +27,22 @@ type LearnRelease = 'v0.1' | 'v0.2' | 'v0.3' | 'v0.4' | 'market';
 
 const progressKey = 'signal-learn-v0.1-progress';
 
-export const LearnDashboardV1 = ({ initialConcept, embedded = false }: { initialConcept?: LearnMetric; embedded?: boolean }) => {
-    const v9 = useContext(V9Navigation);
+export function learnTrackFor(concept?: LearnMetric, track?: string | null): LearnRelease {
+    if (concept === 'pe') return 'v0.1';
+    if (concept === 'fcf-yield') return 'v0.3';
+    if (concept === 'put-call' || concept === 'naaim') return 'market';
+    if (concept === 'rsi') return 'v0.4';
+    if (track === 'v0.1' || track === 'v0.2' || track === 'v0.3' || track === 'market') return track;
+    return 'v0.4';
+}
+
+type EmbeddedCourses = { track: string | null; href: (params: Record<string, string>) => string };
+
+export const LearnDashboardV1 = ({ initialConcept, embedded }: { initialConcept?: LearnMetric; embedded?: EmbeddedCourses }) => {
     const Content = embedded ? 'section' : 'main';
-    const [release, setRelease] = useState<LearnRelease>(initialConcept === 'pe' ? 'v0.1' : initialConcept === 'fcf-yield' ? 'v0.3' : initialConcept === 'put-call' || initialConcept === 'naaim' ? 'market' : 'v0.4');
+    const [standaloneRelease, setRelease] = useState(() => learnTrackFor(initialConcept));
+    const release = embedded ? learnTrackFor(initialConcept, embedded.track) : standaloneRelease;
+    const lessonHref = (id: LearnMetric) => embedded?.href({ concept: id }) ?? metricLessonHref(id);
     const [workspace, setWorkspace] = useState<LearnWorkspace>('learn');
     const [moduleId, setModuleId] = useState<LearnModuleIdV01>(initialConcept === 'pe' ? 'pe' : 'evidence');
     const [progressState, setProgressState] = useState<LearnProgressV01>(emptyLearnProgressV01);
@@ -90,35 +101,35 @@ export const LearnDashboardV1 = ({ initialConcept, embedded = false }: { initial
     ] as const;
 
     const content = (
-            <Content id="learn-content" tabIndex={-1} className={embedded ? 'min-w-0 overflow-x-hidden bg-[var(--v7-surface)] px-4 py-5 sm:px-6' : 'min-h-[calc(100dvh-132px)] bg-[var(--v7-surface)] px-4 py-5 sm:px-6 sm:py-6 lg:px-8'}>
+            <Content id="learn-content" tabIndex={-1} className={embedded ? 'min-w-0' : 'min-h-[calc(100dvh-132px)] bg-[var(--v7-surface)] px-4 py-5 sm:px-6 sm:py-6 lg:px-8'}>
                 <div className="mx-auto w-full max-w-[1180px] min-w-0">
                     {embedded ? (
-                        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--v7-border)] bg-[var(--v7-surface-quiet)] px-3.5 py-2.5">
+                        <div className={styles.courseTools}>
                             <label className="flex items-center gap-2.5 text-sm font-semibold text-[var(--v7-text)]">
                                 <span>Track</span>
                                 <select
                                     aria-label="Learn track"
                                     value={release}
-                                    onChange={event => setRelease(event.target.value as LearnRelease)}
+                                    onChange={event => window.history.pushState(null, '', embedded.href({ track: event.target.value }))}
                                     className="min-h-10 rounded-[7px] border border-[var(--v7-border)] bg-[var(--v7-surface)] px-3 text-sm font-medium text-[var(--v7-text)]"
                                 >
                                     <option value="v0.4">Trading process</option>
                                     <option value="v0.3">Investment analysis</option>
                                     <option value="v0.2">Business foundations</option>
                                     <option value="v0.1">Valuation foundations</option>
-                                    {release === 'market' && <option value="market">Market positioning metrics</option>}
+                                    <option value="market">Market positioning metrics</option>
                                 </select>
                             </label>
                             <details open={!!initialConcept} className="text-sm">
                                 <summary className="cursor-pointer font-semibold text-[var(--v7-accent)]">Metric quick-links</summary>
                                 <nav className={`${styles.metrics} mt-2 mb-0`} aria-label="Metric lessons">
-                                    {metricLessons.map(lesson => <Link key={lesson.id} href={v9?.('learn', { concept: lesson.id }) ?? metricLessonHref(lesson.id)} prefetch={false} aria-current={initialConcept === lesson.id ? 'page' : undefined}>{lesson.label}</Link>)}
+                                    {metricLessons.map(lesson => <Link key={lesson.id} href={lessonHref(lesson.id)} prefetch={false} aria-current={initialConcept === lesson.id ? 'page' : undefined}>{lesson.label}</Link>)}
                                 </nav>
                             </details>
                         </div>
                     ) : <>
                         <nav className={styles.metrics} aria-label="Metric lessons">
-                            {metricLessons.map(lesson => <Link key={lesson.id} href={v9?.('learn', { concept: lesson.id }) ?? metricLessonHref(lesson.id)} prefetch={false} aria-current={initialConcept === lesson.id ? 'page' : undefined}>{lesson.label}</Link>)}
+                            {metricLessons.map(lesson => <Link key={lesson.id} href={lessonHref(lesson.id)} prefetch={false} aria-current={initialConcept === lesson.id ? 'page' : undefined}>{lesson.label}</Link>)}
                         </nav>
                         <nav aria-label="Learn release" className="research-scrollbar mb-5 flex w-full gap-1 overflow-x-auto rounded-[8px] border border-[var(--v7-border)] bg-[var(--v7-surface-quiet)] p-1 sm:w-fit">
                             <button type="button" aria-pressed={release === 'v0.4'} onClick={() => setRelease('v0.4')} className={`min-h-10 shrink-0 rounded-[6px] px-4 text-sm font-semibold ${release === 'v0.4' ? 'bg-[var(--v7-surface)] text-[var(--v7-text)] shadow-sm' : 'text-[var(--v7-text-secondary)]'}`}>Trading process v0.4</button>
@@ -182,7 +193,7 @@ export const LearnDashboardV1 = ({ initialConcept, embedded = false }: { initial
                 </div>
             </Content>
     );
-    return embedded ? <div className={`${styles.shell} min-w-0 w-full overflow-x-hidden`}>{content}</div> : (
+    return embedded ? content : (
         <LearnShellV8 commands={commands} footer="Signal Learn · Evidence over shortcuts · Educational analysis, not investment advice">{content}</LearnShellV8>
     );
 };

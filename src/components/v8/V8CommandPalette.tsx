@@ -36,6 +36,7 @@ const V9_STATIC_ITEMS = (v9: V9Href): readonly CommandItem[] => [
     { id: 'disc-cal', title: 'Discover · Calendar', subtitle: 'Upcoming earnings, reviews & macro releases', tag: 'Calendar', href: v9('discover', { discover: 'calendar' }) },
     { id: 'disc-alerts', title: 'Discover · Alerts', subtitle: 'On-demand conditions & structured trigger coverage', tag: 'Alerts', href: v9('discover', { discover: 'alerts' }) },
     { id: 'learn', title: 'Learn · Metrics & Methodology', subtitle: 'Plain-English lessons for market indicators', tag: 'Learn', href: v9('learn') },
+    { id: 'glossary', title: 'Glossary', subtitle: 'Search Market, Research and Portfolio terms', tag: 'Learn', href: v9('learn', { tab: 'glossary' }) },
 ];
 
 /** Local-only keyboard command palette (Ctrl/Cmd+K) for fast navigation without network calls. */
@@ -52,6 +53,8 @@ export function V8CommandPalette({
     const dialogRef = useRef<HTMLDialogElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
+    const resultListRef = useRef<HTMLDivElement>(null);
+    const openerRef = useRef<HTMLElement | null>(null);
     const titleId = useId();
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -59,6 +62,9 @@ export function V8CommandPalette({
     const [recentTickers, setRecentTickers] = useState<readonly RecentTicker[]>([]);
 
     const openPalette = useCallback(() => {
+        if (dialogRef.current?.open) return;
+        const active = document.activeElement;
+        openerRef.current = active instanceof HTMLElement && active !== document.body ? active : triggerRef.current;
         setQuery('');
         setActiveIndex(0);
         if (v9) setRecentTickers(readRecentTickers());
@@ -185,7 +191,11 @@ export function V8CommandPalette({
             ref={dialogRef}
             className={styles.dialog}
             aria-labelledby={titleId}
-            onClose={() => { setOpen(false); triggerRef.current?.focus({ preventScroll: true }); }}
+            onClose={() => {
+                setOpen(false);
+                const opener = openerRef.current;
+                (opener?.isConnected ? opener : triggerRef.current)?.focus({ preventScroll: true });
+            }}
             onClick={event => {
                 const box = event.currentTarget.getBoundingClientRect();
                 if (event.target === event.currentTarget && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) {
@@ -212,9 +222,14 @@ export function V8CommandPalette({
                         if (event.key === 'Escape') {
                             event.preventDefault();
                             closePalette();
-                        } else if (event.key === 'ArrowDown') { event.preventDefault(); setActiveIndex(i => (items.length ? (i + 1) % items.length : 0)); }
-                        else if (event.key === 'ArrowUp') { event.preventDefault(); setActiveIndex(i => (items.length ? (i - 1 + items.length) % items.length : 0)); }
-                        else if (event.key === 'Enter' && items[boundedIndex]) {
+                        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                            event.preventDefault();
+                            if (!items.length) return;
+                            const step = event.key === 'ArrowDown' ? 1 : -1;
+                            const next = (boundedIndex + step + items.length) % items.length;
+                            setActiveIndex(next);
+                            resultListRef.current?.children[next]?.scrollIntoView({ block: 'nearest' });
+                        } else if (event.key === 'Enter' && items[boundedIndex]) {
                             event.preventDefault();
                             navigateTo(items[boundedIndex].href);
                         }
@@ -222,7 +237,10 @@ export function V8CommandPalette({
                 />
                 <button type="button" className={styles.closeBtn} onClick={closePalette} aria-label="Close quick jump">Esc</button>
             </div>
-            <div className={styles.list} role="list">
+            <div className={styles.visuallyHidden} role="status">
+                {open && (items[boundedIndex] ? `${items[boundedIndex].title}, ${boundedIndex + 1} of ${items.length}` : 'No matching destinations')}
+            </div>
+            <div ref={resultListRef} className={styles.list}>
                 {items.length > 0 ? items.map((item, index) => (
                     <a
                         key={item.id}

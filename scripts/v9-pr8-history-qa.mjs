@@ -150,6 +150,10 @@ try {
     const happy = await setup(1280, 'light');
     await scenario('one-click rewind shows the matching archived component', async () => {
         const score = happy.page.getByRole('region', { name: 'Market score and history' });
+        const compare = happy.page.getByRole('button', { name: 'Compare', exact: true });
+        const comparisonHeading = happy.page.getByRole('heading', { name: 'Compare readings' });
+        await compare.click();
+        await comparisonHeading.waitFor();
         await score.locator('summary[aria-label="Score model details"]').click();
         await score.getByRole('button', { name: 'As recorded', exact: true }).click();
         const slider = score.getByRole('slider', { name: 'Market condition score' });
@@ -158,12 +162,16 @@ try {
         await happy.page.getByRole('heading', { name: /Reading on 10 Sept? 2026/ }).waitFor();
         const evidence = happy.page.getByRole('region', { name: 'Archived indicator evidence' });
         await evidence.getByText('Raw 60 points').waitFor();
+        assert.equal(await compare.count(), 0);
+        assert.equal(await comparisonHeading.count(), 0);
         await score.getByRole('button', { name: '1M', exact: true }).click();
         await happy.page.getByRole('heading', { name: /Reading on 10 Sept? 2026/ }).waitFor();
         await evidence.getByText('Raw 60 points').waitFor();
         assert.equal(await happy.page.getByRole('region', { name: 'Explore indicators' }).count(), 0);
         assert.ok(report.requests.some(item => item.replay?.date === '2026-09-10' && item.replay.market === 'US' && item.replay.mode === 'standard' && item.replay.enableSocial === 'false'));
         await happy.page.getByRole('button', { name: /Return to latest/ }).click();
+        await compare.waitFor();
+        await comparisonHeading.waitFor();
         await happy.page.getByRole('region', { name: 'Explore indicators' }).waitFor();
         await happy.page.getByTestId('score-history-turning-point').first().click();
         await happy.page.getByRole('region', { name: 'Historical snapshot' }).waitFor();

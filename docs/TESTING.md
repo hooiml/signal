@@ -9,6 +9,13 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+For V9 Portfolio PR-6, run `node scripts/v9-portfolio-planning-qa.mjs` against the
+local production server at `SIGNAL_QA_URL`. The combined owner and guest fixtures
+exercise the What-if & Scenarios deep link, draft reset and reload, stress coverage,
+and the dividend, FX and advisory policy views under Manage portfolio. Run
+`node scripts/v9-pr1-quotes-qa.mjs` on the same build for the existing Portfolio
+and Watchlist quote contracts.
+
 For PR-8 Market Pulse history, run the full harness, lint, production build and
 post-build typecheck. Run `node scripts/v9-pr8-history-qa.mjs`,
 `node scripts/v9-workspace-qa.mjs` and `node scripts/v9-enhancements-qa.mjs`
@@ -46,6 +53,16 @@ production server at `SIGNAL_QA_URL` (default `http://127.0.0.1:3000`). It exerc
 workspace navigation with fixture data and captures Market Pulse and its intraday timeline at 1280, 768
 and 375 pixels in both themes under `.tmp/v9-workspace/`.
 
+Run `node scripts/v9-pr10-qa.mjs` against the same production server for initial score request counts, market and lens comparison, retry, the Home alias and offline reading. The offline scenario allows the service worker and checks the fallback and its exact cache contents after reload.
+
+Run `node scripts/v9-enhancements-qa.mjs --accessibility` for the PR-10 keyboard and chart audit. It uses native Chromium zoom from a 1280px viewport. At 200%, verify mobile navigation, visible keyboard focus, and return focus from Quick Jump, Attention, Quick Peek and glossary controls. The chart checks cover dated Market and Fear & Greed readings, price and same-date peer returns, annual financial tables, and factor cells with missing assessments. Inspect screen-reader announcements separately from the browser accessibility tree.
+
+For a manual NVDA pass in Chromium, focus each history slider and use Home, End and the arrow keys. Use NVDA+Tab to repeat the focused date, value and any unavailable state. In Research, turn on a peer overlay and try a date without a matching peer observation. Expand **View chart data** in Annual Financials, then use `T` and Down Arrow in browse mode to read its captions, fiscal dates and cells. In Factor exposure, use Ctrl+Alt+arrow keys from a populated cell to check the holding, factor, evidence date in the detail, and an empty cell. Open Quick Jump, move to the next result and press Escape to test the edit field, result announcement and focus return. PR-10 exercised these readings with portable NVDA 2026.3.1 on isolated local fixtures, including an unavailable free-cash-flow cell and an unmatched holding with no factor assessment.
+
+The 200% keyboard retest confirmed that Quick Peek contains focus and restores its opener, Attention focuses its close control, and Quick Jump exposes the selected result. The chart retest confirmed date-matched peer returns, a data table for each Annual Financials mode, and row and column identities for unassessed factor cells.
+
+After integrating the parallel roadmap changes, repeat the zero-score request checks on PR-6's Portfolio planning tabs, PR-7's Research Compare and Watchlist outcomes, and PR-9's embedded Learn tracks and glossary index. Recheck PR-7 peer returns and PR-9 palette-to-glossary keyboard focus at 200% zoom.
+
 Run `node scripts/v9-research-ports-qa.mjs` against the same local server for the
 Research ports. Check the six-stock sidebar preview against a larger watchlist, owner
 review links, guest filters, company-name search and direct ticker entry. Selecting
@@ -62,7 +79,7 @@ For the intraday timeline, the full harness includes
 `node scripts/harness/signal-intraday-reader-regression.mjs`. Verify recording separately
 with `node scripts/harness/market-intraday-storage.mjs` against disposable local PostgreSQL.
 If its binaries are outside PATH, set `SIGNAL_TEST_PG_BIN` to the PostgreSQL bin directory.
-The browser suite covers the Home summary and Market Pulse → Today. Use the actual storage
+The browser suite covers the Home alias and Market Pulse → Today. Use the actual storage
 test for write ordering and deduplication. Browser response fixtures only exercise presentation.
 
 For the Latest Market Brief (E28), run lint, full harness, build and post-build
@@ -199,6 +216,8 @@ production server (`SIGNAL_QA_URL`, default `http://127.0.0.1:3000`). The contro
 exercise five metric destinations, new-tab isolation, allowlisted concept URLs, lesson navigation,
 reload/history, existing course progress, and the V8 theme at 1280/768/375/320px. `--before`
 captures the earlier screens; `--scenario=boundary` runs the focused desktop/light flow.
+The NAAIM handoff uses the Market demo, where that historical indicator remains visible.
+The current Market scenario selector excludes the retired input.
 Screenshots and console/request evidence live in `.tmp/learn-metric-links/`. This verifies local
 UI behavior, not provider health or deployment. Saved research and scoring remain untouched.
 `npm run qa:learn-metric-links` is the package command for this local suite. The existing
@@ -410,7 +429,9 @@ profile, and records JavaScript transfer, request count, API request paths,
 opposite-route prefetches, LCP, and same-origin request failures. Evidence is
 written under `.tmp/signal-performance/<timestamp>/report.json`.
 
-The routes are `/main-v8` and `/research-v8`. Use `--route research` to isolate the Research
+The routes include `/main-v8`, `/research-v8?ticker=AAPL&market=US`, V9 Market Pulse, and V9 Stock Research.
+Use `--v9-fixture` for a deterministic local run of both V9 entries. It records time to the first visible market score or stock quote and the number of score requests.
+Use `--route research` to isolate the classic Research
 read path. In addition to LCP, the report records validated saved-selection readiness, provider
 settlement, available-quote readiness, API durations/statuses, and `Server-Timing`/application-cache
 headers. A missing quote remains null, not a successful price measurement. Navigation output keeps
@@ -503,6 +524,15 @@ npm run qa:v7-phase2 -- --base-url http://127.0.0.1:3000
 ```
 
 The check covers the `1280px`, `768px`, and `375px` light/dark matrix; Market range, pointer, keyboard, touch-equivalent, and persistent-readout behavior; Research OHLCV and active-indicator readouts; pointer, keyboard, touch-equivalent, range, setup, indicator, comparison, and anchored-VWAP state; chronological table equivalence; mobile previous/next and picker navigation; URL, reload, unknown-parameter, and Back/Forward restoration; retained short-range data, empty history, provider/history/comparison failure and retry; reduced motion; V6 rollback isolation; request and mutation privacy; document overflow; blocking console/page/request failures; and fresh affected-surface screenshots under `.tmp/v7-phase2-interaction-qa/`.
+
+### V9 Learn and Glossary QA
+
+For embedded Learn and the Glossary, run `node scripts/v9-learn-glossary-qa.mjs`
+against the local production server at `SIGNAL_QA_URL`. Check ordinary Track
+selection, search and empty results, exact Research and US/MY Market Internals
+links, return destinations, and both Learn palettes. Inspect the light and dark
+1280/768/375px captures under `.tmp/v9-learn-glossary/`. Run the V9 workspace,
+standalone Learn v0.1–v0.4 and metric-link suites against the same server.
 
 ### Signal Learn v0.1 QA
 

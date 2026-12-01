@@ -199,7 +199,7 @@ try {
             await matrix.waitFor();
             await matrix.getByText(/Value-weighted/).first().waitFor();
             await matrix.getByText(/% of priced value/).first().waitFor();
-            await matrix.getByRole('button', { name: /Benefits\s*High/ }).first().click();
+            await matrix.getByRole('button', { name: /Benefits when factor rises, High materiality/ }).first().click();
             const detail = matrix.getByTestId('v9-factor-detail');
             await detail.waitFor();
             assert.match(await detail.innerText(), /Market value/);

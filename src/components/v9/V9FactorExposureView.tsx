@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { reconcilePortfolioHoldings } from '@/lib/portfolio/holdings';
 import {
@@ -48,6 +48,7 @@ export function V9FactorExposureView({
         readonly symbol: string;
         readonly factor: ResearchFactorId;
     } | null>(null);
+    const cellTrigger = useRef<HTMLButtonElement>(null);
 
     const [loaded, setLoaded] = useState<PortfolioHoldingsLoadResult | null>(null);
 
@@ -250,8 +251,8 @@ export function V9FactorExposureView({
                                             })}
                                         </div>
 
-                                        <div className={styles.factorTableScroll} tabIndex={0} aria-label={`${group.accountLabel} ${group.currency} factor table`}>
-                                            <table className={styles.factorTable}>
+                                        <div className={styles.factorTableScroll} tabIndex={0} role="region" aria-label={`Scroll factor matrix for ${group.accountLabel} ${group.currency}`}>
+                                            <table className={styles.factorTable} aria-label={`Factor matrix for ${group.accountLabel} ${group.currency}`}>
                                                 <thead>
                                                     <tr>
                                                         <th scope="col">Holding</th>
@@ -280,7 +281,12 @@ export function V9FactorExposureView({
                                                             {visibleFactors.map(factor => {
                                                                 const cell = row.cells[factor];
                                                                 if (!cell || (materialityFilter === 'high' && cell.assumption.materiality !== 'high')) {
-                                                                    return <td key={factor} className={styles.factorDash}>—</td>;
+                                                                    return (
+                                                                        <td key={factor} className={styles.factorDash}>
+                                                                            <span aria-hidden="true">—</span>
+                                                                            <span className={styles.visuallyHidden}>{cell ? 'Below selected materiality' : 'No assessment'}</span>
+                                                                        </td>
+                                                                    );
                                                                 }
                                                                 const isSelected = selectedCell?.account === `${group.accountLabel}:${group.currency}`
                                                                     && selectedCell.symbol === row.holding.symbol
@@ -291,12 +297,16 @@ export function V9FactorExposureView({
                                                                             type="button"
                                                                             className={styles.factorCellBtn}
                                                                             data-tone={directionTone(cell.assumption.direction)}
+                                                                            aria-label={`${row.holding.symbol}, ${researchFactorTaxonomy[factor].label}, ${researchFactorDirectionLabels[cell.assumption.direction]}, ${researchFactorMaterialityLabels[cell.assumption.materiality]} materiality`}
                                                                             aria-pressed={isSelected}
-                                                                            onClick={() => setSelectedCell(isSelected ? null : {
-                                                                                account: `${group.accountLabel}:${group.currency}`,
-                                                                                symbol: row.holding.symbol,
-                                                                                factor,
-                                                                            })}
+                                                                            onClick={event => {
+                                                                                cellTrigger.current = event.currentTarget;
+                                                                                setSelectedCell(isSelected ? null : {
+                                                                                    account: `${group.accountLabel}:${group.currency}`,
+                                                                                    symbol: row.holding.symbol,
+                                                                                    factor,
+                                                                                });
+                                                                            }}
                                                                         >
                                                                             <b>{directionShort(cell.assumption.direction)}</b>
                                                                             <small>{researchFactorMaterialityLabels[cell.assumption.materiality]}</small>
@@ -322,7 +332,10 @@ export function V9FactorExposureView({
                                                     </span>
                                                     {activeDetail.assumption.evidenceNote && <p>{activeDetail.assumption.evidenceNote}</p>}
                                                 </div>
-                                                <button type="button" className={styles.ghostBtn} onClick={() => setSelectedCell(null)}>
+                                                <button type="button" className={styles.ghostBtn} onClick={() => {
+                                                    setSelectedCell(null);
+                                                    cellTrigger.current?.focus();
+                                                }}>
                                                     Close detail
                                                 </button>
                                             </div>

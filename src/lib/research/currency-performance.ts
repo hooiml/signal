@@ -1,4 +1,4 @@
-import type { ResearchRecord } from '../types/research';
+import type { ResearchMarket, ResearchRecord } from '../types/research';
 import { normalizeCurrencyCode } from './price-format';
 
 export const performanceBaseCurrencies = ['MYR', 'USD'] as const;
@@ -6,6 +6,7 @@ export type PerformanceBaseCurrency = typeof performanceBaseCurrencies[number];
 
 export type CurrencyPerformanceAdjustment = {
     readonly symbol: string;
+    readonly market?: ResearchMarket;
     readonly dividendsPercent: number;
     readonly feesPercent: number;
 };
@@ -61,10 +62,12 @@ export const parseCurrencyPerformanceSettings = (value: unknown): CurrencyPerfor
     const adjustments: CurrencyPerformanceAdjustment[] = [];
     for (const item of value.adjustments) {
         if (!isRecord(item) || typeof item.symbol !== 'string' || !/^[A-Z0-9.-]{1,20}$/.test(item.symbol)
+            || (item.market !== undefined && item.market !== 'US' && item.market !== 'MY')
             || !finiteRange(item.dividendsPercent, 0, 100) || !finiteRange(item.feesPercent, 0, 100)
-            || adjustments.some((candidate) => candidate.symbol === item.symbol)) continue;
+            || adjustments.some((candidate) => candidate.symbol === item.symbol && candidate.market === item.market)) continue;
         adjustments.push({
             symbol: item.symbol,
+            ...(item.market === undefined ? {} : { market: item.market }),
             dividendsPercent: item.dividendsPercent,
             feesPercent: item.feesPercent,
         });
@@ -79,14 +82,24 @@ export const parseCurrencyPerformanceSettings = (value: unknown): CurrencyPerfor
     };
 };
 
+export const currencyPerformanceAdjustment = (
+    adjustments: readonly CurrencyPerformanceAdjustment[],
+    symbol: string,
+    market: ResearchMarket,
+    allowLegacy = true,
+): CurrencyPerformanceAdjustment | undefined =>
+    adjustments.find((item) => item.symbol === symbol && item.market === market)
+    ?? (allowLegacy ? adjustments.find((item) => item.symbol === symbol && item.market === undefined) : undefined);
+
 export const calculateCurrencyPerformance = (
     record: ResearchRecord,
     currentPrice: number | null,
     settings: CurrencyPerformanceSettings,
+    allowLegacyAdjustment = true,
 ): CurrencyPerformanceResult => {
     const parsed = parseCurrencyPerformanceSettings(settings);
     const quoteCurrency: PerformanceBaseCurrency = record.market === 'MY' ? 'MYR' : 'USD';
-    const adjustment = parsed.adjustments.find((item) => item.symbol === record.symbol);
+    const adjustment = currencyPerformanceAdjustment(parsed.adjustments, record.symbol, record.market, allowLegacyAdjustment);
     const dividendsPercent = adjustment?.dividendsPercent ?? 0;
     const feesPercent = adjustment?.feesPercent ?? 0;
     const costBasis = record.positionPlan.averageCost ?? record.positionPlan.plannedEntryPrice;

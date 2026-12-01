@@ -261,7 +261,7 @@ try {
     await page.waitForFunction(() => navigator.onLine === true, null, { timeout });
     await page.getByRole('link', { name: 'Retry Signal' }).click();
     // The root route redirects to the current Market view.
-    await page.waitForURL((url) => url.origin === baseUrl && url.pathname === '/main-v8', { waitUntil: 'domcontentloaded', timeout });
+    await page.waitForURL((url) => url.origin === baseUrl && url.pathname === '/v9', { waitUntil: 'domcontentloaded', timeout });
     report.scenarios.push('PASS online, offline fallback, and reconnect');
 
     for (const viewport of [
