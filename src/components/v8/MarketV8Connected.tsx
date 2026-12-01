@@ -505,10 +505,10 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
     }) : {};
     const inputKeys = [...new Set([...Object.keys(configured).filter(input => configured[input] > 0), ...Object.keys(data?.components ?? {})])];
     // Freshness reference only: keep archive/snapshot labels tied to snapshotDate.
-    const date = marketEvidenceDay(snapshotDate ?? receivedAt) ?? '';
-    const referenceLabel = snapshotDay ? fullDate(snapshotDay) : !snapshotDate && date ? `Retrieved ${marketTimestampLabel(receivedAt)}` : 'Snapshot date unavailable';
-    const currentCoverage = data ? marketEvidenceCoverage(data, date) : null;
-    const currentAccountingVerified = data ? buildMarketBrief(data, date).accountingVerified : false;
+    const assessmentReference = snapshotDate ?? receivedAt ?? '';
+    const referenceLabel = snapshotDay ? fullDate(snapshotDay) : !snapshotDate && marketEvidenceDay(receivedAt) ? `Retrieved ${marketTimestampLabel(receivedAt)}` : 'Snapshot date unavailable';
+    const currentCoverage = data ? marketEvidenceCoverage(data, assessmentReference) : null;
+    const currentAccountingVerified = data ? buildMarketBrief(data, assessmentReference).accountingVerified : false;
     const previewCoverage = !preview || recalculated ? null : snapshotDay && preview.date === snapshotDay && preview.origin === 'observed' && currentAccountingVerified && currentCoverage?.observedPct !== null && currentCoverage?.observedPct !== undefined
         ? `Scored weight ${currentCoverage.observedPct.toFixed(1)}% (${currentCoverage.scoredCount}/${currentCoverage.configuredCount}) · ${currentCoverage.verifiedPartition ? 'Freshness partition verified' : 'Fresh/stale split not fully verifiable'}`
         : 'Historical source-weight percentage unavailable for this point.';
@@ -623,7 +623,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
         unavailable: archiveStates.filter(state => state === 'unavailable').length,
         total: archiveData?.samples.length ?? 0,
     };
-    const inspector = selected && data ? <ConnectedIndicator signal={data} indicatorKey={selected} onClose={closeInspector} sourceEnabled={social} advanced={advanced} history={archivedSeries(selected, archiveData?.samples ?? [], archiveData?.snapshots ?? {}, data.components[selected]?.display_name, data.components[selected]?.metadata?.unit)} historyState={indicatorHistoryState} onRetryHistory={retryArchive} /> : null;
+    const inspector = selected && data ? <ConnectedIndicator signal={data} indicatorKey={selected} onClose={closeInspector} sourceEnabled={social} advanced={advanced} freshnessReference={assessmentReference} showFreshnessClock={useV9TopStage} history={archivedSeries(selected, archiveData?.samples ?? [], archiveData?.snapshots ?? {}, data.components[selected]?.display_name, data.components[selected]?.metadata?.unit)} historyState={indicatorHistoryState} onRetryHistory={retryArchive} /> : null;
     const indicatorSeriesByKey: Record<string, readonly IndicatorSeriesPoint[]> | undefined =
         isEmbedded && data
             ? Object.fromEntries(
@@ -668,7 +668,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                 {tab === 'Today' ? embedded?.todayPanel : data && (
                     tab === 'History' ? <ConnectedHistory signal={data} state={historyState} setState={setHistoryState} />
                         : tab === 'Alerts' ? <MarketAlertsV6 signal={data} enableSocial={social} theme={embedded?.isDark ? 'dark' : 'light'} />
-                            : <ConnectedPanels advanced={advanced} signal={tab === 'What changed' ? comparisonData ?? data : data} tab={tab} onSelect={openIndicator} scenario={scenario} setScenario={setScenario} explainSnapshotComparison={isEmbedded} contextExtra={isEmbedded ? embedded?.renderContextExtra?.() : undefined} />
+                            : <ConnectedPanels advanced={advanced} signal={tab === 'What changed' ? comparisonData ?? data : data} tab={tab} onSelect={openIndicator} scenario={scenario} setScenario={setScenario} explainSnapshotComparison={isEmbedded} contextExtra={isEmbedded ? embedded?.renderContextExtra?.() : undefined} freshnessReference={assessmentReference} showFreshnessClock={useV9TopStage} />
                 )}
             </V8Card>
         </MarketMobileSection>
@@ -707,7 +707,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                                     ? embedded?.renderSavedSummaryRail?.(savedPreview, loading)
                                     : data && embedded?.renderSummaryRail?.({
                                         signal: comparisonData ?? data,
-                                        referenceDate: snapshotDay ?? receivedAt,
+                                        referenceDate: assessmentReference,
                                         receivedAt,
                                         comparisonNotice,
                                         onOpenDrivers: () => openTab('What changed'),
@@ -775,8 +775,8 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                                             signal={data}
                                             inputKeys={inputKeys}
                                             configured={configured}
-                                            date={date}
                                             referenceLabel={referenceLabel}
+                                            freshnessReference={assessmentReference}
                                             sourceEnabled={social}
                                             seriesByKey={indicatorSeriesByKey}
                                             compactCards
@@ -800,7 +800,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                                     </section>
                                     {historical ? <section className={styles.panel} aria-label="Archived indicator evidence"><h2>Evidence for {fullDate(historical.date)}</h2>{replay.loading?<p role="status">Loading this archived record…</p>:archived?<><p>{archived.summary.coverageNote ?? 'Observed snapshot. Individual source timestamps remain distinct from snapshot capture.'}</p><div className={styles.contextList}>{archived.components.map(item=><details key={item.key}><summary><span><b>{item.displayName}</b><small>Raw {item.rawValue ?? 'unavailable'} {item.unit ?? '· unit unavailable'} · normalized {item.score ?? 'unavailable'} / 100</small></span><span aria-hidden="true">＋</span></summary><p><MetricGlossary metric={metricForIndicator(item.key)}>{item.displayName}</MetricGlossary></p><dl className={`${styles.keyValues} ${styles.observationTimes}`}><div><dt>Stored weight</dt><dd>{item.weight===null?'Unavailable':`${(item.weight*100).toFixed(1)}%`}</dd></div><div><dt>Contribution</dt><dd>{item.score===null||item.weight===null?'Unavailable':`${(item.score*item.weight).toFixed(2)} points`}</dd></div><div><dt>{item.timestampBasis === 'observed' ? 'Observed' : item.timestampBasis === 'retrieved' ? 'Retrieved' : 'Recorded time · basis unavailable'}</dt><dd>{marketTimestampLabel(item.lastUpdated)}</dd></div>{item.timestampBasis === 'observed' && item.retrievedAt && <div><dt>Retrieved</dt><dd>{marketTimestampLabel(item.retrievedAt)}</dd></div>}</dl><p>No present-day values are used.</p></details>)}</div></>:<div className={styles.unavailable}><b>Historical indicator records unavailable</b><p>{replay.error} <button onClick={() => setRevision(value => value + 1)}>Retry snapshot</button> This date retains its stored score only. Current context, articles and outcomes are withheld.</p><p>{data.metadata.score_history?.find(point=>point.date===historical.date)?.coverage_note}</p></div>}</section> : <div ref={indicatorsRef} tabIndex={-1} className={layout.evidenceSlot} data-inspecting={!!selected}>
                                         <div className={layout.evidenceList}>
-                                            <MarketIndicatorEvidence key={key} signal={data} inputKeys={inputKeys} configured={configured} date={date} referenceLabel={referenceLabel} sourceEnabled={social} onSelect={openIndicator} />
+                                            <MarketIndicatorEvidence key={key} signal={data} inputKeys={inputKeys} configured={configured} freshnessReference={assessmentReference} referenceLabel={referenceLabel} sourceEnabled={social} onSelect={openIndicator} />
                                         </div>
                                         {selected && <aside className={`${styles.rail} ${layout.inspector} ${layout.desktopInspector}`} ref={rail} tabIndex={-1} id="indicator-inspector" aria-label="Selected indicator">{inspector}</aside>}
                                         {archiveDetails}
@@ -874,7 +874,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                                     <a href={discoverHref('calendar', 'MY')}>Calendar →</a>
                                 </nav>
                             )}
-                            <details className={layout.readingDetails}><summary>How to read this assessment · methodology and limits</summary><div><MarketCurrentAssessment signal={comparisonData ?? data} date={date} onSelect={openIndicator} showLeadingEvidence={false} /><MarketCoverageNotices signal={data} inputKeys={inputKeys} date={date} sourceEnabled={social} onReview={reviewEvidence} /></div></details>
+                            <details className={layout.readingDetails}><summary>How to read this assessment · methodology and limits</summary><div><MarketCurrentAssessment signal={comparisonData ?? data} date={assessmentReference} onSelect={openIndicator} showLeadingEvidence={false} /><MarketCoverageNotices signal={data} inputKeys={inputKeys} date={assessmentReference} sourceEnabled={social} onReview={reviewEvidence} /></div></details>
                         </>}
                     </>}
                     {!savedPreview && data && !hasScore && <section className={styles.empty}><h2>No usable observations returned.</h2><p>The service supplied no current components. A neutral placeholder is not shown as market evidence.</p>{hasHistoryViews ? chart : history.length>0&&<><h3>Stored history only</h3><MarketChart points={history} sourced name="Stored score history"/><details><summary>Stored score records</summary><table className={styles.zoneTable}><thead><tr><th>Date</th><th>Score</th></tr></thead><tbody>{history.map(point=><tr key={point.date}><td>{fullDate(point.date)}</td><td>{point.value}</td></tr>)}</tbody></table></details></>}</section>}

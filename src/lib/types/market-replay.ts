@@ -1,4 +1,5 @@
 import type { SignalTier } from './signal-v2';
+import { isScoredSentimentIndicator, marketClockTime, storedMarketTimestampBasis } from '../market-observation-date';
 
 export type MarketReplayOrigin = 'observed' | 'reconstructed';
 
@@ -23,6 +24,7 @@ export type MarketReplayComponent = {
     /** Absent in older API responses; absence means the provenance was not recorded. */
     readonly timestampBasis?: 'observed' | 'retrieved' | null;
     readonly retrievedAt?: string | null;
+    readonly evaluatedAt?: string | null;
     readonly unit?: string | null;
 };
 
@@ -95,6 +97,9 @@ const parseComponent = (value: unknown): MarketReplayComponent => {
         || (value.unit !== undefined && value.unit !== null && typeof value.unit !== 'string')) {
         throw new Error('Invalid replay component.');
     }
+    const basis = isScoredSentimentIndicator(value.key)
+        ? storedMarketTimestampBasis(value.key, value.timestampBasis, value.lastUpdated, value.retrievedAt, value.evaluatedAt)
+        : value.timestampBasis ?? null;
     return {
         key: value.key,
         displayName: value.displayName,
@@ -103,8 +108,9 @@ const parseComponent = (value: unknown): MarketReplayComponent => {
         weight: value.weight,
         signal: value.signal,
         lastUpdated: value.lastUpdated,
-        timestampBasis: value.timestampBasis ?? null,
-        retrievedAt: value.retrievedAt ?? (value.timestampBasis === 'retrieved' && value.lastUpdated && Number.isFinite(Date.parse(value.lastUpdated)) ? value.lastUpdated : null),
+        timestampBasis: basis,
+        retrievedAt: value.retrievedAt ?? (basis === 'retrieved' && value.lastUpdated && Number.isFinite(Date.parse(value.lastUpdated)) ? value.lastUpdated : null),
+        ...(typeof value.evaluatedAt === 'string' && Number.isFinite(marketClockTime(value.evaluatedAt)) ? { evaluatedAt: value.evaluatedAt } : {}),
         unit: value.unit ?? null,
     };
 };

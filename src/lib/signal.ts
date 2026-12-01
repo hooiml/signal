@@ -13,7 +13,7 @@ import { fetchMarketContext } from './market-context';
 import { getIndicatorDisplayName } from './indicator-registry';
 import { calculateDriverChanges, parseStoredComponentContributions, parseStoredComponentReadings, parseStoredDriverContributions, reconcileScoreChange } from './signal-change';
 import type { MarketContextData } from './types/market-context';
-import { getEligibleMyEvidence, getSourceIndicatorCount, MY_NEWS_ELIGIBILITY_VERSION, MY_NEWS_FRESHNESS_WINDOW_MS, shouldEnableSourceIndicator } from './source-indicator';
+import { getEligibleMyEvidence, getScoredSentimentObservation, getSourceIndicatorCount, MY_NEWS_ELIGIBILITY_VERSION, MY_NEWS_FRESHNESS_WINDOW_MS, NEWS_SENTIMENT_HEADLINE_LIMIT, redditPublicationTime, shouldEnableSourceIndicator } from './source-indicator';
 import { getMarketCalibration } from './market-calibration-service';
 import { MARKET_SCORE_MODEL_VERSION } from './market-calibration';
 import { recalculateUsScoreV220 } from './market-score-history';
@@ -28,7 +28,7 @@ interface AggregateMarketData {
     activeStocks: YahooMarketData[];
     redditPosts: RedditPost[];
     newsItems: NewsItem[];
-    socialEvidenceCapturedAt?: string;
+    socialEvidenceCapturedAt: string;
     stockTwits: StockTwit[];
     putCallRatio: PutCallRatioData | null;
     naaimExposure: NaaimExposureData | null;
@@ -123,7 +123,7 @@ export function calculateNewsSentiment(news: NewsItem[]): number {
     const now = Date.now();
 
     // Analyze last 10 headlines
-    news.slice(0, 10).forEach(n => {
+    news.slice(0, NEWS_SENTIMENT_HEADLINE_LIMIT).forEach(n => {
         const sentiment = keywords(n.title + (n.contentSnippet || ''));
 
         // AGE DECAY: Headlines older than 4h lose half their weight. (Quant Audit Recommendation)
@@ -365,6 +365,7 @@ async function persistSignalSnapshot(
                     last_updated: component.last_updated,
                     timestamp_basis: component.metadata?.timestamp_basis ?? null,
                     retrieved_at: component.metadata?.retrieved_at ?? null,
+                    ...(component.metadata?.evaluated_at ? { evaluated_at: component.metadata.evaluated_at } : {}),
                     unit: component.metadata?.unit ?? null,
                     display_name: component.display_name,
                 }
@@ -625,8 +626,8 @@ export const getSmartSignal = async (market: MarketType = 'US', mode: 'standard'
         const fetchDurationMs = Date.now() - fetchStart;
 
         // Assess data quality
-        const socialEvidenceAt = marketData.socialEvidenceCapturedAt ?? retrievedAt;
-        const evidenceEvaluationTime = market === 'MY' ? Date.parse(socialEvidenceAt) : Date.parse(retrievedAt);
+        const socialEvidenceAt = marketData.socialEvidenceCapturedAt;
+        const evidenceEvaluationTime = Date.parse(socialEvidenceAt);
         const eligibleMyEvidence = market === 'MY'
             ? getEligibleMyEvidence(marketData.newsItems, marketData.redditPosts, evidenceEvaluationTime)
             : null;
@@ -715,6 +716,14 @@ export const getSmartSignal = async (market: MarketType = 'US', mode: 'standard'
         };
         const eligibleNewsCount = eligibleMyEvidence?.news.length ?? marketData.newsItems.length;
         const eligibleRedditCount = eligibleMyEvidence?.reddit.length ?? 0;
+        const scoredSourceCounts = eligibleMyEvidence
+            ? { ...sourceCounts, news: eligibleNewsCount, reddit: eligibleRedditCount } : sourceCounts;
+        const sourceEnabled = shouldEnableSourceIndicator(enableSocial, sourceName, scoredSourceCounts);
+        const observationAt = sourceEnabled ? getScoredSentimentObservation(market, {
+            news: eligibleMyEvidence?.news ?? [],
+            reddit: eligibleMyEvidence?.reddit ?? marketData.redditPosts,
+            stockTwits: marketData.stockTwits,
+        }, evidenceEvaluationTime) : null;
         const newsDates = marketData.newsItems.flatMap(item => {
             if (!item.pubDate) return [];
             const timestamp = Date.parse(item.pubDate);
@@ -727,10 +736,8 @@ export const getSmartSignal = async (market: MarketType = 'US', mode: 'standard'
             within_24h_count: newsDates.filter(timestamp => timestamp <= evidenceEvaluationTime
                 && evidenceEvaluationTime - timestamp <= MY_NEWS_FRESHNESS_WINDOW_MS).length,
             ...(market === 'MY' ? { eligible_count: eligibleNewsCount } : {}),
-            ...(market === 'MY' ? {
-                future_date_count: newsDates.filter(timestamp => timestamp > evidenceEvaluationTime).length,
-                evaluated_at: socialEvidenceAt,
-            } : {}),
+            future_date_count: newsDates.filter(timestamp => timestamp > evidenceEvaluationTime).length,
+            evaluated_at: socialEvidenceAt,
             newest_published_at: newsDates.length ? new Date(Math.max(...newsDates)).toISOString() : null,
             oldest_published_at: newsDates.length ? new Date(Math.min(...newsDates)).toISOString() : null,
         };
@@ -741,13 +748,12 @@ export const getSmartSignal = async (market: MarketType = 'US', mode: 'standard'
             score: marketData.sentimentOutput.components.socialScore,
             weight: 0, // Will be calculated by V2
             signal: getSignalFromScore(marketData.sentimentOutput.components.socialScore),
-            enabled: shouldEnableSourceIndicator(enableSocial, sourceName, market === 'MY'
-                ? { ...sourceCounts, news: eligibleNewsCount, reddit: eligibleRedditCount }
-                : sourceCounts),
-            last_updated: retrievedAt,
+            enabled: sourceEnabled,
+            last_updated: observationAt ?? retrievedAt,
             metadata: {
-                timestamp_basis: 'retrieved',
+                timestamp_basis: observationAt ? 'observed' : 'retrieved',
                 retrieved_at: retrievedAt,
+                evaluated_at: socialEvidenceAt,
                 unit: 'sentiment (−1 to +1)',
                 source_breakdown: market === 'MY'
                     ? { news: marketData.newsSentiment, reddit: marketData.redditSentiment }
@@ -876,7 +882,7 @@ export const getSmartSignal = async (market: MarketType = 'US', mode: 'standard'
                 { market, mode, enableSocial },
                 enableSocial,
                 marketData,
-                market === 'MY' ? { ...sourceCounts, news: eligibleNewsCount, reddit: eligibleRedditCount } : sourceCounts,
+                scoredSourceCounts,
             )
         };
 
@@ -928,13 +934,14 @@ export const getSmartSignal = async (market: MarketType = 'US', mode: 'standard'
                     sentiment: undefined as 'bullish' | 'bearish' | 'neutral' | undefined
                 })),
             ...(enableSocial ? marketData.redditPosts
-                .filter(p => (p.created_utc * 1000) >= oneMonthAgo) // Only posts from last 30 days
+                .map(post => ({ post, publishedAt: redditPublicationTime(post) }))
+                .filter(({ publishedAt }) => publishedAt >= oneMonthAgo && publishedAt <= evidenceEvaluationTime)
                 .slice(0, 5)
-                .map(p => ({
+                .map(({ post: p, publishedAt }) => ({
                     title: p.title,
                     source: p.subreddit,
                     url: `https://reddit.com${p.permalink}`,
-                    pubDate: new Date(p.created_utc * 1000).toISOString(),
+                    pubDate: new Date(publishedAt).toISOString(),
                     sentiment: undefined as 'bullish' | 'bearish' | 'neutral' | undefined
                 })) : [])
         ];

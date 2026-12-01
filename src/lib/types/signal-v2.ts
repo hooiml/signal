@@ -22,8 +22,9 @@ export interface IndicatorData {
 
     // Metadata for debugging/transparency
     metadata?: {
-        timestamp_basis?: 'retrieved' | 'observed';
+        timestamp_basis?: 'retrieved' | 'observed' | null;
         retrieved_at?: string; // Service retrieval time, independent of the provider's observation time
+        evaluated_at?: string; // Scoring clock for a rolling news or social observation
         unit?: string;
         raw_source?: unknown;   // Original source data (optional)
         confidence?: number; // 0-1 confidence in this specific data point

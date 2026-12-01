@@ -1,6 +1,7 @@
-import type { MarketSignal } from '@/lib/types/signal-v2';
-import { hasRetrievalTimestamp, marketEvidenceDay } from '@/lib/market-evidence-coverage';
+import type { IndicatorData, MarketSignal } from '@/lib/types/signal-v2';
+import { hasRetrievalTimestamp, marketEvidenceDay, marketIndicatorFreshness, verifiedScoredObservationAt } from '@/lib/market-evidence-coverage';
 import { INDICATOR_REGISTRY } from '@/lib/indicator-registry';
+import { isScoredSentimentIndicator, marketClockTime } from '@/lib/market-observation-date';
 import type { MarketReplaySnapshot, MarketReplaySummary } from '@/lib/types/market-replay';
 import type { Point } from './market-v8-fixtures';
 
@@ -58,7 +59,8 @@ function validIndicator(value: unknown): boolean {
         || (value.metadata.confidence !== undefined && (!finite(value.metadata.confidence) || value.metadata.confidence < 0 || value.metadata.confidence > 1))
         || (value.metadata.source_breakdown !== undefined && !validSourceBreakdown(value.metadata.source_breakdown))
         || (value.metadata.source_url !== undefined && !httpUrl(value.metadata.source_url))
-        || (value.metadata.timestamp_basis !== undefined && value.metadata.timestamp_basis !== 'retrieved' && value.metadata.timestamp_basis !== 'observed')
+        || (value.metadata.timestamp_basis !== undefined && value.metadata.timestamp_basis !== null
+            && value.metadata.timestamp_basis !== 'retrieved' && value.metadata.timestamp_basis !== 'observed')
         || !optionalString(value.metadata, 'unit')
         || (value.metadata.retrieved_at !== undefined && !date(value.metadata.retrieved_at))
         || !optionalString(value.metadata, 'cadence')
@@ -415,6 +417,18 @@ function validMetadata(value: Record<string, unknown>, market: string): boolean 
     return true;
 }
 
+function normalizeIndicatorProvenance(indicator: IndicatorData): IndicatorData {
+    const metadata = indicator.metadata;
+    if (!metadata || !isScoredSentimentIndicator(indicator.name)) return indicator;
+    const invalidEvaluation = metadata.evaluated_at !== undefined && !Number.isFinite(marketClockTime(metadata.evaluated_at));
+    const unprovedObservation = metadata.timestamp_basis === 'observed' && !verifiedScoredObservationAt(indicator);
+    if (!invalidEvaluation && !unprovedObservation) return indicator;
+    const normalized = { ...metadata };
+    if (invalidEvaluation) delete normalized.evaluated_at;
+    if (unprovedObservation) normalized.timestamp_basis = null;
+    return { ...indicator, metadata: normalized };
+}
+
 export function parseConnectedSignal(payload: unknown, market: string, mode: string): MarketSignal {
     if (!object(payload) || payload.success !== true || !object(payload.data)) throw new Error('The signal service did not return a usable response.');
     const s = payload.data;
@@ -427,7 +441,9 @@ export function parseConnectedSignal(payload: unknown, market: string, mode: str
         || typeof s.interpretation.reasoning !== 'string'
         || typeof s.interpretation.color !== 'string'
         || typeof s.interpretation.emoji !== 'string') throw new Error('The signal response has invalid or mismatched score data.');
-    return s as unknown as MarketSignal;
+    const signal = s as unknown as MarketSignal;
+    return { ...signal, components: Object.fromEntries(Object.entries(signal.components)
+        .map(([key, item]) => [key, normalizeIndicatorProvenance(item)])) };
 }
 
 export function marketSourceToggleStatus(market: string, enabled: boolean, signal: MarketSignal | null, loading = false, error = '') {
@@ -457,24 +473,14 @@ export const indicatorReadingLabel = (tier: MarketSignal['tier']) => ({
     sell: 'negative', 'strong-sell': 'strongly negative',
 })[tier];
 
-const utcCalendarDay = (value: string): number | null => {
-    const day = marketEvidenceDay(value);
-    if (!day) return null;
-    const timestamp = Date.parse(`${day}T00:00:00Z`);
-    return Number.isFinite(timestamp) ? timestamp : null;
-};
-
 export function indicatorStatus(signal: MarketSignal, key: string, date: string) {
     const indicator = signal.components[key];
     if (!indicator) return 'Not supplied';
+    if (indicator.enabled === false) return 'Disabled';
     if (hasRetrievalTimestamp(indicator)) return 'Observation date unavailable';
-    if (indicator.metadata?.timestamp_basis !== 'observed') return 'Freshness unknown';
-    const snapshotDay = utcCalendarDay(date);
-    const updatedDay = utcCalendarDay(indicator.last_updated);
-    if (snapshotDay === null || updatedDay === null) return 'Freshness unknown';
-    const age = (snapshotDay - updatedDay) / 86400000;
-    if (age < 0) return 'Freshness unknown';
-    if (age > (INDICATOR_REGISTRY[key]?.staleAfterDays ?? 1)) return 'Stale · included by service';
+    const state = marketIndicatorFreshness(indicator, date, INDICATOR_REGISTRY[key]?.staleAfterDays ?? 1);
+    if (state === 'unknown') return 'Freshness unknown';
+    if (state === 'stale') return 'Stale · included by service';
     return 'Included';
 }
 

@@ -23,7 +23,9 @@ function loadTs(file) {
     return mod.exports;
 }
 
-const { computeScoreAnatomy, indicatorCadenceInfo } = loadTs('src/lib/market-score-anatomy.ts');
+const { computeScoreAnatomy } = loadTs('src/lib/market-score-anatomy.ts');
+const { getIndicatorReleaseSchedule } = loadTs('src/lib/indicator-registry.ts');
+const { marketIndicatorClock } = loadTs('src/lib/market-indicator-clock.ts');
 
 const fixture = marketRequestFixture({
     providerReadings: {
@@ -42,12 +44,53 @@ const res = await fixture.route.GET(fixture.request('market=US&mode=standard&ena
 const payload = await res.json();
 const signal = payload.data;
 
-// 1. Cadence labels are present and accurate for known indicators.
-assert.equal(indicatorCadenceInfo('vix')?.shortLabel, 'Live · daily');
-assert.equal(indicatorCadenceInfo('aaii')?.shortLabel, 'Weekly · Thu');
-assert.equal(indicatorCadenceInfo('put_call')?.shortLabel, 'Daily · EOD');
-assert.equal(indicatorCadenceInfo('bofa')?.shortLabel, 'Monthly');
-assert.equal(indicatorCadenceInfo('unknown_xyz'), null);
+// 1. Release expectations depend on the actual source and qualify uncertain timing.
+assert.equal(getIndicatorReleaseSchedule('vix', 'US')?.expectation, 'Next expected: Cboe trading session');
+assert.match(getIndicatorReleaseSchedule('vix', 'US')?.sourceUrl, /cboe\.com/);
+assert.equal(getIndicatorReleaseSchedule('vix', 'MY', 'scaled model points')?.expectation, 'Next expected: next daily FX bar');
+assert.equal(getIndicatorReleaseSchedule('vix', 'MY', 'VIX points')?.expectation, 'Next expected: Cboe trading session');
+assert.equal(getIndicatorReleaseSchedule('vix', 'MY'), null);
+assert.equal(getIndicatorReleaseSchedule('aaii', 'US')?.expectation, 'Next expected: Thursday morning ET');
+assert.match(getIndicatorReleaseSchedule('aaii', 'US')?.detail, /holiday adjustments are unverified/);
+assert.equal(getIndicatorReleaseSchedule('put_call', 'US')?.expectation, 'Next expected: next Cboe daily report');
+assert.match(getIndicatorReleaseSchedule('naaim', 'US')?.detail, /three-month delay/);
+assert.equal(getIndicatorReleaseSchedule('bofa', 'US')?.expectation, 'Next update: manual');
+assert.equal(getIndicatorReleaseSchedule('unknown_xyz', 'US'), null);
+
+// The age bar distinguishes calendar reporting dates, rolling observations and retrieval only.
+const report = marketIndicatorClock(signal, 'put_call', '2026-09-12T17:00:00.000Z');
+assert.equal(report.observedAt, '2026-09-11');
+assert.equal(report.limitLabel, '2 calendar days');
+assert.equal(report.ageFraction, 0.5);
+assert.equal(report.stale, false);
+assert.equal(marketIndicatorClock(signal, 'put_call', '2026-09-13').stale, false);
+assert.equal(marketIndicatorClock(signal, 'put_call', '2026-09-14').stale, true);
+assert.equal(marketIndicatorClock(signal, 'put_call', '2026-09-14').ageFraction, 1);
+assert.equal(marketIndicatorClock(signal, 'aaii', '2026-09-14').ageFraction, null);
+
+const evaluatedAt = '2026-09-12T00:00:00.000Z';
+const retrievedAt = '2026-09-12T00:01:00.000Z';
+const rolling = {
+    ...signal.components.vix,
+    name: 'social',
+    last_updated: '2026-09-11T12:00:00.000Z',
+    metadata: { timestamp_basis: 'observed', evaluated_at: evaluatedAt, retrieved_at: retrievedAt },
+};
+const rollingSignal = { ...signal, components: { social: rolling } };
+const clock = marketIndicatorClock(rollingSignal, 'social', evaluatedAt);
+assert.equal(clock.observedAt, rolling.last_updated);
+assert.equal(clock.retrievedAt, retrievedAt);
+assert.equal(clock.evaluatedAt, evaluatedAt);
+assert.equal(clock.limitLabel, '24 hours');
+assert.equal(clock.ageFraction, 0.5);
+assert.equal(clock.release.expectation, 'Next update: on refresh');
+assert.equal(marketIndicatorClock(rollingSignal, 'social', '2026-09-12T12:00:00.001Z').stale, true);
+const retrievalOnly = { ...rolling, last_updated: retrievedAt, metadata: { ...rolling.metadata, timestamp_basis: 'retrieved' } };
+const unknown = marketIndicatorClock({ ...signal, components: { social: retrievalOnly } }, 'social', retrievedAt);
+assert.equal(unknown.status, 'Observation time unknown');
+assert.equal(unknown.observedAt, null);
+assert.equal(unknown.retrievedAt, retrievedAt);
+assert.equal(unknown.ageFraction, null);
 
 // 2. Empty exclusion reproduces the official composite score with zero delta.
 const base = computeScoreAnatomy(signal, new Set());

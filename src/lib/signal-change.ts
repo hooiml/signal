@@ -158,7 +158,9 @@ export const parseStoredComponentReadings = (value: unknown): StoredComponentRea
         const weight = finiteOrNull(Reflect.get(component, 'weight'));
         if (typeof name !== 'string' || score === null || weight === null) return null;
         const lastUpdated = dateOrNull(Reflect.get(component, 'last_updated'));
-        const basis = storedMarketTimestampBasis(key, Reflect.get(component, 'timestamp_basis'), lastUpdated, Reflect.get(component, 'retrieved_at'));
+        const basis = storedMarketTimestampBasis(
+            key, Reflect.get(component, 'timestamp_basis'), lastUpdated, Reflect.get(component, 'retrieved_at'), Reflect.get(component, 'evaluated_at'),
+        );
         readings.push({
             key,
             name,

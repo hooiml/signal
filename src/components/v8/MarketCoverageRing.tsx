@@ -1,7 +1,7 @@
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { MetricGlossary } from './MetricGlossary';
 import { metricForIndicator } from '@/lib/learn/metric-links';
-import type { MarketEvidenceCoverage } from '@/lib/market-evidence-coverage';
+import { verifiedScoredObservationAt, type MarketEvidenceCoverage } from '@/lib/market-evidence-coverage';
 import { marketTimestampLabel } from '@/lib/market-display';
 import layout from './market-v8-connected.module.css';
 
@@ -24,10 +24,11 @@ export function MarketCoverageRing({ signal, coverage, onSelect }: {
     const segments: Segment[] = coverage.fallbackPct > 0 ? [...inputs, { key: 'fallback', label: 'Neutral fallback', weight: coverage.fallbackPct, state: 'fallback' }] : inputs;
     const newsEvidence = signal.metadata.news_evidence;
     const newsIndicator = signal.components.news;
+    const newsObservedAt = newsIndicator && verifiedScoredObservationAt(newsIndicator);
     const newsObservation = !newsIndicator
         ? 'aggregate sentiment observation unavailable'
-        : newsIndicator.metadata?.timestamp_basis === 'observed'
-            ? `aggregate sentiment observed ${marketTimestampLabel(newsIndicator.last_updated)}`
+        : newsObservedAt
+            ? `aggregate sentiment observed ${marketTimestampLabel(newsObservedAt)}`
             : 'aggregate sentiment observation timestamp unknown';
     const myNewsFreshness = signal.metadata.market === 'MY'
         ? `MY news: ${newsEvidence?.eligible_count === undefined ? 'eligible article count unavailable' : `${newsEvidence.eligible_count} eligible dated article${newsEvidence.eligible_count === 1 ? '' : 's'}`} · ${newsEvidence?.within_24h_count === undefined ? '24-hour count unavailable' : `${newsEvidence.within_24h_count} dated within 24h`} of ${newsEvidence?.evaluated_at ? marketTimestampLabel(newsEvidence.evaluated_at) : 'an unavailable evidence-check time'} · ${newsObservation}.`
@@ -42,7 +43,7 @@ export function MarketCoverageRing({ signal, coverage, onSelect }: {
     return <div className={layout.coverageRing}>
         <div className={layout.coverageBarHead}>
             <strong className={layout.coveragePct}>{Math.round(coverage.observedPct)}% <span>scored</span></strong>
-            <span className={layout.coverageSummary}>{coverage.fallbackPct > 0 ? `${Math.round(coverage.fallbackPct)}% fallback` : 'All inputs live'}</span>
+            <span className={layout.coverageSummary}>{coverage.fallbackPct > 0 ? `${Math.round(coverage.fallbackPct)}% fallback` : 'All inputs scored'}</span>
         </div>
         <svg className={layout.coverageBarSvg} viewBox="0 0 300 12" preserveAspectRatio="none" role="img" aria-label={`Score weight: ${segments.map(segment => `${segment.label} ${segment.weight.toFixed(1)}%, ${stateLabel[segment.state]}`).join('; ')}.`}>
             <rect x="0" y="1" width="300" height="10" rx="5" fill="var(--surface-muted)" />

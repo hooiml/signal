@@ -1,5 +1,5 @@
 import { sql } from './db';
-import { storedMarketTimestampBasis } from './market-observation-date';
+import { marketClockTime, storedMarketTimestampBasis } from './market-observation-date';
 import type {
     MarketReplayComponent,
     MarketReplayIndex,
@@ -68,7 +68,8 @@ const componentsFromRow = (value: unknown): readonly MarketReplayComponent[] =>
     Object.entries(objectValue(value)).map(([key, raw]) => {
         const component = objectValue(raw);
         const lastUpdated = nullableDate(component.last_updated);
-        const timestampBasis = storedMarketTimestampBasis(key, component.timestamp_basis, lastUpdated, component.retrieved_at);
+        const timestampBasis = storedMarketTimestampBasis(key, component.timestamp_basis, lastUpdated, component.retrieved_at, component.evaluated_at);
+        const evaluatedAt = nullableDate(component.evaluated_at);
         return {
             key,
             displayName: stringValue(component.display_name, key),
@@ -79,6 +80,7 @@ const componentsFromRow = (value: unknown): readonly MarketReplayComponent[] =>
             lastUpdated,
             timestampBasis,
             retrievedAt: nullableDate(component.retrieved_at) ?? (timestampBasis === 'retrieved' ? lastUpdated : null),
+            ...(Number.isFinite(marketClockTime(evaluatedAt)) ? { evaluatedAt } : {}),
             unit: typeof component.unit === 'string' && component.unit.trim() ? component.unit : null,
         };
     });
