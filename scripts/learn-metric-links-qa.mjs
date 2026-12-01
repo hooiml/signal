@@ -170,7 +170,9 @@ async function selectResearchTab(page, name, queryValue) {
 }
 
 async function prepareMetricSource(page, route, concept) {
-    await page.goto(`${baseUrl}${route}`, { waitUntil: 'domcontentloaded' });
+    // NAAIM is retired from the current scored inputs; its historical demo still exposes the lesson.
+    const source = route.startsWith('/main') && concept.id === 'naaim' ? '/main-v8?demo=1' : route;
+    await page.goto(`${baseUrl}${source}`, { waitUntil: 'domcontentloaded' });
     await page.evaluate(() => document.fonts.ready);
     if (route.startsWith('/research') && concept.id !== 'rsi') await selectResearchTab(page, 'Valuation', 'valuation');
     if (route.startsWith('/main')) {
@@ -302,10 +304,9 @@ async function assertRepeatedLabels(page, scenario) {
     await page.getByRole('tab', { name: 'Evidence', exact: true }).click();
     await inspectVisible(page.getByRole('tabpanel'), 'Market evidence');
     await page.getByRole('tab', { name: 'Scenarios', exact: true }).click();
-    for (const key of ['put_call', 'naaim']) {
-        await page.getByLabel('Scenario input', { exact: true }).selectOption(key);
-        await inspectVisible(page.getByRole('tabpanel'), `Market scenario ${key}`);
-    }
+    check(scenario, 'current scenarios exclude retired NAAIM', await page.getByLabel('Scenario input', { exact: true }).locator('option[value="naaim"]').count() === 0);
+    await page.getByLabel('Scenario input', { exact: true }).selectOption('put_call');
+    await inspectVisible(page.getByRole('tabpanel'), 'Market scenario put_call');
     await page.goto(`${baseUrl}/main-v8?demo=1`, { waitUntil: 'domcontentloaded' });
     await inspectVisible(page.locator('main'), 'Market demo');
     check(scenario, 'all five metric definitions recur consistently', definitions.size === 5);

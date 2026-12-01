@@ -205,6 +205,8 @@ production server (`SIGNAL_QA_URL`, default `http://127.0.0.1:3000`). The contro
 exercise five metric destinations, new-tab isolation, allowlisted concept URLs, lesson navigation,
 reload/history, existing course progress, and the V8 theme at 1280/768/375/320px. `--before`
 captures the earlier screens; `--scenario=boundary` runs the focused desktop/light flow.
+The NAAIM handoff uses the Market demo, where that historical indicator remains visible.
+The current Market scenario selector excludes the retired input.
 Screenshots and console/request evidence live in `.tmp/learn-metric-links/`. This verifies local
 UI behavior, not provider health or deployment. Saved research and scoring remain untouched.
 `npm run qa:learn-metric-links` is the package command for this local suite. The existing
@@ -511,6 +513,15 @@ npm run qa:v7-phase2 -- --base-url http://127.0.0.1:3000
 ```
 
 The check covers the `1280px`, `768px`, and `375px` light/dark matrix; Market range, pointer, keyboard, touch-equivalent, and persistent-readout behavior; Research OHLCV and active-indicator readouts; pointer, keyboard, touch-equivalent, range, setup, indicator, comparison, and anchored-VWAP state; chronological table equivalence; mobile previous/next and picker navigation; URL, reload, unknown-parameter, and Back/Forward restoration; retained short-range data, empty history, provider/history/comparison failure and retry; reduced motion; V6 rollback isolation; request and mutation privacy; document overflow; blocking console/page/request failures; and fresh affected-surface screenshots under `.tmp/v7-phase2-interaction-qa/`.
+
+### V9 Learn and Glossary QA
+
+For embedded Learn and the Glossary, run `node scripts/v9-learn-glossary-qa.mjs`
+against the local production server at `SIGNAL_QA_URL`. Check ordinary Track
+selection, search and empty results, exact Research and US/MY Market Internals
+links, return destinations, and both Learn palettes. Inspect the light and dark
+1280/768/375px captures under `.tmp/v9-learn-glossary/`. Run the V9 workspace,
+standalone Learn v0.1–v0.4 and metric-link suites against the same server.
 
 ### Signal Learn v0.1 QA
 

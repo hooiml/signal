@@ -36,6 +36,7 @@ const V9_STATIC_ITEMS = (v9: V9Href): readonly CommandItem[] => [
     { id: 'disc-cal', title: 'Discover · Calendar', subtitle: 'Upcoming earnings, reviews & macro releases', tag: 'Calendar', href: v9('discover', { discover: 'calendar' }) },
     { id: 'disc-alerts', title: 'Discover · Alerts', subtitle: 'On-demand conditions & structured trigger coverage', tag: 'Alerts', href: v9('discover', { discover: 'alerts' }) },
     { id: 'learn', title: 'Learn · Metrics & Methodology', subtitle: 'Plain-English lessons for market indicators', tag: 'Learn', href: v9('learn') },
+    { id: 'glossary', title: 'Glossary', subtitle: 'Search Market, Research and Portfolio terms', tag: 'Learn', href: v9('learn', { tab: 'glossary' }) },
 ];
 
 /** Local-only keyboard command palette (Ctrl/Cmd+K) for fast navigation without network calls. */

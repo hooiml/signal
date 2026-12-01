@@ -1,0 +1,80 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { findGlossaryTerm, glossaryTerms, type GlossaryTerm } from '@/lib/learn/glossary';
+import { parseLearnMetric } from '@/lib/learn/metric-links';
+import type { V9Href } from '@/components/v9/v9-navigation';
+import { LearnDashboardV1, learnTrackFor } from './LearnDashboardV1';
+import styles from './learn-v8.module.css';
+
+const categories = [...new Set(glossaryTerms.map(term => term.category))];
+const destinationNames = { market: 'Market Pulse', research: 'Stock Research', portfolio: 'Portfolio' } as const;
+const focusHeading = (element: HTMLHeadingElement | null) => element?.focus({ preventScroll: true });
+
+export function LearnWorkspaceV9({ href }: { href: V9Href }) {
+    const params = useSearchParams();
+    const single = (key: string) => params.getAll(key).length === 1 ? params.get(key) : null;
+    const ticker = single('ticker');
+    const track = single('track');
+    const concept = parseLearnMetric(single('concept') ?? undefined);
+    const term = findGlossaryTerm(single('term'));
+    const glossary = params.get('tab') === 'glossary' || params.has('term');
+    const [query, setQuery] = useState('');
+    const learnHref = (options: Record<string, string> = {}) => href('learn', { ...(ticker && { ticker }), ...options });
+    const courseParams: Record<string, string> = concept ? { concept } : track ? { track: learnTrackFor(undefined, track) } : {};
+    const indexHref = learnHref({ ...courseParams, tab: 'glossary' });
+    const openScreen = (entry: GlossaryTerm) => (
+        <Link href={href(entry.view, { ...(ticker && entry.view === 'research' && { ticker }), ...entry.params })} prefetch={false}>
+            Open in {destinationNames[entry.view]}
+        </Link>
+    );
+    const lesson = findGlossaryTerm(concept);
+    const needle = query.trim().toLowerCase();
+    const matches = glossaryTerms.filter(entry => [entry.label, entry.category, entry.definition, entry.id].some(text => text.toLowerCase().includes(needle)));
+
+    return <div className={`${styles.shell} ${styles.embedded}`}>
+        <nav aria-label="Learn sections" className={styles.sections}>
+            <Link href={learnHref(courseParams)} prefetch={false} aria-current={!glossary ? 'page' : undefined}>Courses</Link>
+            <Link href={indexHref} prefetch={false} aria-current={glossary ? 'page' : undefined}>Glossary</Link>
+        </nav>
+        {glossary ? term ? (
+            <section className={styles.term} aria-labelledby="glossary-term">
+                <Link href={indexHref} prefetch={false}>All terms</Link>
+                <p className={styles.category}>{term.category}</p>
+                <h1 key={term.id} id="glossary-term" tabIndex={-1} ref={focusHeading}>{term.label}</h1>
+                <p>{term.definition}</p>
+                <div className={styles.termLinks}>
+                    {openScreen(term)}
+                    {parseLearnMetric(term.id) && <Link href={learnHref({ concept: term.id })} prefetch={false}>Open lesson</Link>}
+                </div>
+            </section>
+        ) : (
+            <section className={styles.index} aria-labelledby="glossary-title">
+                <h1 id="glossary-title">Glossary</h1>
+                <label className={styles.search}>Search glossary
+                    <input type="search" value={query} onChange={event => setQuery(event.target.value)} />
+                </label>
+                {matches.length === 0 && <p role="status">No matching terms.</p>}
+                <div className={styles.groups}>
+                    {categories.map(category => {
+                        const entries = matches.filter(entry => entry.category === category);
+                        if (!entries.length) return null;
+                        return <section key={category} className={styles.group}>
+                            <h2>{category}</h2>
+                            <ul>{entries.map(entry => <li key={entry.id}>
+                                <Link href={learnHref({ ...courseParams, term: entry.id })} prefetch={false}>{entry.label}</Link>
+                            </li>)}</ul>
+                        </section>;
+                    })}
+                </div>
+            </section>
+        ) : (
+            <>
+                {lesson && <div className={styles.lessonReturn}>{openScreen(lesson)}</div>}
+                <LearnDashboardV1 key={concept ?? 'courses'} initialConcept={concept} embedded={{ href: learnHref, track }} />
+            </>
+        )}
+    </div>;
+}

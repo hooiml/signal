@@ -11,7 +11,7 @@ import { getResearchActionV6, type ResearchThemeV6 } from '@/components/v6/resea
 import { ResearchFilingsV8 } from '@/components/v8/ResearchFilingsV8';
 import { ResearchPeersV8 } from '@/components/v8/ResearchPeersV8';
 import { ResearchEarningsTicket } from '@/components/v8/ResearchEarningsTicket';
-import { MetricGlossary, type GlossaryEntry } from '@/components/v8/MetricGlossary';
+import { MetricGlossary } from '@/components/v8/MetricGlossary';
 import { FirstVisitCallout, useFirstVisit } from '@/components/v8/V8FirstVisit';
 import { ownerUnlockHref } from '@/lib/owner-access-client';
 import type { ResearchMarket, ResearchRecord, ResearchReviewSnapshot } from '@/lib/types/research';
@@ -34,19 +34,6 @@ import { V9AnnualFinancialsCard, V9EntryGuardrailCard } from './V9ResearchOvervi
 import { V9Navigation } from './v9-navigation';
 import { smoothSplinePath, V9SegmentedPill } from './V9Primitives';
 import styles from './v9-workspace.module.css';
-
-const V9_METRIC_GLOSSARY: Readonly<Record<'operatingMargin' | 'revenueGrowth', GlossaryEntry>> = {
-    operatingMargin: {
-        id: 'operating-margin',
-        label: 'Operating margin',
-        definition: 'Operating income divided by revenue for the stated fiscal period. Shows core profitability before interest and taxes; accounting choices vary by sector.',
-    },
-    revenueGrowth: {
-        id: 'revenue-growth',
-        label: 'Revenue growth',
-        definition: 'Year-over-year percentage change in reported top-line sales. Reflects historical scale changes and does not guarantee future growth rates.',
-    },
-};
 
 type ChartRange = '1M' | '3M' | '1Y' | '5Y';
 const OverviewPanel = dynamic(() => import('@/components/v6/OverviewPanelV6').then(module => module.OverviewPanelV6));
@@ -1072,12 +1059,12 @@ export function V9ResearchView({
                                     <span>Annual cash flow</span>
                                 </div>
                                 <div className={styles.metricTile}>
-                                    <small><MetricGlossary entry={V9_METRIC_GLOSSARY.operatingMargin}>Operating Margin</MetricGlossary></small>
+                                    <small><MetricGlossary term="operating-margin">Operating Margin</MetricGlossary></small>
                                     <strong>{snapshot.fundamentals.operatingMarginPercent !== null ? `${snapshot.fundamentals.operatingMarginPercent.toFixed(1)}%` : 'N/A'}</strong>
                                     <span>{snapshot.fundamentals.reportingPeriod ?? 'Latest fiscal'}</span>
                                 </div>
                                 <div className={styles.metricTile}>
-                                    <small><MetricGlossary entry={V9_METRIC_GLOSSARY.revenueGrowth}>Revenue Growth</MetricGlossary></small>
+                                    <small><MetricGlossary term="revenue-growth">Revenue Growth</MetricGlossary></small>
                                     <strong>{snapshot.fundamentals.revenueGrowthPercent !== null ? `${snapshot.fundamentals.revenueGrowthPercent >= 0 ? '+' : ''}${snapshot.fundamentals.revenueGrowthPercent.toFixed(1)}%` : 'N/A'}</strong>
                                     <span>Year over year</span>
                                 </div>
