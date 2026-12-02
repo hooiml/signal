@@ -97,7 +97,7 @@ export function V9MarketView({
         todayPanel={<V9MarketTodayPanel market={market} state={today} />}
         onReload={onReload}
         renderSavedSummaryRail={(pulse, refreshing) => <V9MarketSavedRail pulse={pulse} loading={refreshing} />}
-        renderSummaryRail={({ signal: railSignal, referenceDate, receivedAt: refreshedAt, comparisonNotice, onOpenDrivers, onOpenToday, onOpenScenarios }) => (
+        renderSummaryRail={({ signal: railSignal, referenceDate, receivedAt: refreshedAt, comparisonNotice, onOpenDrivers, onOpenToday, onOpenScenarios, onReviewEvidence }) => (
             <V9MarketSummaryRail
                 market={market}
                 mode={mode}
@@ -109,6 +109,7 @@ export function V9MarketView({
                 onOpenDrivers={onOpenDrivers}
                 onOpenToday={onOpenToday}
                 onOpenScenarios={onOpenScenarios}
+                onReviewEvidence={onReviewEvidence}
             />
         )}
         renderSecondaryRail={() => <V9FearGreedCard />}

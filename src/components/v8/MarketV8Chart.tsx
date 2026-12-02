@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useState, useSyncExternalStore } from 'react';
 import type { Point } from './market-v8-fixtures';
 import { fullDate } from './MarketV8ConnectedData';
 import { getIndicatorDisplayName } from '@/lib/indicator-registry';
@@ -128,6 +128,39 @@ function historyPointLabel(point: Point, view: ScoreHistoryView) {
         : `${source} · ${point.modelVersion ? `Model v${point.modelVersion}` : 'Model version unknown'}`;
 }
 
+const TREND_PREFERENCE_KEY = 'signal-v9-score-trend-v1';
+const defaultShowTrend = () => true;
+const skipTrendSubscription = () => () => {};
+let sessionShowTrend: boolean | null = null;
+
+function readShowTrend() {
+    if (sessionShowTrend !== null) return sessionShowTrend;
+    try { return window.localStorage.getItem(TREND_PREFERENCE_KEY) !== 'daily'; }
+    catch { return defaultShowTrend(); }
+}
+
+function subscribeToTrend(listener: () => void) {
+    function storageChanged(event: StorageEvent) {
+        if (event.key === TREND_PREFERENCE_KEY || event.key === null) listener();
+    }
+    window.addEventListener('storage', storageChanged);
+    window.addEventListener(TREND_PREFERENCE_KEY, listener);
+    return () => {
+        window.removeEventListener('storage', storageChanged);
+        window.removeEventListener(TREND_PREFERENCE_KEY, listener);
+    };
+}
+
+function saveShowTrend(value: boolean) {
+    try {
+        window.localStorage.setItem(TREND_PREFERENCE_KEY, value ? 'smooth' : 'daily');
+        sessionShowTrend = null;
+    } catch {
+        sessionShowTrend = value;
+    }
+    window.dispatchEvent(new Event(TREND_PREFERENCE_KEY));
+}
+
 export function MarketChart({ points, selectedDate, onSelect, onRewind, turningDates, raw = false, name = 'Market condition score', sourced = false, replayAvailable = true, compactLegend = false, historyView, dateLabels, benchmarkOverlay, enableTrend = false, trendWindowDays = 14 }: {
     points: Point[]; selectedDate?: string; onSelect?: (point: Point) => void; raw?: boolean; name?: string;
     onRewind?: (point: Point) => void; turningDates?: readonly string[];
@@ -141,8 +174,13 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
     });
     const [hoverIndex, setHoverIndex] = useState<number | null>(null);
     // Only embedded V9 enables this view; V8 retains the original chart.
-    const [showTrend, setShowTrend] = useState(enableTrend);
-    const trendActive = enableTrend && sourced && !raw && showTrend;
+    const trendAvailable = enableTrend && sourced && !raw;
+    const showTrend = useSyncExternalStore(
+        trendAvailable ? subscribeToTrend : skipTrendSubscription,
+        trendAvailable ? readShowTrend : defaultShowTrend,
+        defaultShowTrend,
+    );
+    const trendActive = trendAvailable && showTrend;
     if (!points.length) return <div className={styles.chartEmpty}>
         {historyView === 'recalculated' ? 'No recalculated scores are available in this range.' : 'No historical observations are supplied.'}
     </div>;
@@ -195,7 +233,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
     // Reset at actual gaps or incompatible models; comparable recalculated input
     // origins share the same curve without erasing their per-point labels.
     const trendByIndex = new Map<number, number>();
-    const trendRuns = enableTrend && sourced && !raw ? provenanceRuns.map(run => {
+    const trendRuns = trendActive ? provenanceRuns.map(run => {
         const means = trailingDateAverage(run.items.map(item => item.point), trendWindowDays);
         const locations = run.items.map((item, index) => {
             trendByIndex.set(item.index, means[index]);
@@ -204,6 +242,8 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
         return { origin: run.origin, items: run.items, locations };
     }) : [];
     const selectedTrend = trendByIndex.get(at);
+    const trendReading = selectedTrend?.toFixed(1);
+    const trendLabel = `${trendWindowDays}-day trailing average`;
     const segmentByIndex = new Map<number, string>();
     for (const run of provenanceRuns) {
         if (run.items.length < 2) continue;
@@ -225,7 +265,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
         left: `${((x + 8) / 816) * 100}%`,
         top: `${((y + 8) / 242) * 100}%`,
     });
-    const primaryDotY = trendActive && selectedTrend !== undefined ? yFor(selectedTrend) : position.y;
+    const primaryDotY = selectedTrend === undefined ? position.y : yFor(selectedTrend);
 
     function nearestIndex(clientX: number, svg: SVGSVGElement) {
         const box = svg.getBoundingClientRect();
@@ -294,26 +334,36 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
     })();
 
     return <div className={styles.chart}>
-        <div className={styles.chartTopline}><span>{sourced ? raw ? 'Raw readings from archived snapshots' : `0–100 composite · axis ${minimum}–${maximum}` : raw ? 'Raw observations · illustrative' : '0–100 composite · illustrative history'}</span><output aria-live="polite">{fullDate(active.date)} <b>{active.value.toFixed(raw ? 2 : 0)}{raw ? '' : ' /100'}</b>{sourced && !raw && <span>{origin}</span>}{trendActive && selectedTrend !== undefined && <span>· {trendWindowDays}-day trend {selectedTrend.toFixed(1)} /100</span>}{overlayData?.matched && <span>· {overlayData.shortLabel} {overlayData.unitPrefix}{overlayData.matched.close.toFixed(overlayData.matched.close >= 1000 ? 0 : 2)} ({overlayData.matched.pct >= 0 ? '+' : ''}{overlayData.matched.pct.toFixed(1)}%)</span>}{missing && <span>{missing}</span>}</output></div>
-        {enableTrend && sourced && !raw && (
+        <div className={styles.chartTopline}>
+            <span>{sourced ? raw ? 'Raw readings from archived snapshots' : `0–100 composite · axis ${minimum}–${maximum}` : raw ? 'Raw observations · illustrative' : '0–100 composite · illustrative history'}</span>
+            <output aria-live="polite">
+                <time dateTime={active.date}>{fullDate(active.date)}</time>
+                <span className={styles.chartReading}>{trendAvailable && 'Daily score'} <b>{active.value.toFixed(raw ? 2 : 0)}{raw ? '' : ' /100'}</b></span>
+                {trendReading !== undefined && <span className={styles.chartReading}>{trendLabel} <b>{trendReading} /100</b></span>}
+                {sourced && !raw && <span>{origin}</span>}
+                {overlayData?.matched && <span>· {overlayData.shortLabel} {overlayData.unitPrefix}{overlayData.matched.close.toFixed(overlayData.matched.close >= 1000 ? 0 : 2)} ({overlayData.matched.pct >= 0 ? '+' : ''}{overlayData.matched.pct.toFixed(1)}%)</span>}
+                {missing && <span>{missing}</span>}
+            </output>
+        </div>
+        {trendAvailable && (
             <div className={styles.chartPresentation}>
                 <div className={styles.chartPresentationToggle} role="group" aria-label="Score chart presentation">
-                    <button type="button" aria-pressed={trendActive} onClick={() => setShowTrend(true)}>Smooth trend</button>
-                    <button type="button" aria-pressed={!trendActive} onClick={() => setShowTrend(false)}>Daily scores</button>
+                    <button type="button" aria-pressed={trendActive} onClick={() => saveShowTrend(true)}>Smooth trend</button>
+                    <button type="button" aria-pressed={!trendActive} onClick={() => saveShowTrend(false)}>Daily scores</button>
                 </div>
-                <span>{trendActive ? `${trendWindowDays}-day trailing average (bold) · actual scores (faint) · display only` : 'Actual daily scores · no smoothing'}</span>
+                {trendActive && <span>Rolling averages use recent daily scores and can lag sudden changes.</span>}
             </div>
         )}
         {sourced && !raw && (compactLegend ? <ul className={styles.compactChartLegend} aria-label="Chart legend">
-            <li><span aria-hidden="true">━</span> {trendActive ? 'Smoothed trend (solid)' : historyView === 'recalculated' ? 'Observed inputs' : 'Observed'}</li>
-            <li><span aria-hidden="true">┄</span> {trendActive ? 'Actual scores (faint; backfilled dashed)' : historyView === 'recalculated' ? 'Backfilled inputs' : historyView ? 'Backfilled' : 'Reconstructed'}</li>
+            <li><span aria-hidden="true">━</span> {trendActive ? 'Rolling average' : historyView === 'recalculated' ? 'Observed inputs' : 'Observed'}</li>
+            <li><span aria-hidden="true">┄</span> {trendActive ? 'Daily scores (faint; backfilled dashed)' : historyView === 'recalculated' ? 'Backfilled inputs' : historyView ? 'Backfilled' : 'Reconstructed'}</li>
             <li><span aria-hidden="true" className={styles.neutralLegendSwatch} /> Neutral {MARKET_SCORE_TIER_THRESHOLDS.neutralLower}–{MARKET_SCORE_TIER_THRESHOLDS.neutralUpper - 1}</li>
             {overlayData && <li><span aria-hidden="true" data-testid="benchmark-overlay-legend" className={styles.benchmarkLegendLine} /> {overlayData.label} (right axis %)</li>}
         </ul> : <p className={styles.chartLegend}>{comparableRecalculated ? 'Comparable recalculated scores connect across input origins; missing-history gaps remain. ' : '━━ Observed · ┄┄ Reconstructed · breaks separate origins · ' }Shaded band = neutral score tier {MARKET_SCORE_TIER_THRESHOLDS.neutralLower}–{MARKET_SCORE_TIER_THRESHOLDS.neutralUpper - 1}</p>)}
         <div className={styles.chartPlot}>
             <div className={styles.axis}>{[maximum, (maximum + minimum) / 2, minimum].map(value => <span key={value}>{value.toFixed(0)}</span>)}</div>
             <div className={styles.chartSvgWrap}>
-                <svg viewBox="-8 -8 816 242" preserveAspectRatio="none" role={onSelect ? 'slider' : 'img'} tabIndex={onSelect ? 0 : undefined} aria-label={name} aria-valuemin={onSelect ? 0 : undefined} aria-valuemax={onSelect ? points.length - 1 : undefined} aria-valuenow={onSelect ? at : undefined} aria-valuetext={onSelect ? `${fullDate(active.date)}, score ${active.value}.${historyView ? ` ${origin}.${missing ? ` ${missing}.` : ''}` : ''} Arrow keys preview, Enter selects a preview.` : undefined}
+                <svg viewBox="-8 -8 816 242" preserveAspectRatio="none" role={onSelect ? 'slider' : 'img'} tabIndex={onSelect ? 0 : undefined} aria-label={name} aria-valuemin={onSelect ? 0 : undefined} aria-valuemax={onSelect ? points.length - 1 : undefined} aria-valuenow={onSelect ? at : undefined} aria-valuetext={onSelect ? `${fullDate(active.date)}, score ${active.value}.${historyView ? ` ${origin}.${missing ? ` ${missing}.` : ''}` : ''}${trendReading !== undefined ? ` ${trendLabel} ${trendReading} out of 100.` : ''} Arrow keys preview, Enter selects a preview.` : undefined}
                     onKeyDown={event => {
                         if (!onSelect) return;
                         if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
@@ -442,18 +492,18 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                         aria-hidden="true"
                     >
                         <div className={styles.chartTooltipDate}>{fullDate(active.date)}</div>
-                        {trendActive && selectedTrend !== undefined && (
-                            <div className={styles.chartTooltipRow}>
-                                <span className={styles.chartTooltipSwatch} style={{ background: accentStroke }} />
-                                <span>{trendWindowDays}-day trend</span>
-                                <b>{selectedTrend.toFixed(1)} /100</b>
-                            </div>
-                        )}
                         <div className={styles.chartTooltipRow}>
                             <span className={styles.chartTooltipSwatch} style={{ background: trendActive ? 'var(--muted)' : accentStroke }} />
                             <span>{raw ? 'Reading' : 'Daily score'}</span>
                             <b>{active.value.toFixed(raw ? 2 : 0)}{raw ? '' : ' /100'}</b>
                         </div>
+                        {trendReading !== undefined && (
+                            <div className={styles.chartTooltipRow}>
+                                <span className={styles.chartTooltipSwatch} style={{ background: accentStroke }} />
+                                <span>{trendLabel}</span>
+                                <b>{trendReading} /100</b>
+                            </div>
+                        )}
                         {overlayData?.matched && (
                             <div className={styles.chartTooltipRow}>
                                 <span className={styles.chartTooltipSwatch} style={{ background: 'var(--benchmark-line, var(--subtle))' }} />

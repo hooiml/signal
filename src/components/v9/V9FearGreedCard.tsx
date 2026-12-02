@@ -258,7 +258,7 @@ export function V9FearGreedCard() {
     const sparkStroke = toneColorVar(tone);
     const sparkLast = spark?.coords.at(-1);
     const sparkLineD = spark ? smoothSplinePath(spark.coords) : '';
-    const updatedDay = fng && fng.available && fng.updatedAt ? fng.updatedAt.slice(0, 10) : null;
+    const updatedDay = fng?.available && fng.updatedAt && Number.isFinite(Date.parse(fng.updatedAt)) ? fng.updatedAt.slice(0, 10) : null;
 
     return (
         <>
@@ -267,7 +267,8 @@ export function V9FearGreedCard() {
                     <div>
                         <h2>CNN Fear &amp; Greed</h2>
                         <p className={styles.v9FngSub}>
-                            US sentiment context · Not scored{updatedDay ? ` · ${marketTimestampLabel(updatedDay)}` : ''}
+                            External US sentiment context · Not scored
+                            {updatedDay ? <> · <time dateTime={updatedDay}>{marketTimestampLabel(updatedDay)}</time></> : fng?.available && ' · Reading date unavailable'}
                         </p>
                     </div>
                     {fngState.status === 'loading' ? (

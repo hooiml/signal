@@ -1,5 +1,7 @@
 import { getCalibrationZone, type CalibrationCohort, type CalibrationObservation, type SimilarScoreOutcome } from '../../lib/market-calibration';
 
+export const HISTORICAL_OUTCOME_CAVEAT = 'Historical frequencies describe past returns. Periods can overlap, returns exclude transaction costs, and the results lack forward validation.';
+
 export function describeOutcomeRateComparison({ cohort, baseline, state }: SimilarScoreOutcome, benchmark: string) {
     if (state === 'insufficient' || state === 'unavailable' || !cohort || !baseline
         || cohort.positive_return_rate_pct === null || baseline.positive_return_rate_pct === null

@@ -20,19 +20,15 @@ type Tone = 'up' | 'neutral' | 'down';
 const toneForTier = (tier: MarketSignal['tier']): Tone =>
     tier === 'buy' || tier === 'strong-buy' ? 'up' : tier === 'sell' || tier === 'strong-sell' ? 'down' : 'neutral';
 
-function V9MarketScoreCard({ market, mode, tier, score, timestamp, showModelInfo, gaugeDetails, children }: {
+function V9MarketScoreCard({ market, mode, badge, tone, timestamp, showModelInfo, children }: {
     readonly market: 'US' | 'MY';
     readonly mode: MarketSignal['mode'];
-    readonly tier: MarketSignal['tier'];
-    readonly score: number | null;
+    readonly badge: string;
+    readonly tone: Tone;
     readonly timestamp?: ReactNode;
     readonly showModelInfo?: boolean;
-    readonly gaugeDetails?: ReactNode;
     readonly children?: ReactNode;
 }) {
-    const tone = toneForTier(tier);
-    const { neutralLower, neutralUpper } = MARKET_SCORE_TIER_THRESHOLDS;
-
     return (
         <aside className={styles.v9SummaryRail} aria-label="Market summary">
             <section className={`${styles.card} ${styles.v9ScoreCard}`} data-tone={tone} aria-label="Market assessment">
@@ -59,21 +55,7 @@ function V9MarketScoreCard({ market, mode, tier, score, timestamp, showModelInfo
                             )}
                         </div>
                     </div>
-                    <span className={styles.toneBadge} data-tone={tone}>{marketReadingLabel(tier)}</span>
-                </div>
-
-                <div className={styles.v9HeroInstrument}>
-                    <V9RadialTickGauge
-                        score={score}
-                        tone={tone}
-                        neutralLower={neutralLower}
-                        neutralUpper={neutralUpper}
-                        size="lg"
-                        scoreTestId="connected-score"
-                        ariaLabel={score !== null ? `Score ${Math.round(score)} out of 100` : 'Score unavailable'}
-                        showScaleLabels
-                    />
-                    {gaugeDetails}
+                    <span className={styles.toneBadge} data-tone={tone}>{badge}</span>
                 </div>
 
                 {children}
@@ -87,10 +69,11 @@ export function V9MarketSavedRail({ pulse, loading }: { readonly pulse: SavedMar
         <V9MarketScoreCard
             market={pulse.config.market}
             mode={pulse.config.mode}
-            tier={pulse.tier}
-            score={pulse.score}
+            badge="Saved reading"
+            tone="neutral"
             timestamp={<>Saved snapshot · <time dateTime={pulse.snapshotDate}>{marketTimestampLabel(pulse.snapshotDate)}</time></>}
         >
+            <p className={styles.v9ScoreSub}>Saved daily score <strong data-testid="connected-score">{Math.round(pulse.score)}</strong>/100</p>
             <p className={styles.v9ScoreSub}>Last updated <time dateTime={pulse.savedAt}>{marketTimestampLabel(pulse.savedAt)}</time></p>
             <p className={styles.v9ScoreSub} role="status">{loading ? 'Refreshing market data…' : 'Live market data unavailable.'}</p>
         </V9MarketScoreCard>
@@ -141,6 +124,7 @@ export function V9MarketSummaryRail({
     onOpenDrivers,
     onOpenToday,
     onOpenScenarios,
+    onReviewEvidence,
 }: {
     readonly market: 'US' | 'MY';
     readonly mode: 'standard' | 'contrarian';
@@ -152,6 +136,7 @@ export function V9MarketSummaryRail({
     readonly onOpenDrivers: () => void;
     readonly onOpenToday: () => void;
     readonly onOpenScenarios: () => void;
+    readonly onReviewEvidence: () => void;
 }) {
     const snapshot = getLivePulseSnapshot(signal);
     const snapshotDay = snapshot?.snapshotDate;
@@ -168,7 +153,23 @@ export function V9MarketSummaryRail({
     const { observedPct, freshPct, stalePct, fallbackPct } = coverage;
     const delta = signal.metadata.score_delta?.delta;
     const prevDate = signal.metadata.score_delta?.previous_date;
-    const currentScore = Number.isFinite(signal.composite_score) ? signal.composite_score : null;
+    const currentScore = signal.composite_score >= 0 && signal.composite_score <= 100 ? signal.composite_score : null;
+    const unavailable = brief.status === 'unavailable';
+    const tone = unavailable ? 'neutral' : toneForTier(signal.tier);
+    const badge = unavailable ? 'Assessment unavailable'
+        : `${brief.status === 'limited' ? 'Limited evidence · ' : ''}${marketReadingLabel(signal.tier)}`;
+    const reasons: string[] = [];
+    if (brief.reasons.length) reasons.push(brief.reasons[0].text);
+    if (unavailable && brief.reasons[0]?.code === 'no-fresh-evidence') {
+        const gap = brief.reasons.find(reason => reason.code === 'stale' || reason.code === 'unknown-date');
+        if (gap) reasons.push(gap.text);
+    }
+    for (const [key, label] of [[brief.supportKey, 'Leading support'], [brief.conflictKey, 'Leading conflict']] as const) {
+        if (key && reasons.length < 2) {
+            const input = signal.components[key];
+            reasons.push(`${label} · ${input.display_name || getIndicatorDisplayName(key)} (${marketReadingLabel(input.signal)}).`);
+        }
+    }
 
     const vixComponent = signal.components.vix;
     const effectiveSourceEnabled = signal.metadata.source_included ?? social;
@@ -207,19 +208,30 @@ export function V9MarketSummaryRail({
         <V9MarketScoreCard
             market={market}
             mode={mode}
-            tier={signal.tier}
-            score={currentScore}
+            badge={badge}
+            tone={tone}
             timestamp={timestamp}
             showModelInfo
-            gaugeDetails={!comparisonNotice && (
+        >
+            {reasons.length > 0 && <ul className={styles.v9BriefLine}>{reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
+            {unavailable && <button type="button" className={styles.textLink} onClick={onReviewEvidence}>Review indicator evidence →</button>}
+            {unavailable ? (
+                snapshotDay && currentScore !== null && <p className={styles.v9ScoreSub}>Calculated daily score <strong data-testid="connected-score">{Math.round(currentScore)}</strong>/100 · <time dateTime={snapshotDay}>{marketTimestampLabel(snapshotDay)}</time></p>
+            ) : <div className={styles.v9HeroInstrument}>
+                <span className={styles.v9ScoreSub}>Daily score · {snapshotDay ? <time dateTime={snapshotDay}>{marketTimestampLabel(snapshotDay)}</time> : 'Snapshot date unavailable'}</span>
+                <V9RadialTickGauge score={currentScore} tone={tone} neutralLower={MARKET_SCORE_TIER_THRESHOLDS.neutralLower} neutralUpper={MARKET_SCORE_TIER_THRESHOLDS.neutralUpper}
+                    size="lg" scoreTestId="connected-score" ariaLabel={`Daily score ${currentScore} out of 100`} showScaleLabels />
+            </div>}
+            {!comparisonNotice && (
                 <div className={styles.v9HeroDeltas}>
                     <button type="button" className={styles.v9DeltaBtn} onClick={onOpenDrivers}>
                         <span className={styles.v9DeltaLabel}>
+                            {unavailable && 'Calculated score '}
                             {prevDate ? `vs ${marketTimestampLabel(prevDate)}` : 'vs prior'}
                         </span>
                         <span
                             className={styles.v9DeltaVal}
-                            data-direction={typeof delta === 'number' && delta !== 0 ? (delta > 0 ? 'up' : 'down') : undefined}
+                            data-direction={!unavailable && typeof delta === 'number' && delta !== 0 ? (delta > 0 ? 'up' : 'down') : undefined}
                         >
                             {typeof delta === 'number' && Number.isFinite(delta)
                                 ? `${signed(delta, 1)} pts`
@@ -229,18 +241,11 @@ export function V9MarketSummaryRail({
                     </button>
                 </div>
             )}
-        >
             {comparisonNotice && <p className={styles.v9Caution}>{comparisonNotice}</p>}
 
             {elevatedWeights && (
                 <p className={styles.v9Caution}>
                     VIX is above 25, so its weight ramps smoothly to {(elevatedWeights.vix * 100).toFixed(0)}% of the US score (from its {(baselineUsVixWeight * 100).toFixed(0)}% baseline).
-                </p>
-            )}
-
-            {brief.status !== 'unavailable' && (
-                <p className={styles.v9BriefLine}>
-                    <strong>Brief:</strong> {brief.conclusion}
                 </p>
             )}
 
@@ -281,6 +286,7 @@ export function V9MarketSummaryRail({
             <div className={styles.v9CardFoot}>
                 <button type="button" className={styles.textLink} onClick={onOpenToday}>What changed today? →</button>
                 <button type="button" className={styles.textLink} onClick={onOpenScenarios}>Scenarios →</button>
+                <a className={styles.textLink} href="#market-settings">Market settings</a>
             </div>
         </V9MarketScoreCard>
     );

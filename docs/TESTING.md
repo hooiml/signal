@@ -123,6 +123,21 @@ withhold the percentage. With verified weights and unknown observation dates,
 check the scored and fallback totals and the unavailable freshness breakdown.
 Cover zero inputs and verify the full and partial bar widths at 1280, 768 and 375 pixels.
 
+For PR-30, run `node scripts/v9-workspace-qa.mjs --assessment-only` against
+the local production build using `SIGNAL_QA_URL`. Check fresh, limited, stale,
+undated, conflicting-weight and empty responses. A calculated 70 with all inputs
+stale must show a neutral unavailable assessment with its reason, snapshot date
+and a working link to indicator evidence. Compare the dated daily score with
+the selected rolling average and CNN’s separate US reading. Switch to daily
+scores with the keyboard and reload to check the saved preference. Verify the
+assessment, chart, indicators and external context appear in that order on
+phones and fit at 1280, 768, 390 and 375 pixels in both themes.
+
+Run the PR-8 history suite for the sample-size wording on both horizons and in
+the linked calibration view. The 20-period fixture includes five observed and
+15 reconstructed periods. Check the small sample, origin counts, all-score
+baseline and visible explanation of overlapping periods and forward validation.
+
 For PR-11, the same history and social browser suites check the explanations at 1280, 768 and 375 pixels. In the history suite, compare each bar with its own all-score baseline and open the period disclosure to check the middle 50% of returns. The scoring fixtures cover rates that round to the same percentage and missing baselines. The social suite checks both checkbox positions, equal rounded scores, missing evidence, incomplete pairs and a setting change with a pending request.
 
 For cross-market Calendar and Alerts, run `node scripts/v9-pr3-qa.mjs` and

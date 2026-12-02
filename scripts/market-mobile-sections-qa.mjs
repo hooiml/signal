@@ -171,7 +171,7 @@ async function verifyStructure(page, label, mobile) {
         assert.equal(await panel.count(), 1, `${label}: ${sectionIds[index]} controls exactly one body`);
         const summary = await button.textContent() || '';
         if (index === 0) assert.match(summary, /(?:S&P 500|FBM KLCI|Index moves unavailable)\s*(?:[+−-]\d+(?:\.\d+)?%)?(?:\s*·\s*\d+\/\d+ down, \d+\/\d+ up)?/i, `${label}: context summary is a finite benchmark move and breadth count`);
-        if (index === 1) assert.match(summary, /One-week (?:median|evidence insufficient|outcomes unavailable)/i, `${label}: outcomes summary is a 7-day evidence state`);
+        if (index === 1) assert.match(summary, /One-week (?:median|outcomes)/i, `${label}: outcomes summary is a 7-day sample state`);
         if (index === 2) assert.match(summary, /(loading|error|no saved|\d+ (?:saved|mapped))/i, `${label}: exposure summary states its load/save count`);
         if (index === 3) assert.match(summary, /(?:score points.*since|Score unchanged.*since|Score comparison unavailable)/i, `${label}: what-changed summary carries a delta/prior date or unavailable`);
         if (mobile) {
@@ -299,8 +299,10 @@ try {
             const minimum = signal.US.data.metadata.historical_validation.minimum_sample_size;
             try {
                 await toggle(page, 'market-mobile-outcomes', 'Enter');
-                assert.equal(await section.locator('h2 > button > span:first-child').textContent(), `Historical outcomesOne-week evidence insufficient · 1/${minimum} periods needed · not a prediction`, 'insufficient-outcome summary is exact');
-                await section.locator('[data-mobile-section-body]').getByTestId('similar-score-outcome-7').getByText(`Only 1 comparable period is available; ${minimum} are needed before outcomes are summarised.`, { exact: true }).waitFor();
+                assert.equal(await section.locator('h2 > button > span:first-child').textContent(), `Historical outcomesOne-week outcomes · 1 of ${minimum} required periods`, 'insufficient-outcome summary is exact');
+                const oneWeek = section.getByTestId('similar-score-outcome-7');
+                await oneWeek.getByTestId('outcome-coverage-7').getByText('1 comparable period', { exact: true }).waitFor();
+                await oneWeek.getByText(`At least ${minimum} comparable periods are needed to summarise returns.`, { exact: true }).waitFor();
                 result.checks.push({ name: 'outcomes-insufficient' });
             } finally { await context.close(); }
         }
@@ -309,7 +311,7 @@ try {
             try {
                 await verifyStructure(page, 'missing summaries', true);
                 assert.equal(await page.getByTestId('market-mobile-context').locator('h2 > button').textContent(), 'Market contextIndex moves unavailable+', 'missing context summary is exact');
-                assert.equal(await page.getByTestId('market-mobile-outcomes').locator('h2 > button').textContent(), 'Historical outcomesOne-week outcomes unavailable · not a prediction+', 'missing outcomes summary is exact');
+                assert.equal(await page.getByTestId('market-mobile-outcomes').locator('h2 > button').textContent(), 'Historical outcomesOne-week outcomes unavailable+', 'missing outcomes summary is exact');
                 assert.equal(await page.getByTestId('market-mobile-investigation').locator('h2 > button').textContent(), 'What changedScore comparison unavailable+', 'missing comparison summary is exact');
                 for (const [index, id] of sectionIds.entries()) await toggle(page, id, index % 2 ? 'Space' : 'Enter');
                 for (const id of sectionIds) assert.equal(await page.getByTestId(id).getByRole('button').first().getAttribute('aria-expanded'), 'true', `${id}: missing-data disclosure still expands`);
@@ -327,14 +329,15 @@ try {
                 try {
                     await verifyStructure(page, `${market} ${state}`, true);
                     assert.equal(await contextSection.locator('h2 > button > span:first-child').textContent(), `Market context${benchmark} ${move} · 1/2 down, 1/2 up`, 'rich context summary is exact');
-                    assert.equal(await outcomeSection.locator('h2 > button > span:first-child').textContent(), 'Historical outcomesOne-week median +0.6% · 6 periods · preliminary evidence · not a prediction', 'rich outcomes summary is exact');
+                    assert.equal(await outcomeSection.locator('h2 > button > span:first-child').textContent(), 'Historical outcomesOne-week median +0.6% · 6 comparable periods. Periods can overlap. No forward validation.', 'collapsed outcomes summary explains the limits');
                     assert.equal((await changeSection.locator('h2 > button > span:first-child').textContent()).replace('Sept', 'Sep'), `What changed${expectedChange}`, 'score-delta summary preserves unchanged versus negative states');
                     await toggle(page, 'market-mobile-context', 'Enter');
                     await contextSection.locator('[data-mobile-section-body]').getByText(benchmark, { exact: true }).waitFor();
                     await contextSection.locator('[data-mobile-section-body]').getByText(move, { exact: true }).waitFor();
                     await toggle(page, 'market-mobile-outcomes', 'Space');
+                    assert.equal(await outcomeSection.locator('h2 > button > span:first-child').textContent(), 'Historical outcomesOne-week median +0.6% · 6 comparable periods', 'expanded outcomes keep the caveat in the body');
                     const oneWeek = outcomeSection.locator('[data-mobile-section-body]').getByTestId('similar-score-outcome-7');
-                    await oneWeek.getByText('Evidence: Preliminary', { exact: true }).waitFor();
+                    await oneWeek.getByTestId('outcome-coverage-7').getByText('6 comparable periods', { exact: true }).waitFor();
                     await oneWeek.getByText('+0.6%', { exact: true }).waitFor();
                     await oneWeek.getByText('50%', { exact: true }).waitFor();
                     await toggle(page, 'market-mobile-investigation', 'Enter');

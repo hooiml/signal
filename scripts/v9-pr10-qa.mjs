@@ -205,7 +205,9 @@ try {
 
     await scenario('Offline keeps an unverified observation date unknown', async ({ context, page, verifyScores }) => {
         await go(page, marketPath('US'));
-        await marketScore(page).waitFor();
+        const assessment = page.getByRole('region', { name: 'Market assessment', exact: true });
+        await assessment.getByText('Assessment unavailable', { exact: true }).waitFor();
+        assert.equal(await marketScore(page).count(), 0, 'undated unavailable assessment does not show a calculated score');
         await verifyScores(['US']);
         await context.setOffline(true);
         await page.getByRole('status').filter({ hasText: 'Offline reading · Observation date unavailable' }).waitFor();

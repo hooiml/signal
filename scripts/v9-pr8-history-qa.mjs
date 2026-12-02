@@ -23,7 +23,16 @@ function load(file) {
 const { calculateMarketCalibration } = load('src/lib/market-calibration.ts');
 const snapshots = Array.from({ length: 7 }, (_, i) => ({ date: `2026-07-0${i + 1}`, score: i === 6 ? 75 : 50, tier: 'neutral', origin: i % 2 ? 'reconstructed' : 'observed' }));
 const prices = Array.from({ length: 70 }, (_, i) => ({ date: new Date(Date.UTC(2026, 6, i + 1)).toISOString().slice(0, 10), close: 100 + Math.sin(i / 3) * 5 + i / 10 }));
-const calibration = calculateMarketCalibration({ snapshots, prices, mode: 'standard', benchmarkSymbol: 'VOO', benchmarkName: 'VOO', generatedAt: '2026-09-12T20:00:00Z' });
+const calibrate = (snapshots, benchmarkPrices = prices) => calculateMarketCalibration({ snapshots, prices: benchmarkPrices, mode: 'standard', benchmarkSymbol: 'VOO', benchmarkName: 'VOO', generatedAt: '2026-09-12T20:00:00Z' });
+const calibration = calibrate(snapshots);
+const partialCalibration = calibrate(snapshots.slice(0, 2), prices.slice(0, 30));
+const reconstructionHeavyCalibration = calibrate(Array.from({ length: 21 }, (_, index) => ({
+    date: prices[index].date,
+    score: index === 20 ? 75 : 50,
+    tier: 'neutral',
+    origin: index < 5 || index === 20 ? 'observed' : 'reconstructed',
+})));
+assert.ok(reconstructionHeavyCalibration.horizons.every(({ cohorts }) => cohorts.find(({ zone }) => zone === 'mixed').evidence_level === 'established'));
 const fixture = marketRequestFixture();
 const seeds = {};
 for (const market of ['US', 'MY']) for (const mode of ['standard', 'contrarian']) for (const social of ['true', 'false']) {
@@ -98,6 +107,7 @@ async function setup(width, theme, options = {}) {
                 payload.data.metadata.score_delta = { ...signal.metadata.score_delta, previous_score: 60, delta: 0 };
             }
             if (options.noScoreBaseline && key === 'US:standard:false') payload.data.metadata.score_history = [];
+            if (options.calibration && key === 'US:standard:false') payload.data.metadata.historical_validation = options.calibration;
             if (options.mismatch && key === 'US:standard:false') payload.data.metadata.historical_validation.horizons[0].observations[0].score = 75;
             if (options.missingBaseline && key === 'US:standard:false') payload.data.metadata.historical_validation.horizons[1].baseline.positive_return_rate_pct = null;
             return route.fulfill({ json: payload });
@@ -140,6 +150,14 @@ async function openComparison(page) {
     const region = page.getByRole('region', { name: 'Same score, different drivers' });
     await region.waitFor();
     return region;
+}
+
+async function openHistoricalOutcomes(page) {
+    const outcomes = page.getByTestId('similar-score-outcomes');
+    if (!await outcomes.isVisible()) await page.getByRole('button', { name: /^Historical outcomes/ }).press('Enter');
+    await outcomes.getByText(/Historical frequencies describe past returns.*Periods can overlap.*lack forward validation/).waitFor();
+    assert.doesNotMatch(await outcomes.innerText(), /\bestablished\b|\bpreliminary evidence\b/i);
+    return outcomes;
 }
 
 try {
@@ -225,14 +243,15 @@ try {
     });
     releaseOlder();
     await older.context.close();
-    for (const [width, theme] of [[1280, 'light'], [768, 'dark'], [375, 'light'], [375, 'dark']]) {
+    const outcomeLayouts = [[1280, 'light'], [1280, 'dark'], [375, 'light'], [375, 'dark']];
+    for (const [width, theme] of [...outcomeLayouts, [768, 'dark']]) {
         const { context, page } = await setup(width, theme);
         await scenario(`gauge and longer-term comparison ${width} ${theme}`, async () => {
             const assessment = page.getByRole('region', { name: 'Market assessment' });
-            const gauge = assessment.locator('[class*="v9HeroInstrument"]');
-            await gauge.getByRole('button', { name: /\+2(?:\.0)? pts/ }).waitFor();
-            assert.equal(await gauge.getByRole('button').count(), 1);
-            assert.doesNotMatch(await gauge.innerText(), /2026.*2026|Longer-term change/);
+            const delta = assessment.getByRole('button', { name: /\+2(?:\.0)? pts/ });
+            await delta.waitFor();
+            assert.equal(await delta.count(), 1);
+            assert.doesNotMatch(await delta.innerText(), /2026.*2026|Longer-term change/);
             const score = page.getByRole('region', { name: 'Market score and history' });
             const disclosure = score.locator('details').filter({ has: page.getByText('History and comparison details', { exact: true }) });
             const longer = disclosure.getByText('Longer-term change', { exact: false });
@@ -248,13 +267,14 @@ try {
             await assessment.screenshot({ path: `${output}/gauge-${width}-${theme}.png` });
         });
         await scenario(`distribution and history ${width} ${theme}`, async () => {
-            const outcomes = page.getByTestId('similar-score-outcomes');
-            if (!await outcomes.isVisible()) await page.getByText('Historical outcomes', { exact: true }).first().click();
+            const outcomes = await openHistoricalOutcomes(page);
             for (const days of [7, 30]) {
                 const article = page.getByTestId(`similar-score-outcome-${days}`);
                 const bar = article.getByTestId(`outcome-direction-${days}`);
                 const rows = calibration.horizons.find(horizon => horizon.days === days).observations.filter(row => row.score === 50);
                 const up = Math.round(100 * rows.filter(row => row.forward_return_pct > 0).length / rows.length);
+                await article.getByText('6 comparable periods · 3 observed · 3 reconstructed', { exact: true }).waitFor();
+                await article.getByText('Baseline covers 7 all-score periods.', { exact: true }).waitFor();
                 await bar.getByText(`${up}% went up`, { exact: true }).waitFor();
                 await bar.getByText(`${100 - up}% flat or down`, { exact: true }).waitFor();
                 const baseline = calibration.horizons.find(horizon => horizon.days === days).baseline;
@@ -304,6 +324,57 @@ try {
         });
         await context.close();
     }
+    for (const [width, theme] of outcomeLayouts) {
+        const { context, page } = await setup(width, theme, { calibration: reconstructionHeavyCalibration });
+        await scenario(`reconstruction-heavy historical sample ${width} ${theme}`, async () => {
+            const disclosure = page.getByRole('button', { name: /^Historical outcomes/ });
+            if (width === 375) {
+                await disclosure.getByText('Up after one week in 55% of past periods · 20 comparable periods. Periods can overlap. No forward validation.', { exact: true }).waitFor();
+                assert.equal(await disclosure.getAttribute('aria-expanded'), 'false');
+            }
+            const outcomes = await openHistoricalOutcomes(page);
+            if (width === 375) assert.doesNotMatch(await disclosure.innerText(), /No forward validation/);
+            for (const { days, observations } of reconstructionHeavyCalibration.horizons) {
+                const article = outcomes.getByTestId(`similar-score-outcome-${days}`);
+                await article.getByText('20 comparable periods · 5 observed · 15 reconstructed', { exact: true }).waitFor();
+                await article.getByText('Baseline covers 21 all-score periods.', { exact: true }).waitFor();
+                assert.equal(await article.locator('details').getAttribute('open'), null);
+                const up = Math.round(100 * observations.filter(row => row.score === 50 && row.forward_return_pct > 0).length / 20);
+                const all = Math.round(100 * observations.filter(row => row.forward_return_pct > 0).length / 21);
+                await article.getByTestId(`outcome-direction-${days}`).getByText(`${up}% went up`, { exact: true }).waitFor();
+                const comparison = await article.getByTestId(`outcome-comparison-${days}`).innerText();
+                assert.match(comparison, new RegExp(`${up}%`));
+                assert.match(comparison, new RegExp(`${all}%`));
+            }
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
+            await outcomes.screenshot({ path: `${output}/outcomes-reconstructed-${width}-${theme}.png` });
+        });
+        if (theme === 'light') await scenario(`linked historical calibration ${width}`, async () => {
+            await page.getByTestId('similar-score-outcomes').getByRole('button', { name: /Full historical calibration/ }).click();
+            const history = page.getByRole('region', { name: 'Historical calibration' });
+            await history.getByRole('tab', { name: 'Forward outcomes' }).click();
+            await history.getByText(/Historical frequencies describe past returns.*Periods can overlap.*lack forward validation/).waitFor();
+            const forward = history.getByTestId('calibration-forward-view');
+            await forward.getByText(/20 comparable \/ 21 total samples/).waitFor();
+            await forward.getByText('5 observed · 15 reconstructed', { exact: true }).waitFor();
+            assert.doesNotMatch(await forward.innerText(), /\bestablished\b|\bpreliminary evidence\b/i);
+            await history.getByRole('checkbox', { name: 'Observed-origin scores only' }).check();
+            await forward.getByText(/5 comparable \/ 6 total samples/).waitFor();
+            await forward.getByText('5 observed · 0 reconstructed', { exact: true }).waitFor();
+        });
+        await context.close();
+    }
+    const partial = await setup(375, 'light', { calibration: partialCalibration });
+    await scenario('partial historical sample shows provenance without a return summary', async () => {
+        const outcomes = await openHistoricalOutcomes(partial.page);
+        await outcomes.getByTestId('outcome-coverage-7').getByText('2 comparable periods', { exact: true }).waitFor();
+        await outcomes.getByText('2 comparable periods · 1 observed · 1 reconstructed', { exact: true }).waitFor();
+        await outcomes.getByText('0 comparable periods · 0 observed · 0 reconstructed', { exact: true }).waitFor();
+        assert.equal(await outcomes.getByText('At least 5 comparable periods are needed to summarise returns.', { exact: true }).count(), 2);
+        assert.equal(await outcomes.getByTestId('outcome-direction-7').count(), 0);
+        assert.equal(await outcomes.getByTestId('outcome-direction-30').count(), 0);
+    });
+    await partial.context.close();
     const noBaseline = await setup(1280, 'light', { noScoreBaseline: true });
     await scenario('no longer-term comparison without a score baseline', async () => {
         const score = noBaseline.page.getByRole('region', { name: 'Market score and history' });
@@ -431,10 +502,10 @@ try {
     });
     await mismatch.context.close();
     const missingBaseline = await setup(1280, 'light', { missingBaseline: true });
-    await scenario('missing monthly baseline rate keeps bar and evidence without comparison', async () => {
+    await scenario('missing monthly baseline rate keeps bar and sample coverage without rate comparison', async () => {
         const article = missingBaseline.page.getByTestId('similar-score-outcome-30');
         await article.getByTestId('outcome-direction-30').waitFor();
-        await article.getByText(/Evidence:/).waitFor();
+        await article.getByTestId('outcome-coverage-30').waitFor();
         assert.equal(await article.getByTestId('outcome-comparison-30').count(), 0);
     });
     await missingBaseline.context.close();
