@@ -96,7 +96,7 @@ unavailable = true;
 assert.equal(await readSavedMarketPulses(), null);
 console.log('Saved Market Pulse regression passed for config batches, bounded reads, positive evidence, archive ordering, persisted provenance and fallbacks.');
 
-const { getLivePulseSnapshot, isCompletePulse, socialScoreExplanation } = load('src/lib/v9-live-market-pulse.ts');
+const { getLivePulseSnapshot, getLongerTermComparison, isCompletePulse, socialScoreExplanation } = load('src/lib/v9-live-market-pulse.ts');
 const savedDate = '2026-11-26';
 const savedAt = `${savedDate}T20:01:30.000Z`;
 const nextDate = '2026-11-27';
@@ -158,6 +158,38 @@ assert.equal(isCompletePulse(transient, config), true, 'A usable unsaved score c
 console.log('Live Market Pulse regression passed for score/chart pairing, freshness, configuration, and partial responses.');
 
 const socialOff = livePulse({ social: false });
+const historyConfig = { ...config, enableSocial: false };
+const datedSignal = { ...socialOff, composite_score: 70, metadata: {
+    ...socialOff.metadata, score_delta: { snapshot_date: savedDate, previous_date: priorPoint.date },
+} };
+const recordedFirst = { date: '2026-10-02', value: 20, modelVersion: '2.2.0', origin: 'reconstructed' };
+const recordedLast = { date: savedDate, value: 70, modelVersion: '2.2.0', origin: 'observed' };
+const recordedChange = (first, last = recordedLast) => getLongerTermComparison(datedSignal, historyConfig, [first, last], 'recorded');
+assert.deepEqual(recordedChange(recordedFirst), { date: recordedFirst.date, delta: 50 });
+assert.deepEqual(getLongerTermComparison(datedSignal, historyConfig, [
+    { ...recordedFirst, value: 60, modelVersion: '2.1.0' }, recordedLast,
+], 'recalculated'), { date: recordedFirst.date, delta: 10 }, 'Historical inputs recalculated under one model can span earlier recorded versions');
+assert.deepEqual(getLongerTermComparison(datedSignal, historyConfig, [
+    { ...recordedFirst, value: 60 }, { ...recordedLast, value: 68 },
+], 'recalculated'), { date: recordedFirst.date, delta: 8 }, 'Use the recalculated endpoint even when it differs from the recorded reading');
+assert.equal(recordedChange({ ...recordedFirst, modelVersion: '2.1.0' }), null);
+assert.equal(recordedChange({ ...recordedFirst, modelVersion: null }), null);
+assert.equal(recordedChange({ ...recordedFirst, date: priorPoint.date }), null);
+assert.equal(recordedChange(recordedFirst, { ...recordedLast, value: 68 }), null);
+assert.equal(getLongerTermComparison(datedSignal, historyConfig, [recordedFirst], 'recalculated'), null);
+for (const settings of [{ ...historyConfig, mode: 'contrarian' }, { ...historyConfig, enableSocial: true }, { ...historyConfig, market: 'MY' }]) {
+    assert.equal(getLongerTermComparison(datedSignal, settings, [recordedFirst, recordedLast], 'recorded'), null);
+}
+const newsConfig = { ...myConfig, enableSocial: true };
+const newsSignal = { ...datedSignal, mode: newsConfig.mode, metadata: { ...datedSignal.metadata,
+    market: 'MY', source_included: true, my_news_eligibility_version: 2 } };
+for (const policy of [undefined, 1, 2]) {
+    const result = getLongerTermComparison(newsSignal, newsConfig, [
+        { ...recordedFirst, newsEligibilityVersion: policy }, { ...recordedLast, newsEligibilityVersion: 2 },
+    ], 'recorded');
+    assert.deepEqual(result, policy === 2 ? { date: recordedFirst.date, delta: 50 } : null);
+}
+
 const toggle = { source: 'social', active: false, with_source_score: 72.9, without_source_score: point.score, current_score: point.score };
 socialOff.metadata.counterfactuals = { source_toggle: toggle };
 assert.match(socialScoreExplanation(socialOff, false), /Both settings give the same rounded score/);
@@ -169,3 +201,67 @@ for (const inconsistent of [
     socialOff.metadata.counterfactuals.source_toggle = { ...toggle, ...inconsistent };
     assert.equal(socialScoreExplanation(socialOff, false), null, JSON.stringify(inconsistent));
 }
+
+const { getMarketModeComparison } = load('src/lib/v9-market-mode-comparison.ts');
+const { calculateCompositeScoreV2 } = load('src/lib/sentiment-calculator-v2.ts');
+const { MARKET_SCORE_MODEL_VERSION } = load('src/lib/market-calibration.ts');
+const scoredObservation = (name, rawValue, score) => ({
+    name, value: rawValue, score, enabled: true, weight: 0, signal: 'neutral', last_updated: savedDate,
+});
+const modeReading = (settings, observations) => {
+    const reading = calculateCompositeScoreV2(observations, settings);
+    reading.metadata.scoring_model_version = MARKET_SCORE_MODEL_VERSION;
+    return reading;
+};
+const vixOnly = [scoredObservation('vix', 18, 100)];
+const momentumReading = modeReading(config, vixOnly);
+const originalReading = structuredClone(momentumReading);
+const pairedModes = getMarketModeComparison(momentumReading, config);
+assert.equal(pairedModes.momentum.composite_score, 70);
+assert.equal(pairedModes.contrarian.composite_score, 70);
+assert.equal(pairedModes.momentum.tier, 'buy');
+assert.equal(pairedModes.contrarian.tier, 'sell');
+assert.equal(pairedModes.momentum.components.vix.signal, 'strong-buy');
+assert.equal(pairedModes.contrarian.components.vix.signal, 'strong-sell');
+assert.deepEqual(momentumReading, originalReading, 'Comparing lenses must not alter the selected response');
+
+const revisedSameDay = modeReading(config, [scoredObservation('vix', 18.1, 99)]);
+const revisedPair = getMarketModeComparison(revisedSameDay, config);
+assert.equal(revisedPair.momentum.composite_score, 70);
+assert.equal(revisedPair.contrarian.composite_score, 70);
+assert.equal(revisedPair.momentum.components.vix.score, 99);
+assert.equal(revisedPair.contrarian.components.vix.score, 99, 'Both lenses use the updated component on the same date');
+
+for (const settings of [{ ...config, mode: 'contrarian', enableSocial: false }, myConfig, { ...myConfig, enableSocial: true }]) {
+    const observations = [scoredObservation('vix', 33, 31), scoredObservation('put_call', 1, 33),
+        scoredObservation('klci_trend', 80, 81), scoredObservation('news', 0.3, 70)];
+    const selected = modeReading(settings, observations);
+    const comparison = getMarketModeComparison(selected, settings);
+    for (const mode of ['standard', 'contrarian']) {
+        const direct = calculateCompositeScoreV2(observations, { ...settings, mode });
+        const paired = mode === 'standard' ? comparison.momentum : comparison.contrarian;
+        assert.deepEqual(paired.components, direct.components, 'Use each lens’s actual scored observations and effective weights');
+        assert.equal(paired.composite_score, direct.composite_score);
+    }
+}
+
+for (const [label, change] of [
+    ['same date but changed component score', reading => { reading.components.vix.score = 99; }],
+    ['different observation date', reading => { reading.metadata.data_freshness.vix = nextDate; }],
+    ['different delivered weight', reading => { reading.metadata.weight_distribution.vix = 0.3; }],
+    ['different reproduced weight', reading => { reading.components.vix.value = 40; }],
+    ['partial components', reading => { delete reading.components.vix; }],
+    ['partial freshness', reading => { delete reading.metadata.data_freshness.vix; }],
+    ['partial coverage', reading => { delete reading.metadata.coverage_adjustment; }],
+    ['missing model version', reading => { delete reading.metadata.scoring_model_version; }],
+    ['different model version', reading => { reading.metadata.scoring_model_version = '2.1.0'; }],
+]) {
+    const inconsistent = structuredClone(momentumReading);
+    change(inconsistent);
+    assert.equal(getMarketModeComparison(inconsistent, config), null, label);
+}
+assert.equal(getMarketModeComparison(null, config), null);
+for (const settings of [{ ...config, market: 'MY' }, { ...config, mode: 'contrarian' }, { ...config, enableSocial: false }]) {
+    assert.equal(getMarketModeComparison(momentumReading, settings), null, 'A response from another configuration cannot supply the comparison');
+}
+console.log('Market mode comparison regression passed for same-response readings, component changes, weights, coverage, versions and settings.');

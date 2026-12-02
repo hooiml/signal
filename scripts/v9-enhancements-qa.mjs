@@ -551,7 +551,8 @@ try {
             await compare.waitFor();
             await compare.getByRole('heading', { name: 'Malaysia · Bursa', exact: true }).waitFor();
             await compare.getByRole('button', { name: 'Momentum vs. Contrarian' }).click();
-            await compare.getByRole('columnheader', { name: 'Contrarian' }).waitFor();
+            await compare.getByTestId('v9-market-mode-comparison-status').filter({ hasText: 'Both lenses use the same US observations and weights.' }).waitFor();
+            await compare.getByTestId('v9-market-mode-drivers').waitFor();
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'no horizontal overflow');
             await page.screenshot({ path: `${output}/market-compare-${width}-${theme}.png` });
             await compare.getByRole('button', { name: 'Close compare' }).click();

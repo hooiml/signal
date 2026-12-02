@@ -15,6 +15,7 @@ export type Point = {
     value: number;
     origin?: 'observed' | 'reconstructed';
     modelVersion?: string | null;
+    newsEligibilityVersion?: number;
     recalculatedV220?: { score: number; missing_inputs: readonly string[] };
     breakBefore?: boolean;
 };

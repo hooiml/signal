@@ -84,6 +84,7 @@ interface SnapshotSummaryRow {
     origin?: 'observed' | 'reconstructed';
     coverage_note?: string | null;
     model_version?: unknown;
+    my_news_eligibility_version?: unknown;
     components?: unknown;
     score_drivers?: unknown;
     metadata_snapshot?: { scoring_model_version?: unknown; my_news_eligibility_version?: unknown } | null;
@@ -343,7 +344,8 @@ async function persistSignalSnapshot(
         `, onTiming) as Promise<SnapshotSummaryRow[]>,
             measureSignalStage('snapshot_history', () => sql`
             SELECT snapshot_date::text as snapshot_date, composite_score, tier, origin, coverage_note,
-                CASE WHEN ${includeRecalculatedHistory} THEN metadata_snapshot->'scoring_model_version' END AS model_version,
+                metadata_snapshot->'scoring_model_version' AS model_version,
+                metadata_snapshot->'my_news_eligibility_version' AS my_news_eligibility_version,
                 CASE WHEN ${includeRecalculatedHistory} THEN components END AS components
             FROM signal_snapshots
             WHERE market_type = ${options.market}
@@ -464,7 +466,8 @@ async function persistSignalSnapshot(
             })
             : null;
         const history: SnapshotSummaryRow[] = [
-            { snapshot_date: today, composite_score: signal.composite_score, tier: signal.tier, components: componentsSnapshot, model_version: MARKET_SCORE_MODEL_VERSION },
+            { snapshot_date: today, composite_score: signal.composite_score, tier: signal.tier, components: componentsSnapshot,
+                model_version: MARKET_SCORE_MODEL_VERSION, my_news_eligibility_version: signal.metadata.my_news_eligibility_version },
             ...historyBefore.filter(row => row.snapshot_date !== today)
         ];
 
@@ -494,8 +497,11 @@ async function persistSignalSnapshot(
                     tier: row.tier,
                     origin: row.origin ?? 'observed',
                     coverage_note: row.coverage_note ?? null,
+                    model_version: typeof row.model_version === 'string' ? row.model_version : null,
+                    ...(options.market === 'MY' && options.enableSocial && typeof row.my_news_eligibility_version === 'number'
+                        && Number.isSafeInteger(row.my_news_eligibility_version) && row.my_news_eligibility_version > 0
+                        ? { my_news_eligibility_version: row.my_news_eligibility_version } : {}),
                     ...(includeRecalculatedHistory ? {
-                        model_version: typeof row.model_version === 'string' ? row.model_version : null,
                         recalculated_v220: recalculateUsScoreV220(row.snapshot_date, row.components),
                     } : {}),
                 }))
@@ -874,6 +880,7 @@ export const getSmartSignal = async (market: MarketType = 'US', mode: 'standard'
             ...instIndicators
         ];
         const v2Signal = calculateCompositeScoreV2(signalInputs, { market, mode, enableSocial });
+        v2Signal.metadata.scoring_model_version = MARKET_SCORE_MODEL_VERSION;
         v2Signal.metadata.counterfactuals = {
             source_toggle: buildSourceToggleCounterfactual(
                 signalInputs,

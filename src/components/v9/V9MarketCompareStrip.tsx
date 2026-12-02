@@ -9,6 +9,7 @@ import { MARKET_SCORE_TIER_THRESHOLDS } from '@/lib/market-score-thresholds';
 import { inputImpact } from '@/components/v8/market-last-visit';
 import { fullDate } from '@/components/v8/MarketV8ConnectedData';
 import { getLivePulseSnapshot } from '@/lib/v9-live-market-pulse';
+import { getMarketModeComparison } from '@/lib/v9-market-mode-comparison';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import type { Market, Mode } from '@/components/v8/market-v8-fixtures';
 import { useV9MarketSignal, type SignalSlot } from './useV9MarketSignal';
@@ -21,6 +22,11 @@ type Tone = 'up' | 'neutral' | 'down';
 
 const toneForTier = (tier: MarketSignal['tier']): Tone =>
     tier === 'buy' || tier === 'strong-buy' ? 'up' : tier === 'sell' || tier === 'strong-sell' ? 'down' : 'neutral';
+
+const directionForTier = (tier: MarketSignal['tier']) => {
+    const tone = toneForTier(tier);
+    return tone === 'neutral' ? 'flat' : tone;
+};
 
 const signedPts = (value: number): string => {
     const rounded = Math.round(value * 10) / 10;
@@ -121,6 +127,8 @@ function CompareMarketColumn({
 }
 
 export function V9MarketCompareStrip({
+    tab,
+    onTabChange,
     market,
     mode,
     social,
@@ -131,6 +139,8 @@ export function V9MarketCompareStrip({
     onSelectMode,
     onClose,
 }: {
+    readonly tab: CompareTab;
+    readonly onTabChange: (tab: CompareTab) => void;
     readonly market: Market;
     readonly mode: Mode;
     readonly social: boolean;
@@ -141,52 +151,34 @@ export function V9MarketCompareStrip({
     readonly onSelectMode: (next: Mode) => void;
     readonly onClose: () => void;
 }) {
-    const [tab, setTab] = useState<CompareTab>('markets');
     const heading = useRef<HTMLHeadingElement>(null);
     useEffect(() => { heading.current?.focus(); }, []);
-    const otherMode: Mode = mode === 'standard' ? 'contrarian' : 'standard';
-    const compareMarket = tab === 'markets' ? (market === 'US' ? 'MY' : 'US') : market;
-    const compareMode = tab === 'modes' ? otherMode : mode;
+    const compareMarket = market === 'US' ? 'MY' : 'US';
     const [revision, setRevision] = useState(0);
     const saved = savedPulses?.find(({ config }) => config.market === compareMarket
-        && config.mode === compareMode && config.enableSocial === social);
-    const other = useV9MarketSignal({ market: compareMarket, mode: compareMode, enableSocial: social }, online, revision, saved);
+        && config.mode === mode && config.enableSocial === social);
+    const other = useV9MarketSignal({ market: compareMarket, mode, enableSocial: social }, online && tab === 'markets', revision, saved);
 
-    const momentumSignal = mode === 'standard' ? activeSlot.signal : other.signal;
-    const contrarianSignal = mode === 'contrarian' ? activeSlot.signal : other.signal;
+    const modeComparison = useMemo(() => tab === 'modes' && !activeSlot.loading && !activeSlot.error
+        ? getMarketModeComparison(activeSlot.signal, { market, mode, enableSocial: social }) : null,
+    [tab, activeSlot.loading, activeSlot.error, activeSlot.signal, market, mode, social]);
 
-    const modeRows = useMemo(() => {
-        if (!momentumSignal || !contrarianSignal) return [];
-        const keys = Array.from(new Set([
-            ...Object.keys(momentumSignal.components),
-            ...Object.keys(contrarianSignal.components),
-        ]));
-        return keys
-            .filter(key => {
-                const m = momentumSignal.components[key];
-                const c = contrarianSignal.components[key];
-                return (m && m.enabled !== false && m.weight > 0) || (c && c.enabled !== false && c.weight > 0);
-            })
-            .map(key => {
-                const m = momentumSignal.components[key];
-                const c = contrarianSignal.components[key];
-                return {
-                    key,
-                    name: m?.display_name || c?.display_name || getIndicatorDisplayName(key),
-                    weightPct: Math.round(((m?.weight ?? c?.weight ?? 0) * 100)),
-                    scorePull: m && m.enabled !== false && m.weight > 0
-                        ? inputImpact(m.score, m.weight)
-                        : c && c.enabled !== false && c.weight > 0
-                            ? inputImpact(c.score, c.weight)
-                            : null,
-                    momentumRead: m && m.enabled !== false && m.weight > 0 ? marketReadingLabel(m.signal) : '—',
-                    momentumTone: m && m.enabled !== false && m.weight > 0 ? toneForTier(m.signal) : 'neutral' as Tone,
-                    contrarianRead: c && c.enabled !== false && c.weight > 0 ? marketReadingLabel(c.signal) : '—',
-                    contrarianTone: c && c.enabled !== false && c.weight > 0 ? toneForTier(c.signal) : 'neutral' as Tone,
-                };
-            })
-            .sort((a, b) => Math.abs(b.scorePull ?? 0) - Math.abs(a.scorePull ?? 0));
-    }, [contrarianSignal, momentumSignal]);
+    const modeRows = modeComparison ? Object.entries(modeComparison.momentum.components).map(([key, momentum]) => {
+        const contrarian = modeComparison.contrarian.components[key];
+        return {
+            key,
+            name: momentum.display_name || getIndicatorDisplayName(key),
+            weightPct: Math.round(momentum.weight * 100),
+            momentumPull: inputImpact(momentum.score, momentum.weight),
+            contrarianPull: inputImpact(contrarian.score, contrarian.weight),
+            momentumRead: momentum.signal,
+            contrarianRead: contrarian.signal,
+        };
+    }).sort((a, b) => Math.max(Math.abs(b.momentumPull), Math.abs(b.contrarianPull))
+        - Math.max(Math.abs(a.momentumPull), Math.abs(a.contrarianPull))) : [];
+    const modeStatus = modeComparison ? `Both lenses use the same ${market === 'MY' ? 'Malaysia' : 'US'} observations and weights.`
+        : activeSlot.loading ? 'Checking the selected reading for comparable observations…'
+            : 'Comparison unavailable. The response could not verify matching observations, weights, and settings.';
 
     return (
         <section className={`${styles.card} ${styles.compareStrip}`} aria-label="Market comparison" data-testid="v9-market-compare">
@@ -196,7 +188,7 @@ export function V9MarketCompareStrip({
                     <V9SegmentedPill
                         ariaLabel="Comparison view"
                         value={tab}
-                        onChange={setTab}
+                        onChange={onTabChange}
                         options={[
                             { value: 'markets', label: 'US vs. Malaysia' },
                             { value: 'modes', label: 'Momentum vs. Contrarian' },
@@ -208,7 +200,7 @@ export function V9MarketCompareStrip({
                 </button>
             </div>
 
-            {other.error && online && <button type="button" className={styles.ghostBtn} onClick={() => setRevision(value => value + 1)}>Retry comparison</button>}
+            {tab === 'markets' && other.error && online && <button type="button" className={styles.ghostBtn} onClick={() => setRevision(value => value + 1)}>Retry comparison</button>}
             {tab === 'markets' ? (
                 <>
                     <div className={styles.compareGrid}>
@@ -233,11 +225,13 @@ export function V9MarketCompareStrip({
                 </>
             ) : (
                 <>
+                    <p className={styles.compareNote} role="status" data-testid="v9-market-mode-comparison-status">{modeStatus}</p>
                     <div className={styles.compareGrid}>
                         {([
-                            ['standard', 'Momentum', momentumSignal, mode === 'standard' ? activeSlot.loading : other.loading, mode === 'standard' ? activeSlot.error : other.error],
-                            ['contrarian', 'Contrarian', contrarianSignal, mode === 'contrarian' ? activeSlot.loading : other.loading, mode === 'contrarian' ? activeSlot.error : other.error],
-                        ] as const).map(([lens, label, sig, isLoading, err]) => {
+                            ['standard', 'Momentum', modeComparison?.momentum],
+                            ['contrarian', 'Contrarian', modeComparison?.contrarian],
+                        ] as const).map(([lens, label, reading]) => {
+                            const sig = reading ?? (lens === mode && !activeSlot.loading && !activeSlot.error ? activeSlot.signal : null);
                             const tone: Tone = sig ? toneForTier(sig.tier) : 'neutral';
                             return (
                                 <article key={lens} className={styles.compareCol} data-active={mode === lens}>
@@ -254,11 +248,7 @@ export function V9MarketCompareStrip({
                                             </button>
                                         )}
                                     </div>
-                                    {isLoading && !sig ? (
-                                        <p className={styles.compareNote} role="status">Loading {label} reading…</p>
-                                    ) : err || !sig ? (
-                                        <p className={styles.compareNote} role="status">{err || `${label} reading unavailable.`}</p>
-                                    ) : (
+                                    {sig && (
                                         <div className={styles.compareScoreRow}>
                                             <strong className={styles.compareScore} data-tone={tone}>
                                                 {sig.composite_score.toFixed(0)}<small>/100</small>
@@ -271,39 +261,39 @@ export function V9MarketCompareStrip({
                         })}
                     </div>
 
-                    {modeRows.length > 0 && (
-                        <div className={styles.compareTableWrap}>
-                            <table className={styles.compareTable}>
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Input</th>
-                                        <th scope="col">Wt</th>
-                                        <th scope="col">Pull</th>
-                                        <th scope="col">Momentum</th>
-                                        <th scope="col">Contrarian</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {modeRows.map(row => (
-                                        <tr key={row.key}>
-                                            <th scope="row">{row.name}</th>
-                                            <td>{row.weightPct}%</td>
-                                            <td>{row.scorePull !== null ? signedPts(row.scorePull) : '—'}</td>
-                                            <td data-direction={row.momentumTone === 'up' ? 'up' : row.momentumTone === 'down' ? 'down' : 'flat'}>
-                                                {row.momentumRead}
-                                            </td>
-                                            <td data-direction={row.contrarianTone === 'up' ? 'up' : row.contrarianTone === 'down' ? 'down' : 'flat'}>
-                                                {row.contrarianRead}
-                                            </td>
+                    {modeComparison && (
+                        <>
+                            <div className={styles.compareTableWrap}>
+                                <table className={styles.compareTable} data-testid="v9-market-mode-drivers">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Input</th>
+                                            <th scope="col">Wt</th>
+                                            <th scope="col">Momentum</th>
+                                            <th scope="col">Contrarian</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody>
+                                        {modeRows.map(row => (
+                                            <tr key={row.key}>
+                                                <th scope="row">{row.name}</th>
+                                                <td>{row.weightPct}%</td>
+                                                <td data-direction={directionForTier(row.momentumRead)}>
+                                                    {marketReadingLabel(row.momentumRead)}<br />
+                                                    <span className={styles.compareNote}>{signedPts(row.momentumPull)}</span>
+                                                </td>
+                                                <td data-direction={directionForTier(row.contrarianRead)}>
+                                                    {marketReadingLabel(row.contrarianRead)}<br />
+                                                    <span className={styles.compareNote}>{signedPts(row.contrarianPull)}</span>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <p className={styles.compareFoot}>Points show each input’s contribution relative to the neutral score of 50.</p>
+                        </>
                     )}
-                    <p className={styles.compareFoot}>
-                        Same {market === 'MY' ? 'Malaysia' : 'US'} tape interpreted under both lenses. Comparing modes does not change your active preference.
-                    </p>
                 </>
             )}
         </section>

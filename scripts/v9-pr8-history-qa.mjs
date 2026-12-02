@@ -100,7 +100,45 @@ async function setup(width, theme, options = {}) {
         if (!url.pathname.startsWith('/api/')) return route.continue();
         if (url.pathname === '/api/signals/v2') {
             const key = `${url.searchParams.get('market') || 'US'}:${url.searchParams.get('mode') || 'standard'}:${url.searchParams.get('enableSocial') || 'true'}`;
+            report.requests.push({ signal: Object.fromEntries(url.searchParams) });
+            if (options.delayedSignalKey === key) await options.delay;
             const payload = structuredClone(seeds[key]);
+            if (options.modeFixture && (key === 'US:standard:false' || key === 'US:contrarian:false')) {
+                const weight = .4 / .85;
+                const timestamp = '2026-09-11T20:00:00.000Z';
+                const contrarian = key === 'US:contrarian:false';
+                payload.data.composite_score = Math.round(50 + 50 * weight);
+                payload.data.tier = contrarian ? 'sell' : 'buy';
+                payload.data.components = { vix: { name: 'vix', display_name: 'VIX', value: 18, score: 100, weight, enabled: true, signal: contrarian ? 'strong-sell' : 'strong-buy', last_updated: timestamp } };
+                Object.assign(payload.data.metadata, {
+                    market: 'US', source_included: false, scoring_model_version: '2.2.0',
+                    data_freshness: { vix: timestamp }, weight_distribution: { vix: weight },
+                    coverage_adjustment: { active_weight: weight, missing_weight: 1 - weight, neutral_baseline: 50, active_points: 100 * weight, neutral_points: 50 * (1 - weight) },
+                    score_delta: { snapshot_date: '2026-09-12', previous_date: '2026-09-11', previous_score: 70, delta: 4, label: 'Previous day' },
+                    score_history: [
+                        { date: '2026-09-11', score: 70, tier: payload.data.tier, origin: 'observed', model_version: '2.2.0' },
+                        { date: '2026-09-12', score: 74, tier: payload.data.tier, origin: 'observed', model_version: '2.2.0' },
+                    ],
+                });
+                if (options.modeFixture === 'changed-component') payload.data.components.vix.score = 99;
+                if (options.modeFixture === 'changed-date') payload.data.metadata.data_freshness.vix = '2026-09-10T20:00:00.000Z';
+                if (options.modeFixture === 'changed-weight') payload.data.metadata.weight_distribution.vix = .2;
+                if (options.modeFixture === 'partial') delete payload.data.metadata.coverage_adjustment;
+            }
+            if (options.basisHistory && key === 'US:standard:false') {
+                payload.data.composite_score = 70;
+                payload.data.metadata.score_delta = { snapshot_date: '2026-09-12', previous_date: '2026-09-11', previous_score: 65, delta: 5, label: 'Previous day' };
+                payload.data.metadata.score_history = [
+                    { date: '2026-08-01', score: 20, tier: 'neutral', origin: 'reconstructed', model_version: '2.2.0', recalculated_v220: { score: 60, missing_inputs: [] } },
+                    { date: '2026-09-09', score: 30, tier: 'neutral', origin: 'observed', model_version: '2.2.0', recalculated_v220: { score: 62, missing_inputs: [] } },
+                    { date: '2026-09-11', score: 65, tier: 'neutral', origin: 'observed', model_version: '2.2.0', recalculated_v220: { score: 65, missing_inputs: [] } },
+                    { date: '2026-09-12', score: 70, tier: 'neutral', origin: 'observed', model_version: '2.2.0', recalculated_v220: { score: 70, missing_inputs: [] } },
+                ];
+                if (options.basisHistory === 'sparse') {
+                    delete payload.data.metadata.score_history[0].recalculated_v220;
+                    payload.data.metadata.score_history[0].model_version = '2.1.0';
+                }
+            }
             if (options.comparison && key === 'US:standard:false') {
                 payload.data.composite_score = 60;
                 payload.data.metadata.score_history = comparisonHistory.map(([date, score, origin]) => ({ date, score, origin, model_version: '2.2.0', tier: 'neutral' }));
@@ -110,7 +148,8 @@ async function setup(width, theme, options = {}) {
             if (options.calibration && key === 'US:standard:false') payload.data.metadata.historical_validation = options.calibration;
             if (options.mismatch && key === 'US:standard:false') payload.data.metadata.historical_validation.horizons[0].observations[0].score = 75;
             if (options.missingBaseline && key === 'US:standard:false') payload.data.metadata.historical_validation.horizons[1].baseline.positive_return_rate_pct = null;
-            return route.fulfill({ json: payload });
+            try { return await route.fulfill({ json: payload }); }
+            finally { if (options.delayedSignalKey === key) options.onDelayedSignalFinished?.(); }
         }
         if (url.pathname === '/api/signals/replay') {
             const params = url.searchParams;
@@ -161,6 +200,97 @@ async function openHistoricalOutcomes(page) {
 }
 
 try {
+    for (const width of [1280, 375]) {
+        const basis = await setup(width, 'light', { basisHistory: true });
+        await scenario(`longer-term change follows selected history basis ${width}`, async () => {
+            const score = basis.page.getByRole('region', { name: 'Market score and history' });
+            await score.locator('summary[aria-label="Score model details"]').click();
+            const disclosure = score.locator('details').filter({ has: basis.page.getByText('History and comparison details', { exact: true }) });
+            await disclosure.locator('summary').click();
+            const longer = disclosure.getByText('Longer-term change', { exact: false });
+            await longer.waitFor();
+            assert.match(await longer.innerText(), /\+10 pts.*1 Aug(?:ust)? 2026/i);
+            await score.getByRole('button', { name: 'As recorded', exact: true }).click();
+            assert.match(await longer.innerText(), /\+50 pts.*1 Aug(?:ust)? 2026/i);
+            await score.getByRole('button', { name: '1M', exact: true }).click();
+            assert.match(await longer.innerText(), /\+40 pts.*9 Sep(?:tember|t)? 2026/i);
+            await score.getByRole('button', { name: 'Recalculated with v2.2.0', exact: true }).click();
+            assert.match(await longer.innerText(), /\+8 pts.*9 Sep(?:tember|t)? 2026/i);
+            assert.ok(await basis.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
+        });
+        await basis.context.close();
+    }
+    const sparseBasis = await setup(1280, 'light', { basisHistory: 'sparse' });
+    await scenario('sparse recalculated history uses its actual baseline and rejects incompatible recorded models', async () => {
+        const score = sparseBasis.page.getByRole('region', { name: 'Market score and history' });
+        await score.locator('summary[aria-label="Score model details"]').click();
+        const disclosure = score.locator('details').filter({ has: sparseBasis.page.getByText('History and comparison details', { exact: true }) });
+        await disclosure.locator('summary').click();
+        const longer = disclosure.getByText('Longer-term change', { exact: false });
+        await longer.waitFor();
+        assert.match(await longer.innerText(), /\+8 pts.*9 Sep(?:tember|t)? 2026/i);
+        await score.getByRole('button', { name: 'As recorded', exact: true }).click();
+        assert.equal(await longer.count(), 0);
+    });
+    await sparseBasis.context.close();
+    for (const kind of ['matching', 'changed-component', 'changed-date', 'changed-weight', 'partial']) {
+        const mode = await setup(1280, 'light', { modeFixture: kind });
+        await scenario(`mode comparison ${kind}`, async () => {
+            await mode.page.getByRole('button', { name: 'Compare', exact: true }).click();
+            const compare = mode.page.getByTestId('v9-market-compare');
+            await compare.getByRole('heading', { name: 'Malaysia · Bursa', exact: true }).waitFor();
+            const before = report.requests.length;
+            await compare.getByRole('button', { name: 'Momentum vs. Contrarian' }).click();
+            const status = compare.getByTestId('v9-market-mode-comparison-status');
+            await status.waitFor();
+            if (kind === 'matching') {
+                assert.match(await status.innerText(), /same US observations and weights/i);
+                const drivers = compare.getByTestId('v9-market-mode-drivers');
+                await drivers.waitFor();
+                assert.match(await drivers.innerText(), /VIX/);
+                assert.match(await drivers.innerText(), /\+23\.5 pts/);
+            } else {
+                assert.match(await status.innerText(), /comparison unavailable/i);
+                assert.equal(await compare.getByTestId('v9-market-mode-drivers').count(), 0);
+            }
+            assert.equal(report.requests.slice(before).filter(item => item.signal?.mode === 'contrarian').length, 0, 'mode comparison derives from the active response');
+            if (kind === 'matching') {
+                await compare.getByRole('button', { name: /Use Contrarian/ }).click();
+                await mode.page.waitForURL(url => url.searchParams.get('mode') === 'contrarian');
+                await compare.getByTestId('v9-market-mode-drivers').waitFor();
+                await compare.locator('article[data-active="true"]').getByRole('heading', { name: 'Contrarian lens' }).waitFor();
+                assert.match(await compare.getByTestId('v9-market-mode-drivers').innerText(), /\+23\.5 pts/);
+            }
+        });
+        await mode.context.close();
+    }
+    let releaseMode;
+    const delayedMode = new Promise(resolve => { releaseMode = resolve; });
+    let finishMode;
+    const delayedModeFinished = new Promise(resolve => { finishMode = resolve; });
+    const changingMode = await setup(1280, 'light', { modeFixture: 'matching', delayedSignalKey: 'US:standard:true', delay: delayedMode, onDelayedSignalFinished: finishMode });
+    await scenario('late mode response cannot replace the selected source setting', async () => {
+        await changingMode.page.getByRole('button', { name: 'Compare', exact: true }).click();
+        const compare = changingMode.page.getByTestId('v9-market-compare');
+        await compare.getByRole('button', { name: 'Momentum vs. Contrarian' }).click();
+        await compare.getByTestId('v9-market-mode-drivers').waitFor();
+        const social = changingMode.page.getByRole('checkbox', { name: 'Include social in score' });
+        const pending = changingMode.page.waitForRequest(request => request.url().includes('/api/signals/v2') && new URL(request.url()).searchParams.get('enableSocial') === 'true');
+        await social.check();
+        await pending;
+        await changingMode.page.waitForURL(url => url.searchParams.get('enableSocial') === 'true');
+        await social.uncheck();
+        await changingMode.page.waitForURL(url => url.searchParams.get('enableSocial') === 'false');
+        releaseMode();
+        await delayedModeFinished;
+        await compare.getByTestId('v9-market-mode-drivers').waitFor();
+        assert.equal(await social.isChecked(), false);
+        assert.match(await compare.getByTestId('v9-market-mode-comparison-status').innerText(), /same US observations and weights/i);
+        assert.match(await compare.getByTestId('v9-market-mode-drivers').innerText(), /\+23\.5 pts/);
+        assert.match(await compare.innerText(), /74\s*\/100/);
+    });
+    releaseMode();
+    await changingMode.context.close();
     for (const width of [1280, 768, 375]) {
         const comparison = await setup(width, 'light', { comparison: true });
         await scenario(`same-score contribution comparison ${width}`, async () => {
@@ -253,6 +383,8 @@ try {
             assert.equal(await delta.count(), 1);
             assert.doesNotMatch(await delta.innerText(), /2026.*2026|Longer-term change/);
             const score = page.getByRole('region', { name: 'Market score and history' });
+            await score.locator('summary[aria-label="Score model details"]').click();
+            await score.getByRole('button', { name: 'As recorded', exact: true }).click();
             const disclosure = score.locator('details').filter({ has: page.getByText('History and comparison details', { exact: true }) });
             const longer = disclosure.getByText('Longer-term change', { exact: false });
             assert.equal(await longer.isVisible(), false);

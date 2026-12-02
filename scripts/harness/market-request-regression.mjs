@@ -26,6 +26,7 @@ const assertUsScoreHistory = async () => {
         origin: index === 0 ? 'observed' : 'reconstructed',
         coverage_note: index === 0 ? null : 'Weekly reconstruction',
         model_version: index === 0 ? '2.1.0' : '2.2.0',
+        my_news_eligibility_version: 1,
         components: index === 1 ? {} : {
             vix: { raw_value: 20, score: 99, weight: 0.85 },
             naaim: { raw_value: 90, score: 100, weight: 0.15 },
@@ -33,7 +34,7 @@ const assertUsScoreHistory = async () => {
     }));
 
     for (const [market, mode, social] of [
-        ['US', 'standard', false], ['US', 'standard', true], ['US', 'contrarian', false], ['MY', 'standard', false],
+        ['US', 'standard', false], ['US', 'standard', true], ['US', 'contrarian', false], ['MY', 'standard', false], ['MY', 'contrarian', true],
     ]) {
         const fixture = marketRequestFixture({ historySnapshots: snapshots, providerOverrides: {} });
         const response = await request(fixture, `market=${market}&mode=${mode}&enableSocial=${social}`);
@@ -41,7 +42,11 @@ const assertUsScoreHistory = async () => {
         const history = response.body.data.metadata.score_history;
         const eligible = market === 'US' && mode === 'standard' && !social;
         const archiveRead = fixture.calls.find(call => call.query.includes('AS model_version'));
-        assert.deepEqual(archiveRead.values, [eligible, eligible, market, mode, social, eligible ? null : 89]);
+        assert.deepEqual(archiveRead.values, [eligible, market, mode, social, eligible ? null : 89]);
+        assert.equal(response.body.data.metadata.scoring_model_version, '2.2.0');
+        assert.equal(history.at(-2).model_version, '2.1.0', 'Leave the stored model attribution intact in every configuration.');
+        assert.equal(history.at(-1).model_version, '2.2.0');
+        assert.ok(history.every(row => row.my_news_eligibility_version === (market === 'MY' && social ? 1 : undefined)));
         assert.equal(history.length, eligible ? 102 : 90);
         assert.equal(history.at(-2).score, 73, 'History preserves the original observed composite.');
         assert.equal(history.at(-3).origin, 'reconstructed', 'History preserves reconstructed provenance.');
@@ -49,12 +54,10 @@ const assertUsScoreHistory = async () => {
         assert.equal(history.at(-3).recalculated_v220, undefined, 'No usable raw inputs leaves a gap.');
         if (eligible) {
             assert.equal(history.at(0).date, snapshots.at(-1).snapshot_date, 'Read dates beyond the recent history cap.');
-            assert.equal(history.at(-2).model_version, '2.1.0', 'Leave the stored model attribution intact.');
             assert.deepEqual(history.at(-2).recalculated_v220, { score: 58, missing_inputs: ['put_call', 'aaii'] });
-            assert.equal(history.at(-1).model_version, '2.2.0');
             assert.equal(history.at(-1).recalculated_v220.score, history.at(-1).score, 'The current history point uses the just-archived v2.2.0 raw inputs.');
         } else {
-            assert.ok(history.every(row => !('model_version' in row) && !('recalculated_v220' in row)));
+            assert.ok(history.every(row => !('recalculated_v220' in row)));
         }
         assert.equal(fixture.calls.filter(call => call.query.startsWith('INSERT')).length, 1, 'Recalculation adds no storage write.');
     }

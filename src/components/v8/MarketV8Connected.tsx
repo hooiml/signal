@@ -554,8 +554,8 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
         ? `${Math.abs(scoreDelta.delta) < 0.005 ? 'Score unchanged' : `${signed(scoreDelta.delta)} score points`} · ${scoreDelta.previous_date ? `since ${fullDate(scoreDelta.previous_date)}` : 'prior date unavailable'}`
         : 'Score comparison unavailable');
     const useV9TopStage = isV9Rail;
-    const longerTermChange = useV9TopStage && hasScore && data && !historical && !comparisonNotice
-        ? getLongerTermComparison(data, marketEvidenceDay(assessmentReference)) : null;
+    const longerTermChange = useV9TopStage && hasScore && data && !historical && embedded
+        ? getLongerTermComparison(data, embedded.config, chartPoints, chartView ?? 'recorded') : null;
     const canRewind = useV9TopStage && !recalculated && Boolean(hasScore || savedPreview);
     const turns = useScoreHistoryTurningPoints(chartPoints, { market, mode, enableSocial: social },
         canRewind && !savedPreview && (range === '1M' || range === '3M'), archiveData?.snapshots);
@@ -699,7 +699,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                 : !(isEmbedded && historical) && <div className={styles.chartFoot}>{!embedded && <span>{preview ? `${fullDate(preview.date)} · ${preview.value}/100 · ${preview.origin ?? 'Origin unavailable'}` : 'Select a point to preview its evidence.'}</span>}{previewCoverage && <span className={styles.v81PreviewCoverage}>{previewCoverage}</span>}{advanced && <button className={styles.textButton} disabled={!preview || !previewArchive?.hasFullEvidence} onClick={() => preview && enterReplay(preview)}>Open historical snapshot</button>}<span>{advanced && preview && (!archiveData || archiveData.loading) ? 'Checking snapshot availability…' : advanced && preview && !previewArchive?.hasFullEvidence ? 'No full archived snapshot is available for this point.' : ''}</span></div>}
             <details className={layout.historyDetails}><summary>History and comparison details</summary><div className={styles.chartFoot}><span>{recalculated ? `${chartPoints.length} recalculated scores shown (${range})` : `${chartPoints.length} snapshots shown (${range}) · ${history.length} in returned history · observed and ${chartView ? 'backfilled' : 'reconstructed'}`}</span>{advanced && <button className={styles.textButton} disabled={!!historical} onClick={() => openTab('History')}>Historical calibration →</button>}{!recalculated && <span>{historical ? `Selected snapshot ${fullDate(historical.date)}` : snapshotDay ? `Snapshot ${fullDate(snapshotDay)}` : referenceLabel}</span>}</div>
                 {longerTermChange && <div className={styles.seriesSummary}>
-                    <span>Longer-term change · {signed(longerTermChange.delta, 0)} pts since {marketTimestampLabel(longerTermChange.date)}</span>
+                    <span>Longer-term change · {signed(longerTermChange.delta, 0)} pts since {fullDate(longerTermChange.date)} · {recalculated ? 'Recalculated' : 'Recorded'} daily scores</span>
                 </div>}
                 {!historical && !recalculated && (comparisonNotice
                     ? <div className={styles.seriesSummary}><span>{comparisonNotice}</span></div>
