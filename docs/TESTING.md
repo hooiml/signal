@@ -127,9 +127,11 @@ For PR-30, run `node scripts/v9-workspace-qa.mjs --assessment-only` against
 the local production build using `SIGNAL_QA_URL`. Check fresh, limited, stale,
 undated, conflicting-weight and empty responses. A calculated 70 with all inputs
 stale must show a neutral unavailable assessment with its reason, snapshot date
-and a working link to indicator evidence. Compare the dated daily score with
-the selected rolling average and CNN’s separate US reading. Switch to daily
-scores with the keyboard and reload to check the saved preference. Verify the
+and a working link to indicator evidence. Bullish cross-market internals remain
+inspectable as context when the assessment is unavailable. Fresh and limited
+assessments still show how the internals compare with the score. Compare the dated
+daily score with the selected rolling average and CNN’s separate US reading.
+Switch to daily scores with the keyboard and reload to check the saved preference. Verify the
 assessment, chart, indicators and external context appear in that order on
 phones and fit at 1280, 768, 390 and 375 pixels in both themes.
 

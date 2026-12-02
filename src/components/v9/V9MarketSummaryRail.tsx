@@ -81,10 +81,11 @@ export function V9MarketSavedRail({ pulse, loading }: { readonly pulse: SavedMar
 }
 
 function overallCheckBadge(
-    signalScore: number,
+    assessmentScore: number | null,
     internals: MarketInternalsPayload,
 ): { readonly label: string; readonly tone: Tone } {
     const items = internals.items;
+    if (assessmentScore === null) return { label: `Context only · ${items.length} checks`, tone: 'neutral' };
     if (internals.market === 'MY') {
         const upCount = items.filter(item => item.tone === 'up').length;
         const downCount = items.filter(item => item.tone === 'down').length;
@@ -92,8 +93,8 @@ function overallCheckBadge(
         if (downCount >= 2) return { label: `Caution · ${downCount}/${items.length}`, tone: 'down' };
         return { label: `Mixed · ${items.length} checks`, tone: 'neutral' };
     }
-    const signalBearish = signalScore < 40;
-    const signalBullish = signalScore >= 65;
+    const signalBearish = assessmentScore < 40;
+    const signalBullish = assessmentScore >= 65;
     if (signalBearish) {
         const confirms = items.filter(item => item.tone === 'down').length;
         return confirms >= 2
@@ -294,19 +295,19 @@ export function V9MarketSummaryRail({
 
 export function V9CrossMarketStrip({
     market,
-    signalScore,
+    assessmentScore,
     internals,
     internalsLoading = false,
     onOpenContext,
 }: {
     readonly market: 'US' | 'MY';
-    readonly signalScore: number;
+    readonly assessmentScore: number | null;
     readonly internals?: MarketInternalsPayload | null;
     readonly internalsLoading?: boolean;
     readonly onOpenContext: () => void;
 }) {
     const hasInternals = Boolean(internals && internals.available && internals.items.length > 0);
-    const summaryBadge = hasInternals && internals ? overallCheckBadge(signalScore, internals) : null;
+    const summaryBadge = hasInternals && internals ? overallCheckBadge(assessmentScore, internals) : null;
 
     return (
         <section className={`${styles.card} ${styles.v9CrossStrip}`} aria-label="Cross-Market Check">
@@ -335,7 +336,7 @@ export function V9CrossMarketStrip({
                 <div className={styles.v9CrossStripGrid} data-cols="3">
                     {internals.items.map(item => {
                         const check = confirmationBadge(
-                            signalScore,
+                            assessmentScore,
                             item.tone,
                             market === 'MY' && item.id === 'global_credit',
                         );

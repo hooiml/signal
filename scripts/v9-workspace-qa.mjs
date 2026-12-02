@@ -283,6 +283,17 @@ async function runCoverage() {
 
 async function runAssessment() {
     const fullInputs = { vix: {}, put_call: {}, aaii: {}, social: {} };
+    const internals = internalsFixture('US');
+    Object.assign(internals.data.items[0], {
+        latestLabel: '101.3', baselineLabel: '50DMA: 99.6 (+1.7%)', tone: 'up',
+        description: 'High-yield bonds led investment-grade credit.',
+        points: internals.data.items[0].points.map(point => ({ ...point, value: Number((2 * point.baseline - point.value).toFixed(2)) })),
+    });
+    Object.assign(internals.data.items[1], {
+        latestLabel: '0.303', baselineLabel: '50DMA: 0.299 (+1.3%)', tone: 'up',
+        description: 'Equal-weight participation led megacaps.',
+        points: internals.data.items[1].points.map(point => ({ ...point, value: Number((2 * point.baseline - point.value).toFixed(3)) })),
+    });
     const cases = [
         { name: 'available', inputs: fullInputs, totals: [1, 0], status: 'available' },
         { name: 'limited', inputs: { vix: {}, put_call: {} }, totals: [.6, .4], status: 'limited' },
@@ -297,12 +308,19 @@ async function runAssessment() {
                 const payload = coverageResponse(evidence);
                 payload.data.metadata.score_delta = { snapshot_date: '2026-09-12', previous_date: '2026-09-11', previous_score: 60, delta: payload.data.composite_score - 60, label: 'Compared with 2026-09-11' };
                 await context.route('**/api/signals/v2?*', route => route.fulfill({ json: payload }));
+                await context.route('**/api/signals/internals?market=US', route => route.fulfill({ json: internals }));
                 await page.goto(`${base}/v9?market=US&mode=standard&enableSocial=true`, { waitUntil: 'domcontentloaded' });
                 const hero = page.getByRole('region', { name: 'Market assessment' });
+                const crossCheck = page.getByRole('region', { name: 'Cross-Market Check' });
                 await hero.waitFor();
+                await crossCheck.getByText('Credit Stress', { exact: true }).waitFor();
                 if (evidence.status === 'unavailable') {
                     await hero.getByText('Assessment unavailable', { exact: true }).waitFor();
                     assert.equal(await hero.getAttribute('data-tone'), 'neutral');
+                    const contextBadge = crossCheck.getByText('Context only · 3 checks', { exact: true });
+                    assert.equal(await contextBadge.count(), 1, 'unavailable assessment keeps bullish internals as context');
+                    assert.equal(await contextBadge.getAttribute('data-tone'), 'neutral');
+                    assert.doesNotMatch(await crossCheck.innerText(), /Confirms|Diverge/);
                     await hero.getByRole('button', { name: /Review indicator evidence/ }).waitFor();
                     assert.equal(await hero.locator('[class*="v9RadialGauge"]').count(), 0, 'unavailable evidence has no directional gauge');
                     if (evidence.name === 'all-stale') {
@@ -314,6 +332,15 @@ async function runAssessment() {
                         const delta = hero.getByRole('button', { name: /Calculated score vs.*\+10(?:\.0)? pts/ });
                         await delta.waitFor();
                         assert.equal(await delta.locator('[data-direction]').count(), 0, 'unavailable calculated change has neutral styling');
+                        await crossCheck.getByText('101.3', { exact: true }).waitFor();
+                        await page.setViewportSize({ width: 375, height: 900 });
+                        await contextBadge.waitFor();
+                        await crossCheck.getByRole('button', { name: /Inspect 3 baseline charts/ }).click();
+                        const detail = page.getByRole('region', { name: 'Cross-Market Internals' });
+                        await detail.getByLabel('Credit Stress trend chart').waitFor();
+                        assert.equal(await detail.getByText('Constructive', { exact: true }).count(), 2);
+                        assert.equal(await detail.getByText('Cautious', { exact: true }).count(), 1);
+                        assert.doesNotMatch(await detail.innerText(), /Confirms|Diverge/);
                     }
                     await hero.getByRole('button', { name: /Review indicator evidence/ }).click();
                     const indicators = page.getByRole('region', { name: 'Explore indicators' });
@@ -324,6 +351,10 @@ async function runAssessment() {
                     else assert.equal(await hero.getByText(/Limited evidence ·|Assessment unavailable/).count(), 0);
                     assert.equal(await hero.locator('[class*="v9RadialGauge"]').count(), 1, 'eligible evidence displays the gauge');
                     assert.equal(await hero.getByTestId('connected-score').innerText(), String(payload.data.composite_score));
+                    if (evidence.status === 'limited') {
+                        await crossCheck.getByText('Constructive · 2/3', { exact: true }).waitFor();
+                        assert.equal(await crossCheck.getByText('Supportive', { exact: true }).count(), 2);
+                    } else await crossCheck.getByText('Confirms strength · 2/3', { exact: true }).waitFor();
                 }
                 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
             });

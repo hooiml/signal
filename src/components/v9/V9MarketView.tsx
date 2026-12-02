@@ -113,19 +113,19 @@ export function V9MarketView({
             />
         )}
         renderSecondaryRail={() => <V9FearGreedCard />}
-        renderBelowTopStage={({ signal: stageSignal, onOpenContext }) => (
+        renderBelowTopStage={({ assessmentScore, onOpenContext }) => (
             <V9CrossMarketStrip
                 market={market}
-                signalScore={stageSignal.composite_score}
+                assessmentScore={assessmentScore}
                 internals={currentInternals}
                 internalsLoading={internalsLoading}
                 onOpenContext={onOpenContext}
             />
         )}
-        renderContextExtra={() => (
+        renderContextExtra={assessmentScore => (
             <V9MarketInternalsGrid
                 market={market}
-                signalScore={signal?.composite_score ?? null}
+                signalScore={assessmentScore}
                 internals={currentInternals}
                 loading={internalsLoading}
             />

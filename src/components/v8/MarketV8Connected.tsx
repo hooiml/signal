@@ -105,11 +105,11 @@ type EmbeddedMarket = {
         readonly onReviewEvidence: () => void;
     }) => ReactNode;
     renderBelowTopStage?: (args: {
-        readonly signal: MarketSignal;
+        readonly assessmentScore: number | null;
         readonly onOpenContext: () => void;
     }) => ReactNode;
     renderSecondaryRail?: () => ReactNode;
-    renderContextExtra?: () => ReactNode;
+    renderContextExtra?: (assessmentScore: number | null) => ReactNode;
 };
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Data could not be loaded.';
 const tierClasses: Record<MarketSignal['tier'], string> = {
@@ -536,7 +536,9 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
     const assessmentReference = snapshotDate ?? receivedAt ?? '';
     const referenceLabel = snapshotDay ? fullDate(snapshotDay) : !snapshotDate && marketEvidenceDay(receivedAt) ? `Retrieved ${marketTimestampLabel(receivedAt)}` : 'Snapshot date unavailable';
     const currentCoverage = data ? marketEvidenceCoverage(data, assessmentReference) : null;
-    const currentAccountingVerified = data ? buildMarketBrief(data, assessmentReference).accountingVerified : false;
+    const currentBrief = data ? buildMarketBrief(data, assessmentReference) : null;
+    const currentAccountingVerified = currentBrief?.accountingVerified ?? false;
+    const assessmentScore = data && currentBrief && currentBrief.status !== 'unavailable' ? data.composite_score : null;
     const previewCoverage = !preview || recalculated ? null : snapshotDay && preview.date === snapshotDay && preview.origin === 'observed' && currentAccountingVerified && currentCoverage?.observedPct !== null && currentCoverage?.observedPct !== undefined
         ? `Scored weight ${currentCoverage.observedPct.toFixed(1)}% (${currentCoverage.scoredCount}/${currentCoverage.configuredCount}) · ${currentCoverage.verifiedPartition ? 'Freshness partition verified' : 'Fresh/stale split not fully verifiable'}`
         : 'Historical source-weight percentage unavailable for this point.';
@@ -717,7 +719,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                 {tab === 'Today' ? embedded?.todayPanel : data && (
                     tab === 'History' ? <ConnectedHistory signal={data} state={historyState} setState={setHistoryState} />
                         : tab === 'Alerts' ? <MarketAlertsV6 signal={data} enableSocial={social} theme={embedded?.isDark ? 'dark' : 'light'} />
-                            : <ConnectedPanels advanced={advanced} signal={tab === 'What changed' ? comparisonData ?? data : data} tab={tab} onSelect={openIndicator} scenario={scenario} setScenario={setScenario} explainSnapshotComparison={isEmbedded} contextExtra={isEmbedded ? embedded?.renderContextExtra?.() : undefined} freshnessReference={assessmentReference} showFreshnessClock={useV9TopStage} />
+                            : <ConnectedPanels advanced={advanced} signal={tab === 'What changed' ? comparisonData ?? data : data} tab={tab} onSelect={openIndicator} scenario={scenario} setScenario={setScenario} explainSnapshotComparison={isEmbedded} contextExtra={embedded?.renderContextExtra?.(assessmentScore)} freshnessReference={assessmentReference} showFreshnessClock={useV9TopStage} />
                 )}
             </V8Card>
         </MarketMobileSection>
@@ -812,7 +814,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                                 </div>
                                 {investigationSection && <div className={layout.v9InvestigationSlot}>{investigationSection}</div>}
                                 {embedded?.renderBelowTopStage?.({
-                                    signal: comparisonData ?? data,
+                                    assessmentScore,
                                     onOpenContext: () => openTab('Context'),
                                 })}
                                 <div className={layout.v9ExternalContext}>
