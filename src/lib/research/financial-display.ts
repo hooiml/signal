@@ -266,6 +266,8 @@ export function annualDilutedEpsGrowth(history: readonly ResearchFundamentalPeri
     if (!latest || !previous || latest.comparableAnnual === false
         || latest.shareBasis !== 'diluted average' || previous.shareBasis !== latest.shareBasis
         || latest.source !== previous.source || !latest.currency.trim() || latest.currency !== previous.currency
+        || (latest.source === 'SEC EDGAR' && ![latest, previous].every(row =>
+            row.netIncomePeriodStart && row.netIncomePeriodStart === row.secShare?.periodStart))
         || !isAnnualShareSpan(previous.reportingPeriod, latest.reportingPeriod)
         || !finite(latest.annualNetIncome) || !finite(previous.annualNetIncome)
         || !finite(latest.shares) || latest.shares <= 0 || !finite(previous.shares) || previous.shares <= 0) return null;

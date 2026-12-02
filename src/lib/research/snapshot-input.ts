@@ -142,6 +142,8 @@ const isFundamentalPeriod = (value: unknown): value is ResearchSnapshot['fundame
     && /^\d{4}-\d{2}-\d{2}$/.test(value.reportingPeriod)
     && (value.comparisonPeriod === undefined || value.comparisonPeriod === null || (typeof value.comparisonPeriod === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.comparisonPeriod)))
     && (value.comparableAnnual === undefined || typeof value.comparableAnnual === 'boolean')
+    && (value.netIncomePeriodStart === undefined || (value.source === 'SEC EDGAR' && value.annualNetIncome != null
+        && isReportingDate(value.netIncomePeriodStart) && isAnnualFactDuration(value.netIncomePeriodStart, value.reportingPeriod)))
     && (value.shareBasis === undefined || value.shareBasis === 'diluted average' || value.shareBasis === 'outstanding')
     && (value.secShare === undefined || (value.source === 'SEC EDGAR' && isSecShareCount(value.shares)
         && isSecShareProvenance(value.secShare) && value.secShare.basis === value.shareBasis

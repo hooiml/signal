@@ -324,6 +324,7 @@ export const parseSecCompanyFacts = (payload: unknown, sourceUrl?: string): SecF
     const sharesByPeriod = new Map(revenuePeriods.map(period => [period, annualShareFact(shares, period)]));
     const history = revenuePeriods.map((reportingPeriod, index): ResearchFundamentalPeriod => {
         const annualRevenue = periodValue(revenueByPeriod, reportingPeriod);
+        const netIncome = netIncomeByPeriod.get(reportingPeriod);
         const previousPeriod = revenuePeriods[index + 1] ?? null;
         const usdCash = cashFlows.cashByEnd.get(reportingPeriod)?.get('USD');
         const inputs = usdCash?.inputs ?? cashFlows.mismatchedStarts.get(reportingPeriod);
@@ -339,7 +340,8 @@ export const parseSecCompanyFacts = (payload: unknown, sourceUrl?: string): SecF
             revenueGrowthPercent: change(annualRevenue, previousPeriod ? periodValue(revenueByPeriod, previousPeriod) : null),
             grossMarginPercent: ratio(periodValue(grossProfitByPeriod, reportingPeriod), annualRevenue),
             operatingMarginPercent: ratio(periodValue(operatingIncomeByPeriod, reportingPeriod), annualRevenue),
-            annualNetIncome: periodValue(netIncomeByPeriod, reportingPeriod),
+            annualNetIncome: netIncome?.value ?? null,
+            ...(netIncome?.start && { netIncomePeriodStart: netIncome.start }),
             freeCashFlow: usdCash?.value ?? null,
             ...(inputs && { cashFlowInputs: inputs }),
             balanceSheet: annualBalance.evidence,
