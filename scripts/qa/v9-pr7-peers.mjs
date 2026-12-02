@@ -13,6 +13,23 @@ const classifications = {
     AAPL: ['Technology', 'Devices'], MSFT: ['technology', 'devices'], NVDA: ['Technology', 'Chips'],
 };
 
+// Exercise the real SEC adapter, including the DEI namespace and independently
+// dated balance-sheet observations, through the rendered Research surfaces.
+function balanceFacts(matched) {
+    const instant = (end, val) => ({ end, val, filed: '2026-02-20', form: '10-K', accn: '0000000000-26-000001' });
+    const annual = val => ({ start: '2025-01-01', end: '2025-12-31', val, filed: '2026-02-20', form: '10-K', fp: 'FY', accn: '0000000000-26-000001' });
+    const usd = (...entries) => ({ units: { USD: entries } });
+    return { facts: {
+        'us-gaap': {
+            Revenues: usd(annual(1000)), NetIncomeLoss: usd(annual(500)),
+            CashAndCashEquivalentsAtCarryingValue: usd(instant('2025-12-31', 100)),
+            LongTermDebtCurrent: usd(instant(matched ? '2025-12-31' : '2025-09-30', 30)),
+            LongTermDebtNoncurrent: usd(instant(matched ? '2025-12-31' : '2025-09-30', 50)),
+        },
+        dei: { EntityCommonStockSharesOutstanding: { units: { shares: [instant('2026-02-01', 10)] } } },
+    } };
+}
+
 function snapshotFor(symbol, market) {
     const data = structuredClone(researchSnapshotFixture.data);
     const currency = market === 'MY' ? 'MYR' : 'USD';
@@ -24,12 +41,20 @@ function snapshotFor(symbol, market) {
     };
     const { annual, history, annualCurrencyMismatches } = annualHistoryFixture(symbol, market);
     Object.assign(data.fundamentals, annual, { history, ...(annualCurrencyMismatches ? { annualCurrencyMismatches } : {}) });
+    if (annual.source === 'Yahoo Finance') {
+        const balance = { reportingPeriods: [annual.reportingPeriod], currency };
+        data.fundamentals.metricProvenance = { cash: balance, debt: balance,
+            shares: { reportingPeriods: [], currency: null }, shareChange: { reportingPeriods: [], currency: null } };
+    }
     Object.assign(data.valuation, { priceEarnings: market === 'MY' ? null : 25, priceSales: 2, reportingPeriod: annual.reportingPeriod });
     return data;
 }
 
 export async function checkPeers({ page, base, records, output, width }) {
-    const { parseSecCompanyFacts } = researchReadFixture().load('src/lib/research/sec-edgar.ts');
+    const fixture = researchReadFixture();
+    const { parseSecCompanyFacts } = fixture.load('src/lib/research/sec-edgar.ts');
+    const { calculateValuation, selectSecValuationShares } = fixture.load('src/lib/research/valuation.ts');
+    const { alignedBalanceSheet } = fixture.load('src/lib/research/balance-sheet.ts');
     const cashPeriods = currency => parseSecCompanyFacts(annualCashFlowFacts(currency), 'https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json');
     const extras = ['AA', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8'].map(symbol => ({ ...records[0], symbol, companyName: `Other fixture ${symbol}` }));
     const searches = [], symbolReads = [], chartReads = [];
@@ -44,6 +69,8 @@ export async function checkPeers({ page, base, records, output, width }) {
         const market = url.searchParams.get('market');
         const symbol = url.pathname.split('/').at(-1);
         const ok = data => route.fulfill({ json: { success: true, data } });
+        if (url.pathname.startsWith('/api/research/valuation-plan/')) return ok(null);
+        if (url.pathname.startsWith('/api/research/valuation-history/')) return ok({ symbol, market, observations: [], capabilities: {}, warnings: [] });
         if (url.pathname === '/api/research/watchlist' && request.method() === 'GET') return ok([...records, ...extras]);
         if (url.pathname === '/api/research/search') {
             const candidate = url.searchParams.get('q');
@@ -62,6 +89,22 @@ export async function checkPeers({ page, base, records, output, width }) {
             }
             const snapshot = snapshotFor(symbol, market);
             if (symbol === 'P5' || symbol === 'P4') snapshot.fundamentals = cashPeriods(symbol === 'P5' ? 'USD' : 'EUR');
+            if (symbol === 'P2' || symbol === 'P3') {
+                const fundamentals = parseSecCompanyFacts(balanceFacts(symbol === 'P2'), 'https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json');
+                const selected = selectSecValuationShares(fundamentals, {
+                    observedAt: snapshot.quote.observedAt, splitDates: [],
+                    splitCoverage: { startDate: '2025-09-15', endDate: snapshot.quote.observedAt.slice(0, 10) },
+                });
+                snapshot.fundamentals = fundamentals;
+                Object.assign(snapshot.valuation, calculateValuation({ price: 200, shares: selected.count,
+                    annualRevenue: fundamentals.annualRevenue, annualNetIncome: fundamentals.annualNetIncome,
+                    freeCashFlow: fundamentals.freeCashFlow, netCash: alignedBalanceSheet(fundamentals)?.netCash ?? null }), {
+                    shareCount: selected.count, shareDate: selected.provenance?.reportingDate ?? null,
+                    shareSource: selected.provenance?.source ?? null,
+                    shareBasis: selected.provenance ? 'SEC outstanding shares' : null,
+                    secShare: selected.provenance ?? undefined, reportingPeriod: fundamentals.reportingPeriod,
+                });
+            }
             if (symbol === '1155' && mismatch) snapshot.market = 'US';
             return ok(snapshot);
         }
@@ -168,7 +211,7 @@ export async function checkPeers({ page, base, records, output, width }) {
     mismatch = false;
     await compare.getByRole('button', { name: 'Retry' }).click();
     await table.getByRole('cell', { name: 'MYR 40.00', exact: true }).waitFor();
-    for (const literal of ['USD 20', 'MYR -20', '22%', '0%', '25.00×']) {
+    for (const literal of ['USD 20 · 2025-09-27', 'MYR -20 · 2025-06-30', '22%', '0%', '25.00×']) {
         await table.getByRole('cell', { name: literal, exact: true }).first().waitFor();
     }
     const pe = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Price / earnings', exact: true }) });
@@ -287,4 +330,51 @@ export async function checkPeers({ page, base, records, output, width }) {
     assert.deepEqual(await peers.locator('[aria-label="Selected peers"] b').allTextContents(), ['AA', 'MSFT', 'NVDA']);
     assert.equal(await peers.getByText(/^Same (industry|sector)$/).count(), 0);
     assert.equal(await peers.getByText('Raw fixture provider error').count(), 0);
+    // Mismatched SEC dates must remain visible while every derived net-cash
+    // surface withholds the value. A matching peer proves the positive path.
+    await page.goto(`${base}/v9?view=research&ticker=P3&market=US&tab=financials`, { waitUntil: 'domcontentloaded' });
+    const balanceGap = page.getByTestId('balance-sheet-gap');
+    await balanceGap.waitFor();
+    const gapText = await balanceGap.innerText();
+    assert.match(gapText, /Reporting dates differ/);
+    assert.match(gapText, /100/);
+    assert.match(gapText, /2025-12-31/);
+    assert.match(gapText, /80|30[\s\S]*50/);
+    assert.match(gapText, /2025-09-30/);
+    await captureFinancials(balanceGap, 'balance-gap');
+
+    await page.goto(`${base}/v9?view=research&ticker=P3&market=US&tab=overview`, { waitUntil: 'domcontentloaded' });
+    const annualCard = page.getByTestId('v9-annual-financials');
+    await annualCard.getByRole('button', { name: 'Cushion & Shares' }).click();
+    await annualCard.getByText(/Reporting dates differ/).waitFor();
+    assert.equal(await annualCard.getByText('Net cash: USD 20', { exact: true }).count(), 0);
+    await captureFinancials(annualCard, 'balance-overview');
+
+    await page.goto(`${base}/v9?view=research&ticker=P3&market=US&tab=compare`, { waitUntil: 'domcontentloaded' });
+    await second.selectOption('US:P2');
+    await table.getByRole('columnheader', { name: 'P2 (US)' }).waitFor();
+    const netCash = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Net cash / (debt)', exact: true }) });
+    await netCash.getByText('USD 20 · 2025-12-31', { exact: true }).waitFor();
+    const netCells = await netCash.getByRole('cell').allInnerTexts();
+    assert.match(netCells[0], /Unavailable/);
+    assert.match(netCells[0], /Reporting dates differ/);
+    assert.match(netCells[1], /USD 20/);
+    const compareShares = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Shares used for valuation', exact: true }) });
+    assert.match((await compareShares.getByRole('cell').allInnerTexts())[1], /10[\s\S]*outstanding[\s\S]*2026-02-01/i);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await captureFinancials(table, 'balance-compare');
+
+    await page.goto(`${base}/v9?view=research&ticker=P2&market=US&tab=valuation`, { waitUntil: 'domcontentloaded' });
+    const valuation = page.getByRole('region', { name: 'Financials & valuation' });
+    const shareRow = valuation.locator('dl > div').filter({ hasText: 'Shares used for valuation' });
+    await shareRow.waitFor();
+    const shareText = await shareRow.innerText();
+    assert.match(shareText, /10/);
+    assert.match(shareText, /1 Feb 2026/);
+    assert.match(shareText, /outstanding/i);
+    assert.match(shareText, /SEC EDGAR/);
+    await valuation.getByText('SEC fact dei:EntityCommonStockSharesOutstanding · 10-K filed 2026-02-20 · 0000000000-26-000001', { exact: true }).waitFor();
+    await valuation.getByText('4×', { exact: true }).first().waitFor();
+    await captureFinancials(shareRow, 'valuation-shares');
+
 }

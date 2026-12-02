@@ -1,7 +1,29 @@
+import type { ResearchBalanceGap, SecShareProvenance } from './research-snapshot';
+
 export type DiscoveryRisk = 'low' | 'moderate' | 'high';
 export type DiscoveryCategory = 'quality compounder' | 'cyclical acceleration' | 'turnaround' | 'momentum only' | 'fundamentally unsupported' | 'unconfirmed';
 export type EarlyTrendStage = 'emerging' | 'confirmed' | 'extended' | 'not ready';
 export type ValuationGuardrail = 'attractive' | 'fair' | 'expensive' | 'extreme' | 'unavailable';
+
+export const discoveryQualityKeys = [
+    'revenueGrowthPercent', 'grossMarginPercent', 'operatingMarginPercent', 'freeCashFlow', 'debt', 'cash', 'shareChangePercent',
+] as const;
+export type DiscoveryQualityKey = (typeof discoveryQualityKeys)[number];
+
+export type DiscoveryQualityCheck = {
+    readonly key: DiscoveryQualityKey;
+    readonly reportingPeriods: readonly string[];
+    readonly currency?: string;
+} & (
+    | { readonly value: number; readonly missingReason: null }
+    | { readonly value: null; readonly missingReason: string }
+);
+
+export type DiscoveryQualityCoverage = {
+    readonly availableCount: number;
+    readonly checks: readonly DiscoveryQualityCheck[];
+    readonly balanceComparisonGap?: ResearchBalanceGap;
+};
 
 export type DiscoveryCatalyst = {
     readonly date: string;
@@ -61,6 +83,7 @@ export type DiscoveryResult = DiscoveryCandidate & {
 
 export type QualityDiscoveryResult = DiscoveryResult & {
     readonly qualityScore: number | null;
+    readonly qualityCoverage?: DiscoveryQualityCoverage;
     readonly discoveryScore: number;
     readonly category: DiscoveryCategory;
     readonly qualityReasons: readonly string[];
@@ -74,6 +97,7 @@ export type QualityDiscoveryResult = DiscoveryResult & {
     readonly isNewToRankedList?: boolean;
     readonly earlyTrendStage: EarlyTrendStage;
     readonly valuation: {
+        readonly secShare?: SecShareProvenance;
         readonly guardrail: ValuationGuardrail;
         readonly priceEarnings: number | null;
         readonly priceSales: number | null;
@@ -133,6 +157,7 @@ export type DiscoveryScanComparison = {
 
 export type DiscoveryResponse = {
     readonly generatedAt: string;
+    readonly rankingVersion?: string;
     readonly universeSize: number;
     readonly scannedCount: number;
     readonly candidates: readonly QualityDiscoveryResult[];

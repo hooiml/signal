@@ -1,4 +1,6 @@
 import type { ResearchFundamentalPeriod, ResearchSnapshot } from '../types/research-snapshot';
+import { isAnnualShareSpan } from './metric-provenance';
+import { alignedBalanceSheet } from './balance-sheet';
 
 export type AnnualAmount = 'annualRevenue' | 'annualNetIncome' | 'freeCashFlow';
 export type AnnualMarginField = 'grossMarginPercent' | 'operatingMarginPercent';
@@ -10,7 +12,7 @@ export function financialPercentage(value: number | null | undefined): string {
 }
 
 export function compactShareCount(value: number | null | undefined): string {
-    if (!finite(value) || value <= 0) return 'Unavailable';
+    if (!finite(value) || value < 0) return 'Unavailable';
     const scale = value >= 1e9 ? 1e9 : value >= 1e6 ? 1e6 : 1;
     const suffix = scale === 1e9 ? ' billion' : scale === 1e6 ? ' million' : '';
     return `${(value / scale).toLocaleString('en-US', { maximumFractionDigits: 2 })}${suffix} shares`;
@@ -198,6 +200,7 @@ export function annualMarginSeries(
 }
 
 export type BalanceSheetCushion = {
+    readonly reportingPeriod: string;
     readonly currency: string;
     readonly cash: number;
     readonly debt: number;
@@ -208,25 +211,37 @@ export type BalanceSheetCushion = {
 };
 
 export function balanceSheetCushion(f: ResearchSnapshot['fundamentals'] | null | undefined): BalanceSheetCushion | null {
-    if (!f || !finite(f.cash) || !finite(f.debt) || f.cash < 0 || f.debt < 0) return null;
-    const currentPeriod = f.history.find(row => row.reportingPeriod === f.reportingPeriod);
-    const cashCurrency = f.metricProvenance?.cash.currency?.trim() || currentPeriod?.currency?.trim() || null;
-    const debtCurrency = f.metricProvenance?.debt.currency?.trim() || currentPeriod?.currency?.trim() || null;
-    if (!cashCurrency || !debtCurrency || cashCurrency !== debtCurrency) return null;
-    const netCash = f.cash - f.debt;
+    const balance = alignedBalanceSheet(f);
+    if (!balance) return null;
+    const { cash, debt, netCash } = balance;
     const posture: BalanceSheetCushion['posture'] = netCash > 0 ? 'net-cash' : netCash < 0 ? 'net-debt' : 'balanced';
-    const maxSide = Math.max(f.cash, f.debt, 0);
+    const maxSide = Math.max(Math.abs(cash), Math.abs(debt));
     const widthPercent = (amount: number): number =>
-        amount === 0 || maxSide === 0 ? 0 : Math.max(8, Math.round((amount / maxSide) * 100));
+        amount === 0 || maxSide === 0 ? 0 : Math.max(8, Math.round((Math.abs(amount) / maxSide) * 100));
     return {
-        currency: cashCurrency,
-        cash: f.cash,
-        debt: f.debt,
-        netCash,
+        ...balance,
         posture,
-        cashWidthPercent: widthPercent(f.cash),
-        debtWidthPercent: widthPercent(f.debt),
+        cashWidthPercent: widthPercent(cash),
+        debtWidthPercent: widthPercent(debt),
     };
+}
+
+export function balanceGapDetail(f: ResearchSnapshot['fundamentals'] | null | undefined): string {
+    const evidence = f?.balanceSheet;
+    const reason = evidence?.netCashGap;
+    const explanation = reason === 'date' ? 'Reporting dates differ.'
+        : reason === 'currency' ? 'Reported currencies differ.'
+        : reason === 'basis' ? 'The reported balances use incompatible filing or accounting bases.'
+        : reason === 'missing' ? 'A required balance was not reported.'
+        : 'Compatible balance-sheet inputs are unavailable.';
+    if (!evidence) return explanation;
+    const labels = { cash: evidence.cash?.concept === 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents'
+        ? 'Cash including restricted cash' : 'Cash', currentDebt: 'Current debt', noncurrentDebt: 'Noncurrent debt', reportedDebt: 'Reported debt' };
+    const inputs = (Object.keys(labels) as (keyof typeof labels)[]).flatMap(key => {
+        const fact = evidence[key];
+        return fact ? [`${labels[key]} ${fact.currency} ${fact.value.toLocaleString('en-US')} · ${fact.reportingPeriod}`] : [];
+    });
+    return [explanation, ...inputs].join(' ');
 }
 
 export type AnnualSharePoint = {
@@ -243,24 +258,46 @@ export type AnnualShareSeries = {
     readonly startPeriod: string;
     readonly endPeriod: string;
     readonly cumulativeChangePercent: number | null;
-    readonly posture: 'buyback' | 'dilution' | 'unchanged';
+    readonly posture: 'buyback' | 'dilution' | 'unchanged' | null;
 };
+
+export function annualDilutedEpsGrowth(history: readonly ResearchFundamentalPeriod[]): number | null {
+    const [latest, previous] = history;
+    if (!latest || !previous || latest.comparableAnnual === false
+        || latest.shareBasis !== 'diluted average' || previous.shareBasis !== latest.shareBasis
+        || latest.source !== previous.source || !latest.currency.trim() || latest.currency !== previous.currency
+        || (latest.source === 'SEC EDGAR' && ![latest, previous].every(row =>
+            row.netIncomePeriodStart && row.netIncomePeriodStart === row.secShare?.periodStart))
+        || !isAnnualShareSpan(previous.reportingPeriod, latest.reportingPeriod)
+        || !finite(latest.annualNetIncome) || !finite(previous.annualNetIncome)
+        || !finite(latest.shares) || latest.shares <= 0 || !finite(previous.shares) || previous.shares <= 0) return null;
+    const latestEps = latest.annualNetIncome / latest.shares;
+    const previousEps = previous.annualNetIncome / previous.shares;
+    const growth = ((latestEps - previousEps) / Math.abs(previousEps)) * 100;
+    return finite(growth) ? growth : null;
+}
 
 export function annualShareSeries(f: ResearchSnapshot['fundamentals'] | null | undefined): AnnualShareSeries | null {
     if (!f || !f.source) return null;
-    const comparable = f.history.filter(row => {
+    const shareBasis = (row: ResearchFundamentalPeriod) => row.shareBasis ?? (f.source === 'Yahoo Finance' ? 'diluted average' : 'outstanding');
+    const available = f.history.filter(row => {
         const parsed = Date.parse(row.reportingPeriod);
         return Number.isFinite(parsed)
             && row.source === f.source
             && row.comparableAnnual !== false
             && finite(row.shares)
-            && row.shares > 0;
-    });
-    const uniquePeriods = new Set(comparable.map(row => row.reportingPeriod));
-    if (uniquePeriods.size !== comparable.length || comparable.length < 2) return null;
-    const sorted = [...comparable].sort((a, b) => Date.parse(a.reportingPeriod) - Date.parse(b.reportingPeriod));
+            && row.shares >= 0;
+    }).sort((a, b) => Date.parse(a.reportingPeriod) - Date.parse(b.reportingPeriod));
+    const latest = available.at(-1);
+    if (!latest || new Set(available.map(row => row.reportingPeriod)).size !== available.length) return null;
+    const basis = shareBasis(latest);
+    const sorted = available.filter(row => shareBasis(row) === basis);
+    if (sorted.length < 2) return null;
     for (let index = 1; index < sorted.length; index += 1) {
-        const days = (Date.parse(sorted[index].reportingPeriod) - Date.parse(sorted[index - 1].reportingPeriod)) / 86400000;
+        const current = sorted[index];
+        const prior = sorted[index - 1];
+        if ((current.secShare || prior.secShare) && !isAnnualShareSpan(prior.reportingPeriod, current.reportingPeriod)) return null;
+        const days = (Date.parse(current.reportingPeriod) - Date.parse(prior.reportingPeriod)) / 86400000;
         if (days < 330 || days > 400) return null;
     }
     const maxShares = Math.max(...sorted.map(row => row.shares!), 1);
@@ -270,8 +307,8 @@ export function annualShareSeries(f: ResearchSnapshot['fundamentals'] | null | u
         const derivedChange = priorShares !== null && priorShares > 0
             ? Number((((shares - priorShares) / priorShares) * 100).toFixed(2))
             : null;
-        const shareChangePercent = finite(row.shareChangePercent) ? row.shareChangePercent : derivedChange;
-        const heightPercent = Math.max(18, Math.round((shares / maxShares) * 100));
+        const shareChangePercent = row.secShare || finite(row.shareChangePercent) ? row.shareChangePercent : derivedChange;
+        const heightPercent = shares === 0 ? 0 : Math.max(18, Math.round((shares / maxShares) * 100));
         return {
             reportingPeriod: row.reportingPeriod,
             shares,
@@ -284,12 +321,11 @@ export function annualShareSeries(f: ResearchSnapshot['fundamentals'] | null | u
     const cumulativeChangePercent = firstShares > 0
         ? Number((((lastShares - firstShares) / firstShares) * 100).toFixed(2))
         : null;
-    const posture: AnnualShareSeries['posture'] = cumulativeChangePercent === null || cumulativeChangePercent === 0
-        ? 'unchanged'
+    const posture: AnnualShareSeries['posture'] = cumulativeChangePercent === null ? null : cumulativeChangePercent === 0 ? 'unchanged'
         : cumulativeChangePercent < 0 ? 'buyback' : 'dilution';
     return {
         source: f.source,
-        shareBasisLabel: f.source === 'Yahoo Finance' ? 'Annual diluted average shares' : 'Shares outstanding',
+        shareBasisLabel: basis === 'diluted average' ? 'Annual diluted average shares' : 'Shares outstanding',
         points,
         startPeriod: points[0].reportingPeriod,
         endPeriod: points[points.length - 1].reportingPeriod,

@@ -6,7 +6,8 @@ import { fetchYahooResearch } from './yahoo-research';
 import { fetchYahooFundamentalHistory } from './yahoo-fundamentals';
 import type { DatedOrdinaryShares } from './yahoo-fundamentals';
 import { getSecurityClassification } from './security-classification';
-import { calculateValuation } from './valuation';
+import { calculateValuation, selectSecValuationShares } from './valuation';
+import { alignedBalanceSheet } from './balance-sheet';
 
 const emptyFundamentals: ResearchSnapshot['fundamentals'] = {
     revenueGrowthPercent: null, grossMarginPercent: null, operatingMarginPercent: null,
@@ -99,26 +100,29 @@ export const getResearchSnapshot = async (
     if (market === 'MY' && yahooData && yahooData.currency !== 'MYR') warnings.push('Yahoo quote currency is unavailable or not MYR; valuation ratios using MYR fundamentals are withheld.');
     if (market === 'MY' && !ordinaryShares && !yahooData?.sharesOutstanding) warnings.push('Compatible outstanding shares are unavailable. Market capitalization, P/E, P/S and free-cash-flow yield are withheld; annual diluted average shares are not substituted.');
     if (ordinaryShares) warnings.push('Valuation uses the latest reported ordinary-share count; corporate actions since its reporting date are unverified.');
+    const secShares = market === 'US' ? selectSecValuationShares(fundamentals, yahooData) : null;
+    if (secShares?.gap === 'split') warnings.push('A chart split occurred between the SEC share reporting date and the quote. Share-based valuation measures are unavailable.');
+    if (secShares?.gap === 'quote-before-share') warnings.push('The latest quote predates the SEC filing that reports the share count. Share-based valuation measures are unavailable.');
+    if (secShares?.gap === 'quote-date-unavailable') warnings.push('The quote observation date is unavailable. Share-based valuation measures require a dated quote.');
+    if (secShares?.gap === 'split-coverage-unavailable') warnings.push('Yahoo split coverage does not span the SEC share reporting date through the current quote. Share-based valuation measures are unavailable.');
+    if (secShares?.gap === 'unverified' && fundamentals.source === 'SEC EDGAR') warnings.push('SEC Company Facts did not supply an unambiguous outstanding share count with filing provenance.');
+    const annualCurrencyAligned = market === 'US' ? yahooData?.currency === 'USD' : yahooData?.currency === 'MYR';
+    if (market === 'US' && yahooData && !annualCurrencyAligned) warnings.push('Valuation ratios for USD annual SEC amounts require a USD quote.');
     const benchmarkData = symbol === 'VOO'
         ? yahooData
         : benchmark.status === 'fulfilled' ? benchmark.value : null;
-    const valuationShares = market === 'MY' ? ordinaryShares?.count ?? yahooData?.sharesOutstanding ?? null : fundamentals.shares;
-    const valuationShareDate = market === 'MY'
-        ? ordinaryShares?.date ?? null
-        : fundamentals.metricProvenance?.shares.reportingPeriods.length === 1
-            ? fundamentals.metricProvenance.shares.reportingPeriods[0] ?? null
-            : null;
+    const valuationShares = market === 'MY' ? ordinaryShares?.count ?? yahooData?.sharesOutstanding ?? null : secShares?.count ?? null;
+    const valuationShareDate = market === 'MY' ? ordinaryShares?.date ?? null : secShares?.provenance?.reportingDate ?? null;
     const valuationShareSource = market === 'MY'
         ? ordinaryShares || yahooData?.sharesOutstanding ? 'Yahoo Finance' : null
-        : valuationShares === null ? null : 'SEC EDGAR';
+        : secShares?.provenance?.source ?? null;
     const valuation = calculateValuation({
         price: market === 'MY' && yahooData?.currency !== 'MYR' ? null : yahooData?.price ?? null,
         shares: valuationShares,
-        annualRevenue: fundamentals.annualRevenue,
-        annualNetIncome: fundamentals.annualNetIncome,
-        freeCashFlow: fundamentals.freeCashFlow,
-        debt: fundamentals.debt,
-        cash: fundamentals.cash,
+        annualRevenue: annualCurrencyAligned ? fundamentals.annualRevenue : null,
+        annualNetIncome: annualCurrencyAligned ? fundamentals.annualNetIncome : null,
+        freeCashFlow: annualCurrencyAligned ? fundamentals.freeCashFlow : null,
+        netCash: alignedBalanceSheet(fundamentals)?.netCash ?? null,
     });
     const snapshot: ResearchSnapshot = {
         symbol,
@@ -138,6 +142,7 @@ export const getResearchSnapshot = async (
         fundamentals,
         valuation: {
             ...valuation,
+            ...(secShares?.provenance && { secShare: secShares.provenance }),
             shareCount: valuationShares,
             shareDate: valuationShareDate,
             shareSource: valuationShareSource,

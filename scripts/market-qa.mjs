@@ -395,7 +395,7 @@ const discoveryCandidateFixture = (overrides) => ({
 });
 
 const buildDiscoveryFixture = () => ({ success: true, data: {
-    generatedAt: '2026-07-17T08:00:00.000Z', universeSize: 40, scannedCount: 40,
+    generatedAt: '2026-07-17T08:00:00.000Z', rankingVersion: '2', universeSize: 40, scannedCount: 40,
     candidates: [
         discoveryCandidateFixture({}),
         discoveryCandidateFixture({ symbol: 'AMD', name: 'Advanced Micro Devices', price: 180, discoveryScore: 82, risk: 'low', riskScore: 8, valuation: { guardrail: 'fair', priceEarnings: 25, priceSales: 8, freeCashFlowYieldPercent: 3.2 }, catalyst: null }),
@@ -913,6 +913,7 @@ const main = async () => {
                     await page.evaluate(() => localStorage.setItem('signal-discovery-visit-v1', JSON.stringify({
                         version: 1,
                         capturedAt: '2026-07-16T08:00:00.000Z',
+                        rankingVersion: '2',
                         candidates: [{ symbol: 'MSFT', rank: 5, score: 70, risk: 'low', valuation: 'fair', catalystDate: null }],
                     })));
                     await page.goto(new URL('/research?workspace=discovery', baseUrl).toString(), { waitUntil: 'domcontentloaded', timeout: timeoutMs });

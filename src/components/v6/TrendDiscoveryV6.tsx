@@ -196,8 +196,8 @@ export const TrendDiscoveryV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
     }, []);
 
     useEffect(() => {
-        if (!data || previousVisit === undefined) return;
-        const current = buildDiscoveryVisitSnapshot(data.candidates, data.contenders, data.generatedAt);
+        if (!data?.rankingVersion || previousVisit === undefined) return;
+        const current = buildDiscoveryVisitSnapshot(data.candidates, data.contenders, data.generatedAt, data.rankingVersion);
         setVisitChanges(compareDiscoveryVisits(previousVisit, current));
         try {
             localStorage.setItem(DISCOVERY_VISIT_STORAGE_KEY, JSON.stringify(current));
@@ -226,6 +226,7 @@ export const TrendDiscoveryV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
 
     if (error) return <section className={'min-h-72 flex-1 p-4 text-sm ' + styles.risk}>{error}</section>;
     if (!data) return <section className={'min-h-72 flex-1 p-4 text-sm ' + styles.textMuted}>Scanning liquid trend candidates...</section>;
+    const comparableVisit = previousVisit?.rankingVersion === data.rankingVersion ? previousVisit ?? null : null;
     const allCandidates = [...data.candidates, ...data.contenders, ...data.emergingCandidates];
     const sectors = [...new Set(allCandidates.map((candidate) => candidate.sector))].sort();
     const defaultRanked = [...data.candidates, ...data.contenders];
@@ -275,7 +276,7 @@ export const TrendDiscoveryV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
                 ))}
                 <span className={'ml-auto text-xs ' + styles.textMuted}>{data.historySnapshotCount} hourly snapshots</span>
             </div>
-            {previousVisit !== undefined ? <DiscoveryChangeFeedV6 previous={previousVisit} changes={visitChanges} theme={theme} /> : null}
+            {data.rankingVersion && previousVisit !== undefined ? <DiscoveryChangeFeedV6 previous={comparableVisit} changes={visitChanges} theme={theme} /> : null}
             <DiscoveryUniversePolicyV6
                 policy={universePolicy}
                 sectors={sectors}

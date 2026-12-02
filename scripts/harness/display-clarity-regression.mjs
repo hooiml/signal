@@ -1,12 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import ts from 'typescript';
-function load(file) {
- const compiledModule = {exports:{}};
- const code = ts.transpileModule(readFileSync(file,'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},fileName:file}).outputText;
- new Function('exports','module',code)(compiledModule.exports,compiledModule);
- return compiledModule.exports;
-}
+import { isolatedSnapshot } from './research-improvements-regression.mjs';
+const { load } = isolatedSnapshot();
 const {
  compactFinancialAmount:format,
  compactShareCount:formatShares,
@@ -103,7 +97,7 @@ assert.equal(planContext(plan,{price:0,currency:'USD'},bounds),null,'Non-positiv
 // Profitability margin comparisons, balance-sheet cushion and share dilution series contracts
 assert.equal(formatShares(15230000000),'15.23 billion shares');
 assert.equal(formatShares(115000000),'115 million shares');
-assert.equal(formatShares(0),'Unavailable');
+assert.equal(formatShares(0),'0 shares');
 assert.equal(formatShares(-10),'Unavailable');
 const qualityFundamentals = {
  source:'SEC EDGAR',
@@ -133,14 +127,16 @@ assert.equal(gmComp.deltaPercentagePoints,2.1);
 const gmTrend = marginSeries(qualityFundamentals,'grossMarginPercent');
 assert.ok(gmTrend);
 assert.deepEqual(gmTrend.points.map(p=>p.reportingPeriod),['2023-12-31','2024-12-31','2025-12-31']);
-const bsCushion = cushion(qualityFundamentals);
+assert.equal(cushion(qualityFundamentals),null,'Legacy SEC dates alone cannot establish filing and component basis');
+const yahooBalance = {...qualityFundamentals,source:'Yahoo Finance'};
+const bsCushion = cushion(yahooBalance);
 assert.ok(bsCushion);
 assert.equal(bsCushion.posture,'net-debt');
 assert.equal(bsCushion.netCash,-35000000000);
 assert.equal(bsCushion.cashWidthPercent,65);
 assert.equal(bsCushion.debtWidthPercent,100);
 assert.equal(
- cushion({...qualityFundamentals,metricProvenance:{...qualityFundamentals.metricProvenance,debt:{reportingPeriods:['2025-12-31'],currency:'MYR'}}}),
+ cushion({...yahooBalance,metricProvenance:{...qualityFundamentals.metricProvenance,debt:{reportingPeriods:['2025-12-31'],currency:'MYR'}}}),
  null,
  'Cross-currency cash vs debt comparison must be withheld',
 );

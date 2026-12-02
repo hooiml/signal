@@ -2,7 +2,8 @@ import type { ResearchWatchlistItem } from '@/components/research/ResearchDashbo
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { PortfolioQuote } from '@/lib/portfolio/holding-quote';
 import { formatResearchPrice, researchPriceCurrency } from '@/lib/research/price-format';
-import { financialPeriodLabel, netCashCurrency, researchMetricPeriodLabel } from '@/lib/research/metric-provenance';
+import { financialPeriodLabel, researchMetricPeriodLabel } from '@/lib/research/metric-provenance';
+import { alignedBalanceSheet } from '@/lib/research/balance-sheet';
 export { parseResearchSnapshotResponse } from '@/lib/research/snapshot-input';
 
 const number = (value: number | null, suffix = '') => value === null ? 'Unavailable' : `${value.toLocaleString('en-US', { maximumFractionDigits: 2 })}${suffix}`;
@@ -12,6 +13,7 @@ export const applyResearchSnapshotV6 = (item: ResearchWatchlistItem, snapshot: R
     const fundamentals = snapshot.fundamentals;
     const currency = fundamentals.history.find(period => period.reportingPeriod === fundamentals.reportingPeriod)?.currency;
     const annualPeriod = financialPeriodLabel(fundamentals.reportingPeriod);
+    const balance = alignedBalanceSheet(fundamentals);
     return ({
     ...item,
     name: snapshot.quote.name ?? item.name,
@@ -35,7 +37,7 @@ export const applyResearchSnapshotV6 = (item: ResearchWatchlistItem, snapshot: R
         dividendYield: 'Unavailable',
         fiveYearRange: 'Unavailable',
         peerNote: snapshot.valuation.source
-            ? `${snapshot.valuation.source}; ${annualPeriod}. Current-price ratios combine the returned quote with annual financials. Net cash ${money(snapshot.valuation.netCash, netCashCurrency(fundamentals))}; cash: ${researchMetricPeriodLabel(fundamentals, 'cash')}; debt: ${researchMetricPeriodLabel(fundamentals, 'debt')}.`
+            ? `${snapshot.valuation.source}; ${annualPeriod}. Current-price ratios combine the returned quote with annual financials. Net cash ${money(balance?.netCash ?? null, balance?.currency)}; cash: ${researchMetricPeriodLabel(fundamentals, 'cash')}; debt: ${researchMetricPeriodLabel(fundamentals, 'debt')}.`
             : 'Valuation inputs unavailable from free sources.',
     },
     event: {

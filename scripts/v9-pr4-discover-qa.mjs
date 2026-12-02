@@ -80,6 +80,9 @@ const makeDiscoveryRow = (overrides) => ({
         priceEarnings: 31.2,
         priceSales: 10.4,
         freeCashFlowYieldPercent: 2.8,
+        secShare: { namespace: 'dei', concept: 'EntityCommonStockSharesOutstanding', basis: 'outstanding',
+            source: 'SEC EDGAR', unit: 'shares', reportingDate: '2026-02-01', filedDate: '2026-02-20',
+            form: '10-K', accession: '0000000000-26-000001' },
     },
     catalyst: {
         date: dayOffset(4),
@@ -447,7 +450,7 @@ async function runCheck(name, fn) {
     }
 }
 
-async function setupContext({ width, height = 900, theme, owner = false, seedGuest = true, seedDividends = true, blockPickerPresetWrite = false, corruptPickerPresets = false, dual = false, noScanBaseline = false, partialScan = false, unknownMembership = false, incompleteList = false, sparseHistory = false, partialEvidence = false, ownerSaveFailsOnce = false }) {
+async function setupContext({ width, height = 900, theme, owner = false, seedGuest = true, seedDividends = true, blockPickerPresetWrite = false, corruptPickerPresets = false, dual = false, noScanBaseline = false, partialScan = false, unknownMembership = false, incompleteList = false, sparseHistory = false, partialEvidence = false, qualityCases = false, ownerSaveFailsOnce = false }) {
     const context = await browser.newContext({
         viewport: { width, height },
         colorScheme: theme,
@@ -508,6 +511,38 @@ async function setupContext({ width, height = 900, theme, owner = false, seedGue
         if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: owner ? (dual ? dualRecords : [aaplRecord, maybankRecord]) : [], archivedSymbols: [] } });
         if (url.pathname === '/api/research/discovery') {
             const fixture = structuredClone(discoveryFixture);
+            if (qualityCases) {
+                const keys = ['revenueGrowthPercent', 'grossMarginPercent', 'operatingMarginPercent', 'freeCashFlow', 'debt', 'cash', 'shareChangePercent'];
+                const cases = [
+                    { symbol: 'AAPL', values: [null, null, null, null, null, null, null], score: null, category: 'unconfirmed' },
+                    { symbol: 'LLY', values: [12, null, null, 100, null, null, null], score: 38, category: 'momentum only' },
+                    { symbol: 'NVDA', values: [null, null, 0, null, null, null, null], score: 0, category: 'momentum only' },
+                    { symbol: 'CAT', values: [12, 35, -2, 100, 50, 100, 0], score: 58, category: 'turnaround', balanceComparisonGap: 'currency' },
+                    { symbol: 'COST', values: [20, 55, 25, 100, 50, 100, 0], score: 100, category: 'quality compounder' },
+                ];
+                const rows = cases.map((item, index) => makeDiscoveryRow({
+                    symbol: item.symbol, name: item.symbol, trendScore: 80, qualityScore: item.score,
+                    discoveryScore: Math.round(52 + (item.score ?? 0) * 0.35), category: item.category,
+                    qualityCoverage: {
+                        availableCount: item.values.filter(value => value !== null).length,
+                        ...(item.balanceComparisonGap && { balanceComparisonGap: item.balanceComparisonGap }),
+                        checks: keys.map((key, i) => {
+                            const value = item.values[i];
+                            const currency = key === 'cash' || (key === 'debt' && item.symbol === 'COST') ? 'EUR'
+                                : key === 'debt' || key === 'freeCashFlow' ? 'USD' : null;
+                            return {
+                                key, value, reportingPeriods: value === null ? [] : ['2025-12-31'],
+                                missingReason: value === null ? `${key} unavailable in fixture` : null,
+                                ...(value !== null && currency && { currency }),
+                            };
+                        }),
+                    },
+                    earlyTrendStage: index < 3 ? 'emerging' : 'confirmed',
+                }));
+                fixture.data.candidates = rows;
+                fixture.data.emergingCandidates = structuredClone(rows);
+                fixture.data.contenders = [];
+            }
             if (sparseHistory) fixture.data.rankHistory = [];
             if (partialEvidence) {
                 for (const row of [...fixture.data.candidates, ...fixture.data.emergingCandidates]) {
@@ -699,6 +734,7 @@ try {
         await browser.close();
         process.exit(0);
     }
+    if (!process.argv.includes('--quality-only')) {
     await runCheck('V9-E39 dated history and V9-E30 partial evidence on both lists', async () => {
         const ctx = await setupContext({ width: 1280, theme: 'light', partialEvidence: true });
         try {
@@ -843,6 +879,7 @@ try {
             await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'Hide saved' }).click();
             assert.equal(await row('AAPL').count(), 0);
             await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
+            await page.getByTestId('research-early-trends').waitFor();
             const earlyChanges = page.getByTestId('discovery-scan-changes');
             await earlyChanges.locator('summary').click();
             await earlyChanges.getByRole('row').filter({ hasText: 'LLY' }).getByText('Entered', { exact: true }).waitFor();
@@ -1169,6 +1206,74 @@ try {
     });
     await intermediate.context.close();
 
+    }
+    // PR-32: each coverage state remains distinguishable on every Discover surface.
+    for (const width of [1280, 768, 375]) {
+        const ctx = await setupContext({ width, theme: 'light', qualityCases: true });
+        await runCheck(`PR-32 quality coverage on both lists at ${width}px`, async () => {
+            const { page } = ctx;
+            const cases = [
+                ['AAPL', 0, 'unconfirmed', null, 52], ['LLY', 2, 'momentum only', 38, 65],
+                ['NVDA', 1, 'momentum only', 0, 52], ['CAT', 7, 'turnaround', 58, 72],
+                ['COST', 7, 'quality compounder', 100, 87],
+            ];
+            await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+            for (const [tab, listId] of [['Trending', 'research-trending'], ['Early trends', 'research-early-trends']]) {
+                await page.getByRole('tab', { name: tab, exact: true }).click();
+                const list = page.getByTestId(listId);
+                await list.waitFor();
+                for (const [symbol, count, category, score, total] of cases) {
+                    const peek = list.getByTestId(`discover-peek-${symbol}`);
+                    const row = peek.locator('xpath=ancestor::li[1]');
+                    assert.match(await row.innerText(), new RegExp(`${count}/7 checks`), `${tab} ${symbol} list coverage`);
+                    assert.match(await row.innerText(), new RegExp(`\\b${total}\\b`), `${tab} ${symbol} discovery score`);
+                    assert.match(await row.innerText(), new RegExp(`Quality\\s*${score ?? '—'}`), `${tab} ${symbol} quality score`);
+                    await peek.click();
+                    const drawer = page.getByTestId('discover-quick-peek-drawer');
+                    await drawer.waitFor();
+                    assert.match(await drawer.innerText(), new RegExp(category, 'i'));
+                    assert.match(await drawer.innerText(), new RegExp(`Quality score\\s*${score ?? 'Unavailable'}`, 'i'));
+                    await drawer.getByText(`${count}/7 checks available`, { exact: true }).click();
+                    const details = drawer.locator('details').filter({ hasText: `${count}/7 checks available` });
+                    assert.match(await details.innerText(), count === 0 ? /revenueGrowthPercent unavailable in fixture/ : /2025-12-31/);
+                    if (symbol === 'LLY') assert.match(await details.innerText(), /operatingMarginPercent unavailable in fixture/);
+                    if (symbol === 'NVDA') assert.match(await details.innerText(), /0/);
+                    if (symbol === 'CAT') assert.match(await details.innerText(), /Cash and debt use different currencies/);
+                    if (symbol === 'COST') assert.match(await details.innerText(), /EUR 50.*EUR 100/s);
+                    await assertNoOverflow(page, `quality-peek-${tab}-${symbol}-${width}`);
+                    if (symbol === 'NVDA') await page.screenshot({ path: `${output}/quality-peek-${tab}-${width}.png` });
+                    await page.keyboard.press('Escape');
+                }
+                await page.getByRole('button', { name: 'Compare candidates' }).click();
+                const dialog = page.getByRole('dialog');
+                for (const [symbol, count, category, score, total] of cases) {
+                    await dialog.getByLabel('First candidate').selectOption('AAPL');
+                    await dialog.getByLabel('Second candidate').selectOption(symbol === 'CAT' ? 'COST' : 'CAT');
+                    await dialog.getByLabel('First candidate').selectOption(symbol);
+                    const table = dialog.getByRole('table', { name: 'Candidate comparison' });
+                    const quality = table.getByRole('row', { name: /Quality score/ });
+                    const cell = quality.getByRole('cell').first();
+                    assert.match(await cell.innerText(), new RegExp(category, 'i'));
+                    assert.match(await cell.innerText(), new RegExp(`^${score ?? 'Unavailable'}\\b`, 'i'));
+                    assert.match(await table.getByRole('row', { name: /^Discovery score/ }).getByRole('cell').first().innerText(), new RegExp(`^${total}\\b`));
+                    if (symbol === 'AAPL') assert.match(await cell.innerText(), /Unavailable/i);
+                    if (symbol === 'NVDA') assert.match(await cell.innerText(), /\b0\b/);
+                    await cell.getByText(`${count}/7 checks available`, { exact: true }).click();
+                    assert.match(await cell.innerText(), count === 0 ? /revenueGrowthPercent unavailable in fixture/ : /2025-12-31/);
+                    if (symbol === 'LLY') assert.match(await cell.innerText(), /operatingMarginPercent unavailable in fixture/);
+                    if (symbol === 'NVDA') assert.match(await cell.innerText(), /0/);
+                    if (symbol === 'CAT') assert.match(await cell.innerText(), /Cash and debt use different currencies/);
+                    if (symbol === 'COST') assert.match(await cell.innerText(), /EUR 50.*EUR 100/s);
+                    if (symbol === 'NVDA') await page.screenshot({ path: `${output}/quality-comparison-${tab}-${width}.png` });
+                }
+                await assertNoOverflow(page, `quality-comparison-${tab}-${width}`);
+                await dialog.getByRole('button', { name: 'Return to scan' }).click();
+            }
+        });
+        await ctx.context.close();
+    }
+
+    if (!process.argv.includes('--quality-only')) {
     // 3. Responsive Matrix: 1280, 768, 375 in Light & Dark
     for (const [width, theme] of [
         [1280, 'light'],
@@ -1211,7 +1316,9 @@ try {
             await page.getByRole('tab', { name: 'Trending', exact: true }).click();
 
             await page.getByTestId('discover-peek-AAPL').click();
-            await page.getByTestId('discover-quick-peek-drawer').waitFor();
+            await page.getByTestId('discover-quick-peek-drawer').getByText(
+                'SEC outstanding shares reported 2026-02-01 · dei:EntityCommonStockSharesOutstanding', { exact: true },
+            ).waitFor();
             await assertNoOverflow(page, `quick-peek-${width}-${theme}`);
             await page.screenshot({ path: `${output}/quick-peek-${width}-${theme}.png` });
             await page.keyboard.press('Escape');
@@ -1229,6 +1336,7 @@ try {
         await ctx.context.close();
     }
 
+    }
     assert.equal(report.errors.length, 0, `Browser errors: ${report.errors.join(' | ')}`);
     assert.equal(report.failures.length, 0, `QA failures: ${report.failures.map(f => f.name).join(', ')}`);
     await writeFile(`${output}/summary.json`, JSON.stringify(report, null, 2));

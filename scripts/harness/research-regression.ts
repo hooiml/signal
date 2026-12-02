@@ -25,7 +25,7 @@ import { evaluateMarketAlert, getMarketAlertRulesForBriefing, parseMarketAlertRu
 import { scoreDiscoveryQuality } from '../../src/lib/research/discovery-quality';
 import { getConfiguredSecHeaders, parseSecCompanyFacts, parseSecTickerMapping } from '../../src/lib/research/sec-edgar';
 import { parseYahooDatedOrdinaryShares, parseYahooFundamentalTimeseries } from '../../src/lib/research/yahoo-fundamentals';
-import { calculateCohortPerformance, calculateHistorySignals } from '../../src/lib/research/discovery-history';
+import { calculateCohortPerformance, calculateHistorySignals, DISCOVERY_RANKING_VERSION } from '../../src/lib/research/discovery-history';
 import {
     addPickerRun,
     buildPickerCandidateBrief,
@@ -67,7 +67,7 @@ import { parseResearchInboxResponse } from '../../src/lib/research/inbox-input';
 import { inboxItemChange, inboxItemSignature, parseInboxState, snapshotInboxItems } from '../../src/lib/research/inbox-state';
 import { buildResearchHandoffHref, getMarketResearchEmphasis, parseMarketResearchHandoff, type MarketResearchHandoff } from '../../src/lib/market-research-handoff';
 import { buildResearchNotificationDigest, deliverResearchNotification, executeResearchNotificationDelivery, filterResearchNotificationItems, researchNotificationDigestKey, signResearchNotification, validateNotificationEndpoint } from '../../src/lib/research/notification-delivery';
-import { compareDiscoveryVisits, parseSavedDiscoveryViews, removeSavedDiscoveryView, upsertSavedDiscoveryView, type DiscoveryVisitSnapshot } from '../../src/lib/research/discovery-workspace';
+import { compareDiscoveryVisits, parseDiscoveryVisitSnapshot, parseSavedDiscoveryViews, removeSavedDiscoveryView, upsertSavedDiscoveryView, type DiscoveryVisitSnapshot } from '../../src/lib/research/discovery-workspace';
 import { calculatePositionPlanRisk, calculateSectorConcentration, positionPlanCurrencyIssue, positionPlanValueCount } from '../../src/lib/research/position-plan';
 import { buildResearchCalendar, filterResearchCalendarEvents, getResearchCalendar } from '../../src/lib/research/calendar';
 import { parseResearchCalendarInputs, parseResearchCalendarQuery } from '../../src/lib/research/calendar-input';
@@ -1584,11 +1584,11 @@ const runResearchNotificationTests = async () => {
 };
 
 const runDiscoveryWorkspaceTests = () => {
-    const previous: DiscoveryVisitSnapshot = { version: 1, capturedAt: '2026-07-16T08:00:00.000Z', candidates: [
+    const previous: DiscoveryVisitSnapshot = { version: 1, capturedAt: '2026-07-16T08:00:00.000Z', rankingVersion: DISCOVERY_RANKING_VERSION, candidates: [
         { symbol: 'MSFT', rank: 5, score: 70, risk: 'low', valuation: 'fair', catalystDate: null },
         { symbol: 'NVDA', rank: 1, score: 90, risk: 'low', valuation: 'expensive', catalystDate: null },
     ] };
-    const current: DiscoveryVisitSnapshot = { version: 1, capturedAt: '2026-07-17T08:00:00.000Z', candidates: [
+    const current: DiscoveryVisitSnapshot = { version: 1, capturedAt: '2026-07-17T08:00:00.000Z', rankingVersion: DISCOVERY_RANKING_VERSION, candidates: [
         { symbol: 'MSFT', rank: 1, score: 82, risk: 'moderate', valuation: 'expensive', catalystDate: '2026-07-28' },
         { symbol: 'AMD', rank: 2, score: 80, risk: 'low', valuation: 'fair', catalystDate: null },
     ] };
@@ -1597,6 +1597,12 @@ const runDiscoveryWorkspaceTests = () => {
     assertEqual(changes.some((change) => change.symbol === 'MSFT' && change.kind === 'rank'), true, 'Discovery visit detects material rank moves');
     assertEqual(changes.some((change) => change.symbol === 'MSFT' && change.kind === 'risk'), true, 'Discovery visit detects changed risk');
     assertEqual(changes.some((change) => change.symbol === 'MSFT' && change.kind === 'catalyst'), true, 'Discovery visit detects changed catalysts');
+    assertEqual(parseDiscoveryVisitSnapshot(previous)?.rankingVersion, DISCOVERY_RANKING_VERSION, 'Discovery visit preserves the ranking version');
+    assertEqual(compareDiscoveryVisits({ ...previous, rankingVersion: '1' }, current).length, 0, 'Discovery visit excludes snapshots with a different ranking version');
+    assertEqual(compareDiscoveryVisits({ ...previous, rankingVersion: '2' }, current).length, 0, 'Discovery visit excludes both pre-integration ranking variants');
+    const legacyVisit = parseDiscoveryVisitSnapshot({ ...previous, rankingVersion: undefined });
+    assertEqual(legacyVisit?.candidates.length, previous.candidates.length, 'legacy Discovery visits remain readable');
+    assertEqual(compareDiscoveryVisits(legacyVisit, current).length, 0, 'Discovery visit excludes snapshots with an unknown ranking version');
     const filters = { sector: 'Technology', risk: 'low' as const, stage: 'confirmed' as const, valuation: 'fair' as const };
     const saved = upsertSavedDiscoveryView([], 'Quality tech', filters);
     assertEqual(parseSavedDiscoveryViews(saved)[0]?.filters.sector, 'Technology', 'Discovery saved view preserves filters');
@@ -3290,22 +3296,22 @@ const runBenchmarkTests = () => {
 const runValuationTests = () => {
     const valuation = calculateValuation({
         price: 20, shares: 100, annualRevenue: 1000, annualNetIncome: 200,
-        freeCashFlow: 100, debt: 300, cash: 500,
+        freeCashFlow: 100, netCash: 200,
     });
     assertEqual(valuation.marketCap, 2000, 'market cap uses price and shares');
     assertEqual(valuation.priceEarnings, 10, 'P/E uses market cap and annual net income');
     assertEqual(valuation.priceSales, 2, 'price to sales uses annual revenue');
     assertEqual(valuation.freeCashFlowYieldPercent, 5, 'FCF yield uses market cap');
-    assertEqual(valuation.netCash, 200, 'net cash subtracts debt');
+    assertEqual(valuation.netCash, 200, 'valuation retains the verified net cash amount');
 
     const unavailable = calculateValuation({
         price: null, shares: null, annualRevenue: null, annualNetIncome: null,
-        freeCashFlow: null, debt: null, cash: null,
+        freeCashFlow: null, netCash: null,
     });
     assertEqual(unavailable.marketCap, null, 'missing valuation inputs remain unavailable');
     assertEqual(calculateValuation({
         price: 20, shares: 100, annualRevenue: 1000, annualNetIncome: -20,
-        freeCashFlow: 100, debt: 300, cash: 500,
+        freeCashFlow: 100, netCash: 200,
     }).priceEarnings, null, 'loss-making companies do not display a misleading negative P/E');
 };
 
@@ -3899,7 +3905,8 @@ const runDiscoveryQualityTests = () => {
         revenueGrowthPercent: 18, grossMarginPercent: 55, operatingMarginPercent: 24,
         freeCashFlow: 4_000_000_000, debt: 2_000_000_000, cash: 5_000_000_000, shareChangePercent: -1,
     }, 82);
-    assertEqual(compounder.score >= 75, true, 'profitable growing business earns high quality');
+    assertEqual(compounder.score, 100, 'all six funded quality rules retain their points');
+    assertEqual(compounder.coverage.availableCount, 7, 'cash and debt count as separate observations');
     assertEqual(compounder.category, 'quality compounder', 'strong trend and quality classify as compounder');
 
     const unsupported = scoreDiscoveryQuality({
@@ -3907,11 +3914,37 @@ const runDiscoveryQualityTests = () => {
         freeCashFlow: -500_000_000, debt: 3_000_000_000, cash: 100_000_000, shareChangePercent: 18,
     }, 90);
     assertEqual(unsupported.category, 'fundamentally unsupported', 'weak fundamentals reject momentum-only narrative');
-    assertEqual(unsupported.score < 25, true, 'weak fundamentals receive low quality score');
+    assertEqual(unsupported.score, 5, 'weak fundamentals receive only the observed gross-margin points');
     assertEqual(scoreDiscoveryQuality({
         revenueGrowthPercent: 250, grossMarginPercent: 45, operatingMarginPercent: 20,
         freeCashFlow: 2_000_000_000, debt: 2_000_000_000, cash: 3_000_000_000, shareChangePercent: 0,
     }, 85).category, 'cyclical acceleration', 'extraordinary comparisons do not masquerade as compounders');
+
+    const empty = parseSecCompanyFacts({ facts: { 'us-gaap': {} } });
+    const absent = scoreDiscoveryQuality(empty, 80);
+    assertEqual(absent.score, null, 'an empty successful SEC response has no quality score');
+    assertEqual(absent.category, 'unconfirmed', 'empty fundamentals remain unconfirmed');
+    assertEqual(absent.coverage.availableCount, 0, 'no observed inputs');
+    assertEqual(absent.coverage.checks.length, 7, 'all missing inputs disclosed');
+    assertEqual(absent.coverage.checks.every(check => check.value === null && check.missingReason && !check.reportingPeriods.length), true, 'missing checks have reasons and no invented periods');
+    const unavailable = scoreDiscoveryQuality(null, 80);
+    assertEqual(unavailable.coverage.checks.every(check => check.missingReason === 'SEC fundamentals unavailable.'), true, 'provider failure is distinct from missing reported metrics');
+    const cashOnly = scoreDiscoveryQuality({ ...empty, cash: 0 }, 80);
+    assertEqual(cashOnly.coverage.availableCount, 1, 'reported zero cash is observed');
+    assertEqual(cashOnly.score, null, 'cash alone cannot measure the balance rule');
+    const zero = scoreDiscoveryQuality({ ...empty, operatingMarginPercent: 0 }, 80);
+    assertEqual(zero.score, 0, 'an evaluated zero-point rule is measured zero');
+    assertEqual(zero.coverage.checks.find(check => check.key === 'operatingMarginPercent')?.value, 0, 'zero margin retained');
+    const growing = { ...empty, revenueGrowthPercent: 15, freeCashFlow: 1 };
+    const partial = scoreDiscoveryQuality(growing, 80);
+    assertEqual(partial.score, 45, 'two observed inputs retain fixed points without rescaling');
+    assertEqual(partial.category, 'momentum only', 'an unknown operating margin cannot establish turnaround');
+    for (const margin of [-3, 0]) {
+        const turnaround = scoreDiscoveryQuality({ ...growing, operatingMarginPercent: margin }, 80);
+        assertEqual(turnaround.category, 'turnaround', 'turnaround requires an observed nonpositive margin');
+        assertEqual(turnaround.coverage.availableCount, 3, 'signed and zero margins counted');
+    }
+    assertEqual(scoreDiscoveryQuality({ ...empty, freeCashFlow: -1 }, 80).category, 'momentum only', 'a negative cash flow alone cannot establish an overall score below 25');
 };
 
 const runSecCompanyFactsTests = () => {
@@ -3928,6 +3961,10 @@ const runSecCompanyFactsTests = () => {
     assertEqual(parsed.annualRevenue, 215_938, 'latest revenue survives an SEC concept-name transition');
     assertEqual(parsed.history.every(period => period.sourceUrl === sourceUrl), true, 'each annual row retains its SEC company facts source');
     assertEqual(parsed.revenueGrowthPercent, 65.5, 'growth compares the two latest periods across revenue concepts');
+    const qualityChecks = scoreDiscoveryQuality(parsed, 80).coverage.checks;
+    assertEqual(qualityChecks.find(check => check.key === 'revenueGrowthPercent')?.reportingPeriods.join(','), '2025-01-26,2026-01-25', 'growth exposes both actual fiscal ends');
+    assertEqual(qualityChecks.find(check => check.key === 'operatingMarginPercent')?.reportingPeriods.join(','), '2026-01-25', 'margin exposes the latest annual revenue period');
+    assertEqual(qualityChecks.find(check => check.key === 'cash')?.reportingPeriods.length, 0, 'cash does not borrow an income-statement date');
     assertEqual(parsed.operatingMarginPercent, 60.4, 'margin uses the matching latest revenue concept');
     assertEqual(parsed.history.map((period) => period.reportingPeriod).join(','), '2026-01-25,2025-01-26,2022-01-30', 'SEC history keeps distinct annual periods across concept changes');
     assertEqual(parsed.history[0]?.revenueGrowthPercent, 65.5, 'SEC history calculates period-over-period revenue growth');
@@ -4092,11 +4129,12 @@ const runSecCompanyFactsTests = () => {
 };
 
 const runDiscoveryHistoryTests = () => {
+    const scanScope = { market: 'US', universe: ['MU', 'NVDA'], rankingVersion: DISCOVERY_RANKING_VERSION } as const;
     const snapshots = [
-        { generatedAt: '2026-07-11T10:00:00.000Z', candidates: [{ symbol: 'MU', rank: 4, discoveryScore: 72, price: 100 }] },
-        { generatedAt: '2026-07-05T10:00:00.000Z', candidates: [{ symbol: 'MU', rank: 8, discoveryScore: 64, price: 80 }] },
+        { generatedAt: '2026-07-11T10:00:00.000Z', scanScope, candidates: [{ symbol: 'MU', rank: 4, discoveryScore: 72, price: 100 }] },
+        { generatedAt: '2026-07-05T10:00:00.000Z', scanScope, candidates: [{ symbol: 'MU', rank: 8, discoveryScore: 64, price: 80 }] },
     ];
-    const signals = calculateHistorySignals('MU', 82, 2, '2026-07-12T10:00:00.000Z', snapshots);
+    const signals = calculateHistorySignals('MU', 82, 2, '2026-07-12T10:00:00.000Z', scanScope, snapshots);
     assertEqual(signals.scoreChange1Day, 10, 'one-day score delta uses the nearest prior snapshot');
     assertEqual(signals.scoreChange1Week, 18, 'one-week score delta uses the nearest prior snapshot');
     assertEqual(signals.rankChange1Week, 6, 'positive rank change means the candidate moved up');

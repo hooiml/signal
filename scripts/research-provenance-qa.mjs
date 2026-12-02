@@ -161,7 +161,7 @@ try {
 
         await open('/research-v8?ticker=AAPL&market=US&tab=financials&advanced=1');
         await page.getByTestId('research-price').filter({ hasText: 'USD 120.34' }).waitFor();
-        assert.equal(await page.getByRole('tab', { name: 'Financials', exact: true }).getAttribute('aria-selected'), 'true');
+        await page.getByRole('tab', { name: 'Financials', exact: true, selected: true }).waitFor();
         const financials = page.locator('#connected-panel');
         await financials.getByText('More financial measures and reporting dates', { exact: true }).click();
         assert.match(await financials.innerText(), /Year ended 31 Dec 2025/);
@@ -175,7 +175,9 @@ try {
         await page.getByRole('tab', { name: 'Valuation', exact: true }).click();
         assert.match(await financials.innerText(), /Quote observed: 20 Oct 2026, 20:00 UTC/);
         assert.match(await financials.innerText(), /not historical ratios at the financial year end/);
-        assert.match(await financials.innerText(), /Cash: Reported 2026-06-30.*Debt: Components reported 2026-03-31 and 2026-06-30/s);
+        assert.match(await financials.innerText(), /Net cash \/ \(debt\).*Unavailable/s);
+        await financials.getByText('Exact cash and debt inputs', { exact: true }).click();
+        assert.match(await financials.innerText(), /Cash: USD 30,000,000.*Reported 2026-06-30.*Debt: USD 100,000,000.*Components reported 2026-03-31 and 2026-06-30/s);
         await capture('v8-valuation-dates', '#connected-panel');
 
         // Review evidence can exist while the latest decision remains intentionally unrecorded.

@@ -6,6 +6,7 @@ import ts from 'typescript';
 let now = '2026-11-29T08:00:00.000Z';
 let gap = false;
 let shortHistory = false;
+let qualityFixtures;
 class ScanDate extends Date {
     constructor(...args) { super(...(args.length ? args : [now])); }
 }
@@ -25,24 +26,38 @@ const sql = async (parts, ...values) => {
 
 const closes = Array.from({ length: 210 }, (_, index) => 70 + index / 6);
 const volume = 1_000_000;
+const balanceDate = '2026-09-30';
+const instant = (val, end = balanceDate) => ({ val, end, fp: 'Q3', filed: '2026-11-01', form: '10-Q', accn: '0000000001-26-000010' });
 const quote = async (symbol, market) => {
     assert.equal(market, 'US');
+    if (qualityFixtures && !qualityFixtures.has(symbol)) throw new Error('Outside the fixture scan');
     const availableCloses = shortHistory && symbol === 'AAPL'
         ? Array.from({ length: 126 }, (_, index) => 60 + index)
         : closes;
     return {
-        name: symbol, price: availableCloses.at(-1),
+        name: symbol, price: availableCloses.at(-1), currency: gap && symbol === 'GOOGL' ? 'EUR' : 'USD', observedAt: now,
+        splitDates: [],
+        splitCoverage: { startDate: gap && symbol === 'META' ? '2026-10-01' : '2026-08-01', endDate: now.slice(0, 10) },
         technicals: { ma50: shortHistory && symbol === 'AAPL' ? 180 : 100, ma200: 90, averageVolume20: gap && symbol === 'AAPL' ? null : volume },
         history: { closes: availableCloses, volumes: availableCloses.map(() => volume) },
         chart: { points: availableCloses.map((_, index) => ({ volume: gap && symbol === 'MSFT' && index === 209 ? null : volume })) },
     };
 };
 const fundamentals = async (symbol) => {
+    if (qualityFixtures) return qualityFixtures.get(symbol);
     if (gap && symbol === 'AMZN') throw new Error('Fixture SEC outage');
+    const parsed = parseSecCompanyFacts({ facts: {
+        'us-gaap': {
+            CashAndCashEquivalentsAtCarryingValue: { units: { USD: [instant(300)] } },
+            LongTermDebt: { units: { USD: [instant(150, gap && symbol === 'META' ? '2026-06-30' : balanceDate)] } },
+        },
+        dei: { EntityCommonStockSharesOutstanding: { units: { shares: [instant(200)] } } },
+    } });
     return {
+        ...parsed,
         revenueGrowthPercent: 25, grossMarginPercent: gap && symbol === 'NVDA' ? null : 60,
-        operatingMarginPercent: 30, freeCashFlow: 200, debt: 150, cash: 300, shareChangePercent: 0,
-        shares: 200, annualRevenue: 1_000, annualNetIncome: 100,
+        operatingMarginPercent: ['AAPL', 'META', 'GOOGL'].includes(symbol) ? 30 : 1,
+        freeCashFlow: 200, shareChangePercent: 0, annualRevenue: 1_000, annualNetIncome: 100,
     };
 };
 
@@ -50,6 +65,7 @@ const stubs = {
     '@/lib/db': { sql },
     './yahoo-research': { fetchYahooResearch: quote },
     './sec-edgar': { fetchSecFundamentals: fundamentals },
+    'next/cache': { unstable_cache: fn => fn },
     './catalysts': { fetchUpcomingCatalysts: async () => [] },
     './institutional-ownership': { fetchInstitutionalOwnership: async () => null },
 };
@@ -73,6 +89,8 @@ function load(file) {
 }
 
 const { getTrendDiscovery } = load('src/lib/research/discovery.ts');
+const { DISCOVERY_RANKING_VERSION } = load('src/lib/research/discovery-history.ts');
+const { parseSecCompanyFacts } = load('src/lib/research/sec-edgar.ts');
 const { parseDiscoveryResponseV6 } = load('src/components/v6/research-discovery-response-v6.ts');
 const { defaultDiscoveryFilterState, discoveryCandidateRankHistory } = load('src/lib/research/discover-v9.ts');
 const first = await getTrendDiscovery();
@@ -89,9 +107,26 @@ assert.equal(partial.scanComparison.previousGeneratedAt, first.generatedAt);
 assert.deepEqual(partial.scanComparison.candidates[0], { symbol: 'AAPL', rank: 1, sector: 'Technology', risk: 'low' });
 assert.equal(partial.scanComparison.partialCoverage, true);
 assert.equal(partial.scanComparison.previousScannedSymbols.length, first.universeSize);
-for (const symbol of ['AAPL', 'MSFT', 'NVDA', 'AMZN']) {
+for (const symbol of ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'META']) {
     assert.equal(partial.scanComparison.currentScannedSymbols.includes(symbol), false, `${symbol} has no absence evidence`);
 }
+const candidate = (scan, symbol) => [...scan.candidates, ...scan.contenders, ...scan.emergingCandidates].find(row => row.symbol === symbol);
+assert.equal(candidate(first, 'META').qualityScore - candidate(partial, 'META').qualityScore, 10,
+    'Mismatched balance dates cannot earn the Discover balance points');
+const mixedDates = candidate(partial, 'META').qualityCoverage;
+assert.equal(mixedDates.availableCount, 7, 'individually reported balances still count as observed inputs');
+assert.equal(mixedDates.balanceComparisonGap, 'date');
+assert.deepEqual(mixedDates.checks.filter(({ key }) => key === 'cash' || key === 'debt'), [
+    { key: 'debt', value: 150, reportingPeriods: ['2026-06-30'], missingReason: null, currency: 'USD' },
+    { key: 'cash', value: 300, reportingPeriods: [balanceDate], missingReason: null, currency: 'USD' },
+]);
+assert.equal(candidate(first, 'GOOGL').valuation.priceEarnings, Number((closes.at(-1) * 200 / 100).toFixed(2)),
+    'Discover values the verified DEI outstanding count');
+assert.equal(candidate(partial, 'GOOGL').valuation.priceEarnings, null, 'Discover withholds cross-currency multiples');
+assert.equal(candidate(partial, 'META').valuation.priceEarnings, null, 'Discover withholds an SEC share date outside split coverage');
+assert.equal(candidate(partial, 'META').valuation.secShare, undefined);
+assert.equal(candidate(first, 'GOOGL').valuation.secShare.reportingDate, '2026-09-30');
+assert.equal(candidate(first, 'GOOGL').valuation.secShare.namespace, 'dei');
 
 now = '2026-11-29T10:00:00.000Z';
 gap = false;
@@ -133,4 +168,83 @@ assert.equal(aapl.momentum3MonthAvailable, true);
 assert.equal(aapl.momentum6MonthAvailable, false, 'missing 6M baseline stays distinguishable from a zero return');
 assert.equal(aapl.momentum6MonthPercent, 0, 'preserve the numeric scoring fallback');
 assert.equal(short.scanComparison.currentScannedSymbols.includes('AAPL'), false);
-console.log('Discover scan history roundtrip passed through the service and isolated SQL boundary.');
+
+const recordedRows = stored.get(first.generatedAt).candidates;
+const versionOneRows = structuredClone(recordedRows);
+versionOneRows.at(-1).scan.scope.rankingVersion = '1';
+const versionTwoRows = structuredClone(recordedRows);
+versionTwoRows.at(-1).scan.scope.rankingVersion = '2';
+const versionTwoOmission = [{ ...versionTwoRows.at(-1), earlyCandidates: [] }];
+const unversionedRows = recordedRows.slice(0, -1);
+stored.clear();
+const oldArchive = [
+    ['2026-12-30T09:00:00.000Z', versionTwoOmission],
+    ['2026-12-29T10:00:00.000Z', versionTwoRows],
+    ['2026-12-23T10:00:00.000Z', versionOneRows],
+    ['2026-11-30T10:00:00.000Z', unversionedRows],
+];
+for (const [generated_at, candidates] of oldArchive) stored.set(generated_at, { generated_at, candidates });
+
+now = '2026-12-30T10:00:00.000Z';
+shortHistory = false;
+const firstCurrentVersion = parse(await getTrendDiscovery());
+assert.equal(firstCurrentVersion.rankingVersion, '3');
+assert.equal(firstCurrentVersion.scanComparison, null, 'Scan changes withholds all incompatible history');
+assert.deepEqual(firstCurrentVersion.rankHistory, [], 'Quick Peek and comparison receive no incompatible history');
+for (const row of [...firstCurrentVersion.candidates, ...firstCurrentVersion.contenders, ...firstCurrentVersion.emergingCandidates]) {
+    assert.deepEqual([row.scoreChange1Day, row.scoreChange1Week, row.scoreChange1Month, row.rankChange1Week], [null, null, null, null]);
+    assert.equal(row.isNewToRankedList, false, 'incompatible absence cannot produce a New badge');
+    assert.equal(row.firstSeenAt, firstCurrentVersion.generatedAt);
+}
+assert.ok(firstCurrentVersion.performance.every(({ trackedCount }) => trackedCount === 0), 'cohort comparisons require the current ranking version');
+for (const [generated_at, candidates] of oldArchive) assert.deepEqual(stored.get(generated_at).candidates, candidates, 'the stored archive is preserved');
+assert.equal(stored.get(firstCurrentVersion.generatedAt).candidates.at(-1).scan.scope.rankingVersion, DISCOVERY_RANKING_VERSION);
+
+now = '2026-12-31T10:00:00.000Z';
+const sameVersionHistory = parse(await getTrendDiscovery());
+assert.equal(sameVersionHistory.scanComparison.previousGeneratedAt, firstCurrentVersion.generatedAt);
+assert.deepEqual(sameVersionHistory.rankHistory.map(({ generatedAt }) => generatedAt), [firstCurrentVersion.generatedAt]);
+assert.equal(sameVersionHistory.candidates[0].scoreChange1Day, 0, 'a same-version unchanged score is measured');
+assert.equal(sameVersionHistory.performance[0].trackedCount, firstCurrentVersion.candidates.length, 'same-version leader outcomes remain comparable');
+
+const empty = parseSecCompanyFacts({ facts: { 'us-gaap': {} } });
+const growth = { ...empty, revenueGrowthPercent: 12, freeCashFlow: 100 };
+const euroBalances = parseSecCompanyFacts({ facts: { 'us-gaap': {
+    CashAndCashEquivalentsAtCarryingValue: { units: { EUR: [instant(100)] } },
+    LongTermDebt: { units: { EUR: [instant(50)] } },
+} } });
+qualityFixtures = new Map([
+    ['AAPL', empty],
+    ['MSFT', growth],
+    ['NVDA', { ...empty, operatingMarginPercent: 0 }],
+    ['AMZN', { ...growth, operatingMarginPercent: -2 }],
+    ['GOOGL', { ...euroBalances, freeCashFlow: 100, revenueGrowthPercent: 20, grossMarginPercent: 55, operatingMarginPercent: 25, shareChangePercent: 0 }],
+]);
+now = '2027-01-01T10:00:00.000Z';
+const coverageScan = parse(await getTrendDiscovery());
+for (const list of [coverageScan.candidates, coverageScan.emergingCandidates]) {
+    for (const [symbol, available, score, category] of [
+        ['AAPL', 0, null, 'unconfirmed'], ['MSFT', 2, 38, 'momentum only'],
+        ['NVDA', 1, 0, 'momentum only'], ['AMZN', 3, 38, 'turnaround'],
+        ['GOOGL', 7, 100, 'cyclical acceleration'],
+    ]) {
+        const row = list.find(candidate => candidate.symbol === symbol);
+        assert.ok(row, `ranked: ${symbol}`);
+        assert.equal(row.qualityScore, score);
+        assert.equal(row.category, category);
+        assert.equal(row.qualityCoverage.availableCount, available);
+        assert.equal(row.qualityCoverage.checks.length, 7);
+        assert.equal(row.discoveryScore, Math.round(row.trendScore * 0.65 + (score ?? 0) * 0.35));
+    }
+}
+const current = coverageScan.candidates[0];
+assert.equal(current.symbol, 'GOOGL');
+assert.deepEqual(current.qualityCoverage.checks.filter(({ currency }) => currency).map(({ key, currency }) => [key, currency]),
+    [['freeCashFlow', 'USD'], ['debt', 'EUR'], ['cash', 'EUR']], 'report each monetary value in its source unit');
+const badCheck = { ...current.qualityCoverage.checks[0], value: null, missingReason: null };
+assert.throws(() => parse({ ...coverageScan, candidates: [{ ...current, qualityCoverage: {
+    ...current.qualityCoverage, checks: [badCheck, ...current.qualityCoverage.checks.slice(1)],
+} }] }), /Invalid trend discovery data/);
+assert.equal(parse({ ...coverageScan, candidates: [{ ...current, qualityCoverage: undefined }] }).candidates[0].qualityCoverage,
+    undefined, 'older responses remain readable without fabricating coverage');
+console.log('Discover quality and scan history roundtrip passed through the service and isolated SQL boundary.');

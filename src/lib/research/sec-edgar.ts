@@ -1,9 +1,13 @@
 import { unstable_cache } from 'next/cache';
 import { parseMarketReportDate } from '../market-observation-date';
-import { isAnnualFactDuration } from './metric-provenance';
+import { researchBalanceConcepts, secShareConcepts } from '../types/research-snapshot';
+import type { ResearchBalanceFact, ResearchBalanceSheet, SecShareProvenance } from '../types/research-snapshot';
+import { resolveSecBalanceSheet } from './balance-sheet';
+import { isAnnualFactDuration, isAnnualShareSpan, isSecAnnualShareFilingForm, isSecShareCount, isSecShareFilingForm } from './metric-provenance';
 import type { AnnualCashFlowInputs, AnnualCurrencyMismatch, ResearchFundamentalPeriod, ResearchFundamentalProvenance } from '../types/research-snapshot';
 
 type SecFundamentals = {
+    readonly balanceSheet: ResearchBalanceSheet;
     readonly metricProvenance: ResearchFundamentalProvenance;
     readonly revenueGrowthPercent: number | null;
     readonly grossMarginPercent: number | null;
@@ -21,7 +25,18 @@ type SecFundamentals = {
     readonly annualCurrencyMismatches?: readonly AnnualCurrencyMismatch[];
 };
 
-type FactValue = { readonly value: number; readonly start: string | null; readonly end: string; readonly filed: string; readonly form: string; readonly fiscalPeriod: string };
+type FactValue = {
+    readonly value: number;
+    readonly concept: string;
+    readonly start: string | null;
+    readonly instant: boolean;
+    readonly end: string;
+    readonly filed: string;
+    readonly form: string;
+    readonly accession: string | null;
+    readonly fiscalPeriod: string;
+    readonly entityWide: boolean;
+};
 
 const objectValue = (value: unknown): Record<string, unknown> | null =>
     typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null;
@@ -39,10 +54,14 @@ const factValues = (facts: Record<string, unknown>, names: readonly string[], un
             const end = item?.end;
             const filed = item?.filed;
             const form = item?.form;
-            const fiscalPeriod = item?.fp;
+            const fiscalPeriod = typeof item?.fp === 'string' ? item.fp : '';
             const start = typeof item?.start === 'string' ? item.start : null;
-            return typeof value === 'number' && Number.isFinite(value) && typeof end === 'string' && typeof filed === 'string' && typeof form === 'string' && typeof fiscalPeriod === 'string'
-                ? [{ value, start, end, filed, form, fiscalPeriod }]
+            const accession = typeof item?.accn === 'string' && /^\d{10}-\d{2}-\d{6}$/.test(item.accn) ? item.accn : null;
+            // Company Facts is entity-wide. Ignore explicitly dimensional observations if supplied.
+            const entityWide = ['segment', 'dimensions', 'dimension', 'axis', 'member', 'class', 'shareClass']
+                .every(key => item?.[key] == null);
+            return typeof value === 'number' && Number.isFinite(value) && typeof end === 'string' && typeof filed === 'string' && typeof form === 'string'
+                ? [{ value, concept: name, start, instant: item?.start == null, end, filed, form, accession, fiscalPeriod, entityWide }]
                 : [];
         }));
     }
@@ -52,15 +71,55 @@ const factValues = (facts: Record<string, unknown>, names: readonly string[], un
 const isAnnualFiling = (item: FactValue) => (item.form === '10-K' || item.form === '20-F') && item.fiscalPeriod === 'FY';
 const isAnnualDuration = (item: FactValue) => isAnnualFactDuration(item.start, item.end);
 
-const latestFact = (values: readonly FactValue[]): FactValue | null =>
-    [...values].sort((left, right) => right.end.localeCompare(left.end) || right.filed.localeCompare(left.filed))[0] ?? null;
+type ShareFact = {
+    readonly value: number;
+    readonly priority: number;
+    readonly fiscalPeriod: string;
+    readonly provenance: SecShareProvenance;
+};
 
-const annualPair = (values: readonly FactValue[], durationOnly = true): readonly [FactValue, FactValue] | null => {
-    const annual = values.filter((item) => isAnnualFiling(item) && (!durationOnly || item.start === null || isAnnualDuration(item)));
-    const byEnd = new Map<string, FactValue>();
-    for (const item of annual) if (!byEnd.has(item.end) || (byEnd.get(item.end)?.filed ?? '') < item.filed) byEnd.set(item.end, item);
-    const sorted = [...byEnd.values()].sort((left, right) => right.end.localeCompare(left.end));
-    return sorted.length >= 2 ? [sorted[0], sorted[1]] : null;
+const readShareFacts = (facts: Record<string, unknown>, sourceUrl?: string): ShareFact[] =>
+    secShareConcepts.flatMap((definition, priority) => {
+        const namespace = objectValue(facts[definition.namespace]) ?? {};
+        return factValues(namespace, [definition.concept], 'shares').flatMap((fact): ShareFact[] => {
+            const { value, start, end, filed, form, accession, fiscalPeriod } = fact;
+            if (!accession || !fact.entityWide || !isSecShareCount(value)
+                || !parseMarketReportDate(filed) || !parseMarketReportDate(end, filed) || !isSecShareFilingForm(form)) return [];
+            if (definition.basis === 'outstanding' ? !fact.instant
+                : !start || !parseMarketReportDate(start) || !isAnnualShareSpan(start, end)) return [];
+            return [{
+                value, priority, fiscalPeriod,
+                provenance: {
+                    ...definition, source: 'SEC EDGAR', unit: 'shares', reportingDate: end,
+                    ...(start && { periodStart: start }),
+                    filedDate: filed, form, accession, ...(sourceUrl && { sourceUrl }),
+                },
+            }];
+        });
+    });
+
+function selectShareFact(facts: readonly ShareFact[]): ShareFact | null {
+    const byEvidence = (left: ShareFact, right: ShareFact): number =>
+        right.provenance.reportingDate.localeCompare(left.provenance.reportingDate)
+        || left.priority - right.priority
+        || right.provenance.filedDate.localeCompare(left.provenance.filedDate);
+    const [latest, ...remaining] = [...facts].sort((left, right) => byEvidence(left, right)
+        || right.provenance.accession.localeCompare(left.provenance.accession)
+        || left.provenance.form.localeCompare(right.provenance.form));
+    // A conflicting observation at the best date, concept and filing day cannot establish the count.
+    if (!latest || remaining.some(fact => byEvidence(latest, fact) === 0
+        && (fact.value !== latest.value || fact.provenance.periodStart !== latest.provenance.periodStart))) return null;
+    return latest;
+}
+
+const annualShareFact = (facts: readonly ShareFact[], reportingPeriod: string) =>
+    selectShareFact(facts.filter(({ fiscalPeriod, provenance }) => fiscalPeriod === 'FY'
+        && isSecAnnualShareFilingForm(provenance.form) && provenance.reportingDate === reportingPeriod
+        && (provenance.basis === 'diluted average' || provenance.concept === 'CommonStockSharesOutstanding')));
+
+const comparableAnnualShares = (current: ShareFact | null, previous: ShareFact | null): previous is ShareFact => {
+    return !!current && !!previous && current.provenance.basis === previous.provenance.basis
+        && isAnnualShareSpan(previous.provenance.reportingDate, current.provenance.reportingDate);
 };
 
 const ratio = (numerator: number | null, denominator: number | null) =>
@@ -190,45 +249,88 @@ const supplementalAnnualCurrency = (facts: Record<string, unknown>, { cashByEnd,
     return observations.sort((a, b) => b.reportingPeriod.localeCompare(a.reportingPeriod) || a.currency.localeCompare(b.currency)).slice(0, 10);
 };
 
-const totalDebt = (facts: Record<string, unknown>): { value: number | null; periods: readonly string[] } => {
-    const current = latestFact(factValues(facts, ['LongTermDebtCurrent', 'LongTermDebtAndFinanceLeaseObligationsCurrent'], 'USD'));
-    const noncurrent = latestFact(factValues(facts, ['LongTermDebtNoncurrent', 'LongTermDebtAndFinanceLeaseObligationsNoncurrent'], 'USD'));
-    if (current && noncurrent) return { value: current.value + noncurrent.value, periods: [...new Set([current.end, noncurrent.end])].sort() };
-    const total = latestFact(factValues(facts, ['LongTermDebtAndFinanceLeaseObligations', 'LongTermDebt'], 'USD'));
-    return { value: total?.value ?? null, periods: total ? [total.end] : [] };
-};
+type BalanceCandidate = { readonly reading: ResearchBalanceFact; readonly priority: number; readonly annual: boolean };
+
+const compareBalanceFacts = (
+    { reading: first, priority: firstPriority }: BalanceCandidate,
+    { reading: second, priority: secondPriority }: BalanceCandidate,
+) => second.reportingPeriod.localeCompare(first.reportingPeriod)
+    || second.filed.localeCompare(first.filed)
+    || Number(second.currency === 'USD') - Number(first.currency === 'USD')
+    || firstPriority - secondPriority
+    || first.currency.localeCompare(second.currency)
+    || first.form.localeCompare(second.form)
+    || (second.accession ?? '').localeCompare(first.accession ?? '');
+
+function balanceFacts(facts: Record<string, unknown>, concepts: readonly string[]): BalanceCandidate[] {
+    const candidates = concepts.flatMap((concept, priority) => {
+        const currencies = Object.keys(objectValue(objectValue(facts[concept])?.units) ?? {})
+            .filter(unit => /^[A-Z]{3}$/.test(unit));
+        return currencies.flatMap(currency => factValues(facts, [concept], currency).flatMap((fact): BalanceCandidate[] => {
+            if (!fact.instant || !fact.entityWide || !parseMarketReportDate(fact.filed)
+                || !parseMarketReportDate(fact.end, fact.filed) || !fact.form.trim()) return [];
+            return [{
+                reading: {
+                    value: fact.value, reportingPeriod: fact.end, currency, concept: fact.concept,
+                    filed: fact.filed, form: fact.form, accession: fact.accession,
+                },
+                priority,
+                annual: fact.fiscalPeriod === 'FY' && /^(10-K|20-F|40-F)(\/A)?$/.test(fact.form),
+            }];
+        }));
+    });
+    return candidates.sort(compareBalanceFacts);
+}
+
+function secBalanceSheets(facts: Record<string, unknown>) {
+    const cash = balanceFacts(facts, researchBalanceConcepts.cash);
+    const currentDebt = balanceFacts(facts, researchBalanceConcepts.currentDebt);
+    const noncurrentDebt = balanceFacts(facts, researchBalanceConcepts.noncurrentDebt);
+    const reportedDebt = balanceFacts(facts, researchBalanceConcepts.reportedDebt);
+    return (period?: string) => {
+        const best = (candidates: readonly BalanceCandidate[]): ResearchBalanceFact | null => {
+            const candidate = period
+                ? candidates.find(fact => fact.annual && fact.reading.reportingPeriod === period)
+                : candidates[0];
+            if (!candidate || candidates.some(other => other.reading.value !== candidate.reading.value
+                && compareBalanceFacts(candidate, other) === 0)) return null;
+            return candidate.reading;
+        };
+        return resolveSecBalanceSheet({
+            cash: best(cash), currentDebt: best(currentDebt), noncurrentDebt: best(noncurrentDebt), reportedDebt: best(reportedDebt),
+        });
+    };
+}
 
 export const parseSecCompanyFacts = (payload: unknown, sourceUrl?: string): SecFundamentals => {
     const root = objectValue(payload);
     const facts = objectValue(root?.facts);
-    const usGaap = objectValue(facts?.['us-gaap']);
-    if (!usGaap) throw new Error('SEC EDGAR returned an invalid company facts response.');
+    const gaap = objectValue(facts?.['us-gaap']);
+    const dei = objectValue(facts?.dei);
+    if (!facts || (!gaap && !objectValue(dei?.EntityCommonStockSharesOutstanding)))
+        throw new Error('SEC EDGAR returned an invalid company facts response.');
+    const usGaap = gaap ?? {};
     const revenue = factValues(usGaap, ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet'], 'USD');
-    const debt = totalDebt(usGaap);
-    const shares = factValues(usGaap, ['EntityCommonStockSharesOutstanding', 'CommonStockSharesOutstanding'], 'shares');
-    const sharePair = annualPair(shares, false);
-    const latestShares = latestFact(shares);
-    const latestCash = latestFact(factValues(usGaap, ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents'], 'USD'));
+    const balanceAt = secBalanceSheets(usGaap);
+    const { evidence: balanceSheet, debt, metricProvenance: balanceProvenance } = balanceAt();
+    const shares = readShareFacts(facts, sourceUrl);
+    const latestShares = selectShareFact(shares.filter(({ provenance }) => provenance.basis === 'outstanding'));
     const revenueByPeriod = annualByEnd(revenue, true);
     const grossProfitByPeriod = annualByEnd(factValues(usGaap, ['GrossProfit'], 'USD'), true);
     const operatingIncomeByPeriod = annualByEnd(factValues(usGaap, ['OperatingIncomeLoss'], 'USD'), true);
     const netIncomeByPeriod = annualByEnd(factValues(usGaap, netIncomeConcepts, 'USD'), true);
     const cashFlows = annualCashFlows(usGaap);
-    const debtCurrentByPeriod = annualByEnd(factValues(usGaap, ['LongTermDebtCurrent', 'LongTermDebtAndFinanceLeaseObligationsCurrent'], 'USD'), false);
-    const debtNoncurrentByPeriod = annualByEnd(factValues(usGaap, ['LongTermDebtNoncurrent', 'LongTermDebtAndFinanceLeaseObligationsNoncurrent'], 'USD'), false);
-    const debtTotalByPeriod = annualByEnd(factValues(usGaap, ['LongTermDebtAndFinanceLeaseObligations', 'LongTermDebt'], 'USD'), false);
-    const cashByPeriod = annualByEnd(factValues(usGaap, ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents'], 'USD'), false);
-    const sharesByPeriod = annualByEnd(shares, false);
     const revenuePeriods = [...revenueByPeriod.keys()].sort((left, right) => right.localeCompare(left)).slice(0, 5);
+    const sharesByPeriod = new Map(revenuePeriods.map(period => [period, annualShareFact(shares, period)]));
     const history = revenuePeriods.map((reportingPeriod, index): ResearchFundamentalPeriod => {
         const annualRevenue = periodValue(revenueByPeriod, reportingPeriod);
+        const netIncome = netIncomeByPeriod.get(reportingPeriod);
         const previousPeriod = revenuePeriods[index + 1] ?? null;
         const usdCash = cashFlows.cashByEnd.get(reportingPeriod)?.get('USD');
         const inputs = usdCash?.inputs ?? cashFlows.mismatchedStarts.get(reportingPeriod);
-        const debtCurrent = periodValue(debtCurrentByPeriod, reportingPeriod);
-        const debtNoncurrent = periodValue(debtNoncurrentByPeriod, reportingPeriod);
-        const debtFallback = periodValue(debtTotalByPeriod, reportingPeriod);
-        const sharesValue = periodValue(sharesByPeriod, reportingPeriod);
+        const annualBalance = balanceAt(reportingPeriod);
+        const annualShares = sharesByPeriod.get(reportingPeriod) ?? null;
+        const previousShares = previousPeriod ? sharesByPeriod.get(previousPeriod) ?? null : null;
         return {
             reportingPeriod,
             ...(sourceUrl && { sourceUrl }),
@@ -238,37 +340,49 @@ export const parseSecCompanyFacts = (payload: unknown, sourceUrl?: string): SecF
             revenueGrowthPercent: change(annualRevenue, previousPeriod ? periodValue(revenueByPeriod, previousPeriod) : null),
             grossMarginPercent: ratio(periodValue(grossProfitByPeriod, reportingPeriod), annualRevenue),
             operatingMarginPercent: ratio(periodValue(operatingIncomeByPeriod, reportingPeriod), annualRevenue),
-            annualNetIncome: periodValue(netIncomeByPeriod, reportingPeriod),
+            annualNetIncome: netIncome?.value ?? null,
+            ...(netIncome?.start && { netIncomePeriodStart: netIncome.start }),
             freeCashFlow: usdCash?.value ?? null,
             ...(inputs && { cashFlowInputs: inputs }),
-            debt: debtCurrent !== null && debtNoncurrent !== null ? debtCurrent + debtNoncurrent : debtFallback,
-            cash: periodValue(cashByPeriod, reportingPeriod),
-            shares: sharesValue,
-            shareChangePercent: change(sharesValue, previousPeriod ? periodValue(sharesByPeriod, previousPeriod) : null),
+            balanceSheet: annualBalance.evidence,
+            debt: annualBalance.debt?.currency === 'USD' ? annualBalance.debt.value : null,
+            cash: annualBalance.evidence.cash?.currency === 'USD' ? annualBalance.evidence.cash.value : null,
+            shares: annualShares?.value ?? null,
+            ...(annualShares && { shareBasis: annualShares.provenance.basis, secShare: annualShares.provenance }),
+            shareChangePercent: comparableAnnualShares(annualShares, previousShares)
+                ? change(annualShares?.value ?? null, previousShares.value) : null,
         };
     });
     // Income-statement and cash-flow figures all come from the latest annual revenue period.
     // A metric missing from that period stays unavailable rather than borrowing an older year.
     const current = history[0] ?? null;
     const annualCurrencyMismatches = supplementalAnnualCurrency(usGaap, cashFlows, sourceUrl);
+    const cash = balanceSheet.cash;
     return {
+        balanceSheet,
         metricProvenance: {
-            debt: { reportingPeriods: debt.periods, currency: 'USD' },
-            cash: { reportingPeriods: latestCash ? [latestCash.end] : [], currency: 'USD' },
-            shares: { reportingPeriods: latestShares ? [latestShares.end] : [], currency: null },
-            shareChange: { reportingPeriods: sharePair ? [sharePair[1].end, sharePair[0].end] : [], currency: null },
+            ...balanceProvenance,
+            shares: {
+                reportingPeriods: latestShares ? [latestShares.provenance.reportingDate] : [],
+                currency: null,
+                ...(latestShares && { secShare: latestShares.provenance }),
+            },
+            shareChange: {
+                reportingPeriods: current && current.shareChangePercent !== null ? [history[1].reportingPeriod, current.reportingPeriod] : [],
+                currency: null,
+            },
         },
         revenueGrowthPercent: current?.revenueGrowthPercent ?? null,
         grossMarginPercent: current?.grossMarginPercent ?? null,
         operatingMarginPercent: current?.operatingMarginPercent ?? null,
         freeCashFlow: current?.freeCashFlow ?? null,
-        debt: debt.value,
-        cash: latestCash?.value ?? null,
+        debt: debt?.value ?? null,
+        cash: cash?.value ?? null,
         shares: latestShares?.value ?? null,
         annualRevenue: current?.annualRevenue ?? null,
         annualNetIncome: current?.annualNetIncome ?? null,
         reportingPeriod: current?.reportingPeriod ?? null,
-        shareChangePercent: sharePair === null || sharePair[1].value === 0 ? null : Number((((sharePair[0].value - sharePair[1].value) / Math.abs(sharePair[1].value)) * 100).toFixed(1)),
+        shareChangePercent: current?.shareChangePercent ?? null,
         source: 'SEC EDGAR',
         history,
         ...(annualCurrencyMismatches.length && { annualCurrencyMismatches }),
@@ -319,6 +433,6 @@ const fetchAndNormalizeSecFundamentals = async (symbol: string): Promise<SecFund
 
 export const fetchSecFundamentals = unstable_cache(
     fetchAndNormalizeSecFundamentals,
-    ['sec-fundamentals-v5-cash-flow-periods'],
+    ['sec-fundamentals-v6-verified-financial-inputs'],
     { revalidate: 21600 },
 );
