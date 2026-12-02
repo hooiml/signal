@@ -24,39 +24,37 @@ export function getLivePulseSnapshot(signal: MarketSignal | null): PulseSnapshot
     };
 }
 
+type DailyPoint = {
+    date: string;
+    value: number;
+    modelVersion?: string | null;
+    newsEligibilityVersion?: number;
+    origin?: 'observed' | 'reconstructed';
+};
+
+/** Use the raw endpoints of the visible series, before chart smoothing. */
 export function getLongerTermComparison(
-    signal: MarketSignal,
-    snapshotDay: string | null,
-): { readonly date: string; readonly delta: number } | null {
-    const prevDay = marketEvidenceDay(signal.metadata.score_delta?.previous_date);
-    const history = signal.metadata.score_history;
-    const currentScore = Number.isFinite(signal.composite_score) ? signal.composite_score : null;
-    if (!history || history.length === 0 || currentScore === null) return null;
+    signal: MarketSignal, config: SignalConfig, points: readonly DailyPoint[], basis: 'recorded' | 'recalculated',
+): { date: string; delta: number } | null {
+    const first = points[0];
+    const last = points.at(-1);
+    if (!first || !last || first.date >= last.date || first.date === signal.metadata.score_delta?.previous_date
+        || last.date !== getLivePulseSnapshot(signal)?.snapshotDate || last.origin !== 'observed'
+        || !isScore(first.value) || !isScore(last.value) || !isScore(signal.composite_score)
+        || signal.metadata.market !== config.market || signal.mode !== config.mode
+        || signal.metadata.source_included !== config.enableSocial) return null;
 
-    const refMs = snapshotDay ? Date.parse(`${snapshotDay}T00:00:00Z`) : Date.now();
-    const valid = history
-        .map(entry => ({
-            date: marketEvidenceDay(entry.date) ?? entry.date,
-            ms: Date.parse(entry.date),
-            score: entry.score,
-        }))
-        .filter(entry =>
-            Number.isFinite(entry.ms)
-            && Number.isFinite(entry.score)
-            && (!snapshotDay || entry.date < snapshotDay)
-            && (!prevDay || entry.date !== prevDay),
-        )
-        .sort((a, b) => a.ms - b.ms);
-
-    if (valid.length === 0) return null;
-    const ninetyTwoDaysMs = 92 * 86_400_000;
-    const inQuarter = valid.filter(entry => refMs - entry.ms <= ninetyTwoDaysMs);
-    const baseline = inQuarter[0] ?? valid[0];
-    if (!baseline) return null;
-    return {
-        date: baseline.date,
-        delta: currentScore - baseline.score,
-    };
+    if (basis === 'recalculated') {
+        if (config.market !== 'US' || config.mode !== 'standard' || config.enableSocial) return null;
+    } else {
+        if (!first.modelVersion?.trim() || first.modelVersion !== last.modelVersion
+            || (signal.metadata.scoring_model_version !== undefined && last.modelVersion !== signal.metadata.scoring_model_version)
+            || last.value !== signal.composite_score) return null;
+        if (config.market === 'MY' && config.enableSocial && (!last.newsEligibilityVersion
+            || last.newsEligibilityVersion !== first.newsEligibilityVersion
+            || last.newsEligibilityVersion !== signal.metadata.my_news_eligibility_version)) return null;
+    }
+    return { date: first.date, delta: last.value - first.value };
 }
 
 /** Replacing an archived reading requires a complete score and history point of its own. */

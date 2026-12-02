@@ -104,6 +104,8 @@ and comparison details** for the longer-term change and its comparison date.
 These checks use historical fixtures. Prospective registration requires the
 separate [v2.2.0 approval and feasibility evidence](FORWARD_VALIDATION_V220.md#feasibility-and-registration-gate).
 
+For PR-33, the same history suite compares a current score of 70 with recorded and recalculated baselines of 20 and 60. Switch the chart basis and window and check the signed change and baseline date. The mode fixtures check the two interpretations of one score response, a changed component, date or weight, incomplete evidence, and switching settings while a request is pending. The Market Pulse and Market request harness checks cover missing endpoints, model and news-policy changes, and effective weights.
+
 For PR-24, the same history suite checks **Same score, different drivers** at
 1280, 768 and 375 pixels. Rewind to a recorded score, choose another archived
 date with the same rounded score, and verify the three largest changes in

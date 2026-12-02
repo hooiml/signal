@@ -89,6 +89,7 @@ export interface MarketSignal {
     metadata: {
         market: 'US' | 'MY';
         source_included?: boolean;
+        scoring_model_version?: string;
         data_freshness: Record<string, string>; // { vix: '2026-02-15T...', social: '...' }
         weight_distribution: Record<string, number>; // { vix: 0.65, social: 0.35 }
         coverage_adjustment?: {
@@ -201,6 +202,7 @@ export interface MarketSignal {
             origin?: 'observed' | 'reconstructed';
             coverage_note?: string | null;
             model_version?: string | null;
+            my_news_eligibility_version?: number;
             recalculated_v220?: RecalculatedUsScoreV220;
         }>;
         driver_changes?: Array<{

@@ -12,7 +12,7 @@ import { V9MarketTodayPanel } from './V9MarketToday';
 import { V9CrossMarketStrip, V9MarketSavedRail, V9MarketSummaryRail } from './V9MarketSummaryRail';
 import { V9FearGreedCard } from './V9FearGreedCard';
 import { V9MarketInternalsGrid } from './V9MarketInternals';
-import { V9MarketCompareStrip } from './V9MarketCompareStrip';
+import { V9MarketCompareStrip, type CompareTab } from './V9MarketCompareStrip';
 import type { SignalSlot } from './useV9MarketSignal';
 import type { V9MarketTodayState } from './useV9MarketToday';
 import { V9SegmentedPill } from './V9Primitives';
@@ -53,7 +53,7 @@ export function V9MarketView({
     const hasLiveReading = isCompletePulse(signal, { market, mode, enableSocial: social }, savedPulse);
     const socialExplanation = signal && hasLiveReading && !loading && !error ? socialScoreExplanation(signal, social) : null;
     const observation = hasLiveReading ? getLivePulseSnapshot(signal)?.snapshotDate : savedPulse?.snapshotDate;
-    const [compareOpen, setCompareOpen] = useState(false);
+    const [compareTab, setCompareTab] = useState<CompareTab | null>(null);
     const compareTrigger = useRef<HTMLButtonElement>(null);
     const [internalsByMarket, setInternalsByMarket] = useState<Partial<Record<Market, MarketInternalsPayload>>>({});
     const currentInternals = internalsByMarket[market] ?? null;
@@ -134,7 +134,9 @@ export function V9MarketView({
             {!rewound && !online && <p role="status">{hasLiveReading || savedPulse
                 ? <>Offline reading · {observation ? <>Snapshot <time dateTime={observation}>{observation}</time></> : 'Observation date unavailable'}</>
                 : 'Offline · No reading loaded for this configuration.'}</p>}
-            {!rewound && compareOpen && <V9MarketCompareStrip
+            {!rewound && compareTab && <V9MarketCompareStrip
+                tab={compareTab}
+                onTabChange={setCompareTab}
                 market={market}
                 mode={mode}
                 social={social}
@@ -143,7 +145,7 @@ export function V9MarketView({
                 savedPulses={savedPulses}
                 onSelectMarket={onMarketChange}
                 onSelectMode={onModeChange}
-                onClose={() => { setCompareOpen(false); compareTrigger.current?.focus(); }}
+                onClose={() => { setCompareTab(null); compareTrigger.current?.focus(); }}
             />}
             <div className={styles.marketToolbar}>
                 <div className={styles.marketControlGroup}>
@@ -189,8 +191,8 @@ export function V9MarketView({
                         ref={compareTrigger}
                         type="button"
                         className={styles.ghostBtn}
-                        aria-expanded={compareOpen}
-                        onClick={() => setCompareOpen(value => !value)}
+                        aria-expanded={compareTab !== null}
+                        onClick={() => setCompareTab(tab => tab === null ? 'markets' : null)}
                     >
                         Compare
                     </button>

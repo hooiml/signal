@@ -84,6 +84,8 @@ function validScoreHistory(value: unknown): boolean {
         && (item.origin === undefined || isOrigin(item.origin))
         && optionalNullableString(item, 'coverage_note')
         && optionalNullableString(item, 'model_version')
+        && (item.my_news_eligibility_version === undefined || (typeof item.my_news_eligibility_version === 'number'
+            && Number.isSafeInteger(item.my_news_eligibility_version) && item.my_news_eligibility_version > 0))
         && (item.recalculated_v220 === undefined || (marketEvidenceDay(item.date) === item.date
             && isOrigin(item.origin) && validRecalculatedScore(item.recalculated_v220))));
 }
@@ -391,6 +393,7 @@ function validMetadata(value: Record<string, unknown>, market: string): boolean 
     if (value.market !== market
         || !['US', 'MY'].includes(String(value.market))
         || (value.source_included !== undefined && typeof value.source_included !== 'boolean')
+        || (value.scoring_model_version !== undefined && typeof value.scoring_model_version !== 'string')
         || !object(value.data_freshness)
         || !Object.values(value.data_freshness).every((item) => date(item))) return false;
     if (value.weight_distribution !== undefined
@@ -491,7 +494,8 @@ export function overviewHistory(signal: MarketSignal): Point[] {
         if (!records.has(point.date) || point.origin === 'observed') records.set(point.date, point);
     }
     return [...records.values()].sort((a,b) => a.date.localeCompare(b.date)).map(row => ({
-        date: row.date, value: row.score, origin: row.origin, modelVersion: row.model_version, recalculatedV220: row.recalculated_v220,
+        date: row.date, value: row.score, origin: row.origin, modelVersion: row.model_version,
+        newsEligibilityVersion: row.my_news_eligibility_version, recalculatedV220: row.recalculated_v220,
     }));
 }
 
