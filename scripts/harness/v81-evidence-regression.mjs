@@ -113,6 +113,20 @@ const noCoverage = structuredClone(sample);
 delete noCoverage.metadata.coverage_adjustment;
 assert.equal(marketEvidenceCoverage(noCoverage, date).observedPct, null);
 
+for (const [active_weight, missing_weight] of [[null, 1], [1, null], ['1', 0], [.4, .5], [1.003, 0]]) {
+    const invalid = structuredClone(sample);
+    Object.assign(invalid.metadata.coverage_adjustment, { active_weight, missing_weight });
+    const coverage = marketEvidenceCoverage(invalid, date);
+    assert.deepEqual([coverage.scoredCount, coverage.configuredCount], [3, 4]);
+    assert.deepEqual([coverage.observedPct, coverage.fallbackPct, coverage.freshPct, coverage.stalePct], [null, null, null, null]);
+}
+
+const empty = marketEvidenceCoverage({ components: {}, metadata: {
+    market: 'US', coverage_adjustment: { active_weight: 0, missing_weight: 1 },
+} }, date);
+assert.equal(empty.verifiedPartition, true);
+assert.deepEqual([empty.scoredCount, empty.observedPct, empty.freshPct, empty.stalePct, empty.fallbackPct], [0, 0, 0, 0, 100]);
+
 const noSnapshot = marketEvidenceCoverage(sample, null);
 assert.equal(noSnapshot.verifiedPartition, false);
 assert.equal(noSnapshot.unknownDateKeys.length, 3);

@@ -25,6 +25,8 @@ export interface MarketEvidenceCoverage {
 }
 
 const close = (a: number, b: number) => Math.abs(a - b) < 0.005;
+// The scorer sums fractional weights, so a full total can exceed 1 by one floating-point step.
+const validWeight = (value: number) => Number.isFinite(value) && value >= 0 && value <= 1 + Number.EPSILON;
 /** UTC calendar day, rejecting impossible dates instead of letting Date.parse normalize them. */
 export function marketEvidenceDay(value: string | null | undefined): string | null {
     if (!value || !/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(value) || !Number.isFinite(Date.parse(value))) return null;
@@ -85,7 +87,8 @@ export function marketEvidenceCoverage(signal: MarketSignal, snapshotDate: strin
     const scored = keys.filter(key => signal.components[key]?.enabled === true);
     const unavailableKeys = keys.filter(key => !scored.includes(key));
     const source = signal.metadata.coverage_adjustment;
-    const sourceValid = !!source && source.active_weight >= 0 && source.missing_weight >= 0 && close(source.active_weight + source.missing_weight, 1);
+    const sourceValid = !!source && validWeight(source.active_weight) && validWeight(source.missing_weight)
+        && close(source.active_weight + source.missing_weight, 1);
     const configuredValid = sourceValid && total > 0
         && close(scored.reduce((sum, key) => sum + signal.components[key].weight, 0), source!.active_weight)
         && close(scored.reduce((sum, key) => sum + weights[key] / total, 0), source!.active_weight)
