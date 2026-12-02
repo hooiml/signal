@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { researchReadFixture } from '../harness/research-read-fixture.mjs';
 
 const observedAt = '2026-09-12T12:00:00.000Z';
 const summary = { date: '2026-09-12', score: 63, tier: 'buy', origin: 'observed', coverageNote: null, hasFullEvidence: true, updatedAt: observedAt };
@@ -7,6 +8,9 @@ const evidence = {
     id: 'frozen-revenue', label: 'Annual revenue', value: '100', source: 'Yahoo Finance',
     sourceUrl: 'https://finance.yahoo.com/quote/AAPL/', reportingPeriod: '2026-09-01',
 };
+
+const { researchDocumentContentDigest } = researchReadFixture().load('src/lib/research/document-evidence.ts');
+const withDigest = citation => ({ ...citation, contentDigest: researchDocumentContentDigest(citation) });
 
 function assertV9StockLink(href, base, ticker, market, tab) {
     const url = new URL(href, base);
@@ -25,11 +29,23 @@ export async function checkInsights({ page, base, records, requests, output, wid
         tone: 'positive', mode: 'evidence', acceptedAt: observedAt, sources: [evidence] }];
     const prior = { ...my, id: 'earlier', reviewedAt: '2026-09-01T00:00:00Z', whyInterested: 'Original reasoning: stable earnings.',
         decisionJournal: { ...my.decisionJournal, decision: 'Watch', confidence: 'medium', observedPrice: 100, observedCurrency: 'MYR' } };
+    prior.acceptedEvidence = [
+        { id: 'original-finding', title: 'Original finding', summary: 'Original evidence summary.', target: 'whyInterested', tone: 'positive', mode: 'evidence', acceptedAt: '2026-08-30T00:00:00Z', sources: [evidence] },
+        { id: 'future-finding', title: 'Poisoned future finding', summary: 'Future finding must stay hidden.', target: 'whyInterested', tone: 'positive', mode: 'evidence', acceptedAt: '2026-09-15T00:00:00Z', sources: [evidence] },
+        { id: 'future-period', title: 'Poisoned future reporting period', summary: 'Future reporting period must stay hidden.', target: 'whyInterested', tone: 'positive', mode: 'evidence', acceptedAt: '2026-08-30T00:00:00Z', sources: [{ ...evidence, reportingPeriod: '2026-09-15' }] },
+    ];
+    const citation = { id: 'original-citation', market: 'MY', symbol: my.symbol, sourceKind: '10-Q', publicationDate: '2026-08-20', reportingPeriod: '2026-06-30', title: 'Original citation', sourceUrl: 'https://www.sec.gov/Archives/original', providerLabel: 'SEC', location: 'Item 1', excerpt: 'Original citation excerpt.', capturedAt: '2026-08-30T00:00:00Z', captureMethod: 'manual-unverified' };
+    prior.documentEvidence = { version: 1, migrationState: 'current', citations: [
+        withDigest(citation),
+        withDigest({ ...citation, id: 'future-citation', title: 'Poisoned future citation',
+            excerpt: 'Future citation must stay hidden.', capturedAt: '2026-09-15T00:00:00Z' }),
+        withDigest({ ...citation, id: 'future-publication', title: 'Poisoned future publication', publicationDate: '2026-09-15' }),
+    ] };
     const later = { ...prior, id: 'later', reviewedAt: '2026-09-15T00:00:00Z',
         whyInterested: 'Later edit: earnings improved.', notes: 'Review evidence: margins improved.',
         acceptedEvidence: [{ id: 'review-evidence', title: 'Updated margins', summary: 'Margins improved.',
             target: 'whyInterested', tone: 'positive', mode: 'evidence', acceptedAt: '2026-09-15T00:00:00Z', sources: [evidence] }],
-        decisionJournal: { ...prior.decisionJournal, priorReviewId: 'earlier', priorOutcome: 'correct', observedPrice: 112 } };
+        decisionJournal: { ...prior.decisionJournal, priorReviewId: 'earlier', priorOutcome: 'correct', outcomeNote: 'Later outcome note.', observedPrice: 112 } };
     my.reviewHistory = [later, prior];
     us.reviewHistory = [
         { ...prior, id: 'us-later', reviewedAt: '2026-09-15T00:00:00Z', decisionJournal: { ...prior.decisionJournal, priorReviewId: 'us-earlier', priorOutcome: 'mixed', observedCurrency: 'USD' } },
@@ -160,8 +176,86 @@ export async function checkInsights({ page, base, records, requests, output, wid
         await timeline.evaluate(element => window.scrollTo(0, window.scrollY + element.getBoundingClientRect().top - 100));
         await timeline.screenshot({ path: `${output}/timeline-${width}.png` });
     }
+    const storageBeforeReplay = await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } }));
+    const writesBeforeReplay = requests.filter(request => request.method !== 'GET').length;
+    const chartsBeforeReplay = chartRequests.length;
+    const opener = timeline.getByRole('button', { name: 'Replay decision' });
+    await opener.click();
+    const dialog = page.getByRole('dialog', { name: 'Decision replay' });
+    await dialog.waitFor();
+    const replayChoice = dialog.getByLabel('Replay decision');
+    const answer = dialog.getByLabel('What would you decide, and why?');
+    const reveal = dialog.getByRole('button', { name: 'Reveal outcome' });
+    await dialog.getByText('Original reasoning: stable earnings.', { exact: true }).waitFor();
+    await dialog.getByText('Original finding', { exact: true }).waitFor();
+    await dialog.getByText('Original citation', { exact: true }).waitFor();
+    assert.equal(await reveal.isDisabled(), true);
+    const cdp = await page.context().newCDPSession(page);
+    const accessibility = await cdp.send('Accessibility.getFullAXTree');
+    const beforeReveal = JSON.stringify(accessibility.nodes.filter(node => !node.ignored));
+    await cdp.detach();
+    assert.match(beforeReveal, /Original reasoning: stable earnings\./);
+    assert.match(beforeReveal, /What would you decide, and why\?/);
+    assert.doesNotMatch(beforeReveal, /Recent assessments/);
+    const replayMarkup = await dialog.innerHTML();
+    for (const secret of ['Later edit: earnings improved.', 'Review evidence: margins improved.', 'Later outcome note.', 'Updated margins', 'Poisoned future finding', 'Poisoned future reporting period', 'Poisoned future citation', 'Poisoned future publication', 'Mutable current thesis', '2026-09-15', '+12.00%', '+6.00%', 'correct']) {
+        assert.ok(!beforeReveal.includes(secret), `Accessible replay leaks ${secret}`);
+        assert.ok(!replayMarkup.includes(secret), `Replay markup leaks ${secret}`);
+    }
+    const optionContents = await replayChoice.locator('option').evaluateAll(options => options.map(option => ({ text: option.textContent, value: option.value, title: option.title, label: option.label })));
+    assert.ok(optionContents.every(option => !/2026-09-15|reviewed|pending|correct|mixed|orphan/i.test(JSON.stringify(option))), 'Replay choices do not expose later outcomes');
+    assert.equal(optionContents.filter(option => /MSFT/.test(option.text)).length, 1, 'Only MSFT’s own saved snapshot is selectable, not its missing original');
+    await answer.fill('   ');
+    assert.equal(await reveal.isDisabled(), true);
+    await answer.fill('I would wait for more evidence.');
+    assert.equal(chartRequests.length, chartsBeforeReplay, 'Opening and answering replay makes no outcome chart requests');
+    await reveal.click();
+    await dialog.getByText('I would wait for more evidence.', { exact: true }).waitFor();
+    await dialog.getByText('Later edit: earnings improved.', { exact: true }).waitFor();
+    await dialog.getByText('Later outcome note.', { exact: true }).waitFor();
+    await dialog.getByText(new RegExp(`${my.symbol}.*\\+12\\.00%`)).waitFor();
+    await dialog.getByText(/FBM KLCI.*\+6\.00%/).waitFor();
+    const nvdaOption = replayChoice.locator('option').filter({ hasText: /NVDA/ }).first();
+    await replayChoice.selectOption(await nvdaOption.getAttribute('value'));
+    assert.equal(await answer.inputValue(), '');
+    assert.equal(await reveal.isDisabled(), true);
+    await dialog.getByText('Saved reasoning unavailable.', { exact: true }).waitFor();
+    await answer.fill('Pending review answer');
+    await reveal.click();
+    await dialog.getByText('No later review links to this decision yet.', { exact: true }).waitFor();
+    await dialog.getByRole('button', { name: 'Close replay' }).click();
+    assert.equal(await opener.evaluate(element => document.activeElement === element), true, 'Closing restores focus');
+    await opener.click();
+    await dialog.waitFor();
+    assert.equal(await answer.inputValue(), '');
+    assert.equal(await reveal.isDisabled(), true);
+    if (output) await page.screenshot({ path: `${output}/replay-${width}.png` });
+    const replayGeometry = await dialog.evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, viewport: innerWidth, width: element.clientWidth, scroll: element.scrollWidth,
+            backdrop: getComputedStyle(element, '::backdrop').backgroundColor };
+    });
+    assert.ok(replayGeometry.left >= 0 && replayGeometry.right <= replayGeometry.viewport + 1 && replayGeometry.scroll <= replayGeometry.width + 1, 'Replay fits viewport');
+    assert.match(replayGeometry.backdrop, /^rgb\(/, 'Replay backdrop is opaque');
+    for (let index = 0; index < 8; index++) {
+        await page.keyboard.press('Tab');
+        assert.equal(await dialog.evaluate(element => element.contains(document.activeElement) || document.activeElement === document.body), true, 'Keyboard focus does not enter background controls');
+    }
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await opener.evaluate(element => document.activeElement === element), true, 'Escape restores focus');
+    assert.equal(await page.evaluate(() => JSON.stringify({ local: { ...localStorage }, session: { ...sessionStorage } })), storageBeforeReplay, 'Replay leaves browser storage unchanged');
+    assert.equal(requests.filter(request => request.method !== 'GET').length, writesBeforeReplay, 'Replay makes no write requests');
     await choose(/MSFT.*US.*Original unavailable.*2026-09-15/);
     await timeline.getByText('Original decision and reasoning unavailable in saved history.', { exact: true }).waitFor();
+    await opener.click();
+    await dialog.waitFor();
+    assert.match(await replayChoice.locator('option:checked').textContent(), /Choose a decision/);
+    await dialog.getByText(/original.*unavailable/i).waitFor();
+    assert.equal(await answer.count(), 0, 'Orphan has no answer field');
+    await replayChoice.selectOption(await replayChoice.locator('option').filter({ hasText: /NVDA/ }).first().getAttribute('value'));
+    await answer.waitFor();
+    await dialog.getByRole('button', { name: 'Close replay' }).click();
     await choose(/NVDA.*US.*Watch.*2026-09-01/);
     await timeline.getByText('No later review links to this decision yet.', { exact: true }).waitFor();
     await timeline.getByText('Saved reasoning unavailable.', { exact: true }).waitFor();
@@ -170,6 +264,11 @@ export async function checkInsights({ page, base, records, requests, output, wid
     await timeline.getByText(/Later filing/).waitFor();
     await choose(/AAPL.*US.*Watch.*2026-09-01/);
     await timeline.getByText('AAPL closing price missing for 2026-09-15.', { exact: true }).waitFor();
+    await opener.click();
+    await answer.fill('Missing price answer');
+    await reveal.click();
+    await dialog.getByText('AAPL closing price missing for 2026-09-15.', { exact: true }).waitFor();
+    await dialog.getByRole('button', { name: 'Close replay' }).click();
     assert.ok(chartRequests.some(request => request.symbol === 'AAPL' && request.market === 'US'));
     assert.ok(chartRequests.some(request => request.symbol === 'VOO' && request.market === 'US'));
     const recent = page.getByRole('region', { name: 'Recent assessments' });

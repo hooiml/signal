@@ -1,117 +1,113 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { readResearchChart } from '@/components/v8/read-research-chart';
-import { decisionPeriodReturns, reviewUtcDate, savedDecisionTimelines, type SavedDecisionTimeline } from '@/lib/research/outcome-analytics';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { reviewUtcDate, savedDecisionTimelines, type SavedDecisionTimeline } from '@/lib/research/outcome-analytics';
 import type { ResearchRecord, ResearchReviewSnapshot } from '@/lib/types/research';
+import { DecisionTimelineDetails, Reasoning } from './DecisionTimelineDetails';
 import styles from './v9-saved-decision.module.css';
 
-const reasoningFields = [
-    ['whyInterested', 'Thesis'], ['bullCase', 'Bull case'], ['bearCase', 'Bear case'],
-    ['buyTrigger', 'Buy trigger'], ['sellTrigger', 'Sell trigger'], ['thesisBreak', 'Thesis invalidation'],
-    ['notes', 'Notes'],
-] as const;
-
-function Reasoning({ snapshot, previous }: { snapshot: ResearchReviewSnapshot; previous?: ResearchReviewSnapshot }) {
-    const fields = reasoningFields.filter(([field]) => previous
-        ? snapshot[field] !== previous[field] : snapshot[field].trim());
-    if (!fields.length) return <p>{previous ? 'Reasoning unchanged.' : 'Saved reasoning unavailable.'}</p>;
-    return <dl className={styles.fields}>{fields.map(([field, label]) => <div key={field}>
-        <dt>{label}</dt><dd>{snapshot[field].trim() || 'Removed in this review.'}</dd>
-    </div>)}</dl>;
-}
-
-function ReviewEvidence({ evidence, original, review }: {
-    evidence: Pick<ResearchRecord, 'acceptedEvidence' | 'documentEvidence'>;
-    original: ResearchReviewSnapshot | null;
-    review: ResearchReviewSnapshot | null;
-}) {
+function OriginalEvidence({ original }: { original: ResearchReviewSnapshot }) {
+    const cutoff = Date.parse(original.reviewedAt);
     const entries = [
-        ...evidence.acceptedEvidence.filter(item => !original?.acceptedEvidence.some(old =>
-            old.id === item.id && JSON.stringify(old) === JSON.stringify(item)))
-            .map(item => ({ key: 'finding:' + item.id, at: item.acceptedAt, title: item.title, text: item.summary })),
-        ...evidence.documentEvidence.citations.filter(item => !original?.documentEvidence.citations.some(old =>
-            old.id === item.id && old.contentDigest === item.contentDigest))
-            .map(item => ({ key: 'citation:' + item.id, at: item.capturedAt, title: item.title, text: item.excerpt })),
-    ].filter(item => review ? Date.parse(item.at) <= Date.parse(review.reviewedAt)
-        : original && Date.parse(item.at) > Date.parse(original.reviewedAt))
-        .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-    if (!entries.length) return null;
-    return <details><summary>{review ? 'Evidence saved with this review' : 'Evidence saved since this decision'} ({entries.length})</summary>
-        <ul>{entries.map(item => <li key={item.key}><time dateTime={item.at}>{reviewUtcDate(item.at)}</time> · <strong>{item.title}</strong> · {item.text}</li>)}</ul>
-    </details>;
+        ...original.acceptedEvidence.filter(item => Date.parse(item.acceptedAt) <= cutoff
+            && !item.sources.some(source => source.reportingPeriod && Date.parse(source.reportingPeriod) > cutoff))
+            .map(item => ({ key: 'finding:' + item.id, title: item.title, text: item.summary })),
+        ...original.documentEvidence.citations.filter(item =>
+            Date.parse(item.capturedAt) <= cutoff && Date.parse(item.publicationDate) <= cutoff)
+            .map(item => ({ key: 'citation:' + item.id, title: item.title, text: item.excerpt })),
+    ];
+    return <section className={styles.evidence}>
+        <h3>Evidence at the decision</h3>
+        {entries.length ? <ul>{entries.map(item =>
+            <li key={item.key}><strong>{item.title}</strong> · {item.text}</li>)}</ul>
+            : <p>No evidence was recorded for this date.</p>}
+    </section>;
 }
 
-const signed = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(2)}%`;
+type ReplayDecision = SavedDecisionTimeline & { original: ResearchReviewSnapshot };
 
-function PeriodReturns({ symbol, market, originalAt, reviewedAt }: Pick<SavedDecisionTimeline, 'symbol' | 'market'> & {
-    originalAt: string; reviewedAt: string;
+// A decision can have several linked reviews. Give it one blind choice, independent
+// of the number, dates and outcomes of those reviews.
+function replayOptions(choices: SavedDecisionTimeline[], initial: SavedDecisionTimeline) {
+    const originals = new Map<string, ReplayDecision>();
+    for (const item of choices) {
+        if (!item.original) continue;
+        const id = JSON.stringify([item.market, item.symbol, item.original.id]);
+        if (!originals.has(id) || item.key === initial.key) originals.set(id, { ...item, original: item.original });
+    }
+    return [...originals.values()].sort((a, b) => a.symbol.localeCompare(b.symbol) || a.market.localeCompare(b.market)
+        || Date.parse(a.original.reviewedAt) - Date.parse(b.original.reviewedAt) || a.original.id.localeCompare(b.original.id));
+}
+
+function ReplayAnswer({ decision, record }: { decision: ReplayDecision; record?: ResearchRecord }) {
+    const [answer, setAnswer] = useState('');
+    const [revealed, setRevealed] = useState(false);
+    const outcomeHeading = useRef<HTMLHeadingElement>(null);
+    useLayoutEffect(() => { if (revealed) outcomeHeading.current?.focus(); }, [revealed]);
+
+    return revealed ? <>
+        <h3 ref={outcomeHeading} tabIndex={-1}>Your answer</h3>
+        <p className={styles.authored}>{answer}</p>
+        <DecisionTimelineDetails selected={decision} record={record} />
+    </> : <>
+        <h3>Original reasoning · <time dateTime={decision.original.reviewedAt}>{reviewUtcDate(decision.original.reviewedAt)}</time></h3>
+        <Reasoning snapshot={decision.original} />
+        <OriginalEvidence original={decision.original} />
+        <label>What would you decide, and why?
+            <textarea value={answer} onChange={event => setAnswer(event.target.value)} rows={3} aria-describedby="replay-session-note" />
+        </label>
+        <p id="replay-session-note">Your answer lasts until you switch decisions or close the replay.</p>
+        <button className={styles.action} type="button" disabled={!answer.trim()} onClick={() => setRevealed(true)}>Reveal outcome</button>
+    </>;
+}
+
+function DecisionReplay({ choices, initial, records, onClose }: {
+    choices: SavedDecisionTimeline[]; initial: SavedDecisionTimeline; records: readonly ResearchRecord[]; onClose: () => void;
 }) {
-    const benchmark = market === 'MY' ? 'KLCI' : 'VOO';
-    const benchmarkName = market === 'MY' ? 'FBM KLCI' : 'VOO';
-    const [attempt, setAttempt] = useState(0);
-    const [result, setResult] = useState<{ attempt: number; returns: ReturnType<typeof decisionPeriodReturns> | null }>();
-    useEffect(() => {
-        const controller = new AbortController();
-        const stock = readResearchChart(symbol, market, controller.signal);
-        const index = symbol === benchmark ? stock : readResearchChart(benchmark, market, controller.signal);
-        Promise.all([stock, index]).then(([stockChart, benchmarkChart]) => {
-            if (!controller.signal.aborted) setResult({ attempt,
-                returns: decisionPeriodReturns(originalAt, reviewedAt, stockChart.points, benchmarkChart.points) });
-        }).catch(() => {
-            if (!controller.signal.aborted) setResult({ attempt, returns: null });
-        });
-        return () => controller.abort();
-    }, [attempt, symbol, market, benchmark, originalAt, reviewedAt]);
-    const ready = result?.attempt === attempt ? result : null;
-    return <div className={styles.returns} role="status">
-        <h4>Price returns through {reviewUtcDate(reviewedAt)}</h4>
-        {!ready ? <p>Loading closing prices…</p> : !ready.returns
-            ? <p>Price comparison unavailable. <button type="button" onClick={() => setAttempt(attempt + 1)}>Retry</button></p>
-            : ready.returns.stock.change !== null && ready.returns.benchmark.change !== null ? <>
-                <div className={styles.pair}><strong>{symbol} {signed(ready.returns.stock.change)}</strong>
-                    <strong>{benchmarkName} {signed(ready.returns.benchmark.change)}</strong></div>
-                <p>Closing prices on {reviewUtcDate(originalAt)} and {reviewUtcDate(reviewedAt)}. Excludes dividends.</p>
-            </> : <><p>Price comparison unavailable.</p>
-                {ready.returns.stock.missing.length > 0 && <p>{symbol} closing price missing for {ready.returns.stock.missing.join(' and ')}.</p>}
-                {ready.returns.benchmark.missing.length > 0 && <p>{benchmarkName} closing price missing for {ready.returns.benchmark.missing.join(' and ')}.</p>}
-            </>}
-    </div>;
+    const options = useMemo(() => replayOptions(choices, initial), [choices, initial]);
+    const [key, setKey] = useState(initial.key);
+    const selected = options.find(item => item.key === key);
+    const dialog = useRef<HTMLDialogElement>(null);
+    useLayoutEffect(() => {
+        const element = dialog.current!;
+        element.showModal();
+        return () => element.close();
+    }, []);
+
+    return <dialog ref={dialog} className={styles.dialog} aria-labelledby="decision-replay-title"
+        onCancel={event => { event.preventDefault(); onClose(); }}>
+        <div className={styles.header}><h2 id="decision-replay-title">Decision replay</h2>
+            <button className={styles.action} type="button" onClick={onClose}>Close replay</button></div>
+        <label>Replay decision<select value={selected ? options.indexOf(selected) : ''}
+            onChange={event => setKey(options[Number(event.target.value)].key)}>
+            {!selected && <option value="" disabled>Choose a decision</option>}
+            {options.map((item, index) => <option key={item.key} value={index}>{item.symbol} · {item.market} · Decision {index + 1}</option>)}
+        </select></label>
+        {selected ? <ReplayAnswer key={selected.key} decision={selected}
+            record={records.find(record => record.market === selected.market && record.symbol === selected.symbol)} />
+            : <p>The original snapshot for this decision is unavailable. Choose another saved decision to replay.</p>}
+    </dialog>;
 }
 
 export function V9SavedDecisionTimeline({ records }: { records: readonly ResearchRecord[] }) {
     const choices = useMemo(() => savedDecisionTimelines(records), [records]);
     const [key, setKey] = useState('');
+    const [replaying, setReplaying] = useState(false);
     const selected = choices.find(item => item.key === key) ?? choices[0];
-    const original = selected?.original;
-    const review = selected?.review;
-    const record = selected && records.find(item => item.market === selected.market && item.symbol === selected.symbol);
     return <section className={styles.timeline} aria-labelledby="decision-timeline-title">
-        <h2 id="decision-timeline-title">Saved decision timeline</h2>
-        {!selected ? <p>No original decision snapshot is available for a timeline.</p> : <>
-            <label>Saved decision<select value={selected.key} onChange={event => setKey(event.target.value)}>
-                {choices.map(item => <option key={item.key} value={item.key}>{item.symbol} · {item.market} · {item.original
-                    ? `${item.original.decisionJournal.decision} · ${reviewUtcDate(item.original.reviewedAt)}`
-                    : 'Original unavailable'} · {item.review ? `Reviewed ${reviewUtcDate(item.review.reviewedAt)}` : 'Pending review'}</option>)}
-            </select></label>
-            <ol className={styles.steps}>
-                <li><h3>Original decision {original && <time dateTime={original.reviewedAt}>{reviewUtcDate(original.reviewedAt)}</time>}</h3>
-                    {original ? <><p>{original.decisionJournal.decision} · {original.decisionJournal.confidence} confidence</p>
-                        <Reasoning snapshot={original} /></> : <p>Original decision and reasoning unavailable in saved history.</p>}
-                </li>
-                <li><h3>{review ? 'Linked review' : 'Pending review'} {review && <time dateTime={review.reviewedAt}>{reviewUtcDate(review.reviewedAt)}</time>}</h3>
-                    {review ? <><p>Recorded assessment · {review.decisionJournal.priorOutcome}</p>
-                        {review.decisionJournal.outcomeNote && <p className={styles.authored}>{review.decisionJournal.outcomeNote}</p>}
-                        <Reasoning snapshot={review} previous={original ?? undefined} />
-                    </> : <p>No later review links to this decision yet.</p>}
-                    {record && <ReviewEvidence evidence={review ?? record} original={original ?? null} review={review ?? null} />}
-                </li>
-            </ol>
-            {original && review && reviewUtcDate(original.reviewedAt) === reviewUtcDate(review.reviewedAt)
-                ? <p className={styles.returns}>Price comparison unavailable. Both reviews fall on the same UTC date.</p>
-                : original && review ? <PeriodReturns key={selected.key} market={selected.market} symbol={selected.symbol}
-                originalAt={original.reviewedAt} reviewedAt={review.reviewedAt} />
-                : <p className={styles.returns}>Price comparison unavailable until both dated reviews are present.</p>}
-        </>}
+        <div className={styles.header}><h2 id="decision-timeline-title">Saved decision timeline</h2>
+            {choices.some(item => item.original) && <button type="button" className={styles.action}
+                onClick={() => setReplaying(true)}>Replay decision</button>}</div>
+        {!selected ? <p>No original decision snapshot is available for a timeline.</p> : replaying
+            ? <DecisionReplay choices={choices} initial={selected} records={records} onClose={() => setReplaying(false)} />
+            : <>
+                <label>Saved decision<select value={selected.key} onChange={event => setKey(event.target.value)}>
+                    {choices.map(item => <option key={item.key} value={item.key}>{item.symbol} · {item.market} · {item.original
+                        ? `${item.original.decisionJournal.decision} · ${reviewUtcDate(item.original.reviewedAt)}`
+                        : 'Original unavailable'} · {item.review ? `Reviewed ${reviewUtcDate(item.review.reviewedAt)}` : 'Pending review'}</option>)}
+                </select></label>
+                <DecisionTimelineDetails selected={selected}
+                    record={records.find(item => item.market === selected.market && item.symbol === selected.symbol)} />
+            </>}
     </section>;
 }
