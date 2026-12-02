@@ -38,3 +38,43 @@
 .returns { padding-top: 12px; border-top: 1px solid var(--line); }
 .returns h4 { font-weight: 600; }
 .pair { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.action {
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 600;
+    cursor: pointer;
+}
+.action:disabled { color: var(--muted); cursor: default; }
+.dialog {
+    position: fixed;
+    inset: 0;
+    width: min(38rem, calc(100% - 24px));
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: clamp(16px, 3vw, 24px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink);
+}
+.dialog::backdrop { background: var(--surface-muted, #20242c); }
+.dialog h3 { font-weight: 600; }
+.dialog textarea {
+    width: 100%;
+    padding: 8px;
+    resize: vertical;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--ink);
+}
+.dialog label:has(textarea) { margin-bottom: 4px; }
+.dialog p + button, .dialog p + ol, .evidence { margin-top: 12px; }
+.evidence ul { padding-left: 18px; list-style: disc; }

@@ -27,6 +27,14 @@ returns at all three widths. The comparison uses stock and benchmark closing
 prices on both UTC dates (VOO for US listings and FBM KLCI for MY). Missing
 history, a missing close and a decision awaiting review have explicit gaps.
 
+The same `insights` scenario checks V9-E34. Open **Replay decision**, read the
+reasoning and evidence captured by the original decision date, and enter an
+answer before choosing **Reveal outcome**. Check every replay option and the
+page accessibility tree for later evidence, dates, assessments and returns.
+Switch decisions and reopen the replay to check that the answer and reveal state
+reset. The ordinary timeline retains its selection, and replay actions leave
+saved decisions untouched.
+
 The `peers` scenario also compares operating margins over the three calendar years
 ending with the newest fiscal year end in either listing's annual history. At all
 three widths it checks exact fiscal dates, positive, negative and flat year-on-year
