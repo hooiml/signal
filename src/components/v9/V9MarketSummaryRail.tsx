@@ -165,7 +165,7 @@ export function V9MarketSummaryRail({
     const evidenceReference = snapshotDay ?? referenceDate ?? receivedAt;
     const brief = buildMarketBrief(signal, evidenceReference);
     const coverage = marketEvidenceCoverage(signal, evidenceReference);
-    const scoredWeightPct = coverage.observedPct ?? Math.round((signal.metadata.coverage_adjustment?.active_weight ?? 1) * 100);
+    const { observedPct, freshPct, stalePct, fallbackPct } = coverage;
     const delta = signal.metadata.score_delta?.delta;
     const prevDate = signal.metadata.score_delta?.previous_date;
     const currentScore = Number.isFinite(signal.composite_score) ? signal.composite_score : null;
@@ -202,10 +202,6 @@ export function V9MarketSummaryRail({
     ]
         .filter(Boolean)
         .join(' · ');
-
-    const staleWeightPct = Math.min(scoredWeightPct, staleItems.reduce((sum, item) => sum + (item.comp.weight ?? 0) * 100, 0));
-    const freshWeightPct = Math.max(0, scoredWeightPct - staleWeightPct);
-    const missingWeightPct = Math.max(0, 100 - scoredWeightPct);
 
     return (
         <V9MarketScoreCard
@@ -252,21 +248,29 @@ export function V9MarketSummaryRail({
                 <div className={styles.v9CoverageBox}>
                     <div className={styles.v9CoverageHead}>
                         <span>Evidence coverage</span>
-                        <span>{Math.round(scoredWeightPct)}% of weight</span>
+                        <span>{coverage.configuredWeightsVerified && observedPct !== null ? `${Math.round(observedPct)}% of weight` : 'Weight unavailable'}</span>
                     </div>
-                    <div className={styles.v9CoverageTrack} aria-hidden="true">
-                        {freshWeightPct > 0 && <span className={styles.v9CovSegFresh} style={{ flex: freshWeightPct }} />}
-                        {staleWeightPct > 0 && <span className={styles.v9CovSegStale} style={{ flex: staleWeightPct }} />}
-                        {missingWeightPct > 0 && <span className={styles.v9CovSegMissing} style={{ flex: missingWeightPct }} />}
-                    </div>
+                    {freshPct !== null && stalePct !== null && fallbackPct !== null ? (
+                        <div className={styles.v9CoverageTrack} role="img"
+                            aria-label={`Evidence weight: ${Math.round(freshPct)}% fresh, ${Math.round(stalePct)}% stale, ${Math.round(fallbackPct)}% fallback`}>
+                            {freshPct > 0 && <span className={styles.v9CovSegFresh} style={{ flex: freshPct }} />}
+                            {stalePct > 0 && <span className={styles.v9CovSegStale} style={{ flex: stalePct }} />}
+                            {fallbackPct > 0 && <span className={styles.v9CovSegMissing} style={{ flex: fallbackPct }} />}
+                        </div>
+                    ) : coverage.configuredWeightsVerified && fallbackPct !== null && (
+                        <small className={styles.v9CoverageNote}>
+                            {Math.round(fallbackPct)}% fallback · Freshness breakdown unavailable
+                        </small>
+                    )}
                     <small className={styles.v9CoverageNote}>{coverageSubtext}</small>
                 </div>
 
                 {topStale && (
                     <div className={styles.v9StaleBox} role="note">
-                        <b>{(topStale.comp.weight ?? 0) >= 0.35 ? 'Main driver is stale' : 'Stale input included'}</b>
+                        <b>{coverage.configuredWeightsVerified && topStale.comp.weight >= 0.35 ? 'Main driver is stale' : 'Stale input included'}</b>
                         <span>
-                            {topStale.comp.display_name || getIndicatorDisplayName(topStale.key)} ({Math.round(topStale.comp.weight * 100)}% wt)
+                            {topStale.comp.display_name || getIndicatorDisplayName(topStale.key)}
+                            {coverage.configuredWeightsVerified && ` (${Math.round(topStale.comp.weight * 100)}% wt)`}
                             {topStaleDay ? ` dated ${marketTimestampLabel(topStaleDay)}` : ''}
                             {topStaleAgeDays !== null && topStaleAgeDays > 0 ? `, ${topStaleAgeDays} ${topStaleAgeDays === 1 ? 'day' : 'days'} old` : ''}.
                         </span>

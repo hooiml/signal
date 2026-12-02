@@ -94,6 +94,14 @@ and MY inputs in the evidence row and inspector, including a retrieval-only read
 Run `node scripts/v9-enhancements-qa.mjs --social-only` to check the enabled, missing
 and disabled US social readings, the neutral weight, card alignment and keyboard details.
 
+For PR-27, the V9 workspace suite checks the Market Pulse evidence coverage card.
+Run `node scripts/v9-workspace-qa.mjs --coverage-only` for the focused fixtures
+against the production build at `SIGNAL_QA_URL`. Missing or invalid weight totals
+must keep the input count visible. Conflicting component weights must also
+withhold the percentage. With verified weights and unknown observation dates,
+check the scored and fallback totals and the unavailable freshness breakdown.
+Cover zero inputs and verify the full and partial bar widths at 1280, 768 and 375 pixels.
+
 For PR-11, the same history and social browser suites check the explanations at 1280, 768 and 375 pixels. In the history suite, compare each bar with its own all-score baseline and open the period disclosure to check the middle 50% of returns. The scoring fixtures cover rates that round to the same percentage and missing baselines. The social suite checks both checkbox positions, equal rounded scores, missing evidence, incomplete pairs and a setting change with a pending request.
 
 For cross-market Calendar and Alerts, run `node scripts/v9-pr3-qa.mjs` and

@@ -13,6 +13,8 @@ import { fulfillEarningsCalendarRead } from './qa-earnings-calendar-fixture.mjs'
 const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000';
 assert.ok(['127.0.0.1', 'localhost'].includes(new URL(base).hostname));
 const output = '.tmp/v9-workspace';
+const coverageBefore = process.argv.includes('--coverage-before');
+const coverageOnly = coverageBefore || process.argv.includes('--coverage-only');
 await mkdir(output, { recursive: true });
 function intradayFixture(url) {
     const day = new Date().toISOString().slice(0, 10);
@@ -76,6 +78,7 @@ function load(file) {
     return mod.exports;
 }
 const { reconcileScoreChange } = load('src/lib/signal-change.ts');
+const { calculateCompositeScoreV2 } = load('src/lib/sentiment-calculator-v2.ts');
 const { createResearchRecord } = load('src/lib/research/records.ts');
 const fixture = marketRequestFixture({ providerOverrides: {
     fetchVIX: () => ({ price: 30.4, change: 0, observedAt: new Date('2026-09-11T20:00:00Z') }),
@@ -149,7 +152,135 @@ async function setup(width, theme, owner = false, freshnessCase = null) {
     });
     return { context, page };
 }
-try {
+
+const coverageInputs = {
+    vix: { display_name: 'VIX Index', value: 20, weight: .4, last_updated: '2026-09-11T20:00:00Z' },
+    put_call: { display_name: 'Put/call ratio', value: .8, weight: .2, last_updated: '2026-09-11' },
+    aaii: { display_name: 'AAII Sentiment', value: 30, weight: .25, last_updated: '2026-09-10' },
+    social: { display_name: 'Social Sentiment', value: 0, weight: .15, last_updated: '2026-09-11T22:00:00Z' },
+};
+const coverageCases = [
+    { name: 'missing aggregate', inputs: { vix: {} }, weight: 'Weight unavailable', legacySegments: [100] },
+    { name: 'invalid aggregate', inputs: { vix: {} }, totals: [.4, .5], weight: 'Weight unavailable' },
+    { name: 'malformed aggregate', inputs: { vix: {} }, totals: [null, 1], rejected: true },
+    { name: 'undated input', inputs: { vix: { metadata: { timestamp_basis: 'retrieved' } } }, totals: [.4, .6], weight: '40% of weight', legacySegments: [40, 60] },
+    { name: 'mismatched component weights', inputs: { vix: { last_updated: '2026-09-07' }, put_call: {} }, weightOverrides: { vix: .35, put_call: .25 }, totals: [.6, .4], weight: 'Weight unavailable' },
+    { name: 'zero observed weight', inputs: {}, totals: [0, 1] },
+    { name: 'zero aggregate with mismatched component', inputs: { vix: {} }, totals: [0, 1], weight: 'Weight unavailable' },
+    { name: 'verified full', inputs: { vix: {}, put_call: {}, aaii: {}, social: {} }, totals: [1, 0], weight: '100% of weight', partition: [100, 0, 0] },
+    { name: 'verified partial', inputs: { vix: {}, put_call: { last_updated: '2026-09-08' } }, totals: [.6, .4], weight: '60% of weight', partition: [40, 20, 40] },
+];
+
+function coverageResponse({ inputs, totals, weightOverrides = {} }) {
+    const indicators = Object.entries(inputs).map(([name, overrides]) => ({
+        name, score: 70, enabled: true, ...coverageInputs[name],
+        metadata: {
+            timestamp_basis: 'observed',
+            ...(name === 'social' && { evaluated_at: '2026-09-12T00:00:00Z', retrieved_at: '2026-09-12T00:00:00Z' }),
+        },
+        ...overrides,
+    }));
+    const data = calculateCompositeScoreV2(indicators, { market: 'US', mode: 'standard' });
+    data.metadata.snapshot_persistence = seeds['US:standard:true'].data.metadata.snapshot_persistence;
+    for (const [name, weight] of Object.entries(weightOverrides)) {
+        data.components[name].weight = weight;
+        data.metadata.weight_distribution[name] = weight;
+    }
+    if (totals) {
+        const [active_weight, missing_weight] = totals;
+        data.metadata.coverage_adjustment = { ...data.metadata.coverage_adjustment, active_weight, missing_weight };
+    } else delete data.metadata.coverage_adjustment;
+    return { success: true, data };
+}
+
+async function assertCoverageSegments(segments, expected) {
+    const widths = await segments.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width));
+    const total = widths.reduce((sum, width) => sum + width, 0);
+    assert.ok(total > 0, 'coverage bar has no visible width');
+    assert.deepEqual(widths.map(width => Math.round(width / total * 100)), expected, 'visible coverage segment shares');
+}
+
+async function runCoverage() {
+    for (const evidence of coverageCases) {
+        if (coverageBefore && !evidence.legacySegments) continue;
+        const widths = !coverageBefore && evidence.partition ? [1280, 768, 375] : [1280];
+        for (const width of widths) {
+            const { context, page } = await setup(width, 'light');
+            try {
+                await scenario(`Market evidence coverage ${coverageBefore ? 'baseline ' : ''}${evidence.name} ${width}`, async () => {
+                    const payload = coverageResponse(evidence);
+                    let served = false;
+                    await context.route('**/api/signals/v2?*', route => {
+                        const request = route.request(), { searchParams } = new URL(request.url());
+                        if (request.method() !== 'GET' || searchParams.get('market') !== 'US'
+                            || searchParams.get('mode') !== 'standard' || searchParams.get('enableSocial') !== 'true') return route.fallback();
+                        served = true;
+                        return route.fulfill({ json: payload });
+                    });
+                    const documentResponse = await page.goto(`${base}/v9?market=US&mode=standard&enableSocial=true`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+                    assert.ok(documentResponse?.ok(), `Market Pulse document returned ${documentResponse?.status()}`);
+                    const summary = page.getByRole('region', { name: 'Market assessment' });
+                    const count = Object.keys(evidence.inputs).length;
+                    if (evidence.rejected) {
+                        await page.getByRole('alert').getByText('The signal response has invalid or mismatched score data.').waitFor();
+                        assert.equal(await summary.count(), 0, 'a malformed score response cannot supply a summary');
+                    } else if (count === 0) {
+                        await page.getByRole('heading', { name: 'No observations. No market call.' }).waitFor();
+                        assert.equal(await summary.count(), 0, 'no score rail for a response with zero active components');
+                    } else {
+                        const heading = summary.getByText('Evidence coverage', { exact: true });
+                        const box = heading.locator('../..');
+                        await heading.waitFor();
+                        assert.equal(await summary.getByTestId('connected-score').innerText(), String(Math.round(payload.data.composite_score)));
+                        await box.getByText(new RegExp(`^${count} of 4 inputs(?: ·|$)`)).waitFor();
+                        const legacySegments = box.locator('div[aria-hidden="true"] > span');
+                        if (coverageBefore) {
+                            const weight = evidence.totals ? evidence.weight : '100% of weight';
+                            await box.getByText(weight, { exact: true }).waitFor();
+                            await assertCoverageSegments(legacySegments, evidence.legacySegments);
+                        } else {
+                            await box.getByText(evidence.weight, { exact: true }).waitFor();
+                            if (evidence.weight === 'Weight unavailable') {
+                                assert.doesNotMatch(await box.innerText(), /\d+%/, 'unverified totals must not supply a percentage');
+                            }
+                            const bar = box.getByRole('img', { name: /^Evidence weight:/ });
+                            if (evidence.partition) {
+                                const [fresh, stale, fallback] = evidence.partition;
+                                await bar.waitFor();
+                                assert.equal(await bar.getAttribute('aria-label'), `Evidence weight: ${fresh}% fresh, ${stale}% stale, ${fallback}% fallback`);
+                                await assertCoverageSegments(bar.locator(':scope > span'), evidence.partition.filter(share => share > 0));
+                            } else {
+                                assert.equal(await bar.count(), 0, 'no partition bar without verified weights and dates');
+                                assert.equal(await legacySegments.count(), 0, 'no unlabelled partition bar');
+                                if (evidence.totals && !evidence.weight.includes('unavailable')) {
+                                    await box.getByText(`${Math.round(evidence.totals[1] * 100)}% fallback · Freshness breakdown unavailable`, { exact: true }).waitFor();
+                                }
+                            }
+                            if (evidence.name === 'mismatched component weights') {
+                                const note = summary.getByRole('note');
+                                assert.match(await note.innerText(), /Stale input included/);
+                                assert.doesNotMatch(await note.innerText(), /% wt|Main driver/);
+                            }
+                        }
+                        if (coverageBefore || evidence.partition || evidence.name === 'undated input' || evidence.name === 'missing aggregate') {
+                            await box.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+                            const countVisible = await box.locator('small').last().evaluate(node => {
+                                const rect = node.getBoundingClientRect();
+                                return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+                            });
+                            assert.ok(countVisible, 'input count is visible above fixed navigation');
+                            await box.screenshot({ path: `${output}/coverage-${coverageBefore ? 'before-' : ''}${evidence.name.replaceAll(' ', '-')}-${width}.png` });
+                        }
+                    }
+                    assert.ok(served, 'Market Pulse requested the intended US Momentum score with social included');
+                    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
+                });
+            } finally { await context.close(); }
+        }
+    }
+}
+
+async function runWorkspace() {
     for (const market of ['US', 'MY']) for (const width of [1280, 375]) for (const unknown of [false, true]) {
         const { context, page } = await setup(width, 'light', false, { market, unknown });
         await scenario(`V9 ${market} freshness ${unknown ? 'unknown' : 'observed'} ${width}`, async () => {
@@ -777,8 +908,13 @@ try {
         assert.equal(url.searchParams.get('market'), 'US');
     });
     await owned.context.close();
+}
+try {
+    await runCoverage();
+    if (!coverageOnly) await runWorkspace();
 } finally {
     await browser.close();
-    await writeFile(`${output}/report.json`, JSON.stringify(report, null, 2));
+    const reportName = coverageBefore ? 'coverage-before-report' : coverageOnly ? 'coverage-report' : 'report';
+    await writeFile(`${output}/${reportName}.json`, JSON.stringify(report, null, 2));
 }
 if (report.failures.length || report.errors.length) process.exitCode = 1;
