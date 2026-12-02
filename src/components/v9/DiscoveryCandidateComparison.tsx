@@ -6,6 +6,7 @@ import { discoveryCandidateRankHistory, type DiscoveryFilterState } from '@/lib/
 import { discoveryScoreBreakdown, discoveryScoreWeights } from '@/lib/research/discovery-score';
 import type { DiscoveryRankedList, DiscoveryRankHistoryEntry, DiscoveryResponse, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { DiscoveryRankHistory } from './DiscoveryRankHistory';
+import { QualityCoverage } from './DiscoveryQualityCoverage';
 import { discoveryTrendText, earningsTimingText } from './discovery-evidence-text';
 import styles from './discovery-comparison.module.css';
 
@@ -95,7 +96,10 @@ function CompareDialog({ options, generatedAt, list, savedSymbols, onSave, onClo
                 {evidence('3M trend', row => discoveryTrendText(row.momentum3MonthPercent, row.momentum3MonthAvailable))}
                 {evidence('6M trend', row => discoveryTrendText(row.momentum6MonthPercent, row.momentum6MonthAvailable))}
                 {evidence('Trend score', row => <>{row.trendScore}<small>{row.reasons.join(' · ') || 'No trend explanation supplied.'}</small></>)}
-                {evidence('Quality score', row => <>{row.qualityScore ?? 'Unavailable'}<small>{row.qualityReasons.join(' · ') || 'No quality explanation supplied.'}</small></>)}
+                {evidence('Quality score', row => <>{row.qualityScore ?? 'Unavailable'}<small>{row.category}</small>
+                    {row.qualityReasons.length > 0 && <small>{row.qualityReasons.join(' · ')}</small>}
+                    <QualityCoverage coverage={row.qualityCoverage} />
+                </>)}
                 {evidence('Risk', row => row.risk)}
                 {evidence('Catalyst', ({ catalyst }) => catalyst
                     ? <>Earnings · {catalyst.date}<small>{earningsTimingText(catalyst.timing)} · Unconfirmed · {catalyst.source}</small></>

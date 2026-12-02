@@ -6,6 +6,7 @@ import ts from 'typescript';
 let now = '2026-11-29T08:00:00.000Z';
 let gap = false;
 let shortHistory = false;
+let qualityFixtures;
 class ScanDate extends Date {
     constructor(...args) { super(...(args.length ? args : [now])); }
 }
@@ -27,6 +28,7 @@ const closes = Array.from({ length: 210 }, (_, index) => 70 + index / 6);
 const volume = 1_000_000;
 const quote = async (symbol, market) => {
     assert.equal(market, 'US');
+    if (qualityFixtures && !qualityFixtures.has(symbol)) throw new Error('Outside the fixture scan');
     const availableCloses = shortHistory && symbol === 'AAPL'
         ? Array.from({ length: 126 }, (_, index) => 60 + index)
         : closes;
@@ -38,6 +40,7 @@ const quote = async (symbol, market) => {
     };
 };
 const fundamentals = async (symbol) => {
+    if (qualityFixtures) return qualityFixtures.get(symbol);
     if (gap && symbol === 'AMZN') throw new Error('Fixture SEC outage');
     return {
         revenueGrowthPercent: 25, grossMarginPercent: gap && symbol === 'NVDA' ? null : 60,
@@ -73,6 +76,7 @@ function load(file) {
 }
 
 const { getTrendDiscovery } = load('src/lib/research/discovery.ts');
+const { DISCOVERY_RANKING_VERSION } = load('src/lib/research/discovery-history.ts');
 const { parseDiscoveryResponseV6 } = load('src/components/v6/research-discovery-response-v6.ts');
 const { defaultDiscoveryFilterState, discoveryCandidateRankHistory } = load('src/lib/research/discover-v9.ts');
 const first = await getTrendDiscovery();
@@ -133,4 +137,78 @@ assert.equal(aapl.momentum3MonthAvailable, true);
 assert.equal(aapl.momentum6MonthAvailable, false, 'missing 6M baseline stays distinguishable from a zero return');
 assert.equal(aapl.momentum6MonthPercent, 0, 'preserve the numeric scoring fallback');
 assert.equal(short.scanComparison.currentScannedSymbols.includes('AAPL'), false);
-console.log('Discover scan history roundtrip passed through the service and isolated SQL boundary.');
+
+const recordedRows = stored.get(first.generatedAt).candidates;
+const versionOneRows = structuredClone(recordedRows);
+versionOneRows.at(-1).scan.scope.rankingVersion = '1';
+const versionOneOmission = [{ ...versionOneRows.at(-1), earlyCandidates: [] }];
+const unversionedRows = versionOneRows.slice(0, -1);
+stored.clear();
+const oldArchive = [
+    ['2026-12-30T09:00:00.000Z', versionOneOmission],
+    ['2026-12-29T10:00:00.000Z', versionOneRows],
+    ['2026-12-23T10:00:00.000Z', versionOneRows],
+    ['2026-11-30T10:00:00.000Z', unversionedRows],
+];
+for (const [generated_at, candidates] of oldArchive) stored.set(generated_at, { generated_at, candidates });
+
+now = '2026-12-30T10:00:00.000Z';
+shortHistory = false;
+const firstVersionTwo = parse(await getTrendDiscovery());
+assert.equal(firstVersionTwo.rankingVersion, DISCOVERY_RANKING_VERSION);
+assert.equal(firstVersionTwo.scanComparison, null, 'Scan changes withholds all incompatible history');
+assert.deepEqual(firstVersionTwo.rankHistory, [], 'Quick Peek and comparison receive no incompatible history');
+for (const row of [...firstVersionTwo.candidates, ...firstVersionTwo.contenders, ...firstVersionTwo.emergingCandidates]) {
+    assert.deepEqual([row.scoreChange1Day, row.scoreChange1Week, row.scoreChange1Month, row.rankChange1Week], [null, null, null, null]);
+    assert.equal(row.isNewToRankedList, false, 'incompatible absence cannot produce a New badge');
+    assert.equal(row.firstSeenAt, firstVersionTwo.generatedAt);
+}
+assert.ok(firstVersionTwo.performance.every(({ trackedCount }) => trackedCount === 0), 'cohort comparisons require the current ranking version');
+for (const [generated_at, candidates] of oldArchive) assert.deepEqual(stored.get(generated_at).candidates, candidates, 'the stored archive is preserved');
+assert.equal(stored.get(firstVersionTwo.generatedAt).candidates.at(-1).scan.scope.rankingVersion, DISCOVERY_RANKING_VERSION);
+
+now = '2026-12-31T10:00:00.000Z';
+const sameVersionHistory = parse(await getTrendDiscovery());
+assert.equal(sameVersionHistory.scanComparison.previousGeneratedAt, firstVersionTwo.generatedAt);
+assert.deepEqual(sameVersionHistory.rankHistory.map(({ generatedAt }) => generatedAt), [firstVersionTwo.generatedAt]);
+assert.equal(sameVersionHistory.candidates[0].scoreChange1Day, 0, 'a same-version unchanged score is measured');
+assert.equal(sameVersionHistory.performance[0].trackedCount, firstVersionTwo.candidates.length, 'same-version leader outcomes remain comparable');
+
+const empty = {
+    revenueGrowthPercent: null, grossMarginPercent: null, operatingMarginPercent: null,
+    freeCashFlow: null, debt: null, cash: null, shareChangePercent: null,
+    shares: null, annualRevenue: null, annualNetIncome: null,
+};
+const growth = { ...empty, revenueGrowthPercent: 12, freeCashFlow: 100 };
+qualityFixtures = new Map([
+    ['AAPL', empty],
+    ['MSFT', growth],
+    ['NVDA', { ...empty, operatingMarginPercent: 0 }],
+    ['AMZN', { ...growth, operatingMarginPercent: -2 }],
+    ['GOOGL', { ...growth, revenueGrowthPercent: 20, grossMarginPercent: 55, operatingMarginPercent: 25, debt: 50, cash: 100, shareChangePercent: 0 }],
+]);
+now = '2027-01-01T10:00:00.000Z';
+const coverageScan = parse(await getTrendDiscovery());
+for (const list of [coverageScan.candidates, coverageScan.emergingCandidates]) {
+    for (const [symbol, available, score, category] of [
+        ['AAPL', 0, null, 'unconfirmed'], ['MSFT', 2, 38, 'momentum only'],
+        ['NVDA', 1, 0, 'momentum only'], ['AMZN', 3, 38, 'turnaround'],
+        ['GOOGL', 7, 100, 'cyclical acceleration'],
+    ]) {
+        const row = list.find(candidate => candidate.symbol === symbol);
+        assert.ok(row, `ranked: ${symbol}`);
+        assert.equal(row.qualityScore, score);
+        assert.equal(row.category, category);
+        assert.equal(row.qualityCoverage.availableCount, available);
+        assert.equal(row.qualityCoverage.checks.length, 7);
+        assert.equal(row.discoveryScore, Math.round(row.trendScore * 0.65 + (score ?? 0) * 0.35));
+    }
+}
+const current = coverageScan.candidates[0];
+const badCheck = { ...current.qualityCoverage.checks[0], value: null, missingReason: null };
+assert.throws(() => parse({ ...coverageScan, candidates: [{ ...current, qualityCoverage: {
+    ...current.qualityCoverage, checks: [badCheck, ...current.qualityCoverage.checks.slice(1)],
+} }] }), /Invalid trend discovery data/);
+assert.equal(parse({ ...coverageScan, candidates: [{ ...current, qualityCoverage: undefined }] }).candidates[0].qualityCoverage,
+    undefined, 'older responses remain readable without fabricating coverage');
+console.log('Discover quality and scan history roundtrip passed through the service and isolated SQL boundary.');

@@ -9,6 +9,8 @@ import type {
     DiscoveryScanComparison,
 } from '../types/research-discovery';
 
+export const DISCOVERY_RANKING_VERSION = '2';
+
 export type StoredDiscoveryCandidate = DiscoveryRankHistoryRow & {
     readonly discoveryScore: number;
     readonly price: number;
@@ -137,6 +139,15 @@ const scopesMatch = (current: DiscoveryScanScope, previous: DiscoveryScanScope |
     && current.universe.length === previous.universe.length
     && current.universe.every((symbol, index) => symbol === previous.universe[index]);
 
+const comparablePriorSnapshots = (
+    generatedAt: string,
+    scope: DiscoveryScanScope,
+    snapshots: readonly DiscoveryHistorySnapshot[],
+): readonly DiscoveryHistorySnapshot[] => {
+    const currentTime = Date.parse(generatedAt);
+    return snapshots.filter((snapshot) => Date.parse(snapshot.generatedAt) < currentTime && scopesMatch(scope, snapshot.scanScope));
+};
+
 const toRankHistoryRows = (
     candidates: readonly StoredDiscoveryCandidate[] | null | undefined,
     universe: ReadonlySet<string>,
@@ -180,7 +191,7 @@ export const selectDiscoveryRankHistory = (
     snapshots: readonly DiscoveryHistorySnapshot[],
 ): readonly DiscoveryRankHistoryScan[] => {
     const universe = new Set(scan.scope.universe);
-    return recentDiscoveryRankHistory(generatedAt, snapshots.filter((snapshot) => scopesMatch(scan.scope, snapshot.scanScope)))
+    return recentDiscoveryRankHistory(generatedAt, comparablePriorSnapshots(generatedAt, scan.scope, snapshots))
         .map((snapshot) => {
             const { scanned, checked } = getSnapshotCoverage(snapshot, universe);
             return {
@@ -197,12 +208,9 @@ export const selectDiscoveryScanComparison = (
     scan: DiscoveryScanMetadata,
     snapshots: readonly DiscoveryHistorySnapshot[],
 ): DiscoveryScanComparison | null => {
-    const currentTime = Date.parse(generatedAt);
     let previous: DiscoveryHistorySnapshot | undefined;
-    for (const snapshot of snapshots) {
-        const snapshotTime = Date.parse(snapshot.generatedAt);
-        if (snapshotTime < currentTime && scopesMatch(scan.scope, snapshot.scanScope)
-            && (previous === undefined || snapshotTime > Date.parse(previous.generatedAt))) previous = snapshot;
+    for (const snapshot of comparablePriorSnapshots(generatedAt, scan.scope, snapshots)) {
+        if (previous === undefined || Date.parse(snapshot.generatedAt) > Date.parse(previous.generatedAt)) previous = snapshot;
     }
     if (!previous) return null;
 
@@ -257,11 +265,11 @@ export const calculateHistorySignals = (
     currentScore: number,
     currentRank: number,
     generatedAt: string,
+    scope: DiscoveryScanScope,
     snapshots: readonly DiscoveryHistorySnapshot[],
     list: DiscoveryRankedList = 'candidates',
 ): DiscoveryHistorySignals => {
-    const generatedTime = Date.parse(generatedAt);
-    const priorScans = snapshots.filter((snapshot) => Date.parse(snapshot.generatedAt) < generatedTime);
+    const priorScans = comparablePriorSnapshots(generatedAt, scope, snapshots);
     const previous = priorScans.reduce<DiscoveryHistorySnapshot | null>((latest, snapshot) =>
         !latest || Date.parse(snapshot.generatedAt) > Date.parse(latest.generatedAt) ? snapshot : latest, null);
     const listSnapshots = priorScans.filter((snapshot) => snapshot[list] != null);
@@ -301,5 +309,5 @@ export const calculateCohortPerformance = (
     };
 };
 
-export const snapshotForPeriod = (now: string, days: number, snapshots: readonly DiscoveryHistorySnapshot[]) =>
-    nearestSnapshot(now, days, snapshots.filter((snapshot) => snapshot.candidates !== null));
+export const snapshotForPeriod = (now: string, days: number, scope: DiscoveryScanScope, snapshots: readonly DiscoveryHistorySnapshot[]) =>
+    nearestSnapshot(now, days, comparablePriorSnapshots(now, scope, snapshots).filter((snapshot) => snapshot.candidates !== null));

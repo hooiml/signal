@@ -4,6 +4,30 @@ This dashboard is a decision-support tool. It summarizes indicator agreement and
 
 ## Current Score Meaning
 
+### Discover stock rankings (version 2)
+
+Discover ranks US stocks by 65% trend and 35% SEC business quality, rounding once
+after adding the contributions. Quality uses up to 25 points for revenue growth,
+15 for gross margin, 20 for operating margin, 20 for free cash flow, 10 for cash
+relative to debt and 10 for share count change. Both balance-sheet observations
+are needed to evaluate that rule. Missing rules earn no points and their weight
+stays unallocated. If no rule can be evaluated, quality is unavailable. With a
+trend score of 80, both unavailable quality and measured zero give a total of 52.
+
+The lists show the number of available inputs out of seven. Quick Peek and
+comparison identify each input, its reporting periods when supplied, and the
+reason for any gap. Turnaround requires positive revenue growth, positive free
+cash flow and an observed zero or negative operating margin. A stock with
+negative growth or free cash flow is excluded as fundamentally unsupported only
+when its quality score would still be below 25 with full points for every
+missing rule. That upper bound is used only to decide exclusion.
+
+Version 2 preserves the scoring thresholds for complete records. History
+comparisons, rank badges and leader cohort returns resume when a compatible
+version 2 baseline exists. Earlier snapshots remain stored.
+
+### Market composite
+
 The composite score is a 0-100 sentiment and momentum index.
 
 - `0-19`: extreme bearish pressure

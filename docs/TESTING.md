@@ -159,6 +159,13 @@ in both themes. Switch candidates to compare a trend score of 80 with unavailabl
 quality and with measured zero quality. Both totals are 52. The research harness
 also checks that fractional trend and quality points are added before rounding.
 
+For PR-32, run the same Discover suite against the production build. At 1280,
+768 and 375 pixels, check the quality score and input count in Trending, Early
+trends, Quick Peek and comparison for empty, partial, measured-zero, observed-loss
+and complete fundamentals. Expand check details for reporting periods and
+missing reasons. The research harness exercises the SEC parser, fixed scoring
+weights, category eligibility, response validation and ranking-version boundary.
+
 For PR-15 Research valuation sensitivity, the research harness checks the nine
 present values, exact agreement with each scenario, missing inputs and model limits.
 Run `node scripts/v9-enhancements-qa.mjs` against the local production server

@@ -16,6 +16,7 @@ export type DiscoveryVisitCandidate = {
 export type DiscoveryVisitSnapshot = {
     readonly version: 1;
     readonly capturedAt: string;
+    readonly rankingVersion?: string;
     readonly candidates: readonly DiscoveryVisitCandidate[];
 };
 
@@ -39,9 +40,11 @@ export const buildDiscoveryVisitSnapshot = (
     leaders: readonly QualityDiscoveryResult[],
     contenders: readonly DiscoveryContender[],
     capturedAt: string,
+    rankingVersion: string,
 ): DiscoveryVisitSnapshot => ({
     version: 1,
     capturedAt,
+    rankingVersion,
     candidates: [...leaders, ...contenders].map((candidate, index) => ({
         symbol: candidate.symbol,
         rank: index + 1,
@@ -70,14 +73,20 @@ export const parseDiscoveryVisitSnapshot = (value: unknown): DiscoveryVisitSnaps
             catalystDate: candidate.catalystDate,
         }];
     });
-    return candidates.length === snapshot.candidates.length ? { version: 1, capturedAt: snapshot.capturedAt, candidates } : null;
+    if (candidates.length !== snapshot.candidates.length) return null;
+    return {
+        version: 1,
+        capturedAt: snapshot.capturedAt,
+        ...(typeof snapshot.rankingVersion === 'string' && snapshot.rankingVersion.trim() ? { rankingVersion: snapshot.rankingVersion } : {}),
+        candidates,
+    };
 };
 
 export const compareDiscoveryVisits = (
     previous: DiscoveryVisitSnapshot | null,
     current: DiscoveryVisitSnapshot,
 ): readonly DiscoveryVisitChange[] => {
-    if (!previous) return [];
+    if (!current.rankingVersion || previous?.rankingVersion !== current.rankingVersion) return [];
     const priorBySymbol = new Map(previous.candidates.map((candidate) => [candidate.symbol, candidate]));
     const changes = current.candidates.flatMap((candidate) => {
         const prior = priorBySymbol.get(candidate.symbol);

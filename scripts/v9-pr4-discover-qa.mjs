@@ -447,7 +447,7 @@ async function runCheck(name, fn) {
     }
 }
 
-async function setupContext({ width, height = 900, theme, owner = false, seedGuest = true, seedDividends = true, blockPickerPresetWrite = false, corruptPickerPresets = false, dual = false, noScanBaseline = false, partialScan = false, unknownMembership = false, incompleteList = false, sparseHistory = false, partialEvidence = false, ownerSaveFailsOnce = false }) {
+async function setupContext({ width, height = 900, theme, owner = false, seedGuest = true, seedDividends = true, blockPickerPresetWrite = false, corruptPickerPresets = false, dual = false, noScanBaseline = false, partialScan = false, unknownMembership = false, incompleteList = false, sparseHistory = false, partialEvidence = false, qualityCases = false, ownerSaveFailsOnce = false }) {
     const context = await browser.newContext({
         viewport: { width, height },
         colorScheme: theme,
@@ -508,6 +508,28 @@ async function setupContext({ width, height = 900, theme, owner = false, seedGue
         if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: owner ? (dual ? dualRecords : [aaplRecord, maybankRecord]) : [], archivedSymbols: [] } });
         if (url.pathname === '/api/research/discovery') {
             const fixture = structuredClone(discoveryFixture);
+            if (qualityCases) {
+                const keys = ['revenueGrowthPercent', 'grossMarginPercent', 'operatingMarginPercent', 'freeCashFlow', 'debt', 'cash', 'shareChangePercent'];
+                const cases = [
+                    { symbol: 'AAPL', values: [null, null, null, null, null, null, null], score: null, category: 'unconfirmed' },
+                    { symbol: 'LLY', values: [12, null, null, 100, null, null, null], score: 38, category: 'momentum only' },
+                    { symbol: 'NVDA', values: [null, null, 0, null, null, null, null], score: 0, category: 'momentum only' },
+                    { symbol: 'CAT', values: [12, 35, -2, 100, 50, 100, 0], score: 68, category: 'turnaround' },
+                    { symbol: 'COST', values: [20, 55, 25, 100, 50, 100, 0], score: 100, category: 'quality compounder' },
+                ];
+                const rows = cases.map((item, index) => makeDiscoveryRow({
+                    symbol: item.symbol, name: item.symbol, trendScore: 80, qualityScore: item.score,
+                    discoveryScore: Math.round(52 + (item.score ?? 0) * 0.35), category: item.category,
+                    qualityCoverage: {
+                        availableCount: item.values.filter(value => value !== null).length,
+                        checks: keys.map((key, i) => ({ key, value: item.values[i], reportingPeriods: item.values[i] === null ? [] : ['2025-12-31'], missingReason: item.values[i] === null ? `${key} unavailable in fixture` : null })),
+                    },
+                    earlyTrendStage: index < 3 ? 'emerging' : 'confirmed',
+                }));
+                fixture.data.candidates = rows;
+                fixture.data.emergingCandidates = structuredClone(rows);
+                fixture.data.contenders = [];
+            }
             if (sparseHistory) fixture.data.rankHistory = [];
             if (partialEvidence) {
                 for (const row of [...fixture.data.candidates, ...fixture.data.emergingCandidates]) {
@@ -699,6 +721,7 @@ try {
         await browser.close();
         process.exit(0);
     }
+    if (!process.argv.includes('--quality-only')) {
     await runCheck('V9-E39 dated history and V9-E30 partial evidence on both lists', async () => {
         const ctx = await setupContext({ width: 1280, theme: 'light', partialEvidence: true });
         try {
@@ -1169,6 +1192,70 @@ try {
     });
     await intermediate.context.close();
 
+    }
+    // PR-32: each coverage state remains distinguishable on every Discover surface.
+    for (const width of [1280, 768, 375]) {
+        const ctx = await setupContext({ width, theme: 'light', qualityCases: true });
+        await runCheck(`PR-32 quality coverage on both lists at ${width}px`, async () => {
+            const { page } = ctx;
+            const cases = [
+                ['AAPL', 0, 'unconfirmed', null, 52], ['LLY', 2, 'momentum only', 38, 65],
+                ['NVDA', 1, 'momentum only', 0, 52], ['CAT', 7, 'turnaround', 68, 76],
+                ['COST', 7, 'quality compounder', 100, 87],
+            ];
+            await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+            for (const [tab, listId] of [['Trending', 'research-trending'], ['Early trends', 'research-early-trends']]) {
+                await page.getByRole('tab', { name: tab, exact: true }).click();
+                const list = page.getByTestId(listId);
+                await list.waitFor();
+                for (const [symbol, count, category, score, total] of cases) {
+                    const peek = list.getByTestId(`discover-peek-${symbol}`);
+                    const row = peek.locator('xpath=ancestor::li[1]');
+                    assert.match(await row.innerText(), new RegExp(`${count}/7 checks`), `${tab} ${symbol} list coverage`);
+                    assert.match(await row.innerText(), new RegExp(`\\b${total}\\b`), `${tab} ${symbol} discovery score`);
+                    assert.match(await row.innerText(), new RegExp(`Quality\\s*${score ?? '—'}`), `${tab} ${symbol} quality score`);
+                    await peek.click();
+                    const drawer = page.getByTestId('discover-quick-peek-drawer');
+                    await drawer.waitFor();
+                    assert.match(await drawer.innerText(), new RegExp(category, 'i'));
+                    assert.match(await drawer.innerText(), new RegExp(`Quality score\\s*${score ?? 'Unavailable'}`, 'i'));
+                    await drawer.getByText(`${count}/7 checks available`, { exact: true }).click();
+                    const details = drawer.locator('details').filter({ hasText: `${count}/7 checks available` });
+                    assert.match(await details.innerText(), count === 0 ? /revenueGrowthPercent unavailable in fixture/ : /2025-12-31/);
+                    if (symbol === 'LLY') assert.match(await details.innerText(), /operatingMarginPercent unavailable in fixture/);
+                    if (symbol === 'NVDA') assert.match(await details.innerText(), /0/);
+                    await assertNoOverflow(page, `quality-peek-${tab}-${symbol}-${width}`);
+                    if (symbol === 'NVDA') await page.screenshot({ path: `${output}/quality-peek-${tab}-${width}.png` });
+                    await page.keyboard.press('Escape');
+                }
+                await page.getByRole('button', { name: 'Compare candidates' }).click();
+                const dialog = page.getByRole('dialog');
+                for (const [symbol, count, category, score, total] of cases) {
+                    await dialog.getByLabel('First candidate').selectOption('AAPL');
+                    await dialog.getByLabel('Second candidate').selectOption(symbol === 'CAT' ? 'COST' : 'CAT');
+                    await dialog.getByLabel('First candidate').selectOption(symbol);
+                    const table = dialog.getByRole('table', { name: 'Candidate comparison' });
+                    const quality = table.getByRole('row', { name: /Quality score/ });
+                    const cell = quality.getByRole('cell').first();
+                    assert.match(await cell.innerText(), new RegExp(category, 'i'));
+                    assert.match(await cell.innerText(), new RegExp(`^${score ?? 'Unavailable'}\\b`, 'i'));
+                    assert.match(await table.getByRole('row', { name: /^Discovery score/ }).getByRole('cell').first().innerText(), new RegExp(`^${total}\\b`));
+                    if (symbol === 'AAPL') assert.match(await cell.innerText(), /Unavailable/i);
+                    if (symbol === 'NVDA') assert.match(await cell.innerText(), /\b0\b/);
+                    await cell.getByText(`${count}/7 checks available`, { exact: true }).click();
+                    assert.match(await cell.innerText(), count === 0 ? /revenueGrowthPercent unavailable in fixture/ : /2025-12-31/);
+                    if (symbol === 'LLY') assert.match(await cell.innerText(), /operatingMarginPercent unavailable in fixture/);
+                    if (symbol === 'NVDA') assert.match(await cell.innerText(), /0/);
+                    if (symbol === 'NVDA') await page.screenshot({ path: `${output}/quality-comparison-${tab}-${width}.png` });
+                }
+                await assertNoOverflow(page, `quality-comparison-${tab}-${width}`);
+                await dialog.getByRole('button', { name: 'Return to scan' }).click();
+            }
+        });
+        await ctx.context.close();
+    }
+
+    if (!process.argv.includes('--quality-only')) {
     // 3. Responsive Matrix: 1280, 768, 375 in Light & Dark
     for (const [width, theme] of [
         [1280, 'light'],
@@ -1229,6 +1316,7 @@ try {
         await ctx.context.close();
     }
 
+    }
     assert.equal(report.errors.length, 0, `Browser errors: ${report.errors.join(' | ')}`);
     assert.equal(report.failures.length, 0, `QA failures: ${report.failures.map(f => f.name).join(', ')}`);
     await writeFile(`${output}/summary.json`, JSON.stringify(report, null, 2));

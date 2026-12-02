@@ -4,6 +4,7 @@ import { useEffect, useId, useRef } from 'react';
 import { formatDiscoveryBadges } from '@/lib/research/discover-v9';
 import type { DiscoveryContender, DiscoveryRankHistoryEntry, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { DiscoveryRankHistory } from './DiscoveryRankHistory';
+import { QualityCoverage } from './DiscoveryQualityCoverage';
 import { discoveryTrendText, earningsTimingText, hasDiscoveryTrend, signedPercent } from './discovery-evidence-text';
 import styles from './v9-workspace.module.css';
 
@@ -132,6 +133,7 @@ export function V9DiscoverQuickPeekDrawer({
                                 <strong style={{ textTransform: 'capitalize' }}>{row.risk} ({row.riskScore})</strong>
                             </div>
                         </div>
+                        <QualityCoverage coverage={row.qualityCoverage} />
                         {row.qualityReasons.length > 0 && (
                             <ul className={styles.quickPeekReasons}>
                                 {row.qualityReasons.slice(0, 4).map(reason => <li key={reason}>{reason}</li>)}

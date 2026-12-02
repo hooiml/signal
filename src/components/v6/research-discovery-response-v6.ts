@@ -1,4 +1,5 @@
 import { parseDiscoveryRankCoverage, recentDiscoveryRankHistory } from '@/lib/research/discovery-history';
+import { discoveryQualityKeys, type DiscoveryQualityCoverage } from '@/lib/types/research-discovery';
 import type {
     DiscoveryCategory,
     DiscoveryCatalyst,
@@ -50,6 +51,17 @@ const isOwnership = (value: unknown): value is InstitutionalOwnershipEvidence =>
         && value.source === 'Nasdaq institutional holdings' && typeof value.sourceUrl === 'string';
 };
 
+function isQualityCoverage(value: unknown): value is DiscoveryQualityCoverage {
+    if (!isRecord(value) || !Array.isArray(value.checks) || value.checks.length !== discoveryQualityKeys.length) return false;
+    const checks = value.checks;
+    return checks.every(check => isRecord(check) && isListedValue(check.key, discoveryQualityKeys)
+        && Array.isArray(check.reportingPeriods) && check.reportingPeriods.every(period => typeof period === 'string' && period.length > 0)
+        && (check.value === null ? typeof check.missingReason === 'string' && check.missingReason.trim().length > 0
+            : Number.isFinite(check.value) && check.missingReason === null))
+        && new Set(checks.map(check => check.key)).size === discoveryQualityKeys.length
+        && value.availableCount === checks.filter(check => check.value !== null).length;
+}
+
 const isCandidate = (value: unknown): value is QualityDiscoveryResult => {
     if (!isRecord(value)) return false;
     return typeof value.symbol === 'string' && typeof value.name === 'string'
@@ -59,6 +71,7 @@ const isCandidate = (value: unknown): value is QualityDiscoveryResult => {
         && (value.momentum3MonthAvailable === undefined || typeof value.momentum3MonthAvailable === 'boolean')
         && (value.momentum6MonthAvailable === undefined || typeof value.momentum6MonthAvailable === 'boolean')
         && isNullableNumber(value.qualityScore) && typeof value.discoveryScore === 'number'
+        && (value.qualityCoverage === undefined || isQualityCoverage(value.qualityCoverage))
         && isListedValue(value.category, discoveryCategories)
         && typeof value.sector === 'string' && typeof value.sectorRelativeStrengthPercent === 'number'
         && isNullableNumber(value.scoreChange1Day) && isNullableNumber(value.scoreChange1Week)
@@ -143,6 +156,7 @@ export const parseDiscoveryResponseV6 = (payload: unknown): DiscoveryResponse =>
     }
     return {
         generatedAt: data.generatedAt,
+        ...(typeof data.rankingVersion === 'string' && data.rankingVersion.trim() ? { rankingVersion: data.rankingVersion } : {}),
         scanComparison: parseScanComparison(data.scanComparison, data.generatedAt, data.universeSize, data.scannedCount),
         rankHistory: parseRankHistory(data.rankHistory, data.generatedAt),
         universeSize: data.universeSize,
