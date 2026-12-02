@@ -11,7 +11,7 @@ This document is the canonical, value-ranked reference for enhancements, workflo
 5. **Learn & Glossary** (`?view=learn`)
 6. **Workspace Shell, Navigation & Platform** (`V9Workspace.tsx`, `⌘K`, `Settings`, PWA, Performance)
 
-- **Original planning baseline** `d6cd648` (PR #95, 2026-11-27). Delivery status verified against `main` at `0d41d1c` on 2026-11-28.
+- **Original planning baseline** `d6cd648` (PR #95, 2026-11-27). For the 2026-12-02 update, see [delivery and active work](#delivery-and-active-work) for roadmap PR-17 through PR-29 and [the prior deliveries](#delivered-roadmap-pr-11-through-pr-16) for PR-11 through PR-16.
 - **V9 Entry Point & Shell:** [`src/app/v9/page.tsx`](../src/app/v9/page.tsx) and [`src/components/v9/V9Workspace.tsx`](../src/components/v9/V9Workspace.tsx).
 - **Related Roadmaps:**
   - [`ENHANCEMENT_ROADMAP.md`](ENHANCEMENT_ROADMAP.md) — classic V8 `E1`–`E28` history and platform-wide `E3`–`E7` gates.
@@ -37,7 +37,7 @@ Every enhancement in this document must preserve the nine product rules in [`NEX
 
 ## Delivery status and follow-ups before PR-5
 
-Roadmap PR-1 ([#98](https://github.com/hooiml/signal/pull/98)) through PR-4 ([#101](https://github.com/hooiml/signal/pull/101)) merged into `main`, followed by the [portfolio quote currency fix](https://github.com/hooiml/signal/pull/103) and the [cross-market identity fix](https://github.com/hooiml/signal/pull/104). PR-3/4b completes the remaining guest search and Discover work below. PR-5 through PR-10 are planned.
+Roadmap PR-1 ([#98](https://github.com/hooiml/signal/pull/98)) through PR-4 ([#101](https://github.com/hooiml/signal/pull/101)) merged into `main`, followed by the [portfolio quote currency fix](https://github.com/hooiml/signal/pull/103), the [cross-market identity fix](https://github.com/hooiml/signal/pull/104) and the [guest search and Discover follow-up](https://github.com/hooiml/signal/pull/106). The original plan for PR-5 through PR-10 follows below. The [forward-validation gate](FORWARD_VALIDATION_V220.md#feasibility-and-registration-gate) still applies to prospective enrollment.
 
 | Follow-up | Scope | Acceptance |
 | --- | --- | --- |
@@ -263,6 +263,63 @@ PR-3 merged the topbar attention popover, sidebar due-review dots and Watchlist 
 
 ---
 
-## How to Execute
+## Delivered roadmap PR-11 through PR-16
 
-After PR-3/4b lands, start PR-5 with Market Pulse freshness, observation dating and the versioned forward-validation policy. Continue in order under [the repository verification rules](../AGENTS.md). Use the PR-6a/6b or PR-7a/7b split when needed and check the E4 approval gate before prospective enrollment.
+Seven enhancements shipped in six implementation PRs. Roadmap PR numbers identify work items independently of GitHub pull request numbers.
+
+| Enhancement | Roadmap PR | Question users can answer | First deliverable and acceptance |
+| --- | --- | --- | --- |
+| **V9-E23 · Historical outcome comparison** | PR-11 · [#114](https://github.com/hooiml/signal/pull/114) | Did the fund rise more often after scores like this than it usually did? | Add a sentence beneath each outcome bar comparing the similar-score rate with the all-score rate for the same benchmark and horizon. For 69% versus 69%, say the displayed rates were the same. In the existing disclosure, show the 25th–75th percentile return range when the individual returns reconcile. Suppress comparisons with missing baselines and keep the existing sample and evidence labels. |
+| **V9-E24 · Social setting and score** | PR-11 · [#114](https://github.com/hooiml/signal/pull/114) | What would my score be if I switched this setting? | Put the existing with-social and without-social scores beside the US checkbox. Explain whether social supplied a reading, used the neutral fallback, or had no effect on the rounded score. Compare the same snapshot and mode. Withhold the pair during a configuration change or when either value is unavailable. |
+| **V9-E25 · Discover scan changes** | PR-12 · [#115](https://github.com/hooiml/signal/pull/115) | Which stocks entered, moved up, or left since my last comparable scan? | Add a list-level comparison with both scan dates and old/new ranks. Reuse the [ranked scan history](../src/lib/research/discovery-history.ts) behind the existing badges. Match market, ranked list, universe and filter settings. A partial scan, changed filter, or unknown prior membership must never produce a false exit. |
+| **V9-E26 · Saved decision timeline** | PR-13 · [#118](https://github.com/hooiml/signal/pull/118) | What did I write at the time, what changed, and how did it turn out? | Extend Decision Outcomes with a timeline for one saved decision. Show the original dated reasoning, subsequent evidence or reviews, and stock versus benchmark return through the review date. Keep later edits distinguishable and show an unavailable outcome when comparable prices or the original record are missing. |
+| **V9-E27 · Portfolio earnings exposure** | PR-14 · [#119](https://github.com/hooiml/signal/pull/119) | How much of my priced portfolio reports earnings in the next seven days? | On Holdings, show which companies are due to report in the next seven days and their combined share of priced holdings in each currency. Match existing Calendar events to eligible saved listings locally. A reader can open the events, see the denominator, and distinguish confirmed dates, estimates, and missing coverage. A missing quote or unsupported market cannot imply zero exposure. |
+| **V9-E28 · Research valuation sensitivity** | PR-15 · [#117](https://github.com/hooiml/signal/pull/117) | How much does my valuation change when I vary growth or terminal P/E? | Next to the existing scenarios, show a three-by-three table varying earnings growth and terminal P/E around the selected case. Keep starting EPS, horizon and discount rate fixed. The centre cell reproduces the existing scenario value. A reader can see the effect of changing one assumption without editing a saved plan. Missing inputs keep the table unavailable. |
+| **V9-E29 · Research peer margin trends** | PR-16 · [#116](https://github.com/hooiml/signal/pull/116) | Is the difference between two companies’ operating margins widening or narrowing? | Add three annual operating margins to the existing side-by-side comparison for two companies. Label fiscal year ends and show the percentage-point change for each company. A reader can distinguish a consistently higher margin from a recent improvement. Missing years stay blank, and different fiscal year ends remain visible. |
+
+## Delivery and active work
+
+Status checked on 2026-12-02 against `main` at `89289b7`. Roadmap PR numbers are planning labels. GitHub links identify the merged changes. “In development” covers local implementation and verification. The forward-validation lab retains its separate [source feasibility and registration gate](FORWARD_VALIDATION_V220.md#feasibility-and-registration-gate).
+
+| Roadmap PR | Enhancement | Status |
+| --- | --- | --- |
+| PR-17 | E35 · Save valuation plans by market and ticker | Merged in [#121](https://github.com/hooiml/signal/pull/121) |
+| PR-18 | E30, E39 · Compare Discover candidates before saving and inspect their rank history | Merged in [#122](https://github.com/hooiml/signal/pull/122) |
+| PR-19 | E38, E37 · Group holdings by stock and show earnings coverage gaps | Merged in [#123](https://github.com/hooiml/signal/pull/123) |
+| PR-20 | E32 · Weekly watchlist review session | Merged in [#124](https://github.com/hooiml/signal/pull/124) |
+| PR-21 | E36, E40 · Clarify missing peer margins and compare profit with free cash flow | Merged in [#125](https://github.com/hooiml/signal/pull/125) |
+| PR-22 | E31 · Pre-earnings question and follow-up | Discovery. Feedback supports seeing the price move after results. Demand for saving questions, reminders and written assessments remains unconfirmed. Defer persistence until that need is established. |
+| PR-23 | E33 · Portfolio stress test by declared factor | In development on the merged PR-19 holdings work |
+| PR-24 | E41 · Compare drivers behind matching historical market scores | Merged in [#126](https://github.com/hooiml/signal/pull/126) |
+| PR-25 | E42 · Chart drawdown and recovery | In development |
+| PR-26 | E34 · Review a decision without hindsight | In development |
+| PR-27 | Market Pulse coverage accuracy | In development |
+| PR-28 | SEC cash-flow period matching | In development on the merged PR-21 annual financials work |
+| PR-29 | Discover score explanation | In development on the merged PR-18 comparison |
+
+### Information refinements
+
+| Roadmap PR | First release and acceptance |
+| --- | --- |
+| PR-27 | Report confirmed input counts when coverage weights are unknown. Use the verified coverage calculation for the weighted total and the fresh/stale breakdown. Missing metadata must never imply 100% coverage, and an unknown observation date must never imply freshness. Verify zero, partial and full coverage. |
+| PR-28 | Match currency and fiscal start and end dates before subtracting SEC capital expenditure from operating cash flow. Test two USD observations with the same end and different starts. Explain a verified mismatch, expose the inputs behind valid free cash flow when available, and preserve missing, zero and negative values. |
+| PR-29 | Show how trend and quality contributed to each Discover score, preserving the existing rounding and ranking. A trend score of 80 with unavailable quality contributes 52 points. Distinguish this from a measured quality score of zero. |
+
+**Proposed follow-up · Valuation EPS provenance.** Let an owner record the reporting period and source of the earnings-per-share input and see the quote date separately. Older plans should identify unrecorded provenance. This idea has no assigned implementation PR.
+
+### First-release acceptance
+
+| Enhancement | Acceptance |
+| --- | --- |
+| **V9-E35 · Market-specific valuation plans** | Load and save by owner, market and ticker across valuation callers. Two listings sharing a ticker must reopen with distinct saved assumptions. Preserve legacy plans and legacy callers where the listing can be resolved unambiguously. An ambiguous legacy plan stays recoverable and requires explicit assignment before it can be overwritten. Exercise migration and rollback with disposable records. |
+| **V9-E30 · Compare Discover candidates before saving** | Select two listings from a filtered scan and compare ranking evidence, 3M/6M trends, quality and catalysts using loaded scan data. Identify missing evidence. Save either stock explicitly and return to the same filters and scroll position. Opening Compare writes nothing. |
+| **V9-E39 · Discover rank history** | Show up to five dated comparable scans for each candidate in Quick Peek and comparison. Match market, list, universe, ranking version and active filter semantics. Distinguish ranked, checked but unranked, and unknown coverage. Show fewer dates when history is sparse. |
+| **V9-E38 · Holdings by stock** | Group accepted positions across accounts by market, symbol and currency. Show combined quantity, eligible priced value and expandable account rows. Per-currency totals reconcile to the account view. Missing prices stay visible and each position counts once. |
+| **V9-E37 · Partial earnings coverage** | Put the count of listings with missing earnings coverage beside the seven-day exposure percentage for that currency. Keep the priced-holdings denominator visible and gap reasons expandable. Exercise complete, partial, loading and unavailable states, including one listing held in two accounts. |
+| **V9-E32 · Weekly watchlist review session** | Start from the due list, show progress such as “2 of 5” and open each stock’s *Then vs now* view. Offer **Save and continue**, **Skip for now**, and **Finish**. Advance after a successful save. Keep the current draft on failure and leave skipped or unfinished reviews due. |
+| **V9-E36 · Clear peer margin gaps** | For each company and fiscal year, show “No annual record” when a loaded history lacks that period and “Margin unavailable” when the period exists without a margin. Display a reported zero as 0%. Preserve fiscal dates, loading, retry and percentage-point changes. |
+| **V9-E40 · Profit versus free cash flow** | Show annual net income and free cash flow side by side for up to three fiscal years. Label the reported currency and fiscal end date. Keep negative and zero amounts visible and identify missing or incompatible inputs. A reader can inspect the source for each available period. |
+| **V9-E33 · Portfolio stress test by factor** | Select an existing factor and apply a hypothetical price decline only to holdings tagged as benefiting when it rises. Show included listings, the assumed decline and illustrated loss per currency. Identify unpriced and unassessed holdings. Preserve holdings and factor tags. |
+| **V9-E41 · Same score, different drivers** | Compare two archived dates with the same rounded score, market, mode and scoring configuration. Show the largest differences in recorded indicator contributions and any coverage changes. If either date lacks comparable components, explain the gap and withhold the attribution. |
+| **V9-E42 · Drawdown and recovery** | Within the selected chart window, mark the largest decline from an earlier closing peak to a later closing trough and the first later close at or above that peak. Show dates and decline percentage. Cover flat, rising and sparse series, and label an unrecovered decline “Unrecovered within this window.” |
+| **V9-E34 · Review a decision without hindsight** | In the saved timeline, initially show only reasoning and evidence available on the original decision date. Let the reader record a session-only answer before revealing the linked review and stock versus benchmark returns. Keep outcome clues hidden until reveal and label missing comparisons. |
