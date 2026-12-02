@@ -1,4 +1,4 @@
-import type { DiscoveryCandidate, DiscoveryCatalyst, DiscoveryContender, DiscoveryResponse, DiscoveryResult, QualityDiscoveryResult } from '../types/research-discovery';
+import type { DiscoveryCandidate, DiscoveryCatalyst, DiscoveryContender, DiscoveryResponse, DiscoveryResult, DiscoveryTechnicalRiskKey, QualityDiscoveryResult } from '../types/research-discovery';
 import { scoreDiscoveryQuality } from './discovery-quality';
 import { discoveryScoreBreakdown, scoreDiscoveryCandidate } from './discovery-score';
 import { calculateCohortPerformance, calculateHistorySignals, DISCOVERY_RANKING_VERSION, selectDiscoveryRankHistory, selectDiscoveryScanComparison, snapshotForPeriod, type DiscoveryScanMetadata } from './discovery-history';
@@ -73,6 +73,33 @@ type DiscoveryObservation<T> = {
 type ScanQuote = Pick<YahooResearchResult, 'observedAt' | 'currency' | 'splitDates' | 'splitCoverage'>;
 type ScanObservation = DiscoveryObservation<DiscoveryResult> & { readonly quote: ScanQuote };
 
+function missingTechnicalRiskChecks(candidate: DiscoveryCandidate, data: YahooResearchResult): readonly DiscoveryTechnicalRiskKey[] {
+    const missing: DiscoveryTechnicalRiskKey[] = [];
+    // A chart point can be omitted for a missing OHLC value. Its indicator window can then reach an older session.
+    const hasDatedChartWindow = (length: number, hasVolume = false) => {
+        const observations = data.history.observations?.slice(-length);
+        const points = data.chart.points.slice(-length);
+        return observations?.length === length && points.length === length && points.every(({ time, volume }, index) =>
+            time === observations[index].date && (!hasVolume || (volume !== null && volume >= 0)));
+    };
+    const averageVolume = data.technicals.averageVolume20;
+    const hasVolumeEvidence = averageVolume !== null && hasDatedChartWindow(20, true);
+    const positivePrice = candidate.price > 0;
+    if (!hasVolumeEvidence || !positivePrice || data.currency !== 'USD') missing.push('averageDollarVolume');
+    if (!hasVolumeEvidence || (averageVolume ?? 0) <= 0) missing.push('volumeSpikeRatio');
+
+    // The score uses numeric closes, while the dated observations retain gaps in the provider window.
+    const hasCloseWindow = (length: number) => {
+        const recentCloses = data.history.observations?.slice(-length);
+        return recentCloses?.length === length && recentCloses.every(({ close }) => close !== null && close > 0);
+    };
+    const chartMa50 = data.chart.points.at(-1)?.ma50;
+    if (!positivePrice || (data.technicals.ma50 ?? 0) <= 0 || !hasCloseWindow(50)
+        || (chartMa50 != null && !hasDatedChartWindow(50))) missing.push('distanceFromMa50Percent');
+    if (!hasCloseWindow(61)) missing.push('maxDailyMovePercent', 'annualizedVolatilityPercent');
+    return missing;
+}
+
 const scanBatch = async (symbols: readonly string[]): Promise<readonly (ScanObservation | null)[]> =>
     Promise.all(symbols.map(async (symbol) => {
         try {
@@ -80,12 +107,16 @@ const scanBatch = async (symbols: readonly string[]): Promise<readonly (ScanObse
             const candidate = toCandidate(symbol, data);
             if (!candidate) return null;
             const recentBars = data.chart.points.slice(-20);
+            const hasRecentVolume = data.technicals.averageVolume20 !== null && recentBars.length === 20
+                && recentBars.every(({ volume }) => volume !== null);
             return {
-                candidate: scoreDiscoveryCandidate(candidate),
+                candidate: {
+                    ...scoreDiscoveryCandidate(candidate),
+                    riskMissingChecks: missingTechnicalRiskChecks(candidate, data),
+                },
                 quote: { currency: data.currency, observedAt: data.observedAt, splitDates: data.splitDates, splitCoverage: data.splitCoverage },
                 coversRanking: candidate.price > 0 && candidate.momentum3MonthAvailable === true && candidate.momentum6MonthAvailable === true
-                    && data.technicals.averageVolume20 !== null && recentBars.length === 20
-                    && recentBars.every(({ volume }) => volume !== null),
+                    && hasRecentVolume,
             };
         } catch (error) {
             if (error instanceof Error) return null;

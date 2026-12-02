@@ -5,6 +5,11 @@ export type DiscoveryCategory = 'quality compounder' | 'cyclical acceleration' |
 export type EarlyTrendStage = 'emerging' | 'confirmed' | 'extended' | 'not ready';
 export type ValuationGuardrail = 'attractive' | 'fair' | 'expensive' | 'extreme' | 'unavailable';
 
+export const discoveryTechnicalRiskKeys = [
+    'averageDollarVolume', 'maxDailyMovePercent', 'volumeSpikeRatio', 'distanceFromMa50Percent', 'annualizedVolatilityPercent',
+] as const;
+export type DiscoveryTechnicalRiskKey = (typeof discoveryTechnicalRiskKeys)[number];
+
 export const discoveryQualityKeys = [
     'revenueGrowthPercent', 'grossMarginPercent', 'operatingMarginPercent', 'freeCashFlow', 'debt', 'cash', 'shareChangePercent',
 ] as const;
@@ -79,6 +84,8 @@ export type DiscoveryResult = DiscoveryCandidate & {
     readonly risk: DiscoveryRisk;
     readonly reasons: readonly string[];
     readonly flags: readonly string[];
+    /** Presentation coverage only. The scan keeps its existing inputs for scores and filters. */
+    readonly riskMissingChecks?: readonly DiscoveryTechnicalRiskKey[];
 };
 
 export type QualityDiscoveryResult = DiscoveryResult & {

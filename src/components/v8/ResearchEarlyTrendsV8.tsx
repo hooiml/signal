@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useContext, useMemo, useState } from 'react';
+import { useCallback, useContext, useId, useMemo, useState } from 'react';
 import { V9DiscoverQuickPeekDrawer } from '@/components/v9/V9DiscoverQuickPeekDrawer';
 import { QualityCoverage } from '@/components/v9/DiscoveryQualityCoverage';
 import { DiscoveryCandidateComparison } from '@/components/v9/DiscoveryCandidateComparison';
-import { hasDiscoveryTrend } from '@/components/v9/discovery-evidence-text';
+import { hasDiscoveryTrend, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
+import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import {
     defaultDiscoveryFilterState,
@@ -36,6 +37,7 @@ export function ResearchEarlyTrendsV8({
     onSaveToWatchlist?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }>;
 }) {
     const isV9 = Boolean(useContext(V9Navigation));
+    const listId = useId();
     const [filters, setFilters] = useState<DiscoveryFilterState>(defaultDiscoveryFilterState);
     const [peek, setPeek] = useState<{ row: QualityDiscoveryResult; history: readonly DiscoveryRankHistoryEntry[] } | null>(null);
     const [savingSymbol, setSavingSymbol] = useState<string | null>(null);
@@ -98,7 +100,7 @@ export function ResearchEarlyTrendsV8({
                     aria-pressed={filters.lowRiskOnly}
                     onClick={() => setFilters(current => ({ ...current, lowRiskOnly: !current.lowRiskOnly }))}
                 >
-                    Low risk only
+                    No technical flags
                 </button>
                 <button
                     type="button"
@@ -133,16 +135,22 @@ export function ResearchEarlyTrendsV8({
             {filteredRows.map(row => {
                 const isSaved = savedSet.has(row.symbol.trim().toUpperCase());
                 const badges = isV9 ? formatDiscoveryBadges(row) : [];
+                const riskSummary = discoveryTechnicalRiskEvidence(row).summary;
+                const valuationSummary = isV9 ? valuationScreenText(row.valuation) : '';
+                const description = [...badges.map(badge => badge.label), `Technical screen · ${riskSummary}`, valuationSummary].filter(Boolean).join('. ');
+                const descriptionId = `${listId}-${row.rank}`;
                 const rowButton = (
-                    <button type="button" className={styles.earlyRow} onClick={() => onSelect(row.symbol)} aria-label={`Read ${row.symbol}, ${row.name}, ${stageLabel(row).toLowerCase()} trend`} aria-description={badges.length > 0 ? badges.map(({ label }) => label).join(', ') : undefined}>
+                    <button type="button" className={styles.earlyRow} onClick={() => onSelect(row.symbol)} aria-label={`Read ${row.symbol}, ${row.name}, ${stageLabel(row).toLowerCase()} trend`} aria-describedby={descriptionId}>
                         <span className={styles.rank}>{row.rank}</span>
                         <span className={styles.name}>
+                            <span id={descriptionId} hidden>{description}</span>
                             <span className={styles.titleLine}>
                                 <b>{row.symbol}</b>
                                 {isV9 && isSaved && <span className={styles.savedBadge} data-testid="discover-saved-badge">Saved</span>}
                                 {badges.map(({ label, tone, title }) => <span key={title} className={styles.deltaBadge} data-tone={tone} data-testid="discover-rank-delta" title={title}>{label}</span>)}
                             </span>
                             <small>{row.name} · ${row.price.toFixed(2)}</small>
+                            {isV9 && <small className={styles.screenSummary}>{valuationSummary}</small>}
                         </span>
                         <span className={styles.stage} data-stage={row.earlyTrendStage}>{stageLabel(row)}<small>{signedPercent(row.distanceFromMa50Percent)} vs 50-day avg{top20.has(row.symbol) ? ' · also in Trending' : ''}</small></span>
                         <span className={styles.score}>
@@ -152,7 +160,9 @@ export function ResearchEarlyTrendsV8({
                         </span>
                         <span className={styles.move} data-direction={direction(row.momentum3MonthPercent)}><small>3M </small>{isV9 && !hasDiscoveryTrend(row.momentum3MonthPercent, row.momentum3MonthAvailable) ? <span aria-label="3M trend unavailable" title="Trend unavailable">—</span> : signedPercent(row.momentum3MonthPercent)}</span>
                         <span className={styles.move} data-direction={direction(row.momentum6MonthPercent)}><small>6M </small>{isV9 && !hasDiscoveryTrend(row.momentum6MonthPercent, row.momentum6MonthAvailable) ? <span aria-label="6M trend unavailable" title="Trend unavailable">—</span> : signedPercent(row.momentum6MonthPercent)}</span>
-                        <span className={styles.risk} data-risk={row.risk}>{row.risk} risk</span>
+                        <span className={styles.risk} data-risk={row.risk}>
+                            <small>Technical screen</small>{riskSummary}
+                        </span>
                     </button>
                 );
 

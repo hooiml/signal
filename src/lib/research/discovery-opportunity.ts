@@ -18,6 +18,39 @@ type ValuationInput = {
     readonly freeCashFlowYieldPercent: number | null;
 };
 
+const valuationMetrics = [
+    { key: 'priceEarnings', label: 'P/E', unit: '×' },
+    { key: 'priceSales', label: 'P/S', unit: '×' },
+    { key: 'freeCashFlowYieldPercent', label: 'FCF yield', unit: '%' },
+] as const;
+type ValuationMetric = (typeof valuationMetrics)[number];
+
+type ValuationRule = {
+    readonly guardrail: Exclude<ValuationGuardrail, 'extreme' | 'unavailable'>;
+    readonly thresholds: Partial<Readonly<Record<ValuationMetric['key'], number>>>;
+};
+
+const valuationRules: readonly ValuationRule[] = [
+    { guardrail: 'attractive', thresholds: { priceEarnings: 18, freeCashFlowYieldPercent: 5 } },
+    { guardrail: 'fair', thresholds: { priceEarnings: 30, freeCashFlowYieldPercent: 3 } },
+    { guardrail: 'expensive', thresholds: { priceEarnings: 50, priceSales: 15 } },
+];
+
+function matchesValuationThreshold(key: ValuationMetric['key'], value: number | null, threshold: number | undefined) {
+    if (value === null || threshold === undefined) return false;
+    if (key === 'freeCashFlowYieldPercent') return value >= threshold;
+    return (key !== 'priceEarnings' || value > 0) && value <= threshold;
+}
+
+const matchingValuationRule = (input: ValuationInput) => valuationRules.find(({ thresholds }) =>
+    valuationMetrics.some(({ key }) => matchesValuationThreshold(key, input[key], thresholds[key])));
+
+const ruleText = ({ key, label, unit }: ValuationMetric, threshold: number | undefined) => threshold === undefined ? null
+    : `${key === 'priceEarnings' ? '0 < ' : ''}${label} ${key === 'freeCashFlowYieldPercent' ? '≥' : '≤'} ${threshold}${unit}`;
+
+const valuationNumber = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+const availableValuationValue = (value: number | null) => value !== null && Number.isFinite(value) ? value : null;
+
 export const classifyEarlyTrend = (input: EarlyTrendInput): EarlyTrendStage => {
     if (input.risk === 'high' || !input.aboveMa200 || input.momentum6MonthPercent <= 0) return 'not ready';
     if (input.distanceFromMa50Percent > 12 || input.momentum3MonthPercent > 35) return 'extended';
@@ -27,12 +60,37 @@ export const classifyEarlyTrend = (input: EarlyTrendInput): EarlyTrendStage => {
 };
 
 export const classifyValuation = (input: ValuationInput): ValuationGuardrail => {
-    if (input.priceEarnings === null && input.priceSales === null && input.freeCashFlowYieldPercent === null) return 'unavailable';
-    if ((input.priceEarnings !== null && input.priceEarnings > 0 && input.priceEarnings <= 18)
-        || (input.freeCashFlowYieldPercent ?? 0) >= 5) return 'attractive';
-    if ((input.priceEarnings !== null && input.priceEarnings > 0 && input.priceEarnings <= 30)
-        || (input.freeCashFlowYieldPercent ?? 0) >= 3) return 'fair';
-    if ((input.priceEarnings !== null && input.priceEarnings > 0 && input.priceEarnings <= 50)
-        || (input.priceSales !== null && input.priceSales <= 15)) return 'expensive';
-    return 'extreme';
+    return matchingValuationRule(input)?.guardrail
+        ?? (valuationMetrics.every(({ key }) => input[key] === null) ? 'unavailable' : 'extreme');
 };
+
+export function discoveryValuationEvidence(input: ValuationInput) {
+    const available = {
+        priceEarnings: availableValuationValue(input.priceEarnings),
+        priceSales: availableValuationValue(input.priceSales),
+        freeCashFlowYieldPercent: availableValuationValue(input.freeCashFlowYieldPercent),
+    };
+    const matchingRule = matchingValuationRule(available);
+    const metrics = valuationMetrics.map(metric => {
+        const { key, label, unit } = metric;
+        const value = available[key];
+        const thresholds = valuationRules.flatMap(rule => rule.thresholds[key] ?? []);
+        const matchedThreshold = thresholds.find(threshold => matchesValuationThreshold(key, value, threshold));
+        // Show another rule the metric meets, or the most permissive threshold when it meets none.
+        const threshold = matchedThreshold ?? thresholds.at(-1);
+        const status = value === null ? 'missing'
+            : matchedThreshold !== undefined ? matchedThreshold === matchingRule?.thresholds[key] ? 'matched' : 'other-rule'
+            : matchingRule ? 'conflicting' : 'not-matched';
+        return { key, label, rule: ruleText(metric, threshold), value: value === null ? null : `${valuationNumber.format(value)}${unit}`, status } as const;
+    });
+    const missingCount = metrics.filter(metric => metric.status === 'missing').length;
+    const coverage = missingCount === metrics.length ? 'missing' : missingCount > 0 ? 'partial' : 'complete';
+    const mixed = metrics.some(metric => metric.status === 'conflicting');
+    const matchedRules = metrics.flatMap(metric => metric.status === 'matched' && metric.rule ? [metric.rule] : []);
+    const summary = coverage === 'missing' ? 'Valuation evidence unavailable' : [
+        matchingRule ? 'Valuation screen match' : 'No valuation screen match',
+        mixed ? 'Mixed evidence' : null,
+        coverage === 'partial' ? 'Partial evidence' : null,
+    ].filter(Boolean).join(' · ');
+    return { summary, coverage, mixed, metrics, matchedRules };
+}

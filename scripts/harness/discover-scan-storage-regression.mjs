@@ -6,6 +6,7 @@ import ts from 'typescript';
 let now = '2026-11-29T08:00:00.000Z';
 let gap = false;
 let shortHistory = false;
+let riskGaps = false;
 let qualityFixtures;
 class ScanDate extends Date {
     constructor(...args) { super(...(args.length ? args : [now])); }
@@ -38,9 +39,10 @@ const quote = async (symbol, market) => {
         name: symbol, price: availableCloses.at(-1), currency: gap && symbol === 'GOOGL' ? 'EUR' : 'USD', observedAt: now,
         splitDates: [],
         splitCoverage: { startDate: gap && symbol === 'META' ? '2026-10-01' : '2026-08-01', endDate: now.slice(0, 10) },
-        technicals: { ma50: shortHistory && symbol === 'AAPL' ? 180 : 100, ma200: 90, averageVolume20: gap && symbol === 'AAPL' ? null : volume },
-        history: { closes: availableCloses, volumes: availableCloses.map(() => volume) },
-        chart: { points: availableCloses.map((_, index) => ({ volume: gap && symbol === 'MSFT' && index === 209 ? null : volume })) },
+        technicals: { ma50: shortHistory && symbol === 'AAPL' ? 180 : 100, ma200: 90, averageVolume20: gap && symbol === 'AAPL' ? null : riskGaps && symbol === 'GOOGL' ? 0 : volume },
+        history: { closes: availableCloses, volumes: availableCloses.map(() => volume).slice(riskGaps && symbol === 'AAPL' ? 1 : 0),
+            observations: availableCloses.map((close, index) => ({ date: `session-${index}`, close: riskGaps && symbol === 'MSFT' && index === 209 ? null : close })) },
+        chart: { points: availableCloses.map((_, index) => ({ time: `session-${index}`, ma50: 100, volume: (gap && symbol === 'MSFT' || riskGaps && symbol === 'AAPL') && index === 209 ? null : volume })).filter((_, index) => !(riskGaps && symbol === 'NVDA' && index === 205)) },
     };
 };
 const fundamentals = async (symbol) => {
@@ -136,6 +138,21 @@ assert.equal(restored.scanComparison.previousGeneratedAt, partial.generatedAt);
 assert.deepEqual(restored.scanComparison.previousScannedSymbols, partial.scanComparison.currentScannedSymbols);
 assert.equal(restored.scanComparison.currentScannedSymbols.length, restored.universeSize);
 assert.equal(restored.scanComparison.partialCoverage, true);
+
+now = '2026-11-29T10:30:00.000Z';
+riskGaps = true;
+const technicalGaps = await getTrendDiscovery();
+const compressedVolume = candidate(technicalGaps, 'AAPL');
+assert.ok(compressedVolume, 'the compressed-volume candidate remains visible');
+assert.deepEqual(compressedVolume.riskMissingChecks, ['averageDollarVolume', 'volumeSpikeRatio'], 'a null chart bar exposes both volume gaps even when compressed history still has 20 values');
+assert.equal(compressedVolume.discoveryScore, candidate(restored, 'AAPL').discoveryScore, 'coverage metadata does not change the recorded score');
+assert.equal(technicalGaps.scanComparison.currentScannedSymbols.includes('AAPL'), false, 'v3 coverage still excludes the missing recent volume bar');
+assert.deepEqual(candidate(technicalGaps, 'MSFT').riskMissingChecks, ['distanceFromMa50Percent', 'maxDailyMovePercent', 'annualizedVolatilityPercent'], 'a missing dated close exposes each affected check');
+assert.equal(technicalGaps.scanComparison.currentScannedSymbols.includes('MSFT'), true, 'new close evidence disclosure does not change v3 ranking coverage');
+assert.deepEqual(candidate(technicalGaps, 'NVDA').riskMissingChecks, ['averageDollarVolume', 'volumeSpikeRatio', 'distanceFromMa50Percent'], 'a missing OHLC chart bar cannot be hidden by older backfilled bars');
+assert.equal(technicalGaps.scanComparison.currentScannedSymbols.includes('NVDA'), true, 'an omitted OHLC bar leaves the existing v3 coverage rule unchanged');
+assert.equal(technicalGaps.scanComparison.currentScannedSymbols.includes('GOOGL'), true, 'zero denominator does not change v3 coverage');
+riskGaps = false;
 
 const parse = (data) => parseDiscoveryResponseV6({ success: true, data });
 const parsed = parse(restored);

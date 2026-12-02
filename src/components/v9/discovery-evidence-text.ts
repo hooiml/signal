@@ -1,4 +1,10 @@
-import type { DiscoveryCatalyst } from '../../lib/types/research-discovery';
+import type { DiscoveryCatalyst, QualityDiscoveryResult } from '../../lib/types/research-discovery';
+import { discoveryValuationEvidence } from '../../lib/research/discovery-opportunity';
+
+export function valuationScreenText(valuation: QualityDiscoveryResult['valuation']) {
+    const { summary, matchedRules } = discoveryValuationEvidence(valuation);
+    return [summary, ...matchedRules].join(' · ');
+}
 
 export const signedPercent = (value: number) =>
     `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(1)}%`;

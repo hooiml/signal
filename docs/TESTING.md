@@ -190,6 +190,13 @@ their currencies differ and the absence of balance-sheet points. The research
 harness exercises the SEC parser, fixed scoring weights, category eligibility,
 response validation and the version 3 boundary against versions 1, 2 and unversioned scans.
 
+For PR-35, run the same Discover browser suite on the production build. Compare
+the weighted points and rounded total in Quick Peek and comparison, including
+missing and measured-zero quality. Check the technical flags and missing
+observations, the P/E match with conflicting P/S and FCF yield, and the partial
+P/S-only match. The research harness covers threshold boundaries, recorded
+scores and filters, and the independent version 3 scan coverage rules.
+
 For PR-15 Research valuation sensitivity, the research harness checks the nine
 present values, exact agreement with each scenario, missing inputs and model limits.
 Run `node scripts/v9-enhancements-qa.mjs` against the local production server

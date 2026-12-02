@@ -3008,19 +3008,14 @@ a.ghostBtn { color: var(--link); }
     color: var(--muted);
     text-transform: uppercase;
 }
-.quickPeekStatGrid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-}
-.quickPeekStatGrid > div {
+.quickPeekEvidence {
     padding: 10px 12px;
     border-radius: 10px;
     border: 1px solid var(--line);
     background: var(--surface-subtle);
 }
-.quickPeekStatGrid small { display: block; color: var(--muted); font-size: 11.5px; }
-.quickPeekStatGrid strong { display: block; margin-top: 2px; font-size: 14px; font-weight: 600; }
+.quickPeekEvidence small { display: block; margin-top: 4px; color: var(--muted); font-size: var(--text-xs); }
+.quickPeekEvidence strong { font-size: var(--text-sm); font-weight: 600; }
 .quickPeekReasons {
     margin: 0;
     padding-left: 18px;
@@ -3028,11 +3023,6 @@ a.ghostBtn { color: var(--link); }
     gap: 4px;
     font-size: 13px;
     color: var(--ink);
-}
-.quickPeekFlags {
-    margin: 0;
-    font-size: 12.5px;
-    color: var(--caution);
 }
 .quickPeekCatalyst {
     margin: 0;

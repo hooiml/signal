@@ -26,13 +26,15 @@ The 0-100 trend score combines:
 
 Risk is a pattern warning, not a determination of manipulation:
 
-- Average dollar volume below $20 million: 30 points
+- 20-day average share volume multiplied by the latest price below $20 million: 30 points
 - Largest recent daily move above 18%: 25 points
 - Peak volume in the latest 20 sessions above four times the 20-day average: 20 points
 - Price more than 25% above its 50-day average: 15 points
 - Annualized 60-day volatility above 70%: 20 points
 
 Scores below 15 are `low`, scores from 15 through 39 are `moderate`, and scores of 40 or more are `high`.
+
+Trending and Early trends show the number of technical flags. **No technical flags** filters on the existing low technical risk tier. Quick Peek and comparison show the five observations, flag thresholds, and gaps in the underlying price or volume windows. An older scan can report its flags without a record of input coverage.
 
 ## Business Quality
 
@@ -65,7 +67,7 @@ Up to five named filter views and the most recent ranked visit are stored in the
 
 Revenue jumps above 100% are flagged as potentially non-comparable periods. SEC concept-name changes are resolved by selecting the newest annual filing across the supported revenue tags.
 
-The combined discovery score is 65% trend and 35% business quality. Trend, quality, risk, category, and evidence remain visible separately so the combined score is auditable.
+The combined discovery score is 65% trend and 35% business quality. Quick Peek and comparison show each weighted contribution and the sum before rounding. Unavailable quality leaves only the trend contribution, while a measured quality score of zero contributes zero points. Both retain the scan's quality coverage.
 
 Institutional ownership is separate supporting evidence and never changes the discovery score. For each displayed US candidate, Nasdaq institutional-holdings data supplies up to five disclosed position increases, the latest represented buyer-report date, aggregate increased-versus-decreased shares, and institutional ownership percentage when available. The UI labels the disclosed share balance as increases-led, mixed, or decreases-led: one side must exceed the other by more than 25% to lead; otherwise the label is mixed. It exposes the raw aggregate totals and dated holder details inside the candidate evidence row. These quarterly disclosures may be delayed, can include passive-manager activity, and must not be described as current buying or proof that an institution caused the price move. Individual ownership failures degrade to `Ownership unavailable` without removing the candidate.
 
@@ -103,7 +105,17 @@ The Early Trends view reuses the same liquid universe and risk rules but looks f
 
 ## Valuation And Catalysts
 
-Valuation guardrails use SEC annual fundamentals and the current Yahoo price to derive P/E, price-to-sales, and free-cash-flow yield. The labels `attractive`, `fair`, `expensive`, and `extreme` are fixed screening thresholds, not fair-value estimates. Missing inputs remain `unavailable`.
+Valuation guardrails use SEC annual fundamentals and the current Yahoo price to derive P/E, price-to-sales, and free-cash-flow yield. The scan takes the first matching rule in this order:
+
+| Stored guardrail | Qualifying observation |
+| --- | --- |
+| `attractive` | Positive P/E ≤ 18× or FCF yield ≥ 5% |
+| `fair` | Positive P/E ≤ 30× or FCF yield ≥ 3% |
+| `expensive` | Positive P/E ≤ 50× or P/S ≤ 15× |
+| `extreme` | At least one observation and no matching rule |
+| `unavailable` | All three inputs missing |
+
+The candidate screens show which threshold matched, where available metrics conflict and which inputs are missing. A P/S of 2× alone matches the P/S rule with partial coverage. A P/E of 17× alongside P/S of 20× and negative FCF yield matches the first rule with mixed evidence. These fixed thresholds have no sector or growth adjustment.
 
 Upcoming earnings catalysts are read from Nasdaq's public earnings calendar for the next 21 calendar days and cached for six hours. Dates outside that window or absent from Nasdaq remain blank. Provider failure degrades independently and is reported as a warning.
 
