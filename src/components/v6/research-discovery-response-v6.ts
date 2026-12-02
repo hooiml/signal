@@ -1,4 +1,5 @@
 import { parseDiscoveryRankCoverage, recentDiscoveryRankHistory } from '@/lib/research/discovery-history';
+import { isSecShareProvenance } from '@/lib/research/snapshot-input';
 import { discoveryQualityKeys, type DiscoveryQualityCoverage } from '@/lib/types/research-discovery';
 import type {
     DiscoveryCategory,
@@ -56,9 +57,11 @@ function isQualityCoverage(value: unknown): value is DiscoveryQualityCoverage {
     const checks = value.checks;
     return checks.every(check => isRecord(check) && isListedValue(check.key, discoveryQualityKeys)
         && Array.isArray(check.reportingPeriods) && check.reportingPeriods.every(period => typeof period === 'string' && period.length > 0)
+        && (check.currency === undefined || (typeof check.currency === 'string' && /^[A-Z]{3}$/.test(check.currency)))
         && (check.value === null ? typeof check.missingReason === 'string' && check.missingReason.trim().length > 0
             : Number.isFinite(check.value) && check.missingReason === null))
         && new Set(checks.map(check => check.key)).size === discoveryQualityKeys.length
+        && (value.balanceComparisonGap === undefined || isListedValue(value.balanceComparisonGap, ['date', 'currency', 'basis', 'missing']))
         && value.availableCount === checks.filter(check => check.value !== null).length;
 }
 
@@ -79,6 +82,7 @@ const isCandidate = (value: unknown): value is QualityDiscoveryResult => {
         && (value.isNewToRankedList === undefined || typeof value.isNewToRankedList === 'boolean')
         && typeof value.firstSeenAt === 'string' && isListedValue(value.earlyTrendStage, earlyTrendStages)
         && isRecord(value.valuation) && isListedValue(value.valuation.guardrail, valuationGuardrails)
+        && (value.valuation.secShare === undefined || (isSecShareProvenance(value.valuation.secShare) && value.valuation.secShare.basis === 'outstanding'))
         && isNullableNumber(value.valuation.priceEarnings) && isNullableNumber(value.valuation.priceSales)
         && isNullableNumber(value.valuation.freeCashFlowYieldPercent)
         && (value.catalyst === null || isCatalyst(value.catalyst))

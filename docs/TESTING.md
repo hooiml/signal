@@ -57,6 +57,9 @@ spans, check operating cash flow and capital spending beside the negative
 and zero totals. The source regression also checks the latest filing for the
 matching span when a newer filing covers a different span.
 
+For PR-31, the research provenance and Discover scan regressions exercise the SEC adapter through snapshot valuation and candidate scoring. The fixtures include DEI and GAAP share facts, ambiguous counts, different balance dates, currencies and filing bases, and genuine zero and negative balances. Run the same `peers` browser scenario for Financials, Overview, Compare and Valuation. Check the individual amounts and reporting dates when net cash is unavailable, a matched peer’s net cash, and the exact share fact supporting its multiple. The scenario also retains the PR-28 cash-flow checks.
+The valuation fixtures also cover a short but sufficient split history, a stock split, a share count older than the returned chart, and a missing quote observation date. An incomplete split window withholds Research and Discover multiples while retaining the SEC share fact in the Research fundamentals.
+
 Run `node scripts/harness/research-backup-storage.mjs` to exercise owner writes and
 restore against disposable PostgreSQL. Set `SIGNAL_TEST_PG_BIN` to the PostgreSQL
 bin directory when its commands are outside PATH. The test uses the repository
@@ -162,9 +165,11 @@ also checks that fractional trend and quality points are added before rounding.
 For PR-32, run the same Discover suite against the production build. At 1280,
 768 and 375 pixels, check the quality score and input count in Trending, Early
 trends, Quick Peek and comparison for empty, partial, measured-zero, observed-loss
-and complete fundamentals. Expand check details for reporting periods and
-missing reasons. The research harness exercises the SEC parser, fixed scoring
-weights, category eligibility, response validation and ranking-version boundary.
+and complete fundamentals. Expand check details for reporting periods, reported
+currencies and missing reasons. Check the separate cash and debt amounts when
+their currencies differ and the absence of balance-sheet points. The research
+harness exercises the SEC parser, fixed scoring weights, category eligibility,
+response validation and the version 3 boundary against versions 1, 2 and unversioned scans.
 
 For PR-15 Research valuation sensitivity, the research harness checks the nine
 present values, exact agreement with each scenario, missing inputs and model limits.
@@ -1263,7 +1268,7 @@ These bounded local measurements do not establish live-provider or database late
 Yahoo annual revenue and diluted-average-share changes require endpoints 350–380 days
 apart (including 52/53-week fiscal years); skipped years retain endpoints with null growth.
 Malaysia current-price ratios require positive quote outstanding shares; annual diluted
-averages are labelled and never substituted. SEC valuation semantics remain unchanged.
+averages are labelled and never substituted. US SEC valuation uses the dated outstanding-share selection described under PR-31 above.
 Benchmarks use common dated positive observations on the same adjusted-close basis when
 coverage allows, otherwise common closes. They require 20 common sessions, 30 calendar
 days and at least 80% of approximate weekday coverage. These are conservative display

@@ -1,3 +1,5 @@
+import type { ResearchBalanceGap, SecShareProvenance } from './research-snapshot';
+
 export type DiscoveryRisk = 'low' | 'moderate' | 'high';
 export type DiscoveryCategory = 'quality compounder' | 'cyclical acceleration' | 'turnaround' | 'momentum only' | 'fundamentally unsupported' | 'unconfirmed';
 export type EarlyTrendStage = 'emerging' | 'confirmed' | 'extended' | 'not ready';
@@ -11,6 +13,7 @@ export type DiscoveryQualityKey = (typeof discoveryQualityKeys)[number];
 export type DiscoveryQualityCheck = {
     readonly key: DiscoveryQualityKey;
     readonly reportingPeriods: readonly string[];
+    readonly currency?: string;
 } & (
     | { readonly value: number; readonly missingReason: null }
     | { readonly value: null; readonly missingReason: string }
@@ -19,6 +22,7 @@ export type DiscoveryQualityCheck = {
 export type DiscoveryQualityCoverage = {
     readonly availableCount: number;
     readonly checks: readonly DiscoveryQualityCheck[];
+    readonly balanceComparisonGap?: ResearchBalanceGap;
 };
 
 export type DiscoveryCatalyst = {
@@ -93,6 +97,7 @@ export type QualityDiscoveryResult = DiscoveryResult & {
     readonly isNewToRankedList?: boolean;
     readonly earlyTrendStage: EarlyTrendStage;
     readonly valuation: {
+        readonly secShare?: SecShareProvenance;
         readonly guardrail: ValuationGuardrail;
         readonly priceEarnings: number | null;
         readonly priceSales: number | null;

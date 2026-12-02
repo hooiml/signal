@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { readResearchSnapshot } from '@/components/v8/read-research-snapshot';
-import { annualMarginChangeAt, balanceSheetCushion, compactFinancialAmount, financialPercentage } from '@/lib/research/financial-display';
+import { annualMarginChangeAt, balanceGapDetail, balanceSheetCushion, compactFinancialAmount, financialPercentage } from '@/lib/research/financial-display';
 import { researchListingKey } from '@/lib/research/listing-identity';
-import { annualReportingDates, financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
+import { annualReportingDates, financialPeriodLabel, formatResearchTimestamp, researchMetricPeriodLabel } from '@/lib/research/metric-provenance';
 import { researchPriceCurrency } from '@/lib/research/price-format';
 import { toYahooSymbol } from '@/lib/research/yahoo-research';
 import type { ResearchRecord } from '@/lib/types/research';
@@ -58,8 +58,9 @@ const multiple = (snapshot: ResearchSnapshot, value: number | null) => {
 };
 const balanceAmount = (snapshot: ResearchSnapshot, metric: 'cash' | 'debt') => {
     const { fundamentals } = snapshot;
-    const currency = researchPriceCurrency(fundamentals.metricProvenance?.[metric].currency) ?? periodCurrency(snapshot, fundamentals.reportingPeriod);
-    return currency ? compactFinancialAmount(fundamentals[metric], currency) : 'Unavailable';
+    const currency = researchPriceCurrency(fundamentals.metricProvenance?.[metric].currency);
+    return currency && fundamentals[metric] !== null
+        ? `${compactFinancialAmount(fundamentals[metric], currency)} · ${researchMetricPeriodLabel(fundamentals, metric)}` : 'Unavailable';
 };
 const groups: readonly { readonly title: string; readonly metrics: readonly (readonly [string, (value: ResearchSnapshot) => string])[] }[] = [
     { title: 'Price context', metrics: [
@@ -77,12 +78,15 @@ const groups: readonly { readonly title: string; readonly metrics: readonly (rea
         ['Debt', snapshot => balanceAmount(snapshot, 'debt')],
         ['Net cash / (debt)', snapshot => {
             const cushion = balanceSheetCushion(snapshot.fundamentals);
-            return cushion && researchPriceCurrency(cushion.currency) ? compactFinancialAmount(cushion.netCash, cushion.currency) : 'Unavailable';
+            return cushion ? `${compactFinancialAmount(cushion.netCash, cushion.currency)} · ${cushion.reportingPeriod}`
+                : `Unavailable. ${balanceGapDetail(snapshot.fundamentals)}`;
         }],
     ] },
     { title: 'Valuation multiples', metrics: [
         ['Price / earnings', snapshot => multiple(snapshot, snapshot.valuation.priceEarnings)],
         ['Price / sales', snapshot => multiple(snapshot, snapshot.valuation.priceSales)],
+        ['Shares used for valuation', ({ valuation }) => valuation.shareCount != null && valuation.shareBasis
+            ? `${valuation.shareCount.toLocaleString('en-US')} · ${valuation.shareBasis} · ${valuation.shareDate ?? 'Date unavailable'}` : 'Unavailable'],
         ['Annual period', snapshot => financialPeriodLabel(snapshot.valuation.reportingPeriod)],
     ] },
 ];

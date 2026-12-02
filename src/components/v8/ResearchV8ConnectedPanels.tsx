@@ -5,8 +5,9 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { nearestPricePoint, priceRangeChange, priceSpanChange, valuationShareCount } from '@/lib/research/reading-display';
 import { formatResearchPrice, researchPriceCurrency } from '@/lib/research/price-format';
-import { financialPeriodLabel, formatResearchTimestamp, netCashCurrency, researchMetricPeriodLabel } from '@/lib/research/metric-provenance';
-import { cashDebtDisplay, compactFinancialAmount } from '@/lib/research/financial-display';
+import { financialPeriodLabel, formatResearchTimestamp, researchMetricPeriodLabel } from '@/lib/research/metric-provenance';
+import { balanceGapDetail, cashDebtDisplay, compactFinancialAmount } from '@/lib/research/financial-display';
+import { alignedBalanceSheet } from '@/lib/research/balance-sheet';
 import { personalReviewDate, savedReviewMarkers } from '@/lib/research/review-lifecycle';
 import { ResearchDataAvailability } from './ResearchDataAvailability';
 import { MetricGlossary } from './MetricGlossary';
@@ -38,6 +39,7 @@ function missingValuationContext(kind: 'marketCap' | 'pe' | 'ps' | 'fcfYield', s
         : [priceMissing ? 'a positive current price is unavailable' : '', sharesMissing ? `compatible outstanding shares are unavailable${market === 'MY' ? '; annual diluted average shares are not substituted' : ''}` : '', market === 'MY' && snapshot?.quote.currency !== 'MYR' ? 'the quote currency is not confirmed as MYR; no currency conversion is applied' : ''].filter(Boolean).join(' and ');
     if (kind === 'marketCap') return marketCap == null ? `Unavailable because ${marketCapReason || 'the required inputs were not returned'}.` : 'Current price multiplied by the returned share count; observation dates may differ.';
     if (snapshot?.valuation[kind === 'pe' ? 'priceEarnings' : kind === 'ps' ? 'priceSales' : 'freeCashFlowYieldPercent'] != null) return undefined;
+    if (snapshot?.fundamentals.source === 'SEC EDGAR' && snapshot.quote.currency !== 'USD') return 'USD annual financials require a USD quote for this ratio.';
     // The market-capitalization row and the availability notice already explain why it is missing; ratios only name what they need.
     const missing = [marketCap == null ? 'market capitalization' : ''];
     let note = '';
@@ -94,7 +96,8 @@ export function ResearchConnectedPanel(props: ConnectedPanelProps) {
     const fundamentals = snapshot?.fundamentals;
     const currency = fundamentals?.history.find(period => period.reportingPeriod === fundamentals.reportingPeriod)?.currency;
     const valuation = snapshot?.valuation;
-    const cashDebt = cashDebtDisplay(valuation?.netCash, netCashCurrency(fundamentals));
+    const balance = alignedBalanceSheet(fundamentals);
+    const cashDebt = cashDebtDisplay(balance?.netCash, balance?.currency);
     const reportingPeriod = fundamentals?.reportingPeriod;
     const parsedReportingPeriod = reportingPeriod && /^\d{4}-\d{2}-\d{2}$/.test(reportingPeriod)
         ? new Date(`${reportingPeriod}T00:00:00Z`)
@@ -154,6 +157,7 @@ export function ResearchConnectedPanel(props: ConnectedPanelProps) {
                 ['Market capitalization', compactFinancialAmount(valuation?.marketCap, snapshot?.quote.currency), missingValuationContext('marketCap', snapshot, market)],
             ]} />
             {market === 'MY' && valuationShares != null && valuation?.shareDate && <p data-testid="reported-share-limitation">This is the latest reported ordinary-share count returned by the provider, not a live share register. Issuance, buybacks or splits since {date(valuation.shareDate)} may change it. Confirm the latest issuer or Bursa announcement before relying on these ratios.</p>}
+            {valuation?.secShare && <p>SEC fact {valuation.secShare.namespace}:{valuation.secShare.concept} · {valuation.secShare.form} filed {valuation.secShare.filedDate}{valuation.secShare.accession && ` · ${valuation.secShare.accession}`}</p>}
             <h3>Ratios using annual financials</h3><p>{annualPeriod}{currency ? ` · ${currency}` : ' · Financial currency unavailable'}. These ratios combine that annual period with the returned price and shares above; they are not historical ratios at the financial year end.</p>
             <Metrics rows={[
                 ['Price / earnings', number(valuation?.priceEarnings, '×'), missingValuationContext('pe', snapshot, market), 'pe'],
@@ -170,12 +174,12 @@ export function ResearchConnectedPanel(props: ConnectedPanelProps) {
                 <p>Annual inputs: {annualPeriod} · {fundamentals?.source || 'Financial source unavailable'}. These are derived ratios, not a fair-value estimate.</p>
             </details>
             <h3>Cash less debt</h3><Metrics rows={[
-                [cashDebt.label, cashDebt.amount, `Cash less debt. Cash: ${researchMetricPeriodLabel(fundamentals, 'cash')}. Debt: ${researchMetricPeriodLabel(fundamentals, 'debt')}.`],
+                [cashDebt.label, cashDebt.amount, balance ? `Cash less debt reported ${balance.reportingPeriod}.` : balanceGapDetail(fundamentals)],
             ]} />
             <details className={connected.evidence}><summary>Exact cash and debt inputs</summary>
                 <p>Cash: {money(fundamentals?.cash, fundamentals?.metricProvenance?.cash.currency)} · {researchMetricPeriodLabel(fundamentals, 'cash')}.</p>
                 <p>Debt: {money(fundamentals?.debt, fundamentals?.metricProvenance?.debt.currency)} · {researchMetricPeriodLabel(fundamentals, 'debt')}.</p>
-                <p>Net cash = cash − debt = {money(valuation?.netCash, netCashCurrency(fundamentals))}. A negative result is shown above as net debt with its positive magnitude. Source: {fundamentals?.source || 'Unavailable'}.</p>
+                <p>Net cash = cash − debt = {money(balance?.netCash, balance?.currency)}. A negative result is shown above as net debt with its positive magnitude. Source: {fundamentals?.source || 'Unavailable'}.</p>
             </details>
             {advanced && record && <><h3>Your saved valuation & position plan</h3><p>{planCurrencyNote(record.positionPlan.currency, snapshot?.quote.currency)}</p><PositionPlanComparison record={record} snapshot={snapshot} /><Metrics rows={[
                 ['Valuation judgment', record.valuationState], ['Target buy zone', record.targetBuyZone || 'Not recorded'], ['Position', record.positionState],

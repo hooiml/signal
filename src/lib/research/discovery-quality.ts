@@ -1,10 +1,11 @@
 import { discoveryQualityKeys, type DiscoveryCategory, type DiscoveryQualityCheck, type DiscoveryQualityCoverage, type DiscoveryQualityKey } from '../types/research-discovery';
-import type { ResearchFundamentalProvenance } from '../types/research-snapshot';
+import type { ResearchBalanceGap, ResearchBalanceSheet, ResearchFundamentalProvenance } from '../types/research-snapshot';
 
 export type DiscoveryQualityInput = Readonly<Record<DiscoveryQualityKey, number | null>> & {
     readonly reportingPeriod?: string | null;
     readonly history?: readonly { readonly reportingPeriod: string }[];
     readonly metricProvenance?: ResearchFundamentalProvenance;
+    readonly balanceSheet?: ResearchBalanceSheet;
 };
 
 export type DiscoveryQuality = {
@@ -24,7 +25,7 @@ const missingReasons: Record<DiscoveryQualityKey, string> = {
     shareChangePercent: 'Requires two annual share counts and a nonzero prior count.',
 };
 
-function qualityCoverage(input: DiscoveryQualityInput | null): DiscoveryQualityCoverage {
+function qualityCoverage(input: DiscoveryQualityInput | null, balanceGap: ResearchBalanceGap | null): DiscoveryQualityCoverage {
     const annual = input?.reportingPeriod ? [input.reportingPeriod] : [];
     const periods: Record<DiscoveryQualityKey, readonly string[]> = {
         revenueGrowthPercent: input?.history?.slice(0, 2).map(row => row.reportingPeriod).reverse() ?? annual,
@@ -38,15 +39,25 @@ function qualityCoverage(input: DiscoveryQualityInput | null): DiscoveryQualityC
     const checks = discoveryQualityKeys.map((key): DiscoveryQualityCheck => {
         const value = input?.[key] ?? null;
         const reportingPeriods = periods[key];
+        const currency = key === 'freeCashFlow' ? 'USD'
+            : key === 'cash' || key === 'debt' ? input?.metricProvenance?.[key].currency : null;
         return value === null
             ? { key, value, reportingPeriods, missingReason: input ? missingReasons[key] : 'SEC fundamentals unavailable.' }
-            : { key, value, reportingPeriods, missingReason: null };
+            : { key, value, reportingPeriods, missingReason: null, ...(currency && { currency }) };
     });
-    return { availableCount: checks.filter(check => check.value !== null).length, checks };
+    return {
+        availableCount: checks.filter(check => check.value !== null).length,
+        checks,
+        ...(balanceGap && balanceGap !== 'missing' && { balanceComparisonGap: balanceGap }),
+    };
 }
 
-export const scoreDiscoveryQuality = (input: DiscoveryQualityInput | null, trendScore: number): DiscoveryQuality => {
-    const coverage = qualityCoverage(input);
+export const scoreDiscoveryQuality = (
+    input: DiscoveryQualityInput | null,
+    trendScore: number,
+    balanceGap = input?.balanceSheet?.netCashGap ?? null,
+): DiscoveryQuality => {
+    const coverage = qualityCoverage(input, balanceGap);
     if (!input || coverage.availableCount === 0) return { score: null, category: 'unconfirmed', reasons: [], coverage };
 
     const extraordinaryGrowth = input.revenueGrowthPercent !== null && input.revenueGrowthPercent > 100;
@@ -55,7 +66,7 @@ export const scoreDiscoveryQuality = (input: DiscoveryQualityInput | null, trend
         { max: 15, points: input.grossMarginPercent === null ? null : input.grossMarginPercent >= 50 ? 15 : input.grossMarginPercent >= 30 ? 10 : input.grossMarginPercent > 0 ? 5 : 0 },
         { max: 20, points: input.operatingMarginPercent === null ? null : input.operatingMarginPercent >= 20 ? 20 : input.operatingMarginPercent >= 10 ? 12 : input.operatingMarginPercent > 0 ? 5 : 0 },
         { max: 20, points: input.freeCashFlow === null ? null : input.freeCashFlow > 0 ? 20 : 0 },
-        { max: 10, points: input.cash === null || input.debt === null ? null : input.cash >= input.debt ? 10 : input.cash >= input.debt * 0.5 ? 5 : 0 },
+        { max: 10, points: balanceGap || input.cash === null || input.debt === null ? null : input.cash >= input.debt ? 10 : input.cash >= input.debt * 0.5 ? 5 : 0 },
         { max: 10, points: input.shareChangePercent === null ? null : input.shareChangePercent <= 1 ? 10 : input.shareChangePercent <= 5 ? 5 : 0 },
     ];
     if (rules.every(rule => rule.points === null)) return { score: null, category: 'unconfirmed', reasons: [], coverage };

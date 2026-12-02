@@ -1599,6 +1599,7 @@ const runDiscoveryWorkspaceTests = () => {
     assertEqual(changes.some((change) => change.symbol === 'MSFT' && change.kind === 'catalyst'), true, 'Discovery visit detects changed catalysts');
     assertEqual(parseDiscoveryVisitSnapshot(previous)?.rankingVersion, DISCOVERY_RANKING_VERSION, 'Discovery visit preserves the ranking version');
     assertEqual(compareDiscoveryVisits({ ...previous, rankingVersion: '1' }, current).length, 0, 'Discovery visit excludes snapshots with a different ranking version');
+    assertEqual(compareDiscoveryVisits({ ...previous, rankingVersion: '2' }, current).length, 0, 'Discovery visit excludes both pre-integration ranking variants');
     const legacyVisit = parseDiscoveryVisitSnapshot({ ...previous, rankingVersion: undefined });
     assertEqual(legacyVisit?.candidates.length, previous.candidates.length, 'legacy Discovery visits remain readable');
     assertEqual(compareDiscoveryVisits(legacyVisit, current).length, 0, 'Discovery visit excludes snapshots with an unknown ranking version');
@@ -3295,22 +3296,22 @@ const runBenchmarkTests = () => {
 const runValuationTests = () => {
     const valuation = calculateValuation({
         price: 20, shares: 100, annualRevenue: 1000, annualNetIncome: 200,
-        freeCashFlow: 100, debt: 300, cash: 500,
+        freeCashFlow: 100, netCash: 200,
     });
     assertEqual(valuation.marketCap, 2000, 'market cap uses price and shares');
     assertEqual(valuation.priceEarnings, 10, 'P/E uses market cap and annual net income');
     assertEqual(valuation.priceSales, 2, 'price to sales uses annual revenue');
     assertEqual(valuation.freeCashFlowYieldPercent, 5, 'FCF yield uses market cap');
-    assertEqual(valuation.netCash, 200, 'net cash subtracts debt');
+    assertEqual(valuation.netCash, 200, 'valuation retains the verified net cash amount');
 
     const unavailable = calculateValuation({
         price: null, shares: null, annualRevenue: null, annualNetIncome: null,
-        freeCashFlow: null, debt: null, cash: null,
+        freeCashFlow: null, netCash: null,
     });
     assertEqual(unavailable.marketCap, null, 'missing valuation inputs remain unavailable');
     assertEqual(calculateValuation({
         price: 20, shares: 100, annualRevenue: 1000, annualNetIncome: -20,
-        freeCashFlow: 100, debt: 300, cash: 500,
+        freeCashFlow: 100, netCash: 200,
     }).priceEarnings, null, 'loss-making companies do not display a misleading negative P/E');
 };
 

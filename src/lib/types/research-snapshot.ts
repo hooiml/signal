@@ -64,6 +64,48 @@ export type AnnualCashFlowInputs = {
     readonly capitalExpenditure: number;
 };
 
+export const researchBalanceConcepts = {
+    cash: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents'],
+    currentDebt: ['LongTermDebtCurrent', 'LongTermDebtAndFinanceLeaseObligationsCurrent'],
+    noncurrentDebt: ['LongTermDebtNoncurrent', 'LongTermDebtAndFinanceLeaseObligationsNoncurrent'],
+    reportedDebt: ['LongTermDebt', 'LongTermDebtAndFinanceLeaseObligations'],
+} as const;
+
+export type ResearchBalanceFact = {
+    readonly value: number;
+    readonly reportingPeriod: string;
+    readonly currency: string;
+    readonly concept: string;
+    readonly filed: string;
+    readonly form: string;
+    readonly accession: string | null;
+};
+
+export type ResearchBalanceInputs = Readonly<Record<keyof typeof researchBalanceConcepts, ResearchBalanceFact | null>>;
+export type ResearchBalanceGap = 'missing' | 'date' | 'currency' | 'basis';
+export type ResearchBalanceSheet = ResearchBalanceInputs & {
+    readonly debtGap: ResearchBalanceGap | null;
+    readonly netCashGap: ResearchBalanceGap | null;
+};
+
+export const secShareConcepts = [
+    { namespace: 'us-gaap', concept: 'WeightedAverageNumberOfDilutedSharesOutstanding', basis: 'diluted average' },
+    { namespace: 'dei', concept: 'EntityCommonStockSharesOutstanding', basis: 'outstanding' },
+    { namespace: 'us-gaap', concept: 'EntityCommonStockSharesOutstanding', basis: 'outstanding' },
+    { namespace: 'us-gaap', concept: 'CommonStockSharesOutstanding', basis: 'outstanding' },
+] as const;
+
+export type SecShareProvenance = typeof secShareConcepts[number] & {
+    readonly source: 'SEC EDGAR';
+    readonly sourceUrl?: string;
+    readonly unit: 'shares';
+    readonly reportingDate: string;
+    readonly periodStart?: string;
+    readonly filedDate: string;
+    readonly form: string;
+    readonly accession: string;
+};
+
 export type ResearchFundamentalPeriod = {
     readonly reportingPeriod: string;
     readonly sourceUrl?: string | null;
@@ -72,6 +114,7 @@ export type ResearchFundamentalPeriod = {
     readonly comparisonShares?: number | null;
     readonly comparableAnnual?: boolean;
     readonly shareBasis?: 'diluted average' | 'outstanding';
+    readonly secShare?: SecShareProvenance;
     readonly currency: string;
     readonly source: 'SEC EDGAR' | 'Yahoo Finance';
     readonly annualRevenue: number | null;
@@ -81,6 +124,7 @@ export type ResearchFundamentalPeriod = {
     readonly annualNetIncome: number | null;
     readonly freeCashFlow: number | null;
     readonly cashFlowInputs?: AnnualCashFlowInputs;
+    readonly balanceSheet?: ResearchBalanceSheet;
     readonly debt: number | null;
     readonly cash: number | null;
     readonly shares: number | null;
@@ -92,6 +136,7 @@ export type ResearchFundamentalPeriod = {
 export type ResearchMetricProvenance = {
     readonly reportingPeriods: readonly string[];
     readonly currency: string | null;
+    readonly secShare?: SecShareProvenance;
 };
 
 export type ResearchFundamentalProvenance = Readonly<Record<'debt' | 'cash' | 'shares' | 'shareChange', ResearchMetricProvenance>>;
@@ -120,6 +165,7 @@ export type ResearchSnapshot = {
     };
     readonly fundamentals: {
         readonly metricProvenance?: ResearchFundamentalProvenance;
+        readonly balanceSheet?: ResearchBalanceSheet;
         readonly revenueGrowthPercent: number | null;
         readonly grossMarginPercent: number | null;
         readonly operatingMarginPercent: number | null;
@@ -136,6 +182,7 @@ export type ResearchSnapshot = {
         readonly annualCurrencyMismatches?: readonly AnnualCurrencyMismatch[];
     };
     readonly valuation: {
+        readonly secShare?: SecShareProvenance;
         readonly shareBasis?: string | null;
         readonly shareCount?: number | null;
         readonly shareDate?: string | null;

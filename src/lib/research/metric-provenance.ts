@@ -7,6 +7,20 @@ type Fundamentals = ResearchSnapshot['fundamentals'] | null | undefined;
 export const isAnnualFactDuration = (start: string | null, end: string): boolean =>
     start !== null && (Date.parse(end) - Date.parse(start)) / 86_400_000 >= 300;
 
+export const isSecShareFilingForm = (form: unknown): form is string =>
+    typeof form === 'string' && /^(?:10-[KQ]T?|20-F|40-F|8-K|6-K)(?:\/A)?$/.test(form);
+
+export const isSecAnnualShareFilingForm = (form: string): boolean =>
+    /^(?:10-K|20-F|40-F)(?:\/A)?$/.test(form);
+
+export function isAnnualShareSpan(start: string, end: string): boolean {
+    const days = (Date.parse(end) - Date.parse(start)) / 86_400_000;
+    return days >= 350 && days <= 380;
+}
+
+export const isSecShareCount = (value: unknown): value is number =>
+    typeof value === 'number' && value >= 0 && value <= Number.MAX_SAFE_INTEGER;
+
 export function annualReportingDates(fundamentals: Fundamentals): string[] {
     if (!fundamentals) return [];
     const observations = [...fundamentals.history, ...(fundamentals.annualCurrencyMismatches ?? [])];
@@ -25,12 +39,6 @@ export const researchMetricPeriodLabel = (fundamentals: Fundamentals, metric: ke
     if (metric === 'debt' && periods.length > 1) return `Components reported ${periods.join(' and ')}; dates differ`;
     if (metric === 'shares' && fundamentals?.source === 'Yahoo Finance') return financialPeriodLabel(periods[0]);
     return `Reported ${periods[0]}`;
-};
-
-export const netCashCurrency = (fundamentals: Fundamentals): string | null => {
-    const debtCurrency = fundamentals?.metricProvenance?.debt.currency;
-    const cashCurrency = fundamentals?.metricProvenance?.cash.currency;
-    return debtCurrency && debtCurrency === cashCurrency ? debtCurrency : null;
 };
 
 export const formatResearchTimestamp = (timestamp: string | null | undefined): string => {

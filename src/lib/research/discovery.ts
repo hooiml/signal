@@ -6,7 +6,8 @@ import { sectorForSymbol, sectorRelativeStrength } from './discovery-sectors';
 import { listDiscoverySnapshots, saveDiscoverySnapshot } from './discovery-store';
 import { classifyEarlyTrend, classifyValuation } from './discovery-opportunity';
 import { describeContender, rankDiscoveryTiers } from './discovery-ranking';
-import { calculateValuation } from './valuation';
+import { calculateValuation, selectSecValuationShares } from './valuation';
+import { alignedBalanceSheet } from './balance-sheet';
 import { fetchUpcomingCatalysts } from './catalysts';
 import { fetchInstitutionalOwnership } from './institutional-ownership';
 import { discoveryUniverse } from './discovery-universe';
@@ -69,7 +70,10 @@ type DiscoveryObservation<T> = {
     readonly coversRanking: boolean;
 };
 
-const scanBatch = async (symbols: readonly string[]): Promise<readonly (DiscoveryObservation<DiscoveryResult> | null)[]> =>
+type ScanQuote = Pick<YahooResearchResult, 'observedAt' | 'currency' | 'splitDates' | 'splitCoverage'>;
+type ScanObservation = DiscoveryObservation<DiscoveryResult> & { readonly quote: ScanQuote };
+
+const scanBatch = async (symbols: readonly string[]): Promise<readonly (ScanObservation | null)[]> =>
     Promise.all(symbols.map(async (symbol) => {
         try {
             const data = await fetchYahooResearch(symbol, discoveryScanScope.market);
@@ -78,6 +82,7 @@ const scanBatch = async (symbols: readonly string[]): Promise<readonly (Discover
             const recentBars = data.chart.points.slice(-20);
             return {
                 candidate: scoreDiscoveryCandidate(candidate),
+                quote: { currency: data.currency, observedAt: data.observedAt, splitDates: data.splitDates, splitCoverage: data.splitCoverage },
                 coversRanking: candidate.price > 0 && candidate.momentum3MonthAvailable === true && candidate.momentum6MonthAvailable === true
                     && data.technicals.averageVolume20 !== null && recentBars.length === 20
                     && recentBars.every(({ volume }) => volume !== null),
@@ -91,20 +96,21 @@ const scanBatch = async (symbols: readonly string[]): Promise<readonly (Discover
 type EnrichedCandidate = DiscoveryResult & Pick<QualityDiscoveryResult,
     'qualityScore' | 'qualityCoverage' | 'discoveryScore' | 'category' | 'qualityReasons' | 'sector' | 'sectorRelativeStrengthPercent' | 'earlyTrendStage' | 'valuation'>;
 
-const enrichCandidate = async (candidate: DiscoveryResult, scanned: readonly DiscoveryResult[]): Promise<DiscoveryObservation<EnrichedCandidate>> => {
+const enrichCandidate = async (candidate: DiscoveryResult, scanned: readonly DiscoveryResult[], quote?: ScanQuote): Promise<DiscoveryObservation<EnrichedCandidate>> => {
     const sector = sectorForSymbol(candidate.symbol);
     const sectorRelativeStrengthPercent = sectorRelativeStrength(candidate.symbol, candidate.momentum3MonthPercent, scanned);
     try {
         const fundamentals = await fetchSecFundamentals(candidate.symbol);
-        const quality = scoreDiscoveryQuality(fundamentals, candidate.trendScore);
+        const balance = alignedBalanceSheet(fundamentals);
+        const quality = scoreDiscoveryQuality(fundamentals, candidate.trendScore, balance ? null : fundamentals.balanceSheet?.netCashGap ?? 'basis');
+        const shares = selectSecValuationShares(fundamentals, quote ?? null);
         const valuation = calculateValuation({
-            price: candidate.price,
-            shares: fundamentals.shares,
+            price: quote?.currency === 'USD' ? candidate.price : null,
+            shares: shares.count,
             annualRevenue: fundamentals.annualRevenue,
             annualNetIncome: fundamentals.annualNetIncome,
             freeCashFlow: fundamentals.freeCashFlow,
-            debt: fundamentals.debt,
-            cash: fundamentals.cash,
+            netCash: balance?.netCash ?? null,
         });
         return {
             candidate: {
@@ -119,12 +125,13 @@ const enrichCandidate = async (candidate: DiscoveryResult, scanned: readonly Dis
                 earlyTrendStage: classifyEarlyTrend(candidate),
                 valuation: {
                     guardrail: classifyValuation(valuation),
+                    ...(valuation.marketCap !== null && shares.provenance && { secShare: shares.provenance }),
                     priceEarnings: valuation.priceEarnings,
                     priceSales: valuation.priceSales,
                     freeCashFlowYieldPercent: valuation.freeCashFlowYieldPercent,
                 },
             },
-            coversRanking: quality.coverage.availableCount === quality.coverage.checks.length,
+            coversRanking: balance !== null && quality.coverage.availableCount === quality.coverage.checks.length,
         };
     } catch (error) {
         if (!(error instanceof Error)) throw error;
@@ -148,12 +155,13 @@ const enrichCandidate = async (candidate: DiscoveryResult, scanned: readonly Dis
 };
 
 export const getTrendDiscovery = async (): Promise<DiscoveryResponse> => {
-    const results: (DiscoveryObservation<DiscoveryResult> | null)[] = [];
+    const results: (ScanObservation | null)[] = [];
     for (let index = 0; index < discoveryUniverse.length; index += 6) {
         results.push(...await scanBatch(discoveryUniverse.slice(index, index + 6)));
     }
     const observations = results.filter((result) => result !== null);
     const scanned = observations.map(({ candidate }) => candidate);
+    const quotes = new Map(observations.map(({ candidate, quote }) => [candidate.symbol, quote]));
     const shortlist = scanned
         .filter((candidate) => candidate.price >= 5 && candidate.averageDollarVolume >= 20_000_000 && candidate.risk !== 'high')
         .sort((left, right) => right.trendScore - left.trendScore)
@@ -168,7 +176,7 @@ export const getTrendDiscovery = async (): Promise<DiscoveryResponse> => {
     const enrichmentPool = [...shortlist, ...earlyShortlist.filter((candidate) => !shortlist.some((leader) => leader.symbol === candidate.symbol))];
     const enrichment: DiscoveryObservation<EnrichedCandidate>[] = [];
     for (let index = 0; index < enrichmentPool.length; index += 3) {
-        enrichment.push(...await Promise.all(enrichmentPool.slice(index, index + 3).map((candidate) => enrichCandidate(candidate, scanned))));
+        enrichment.push(...await Promise.all(enrichmentPool.slice(index, index + 3).map((candidate) => enrichCandidate(candidate, scanned, quotes.get(candidate.symbol)))));
     }
     const enriched = enrichment.map(({ candidate }) => candidate);
     const leaderSymbols = new Set(shortlist.map((candidate) => candidate.symbol));

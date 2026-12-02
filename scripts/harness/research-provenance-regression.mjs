@@ -46,6 +46,8 @@ assert.deepEqual(cashPeriods.history.map(row => row.cashFlowInputs), [
 ]);
 const fact = (val, end, annual = false) => ({ val, end, filed: '2026-08-01', form: annual ? '10-K' : '10-Q', fp: annual ? 'FY' : 'Q2', ...(annual ? { start: `${end.slice(0, 4)}-01-01` } : {}) });
 const usd = (...entries) => ({ units: { USD: entries } });
+const shares = (...entries) => ({ units: { shares: entries } });
+const shareInstant = (val, end, filed, form, accn, fp) => ({ val, end, filed, form, accn, ...(fp && { fp }) });
 const fundamentals = parseSecCompanyFacts({ facts: { 'us-gaap': {
     Revenues: usd(fact(1200, '2025-12-31', true), fact(1000, '2024-12-31', true)),
     NetIncomeLoss: usd(fact(90, '2024-12-31', true)),
@@ -54,13 +56,23 @@ const fundamentals = parseSecCompanyFacts({ facts: { 'us-gaap': {
     LongTermDebtCurrent: usd(fact(20, '2026-06-30')),
     LongTermDebtNoncurrent: usd(fact(80, '2026-03-31')),
     CashAndCashEquivalentsAtCarryingValue: usd(fact(0, '2026-06-30'), fact(70, '2025-12-31', true)),
-    CommonStockSharesOutstanding: { units: { shares: [fact(115, '2026-06-30'), fact(110, '2025-12-31', true), fact(100, '2024-12-31', true)] } },
+    CommonStockSharesOutstanding: shares(
+        shareInstant(115, '2026-06-30', '2026-08-01', '10-Q', '0001111111-26-000009'),
+        shareInstant(110, '2025-12-31', '2026-02-20', '10-K', '0001111111-26-000005', 'FY'),
+        shareInstant(100, '2024-12-31', '2025-02-20', '10-K', '0001111111-25-000005', 'FY'),
+    ),
 } } });
 assert.equal(fundamentals.annualRevenue, 1200);
 assert.equal(fundamentals.annualNetIncome, null, 'An older annual value is never carried into the aligned current annual summary.');
 assert.equal(fundamentals.freeCashFlow, 60);
-assert.equal(fundamentals.debt, 100, 'Keep the existing debt calculation while revealing its component dates.');
-assert.deepEqual(fundamentals.metricProvenance.debt, { reportingPeriods: ['2026-03-31', '2026-06-30'], currency: 'USD' });
+assert.equal(fundamentals.debt, null, 'Mixed balance-sheet dates withhold total debt.');
+assert.deepEqual(fundamentals.metricProvenance.debt, { reportingPeriods: ['2026-03-31', '2026-06-30'], currency: null });
+assert.equal(fundamentals.balanceSheet.debtGap, 'date');
+assert.equal(fundamentals.balanceSheet.netCashGap, 'date');
+assert.deepEqual(
+    [fundamentals.balanceSheet.currentDebt, fundamentals.balanceSheet.noncurrentDebt].map(({ value, reportingPeriod }) => [value, reportingPeriod]),
+    [[20, '2026-06-30'], [80, '2026-03-31']],
+);
 assert.equal(fundamentals.cash, 0);
 assert.deepEqual(fundamentals.metricProvenance.cash.reportingPeriods, ['2026-06-30']);
 assert.equal(fundamentals.shares, 115);
@@ -69,6 +81,143 @@ assert.equal(fundamentals.shareChangePercent, 10);
 assert.deepEqual(fundamentals.metricProvenance.shareChange.reportingPeriods, ['2024-12-31', '2025-12-31']);
 
 const { parseResearchSnapshotResponse, parseResearchQuoteResponse } = load('src/lib/research/snapshot-input.ts');
+const instant = (val, fields = {}) => ({
+    val, end: '2025-12-31', filed: '2026-02-02', form: '10-K', fp: 'FY', accn: '0000000001-26-000001', ...fields,
+});
+const balanceGaap = {
+    Revenues: usd(instant(500, { start: '2025-01-01' })),
+    LongTermDebtCurrent: usd(instant(20)),
+    LongTermDebtNoncurrent: usd(instant(-20)),
+    CashAndCashEquivalentsAtCarryingValue: usd(instant(-5), instant(300, { dimension: 'segment' }), instant(400, { start: '' })),
+};
+const withBalance = changes => parseSecCompanyFacts({ facts: { 'us-gaap': { ...balanceGaap, ...changes } } });
+const matchedBalance = withBalance({});
+assert.deepEqual([matchedBalance.cash, matchedBalance.debt, matchedBalance.balanceSheet.netCashGap], [-5, 0, null]);
+assert.deepEqual(
+    [matchedBalance.history[0].cash, matchedBalance.history[0].debt, matchedBalance.history[0].balanceSheet.netCashGap],
+    [-5, 0, null],
+);
+for (const [changes, gap] of [
+    [{ LongTermDebtNoncurrent: { units: { CAD: [instant(80)] } } }, 'currency'],
+    [{ LongTermDebtNoncurrent: undefined, LongTermDebtAndFinanceLeaseObligationsNoncurrent: usd(instant(80)) }, 'basis'],
+    [{ LongTermDebtNoncurrent: usd(instant(80, { accn: '0000000001-26-000002' })) }, 'basis'],
+]) {
+    const { debt, balanceSheet } = withBalance(changes);
+    assert.deepEqual([debt, balanceSheet.debtGap, balanceSheet.netCashGap, balanceSheet.noncurrentDebt.value], [null, gap, gap, 80]);
+}
+const currentMismatch = withBalance({
+    LongTermDebt: usd(instant(80)),
+    CashAndCashEquivalentsAtCarryingValue: usd(instant(-5), instant(100, {
+        end: '2026-06-30', filed: '2026-08-01', form: '10-Q', fp: 'Q2', accn: '0000000001-26-000003',
+    })),
+});
+assert.deepEqual([currentMismatch.cash, currentMismatch.debt, currentMismatch.balanceSheet.netCashGap], [100, 80, 'date']);
+assert.deepEqual(currentMismatch.metricProvenance.debt.reportingPeriods, ['2025-12-31']);
+assert.deepEqual(
+    [currentMismatch.history[0].cash, currentMismatch.history[0].debt, currentMismatch.history[0].balanceSheet.netCashGap],
+    [-5, 80, null],
+    'An older aligned annual period stays readable under its own date and never supplies latest-period cash.',
+);
+const olderReportedTotal = withBalance({
+    LongTermDebt: usd(instant(80)),
+    LongTermDebtCurrent: usd(instant(30, {
+        end: '2026-06-30', filed: '2026-08-01', form: '10-Q', fp: 'Q2', accn: '0000000001-26-000003',
+    })),
+});
+assert.deepEqual(
+    [olderReportedTotal.debt, olderReportedTotal.balanceSheet.debtGap, olderReportedTotal.balanceSheet.reportedDebt.value],
+    [null, 'date', 80],
+);
+assert.equal(olderReportedTotal.history[0].debt, 80);
+const currencyMismatch = withBalance({ CashAndCashEquivalentsAtCarryingValue: { units: { EUR: [instant(100)] } } });
+assert.deepEqual([currencyMismatch.cash, currencyMismatch.debt, currencyMismatch.balanceSheet.netCashGap], [100, 0, 'currency']);
+const cashUnavailable = withBalance({ CashAndCashEquivalentsAtCarryingValue: undefined });
+assert.deepEqual([cashUnavailable.cash, cashUnavailable.debt, cashUnavailable.balanceSheet.netCashGap], [null, 0, 'missing']);
+const restrictedCash = withBalance({
+    CashAndCashEquivalentsAtCarryingValue: undefined,
+    CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents: usd(instant(200)),
+});
+assert.deepEqual([restrictedCash.cash, restrictedCash.debt, restrictedCash.balanceSheet.netCashGap], [200, 0, 'basis']);
+const negativeDebt = withBalance({ LongTermDebt: usd(instant(-10)) });
+assert.deepEqual([negativeDebt.debt, negativeDebt.balanceSheet.netCashGap], [-10, null]);
+const withoutAccession = val => instant(val, { accn: undefined });
+const noFilingDebtComponents = withBalance({
+    LongTermDebtCurrent: usd(withoutAccession(20)),
+    LongTermDebtNoncurrent: usd(withoutAccession(80)),
+});
+assert.deepEqual(
+    [noFilingDebtComponents.debt, noFilingDebtComponents.balanceSheet.debtGap,
+        noFilingDebtComponents.balanceSheet.currentDebt.value, noFilingDebtComponents.balanceSheet.noncurrentDebt.value],
+    [null, 'basis', 20, 80],
+);
+const noFilingCashAndDebt = withBalance({
+    CashAndCashEquivalentsAtCarryingValue: usd(withoutAccession(100)),
+    LongTermDebtCurrent: undefined,
+    LongTermDebtNoncurrent: undefined,
+    LongTermDebt: usd(withoutAccession(80)),
+});
+assert.deepEqual([noFilingCashAndDebt.cash, noFilingCashAndDebt.debt, noFilingCashAndDebt.balanceSheet.netCashGap], [100, 80, 'basis']);
+for (const amounts of [[100, 80], [80, 100]]) {
+    const conflictingCash = withBalance({
+        CashAndCashEquivalentsAtCarryingValue: usd(
+            ...amounts.map(value => instant(value)),
+            instant(60, { end: '2024-12-31' }),
+        ),
+    });
+    assert.deepEqual([conflictingCash.cash, conflictingCash.history[0].cash, conflictingCash.balanceSheet.netCashGap], [null, null, 'missing']);
+    const conflictingDebt = withBalance({ LongTermDebtCurrent: usd(...amounts.map(value => instant(value))) });
+    assert.deepEqual([conflictingDebt.debt, conflictingDebt.history[0].debt, conflictingDebt.balanceSheet.currentDebt], [null, null, null]);
+}
+const duplicateCash = withBalance({ CashAndCashEquivalentsAtCarryingValue: usd(instant(0), instant(0)) });
+assert.deepEqual([duplicateCash.cash, duplicateCash.balanceSheet.netCashGap], [0, null]);
+for (const directDebt of [
+    usd(instant(80, { filed: '2026-02-01', accn: '0000000001-26-000002' })),
+    { units: { CAD: [instant(80)] } },
+]) {
+    const compatiblePair = withBalance({ LongTermDebt: directDebt });
+    assert.deepEqual(
+        [compatiblePair.debt, compatiblePair.balanceSheet.netCashGap, compatiblePair.balanceSheet.reportedDebt.value],
+        [0, null, 80], 'A verified pair on the same date can supply debt when a separate total is incompatible with cash.',
+    );
+    assert.equal(compatiblePair.history[0].debt, 0);
+}
+const newerReportedTotal = withBalance({
+    LongTermDebt: usd(instant(80, { end: '2026-06-30', filed: '2026-08-01', form: '10-Q', fp: 'Q2' })),
+});
+assert.deepEqual([newerReportedTotal.debt, newerReportedTotal.balanceSheet.netCashGap], [80, 'date']);
+const { balanceSheetCushion } = load('src/lib/research/financial-display.ts');
+const { buildPeerBenchmark } = load('src/lib/research/peer-benchmark.ts');
+const { buildResearchEvidence } = load('src/lib/research/assistant.ts');
+const snapshotWith = fundamentals => ({ ...researchSnapshotFixture.data, fundamentals });
+const peerRatio = f => buildPeerBenchmark(snapshotWith(f), []).metrics.find(metric => metric.key === 'debtToCash').subjectValue;
+const aligned = withBalance({ CashAndCashEquivalentsAtCarryingValue: usd(instant(100)), LongTermDebt: usd(instant(80)) });
+assert.equal(balanceSheetCushion(aligned).netCash, 20);
+assert.equal(peerRatio(aligned), 0.8);
+assert.equal(buildResearchEvidence(snapshotWith(aligned)).find(item => item.id === 'net-cash').reportingPeriod, '2025-12-31');
+assert.equal(balanceSheetCushion(matchedBalance).netCash, -5);
+assert.equal(balanceSheetCushion({
+    ...noFilingCashAndDebt, balanceSheet: { ...noFilingCashAndDebt.balanceSheet, netCashGap: null },
+}), null, 'Downstream arithmetic checks the filing even when a supplied gap claims alignment.');
+for (const f of [currentMismatch, olderReportedTotal, currencyMismatch, restrictedCash, noFilingDebtComponents, noFilingCashAndDebt]) {
+    assert.equal(balanceSheetCushion(f), null);
+    assert.equal(peerRatio(f), null);
+    assert.equal(buildResearchEvidence(snapshotWith(f)).some(item => item.id === 'net-cash'), false);
+}
+const balancePayload = structuredClone(researchSnapshotFixture);
+balancePayload.data.fundamentals = matchedBalance;
+assert.deepEqual(parseResearchSnapshotResponse(balancePayload).fundamentals.balanceSheet, matchedBalance.balanceSheet);
+for (const corrupt of [
+    f => { f.cash = null; },
+    f => { f.debt = 10; },
+    f => { f.metricProvenance.cash.reportingPeriods = ['2025-09-30']; },
+    f => { f.metricProvenance.debt.currency = 'EUR'; },
+    f => { f.balanceSheet.noncurrentDebt.accession = '0000000001-26-000002'; },
+    f => { f.history[0].balanceSheet.cash.reportingPeriod = '2024-12-31'; },
+]) {
+    const invalid = structuredClone(balancePayload);
+    corrupt(invalid.data.fundamentals);
+    assert.throws(() => parseResearchSnapshotResponse(invalid));
+}
 const cashPayload = structuredClone(researchSnapshotFixture);
 cashPayload.data.fundamentals = cashPeriods;
 assert.deepEqual(parseResearchSnapshotResponse(cashPayload).fundamentals.history, cashPeriods.history);
@@ -107,6 +256,160 @@ assert.equal(researchMetricPeriodLabel(legacy.data.fundamentals, 'debt'), 'Repor
 assert.match(researchMetricPeriodLabel(fundamentals, 'debt'), /2026-03-31 and 2026-06-30; dates differ/);
 assert.equal(formatResearchTimestamp(null), 'Unavailable');
 assert.match(formatResearchTimestamp(payload.data.quote.observedAt), /20 Oct 2026.*20:00 UTC/);
+
+// SEC outstanding share provenance and the independent annual dilution series.
+{
+    const sourceUrl = 'https://data.sec.gov/api/xbrl/companyfacts/CIK0001111111.json';
+    const source = (val, end, filed, accn) => shareInstant(val, end, filed, '10-Q', accn);
+    const original = source(118, '2026-07-24', '2026-07-26', '0001111111-26-000008');
+    const amendment = { ...original, val: 120, filed: '2026-08-01', form: '10-Q/A', accn: '0001111111-26-000009' };
+    const annualShare = (val, end, filed, accn) => shareInstant(val, end, filed, '10-K', accn, 'FY');
+    const weighted = [
+        { ...annualShare(110, '2025-12-31', '2026-02-20', '0001111111-26-000005'), start: '2025-01-01' },
+        { ...annualShare(100, '2024-12-31', '2025-02-20', '0001111111-25-000005'), start: '2024-01-01' },
+    ];
+    const dei = { EntityCommonStockSharesOutstanding: shares(original, amendment) };
+    const gaap = {
+        Revenues: usd(fact(1200, '2025-12-31', true), fact(1000, '2024-12-31', true)),
+        NetIncomeLoss: usd(fact(120, '2025-12-31', true), fact(90, '2024-12-31', true)),
+        NetCashProvidedByUsedInOperatingActivities: usd(fact(200, '2025-12-31', true)),
+        PaymentsToAcquirePropertyPlantAndEquipment: usd(fact(80, '2025-12-31', true)),
+        CommonStockSharesOutstanding: shares(
+            annualShare(107, '2025-12-31', '2026-02-20', '0001111111-26-000005'),
+            annualShare(97, '2024-12-31', '2025-02-20', '0001111111-25-000005'),
+        ),
+        WeightedAverageNumberOfDilutedSharesOutstanding: shares(...weighted, { ...weighted[0], start: '2025-02-15', val: 777 }),
+    };
+    const parseShares = (deiFacts, gaapFacts = gaap) => parseSecCompanyFacts({ facts: { dei: deiFacts, 'us-gaap': gaapFacts } }, sourceUrl);
+    const financials = parseShares(dei);
+    const { annualDilutedEpsGrowth, annualShareSeries } = load('src/lib/research/financial-display.ts');
+    const selected = {
+        source: 'SEC EDGAR', sourceUrl, namespace: 'dei', concept: 'EntityCommonStockSharesOutstanding', unit: 'shares',
+        reportingDate: amendment.end, filedDate: amendment.filed, form: amendment.form, accession: amendment.accn, basis: 'outstanding',
+    };
+    assert.equal(parseSecCompanyFacts({ facts: { dei } }, sourceUrl).shares, 120, 'A DEI-only response supplies outstanding shares.');
+    assert.equal(financials.shares, 120);
+    assert.deepEqual(financials.metricProvenance.shares.secShare, selected, 'The selected amendment carries its full origin and point-in-time basis.');
+    const alternate = { ...gaap, EntityCommonStockSharesOutstanding: shares({ ...amendment, val: 125 }) };
+    assert.equal(parseShares(dei, alternate).shares, 120, 'At the same date, prefer DEI over alternative representations.');
+    alternate.EntityCommonStockSharesOutstanding = shares({ ...amendment, end: '2026-07-25', val: 125 });
+    assert.equal(parseShares(dei, alternate).shares, 125, 'A newer supported GAAP observation can still take precedence.');
+    assert.deepEqual(parseShares({ EntityCommonStockSharesOutstanding: shares(amendment, original, amendment) }).metricProvenance.shares.secShare,
+        selected, 'Filing amendments and exact duplicates select the same reading in any order.');
+    const ambiguous = { EntityCommonStockSharesOutstanding: shares(amendment, { ...amendment, val: 39 }) };
+    assert.equal(parseShares(ambiguous).shares, null, 'Conflicting top-ranked counts are never added or selected arbitrarily.');
+    const classOnly = { EntityCommonStockSharesOutstanding: shares(
+        { ...amendment, val: 39, dimensions: { StatementClassOfStockAxis: 'ClassAMember' } },
+        { ...amendment, val: 81, dimensions: { StatementClassOfStockAxis: 'ClassBMember' } },
+    ) };
+    const annualOnly = { ...gaap, CommonStockSharesOutstanding: undefined };
+    assert.equal(parseShares(classOnly, annualOnly).shares, null, 'Explicit share classes and weighted averages cannot supply outstanding shares.');
+    const invalidMetadata = { EntityCommonStockSharesOutstanding: { units: {
+        shares: [
+            { ...amendment, accn: null }, { ...amendment, end: '2026-07-32' }, { ...amendment, end: '2026-08-02' },
+            { ...amendment, start: '2026-07-01' }, { ...amendment, form: 'unverified' },
+        ],
+        pure: [amendment],
+    } } };
+    assert.equal(parseShares(invalidMetadata, annualOnly).shares, null, 'An unsupported unit, duration, form, accession or date cannot establish a verified count.');
+    assert.deepEqual(financials.history.map(row => [row.shares, row.shareBasis, row.secShare.periodStart]),
+        [[110, 'diluted average', '2025-01-01'], [100, 'diluted average', '2024-01-01']]);
+    assert.equal(financials.shareChangePercent, 10);
+    assert.equal(annualShareSeries(financials).shareBasisLabel, 'Annual diluted average shares');
+    assert.equal(annualDilutedEpsGrowth(financials.history).toFixed(2), '21.21');
+    const mixedAnnual = parseShares(dei, { ...gaap, WeightedAverageNumberOfDilutedSharesOutstanding: shares(weighted[0]) });
+    assert.deepEqual(mixedAnnual.history.map(row => row.shareBasis), ['diluted average', 'outstanding']);
+    assert.equal(mixedAnnual.shareChangePercent, null);
+    assert.equal(annualShareSeries(mixedAnnual), null, 'The annual comparison and chart never combine different share bases.');
+    assert.equal(annualDilutedEpsGrowth(mixedAnnual.history), null, 'Learn does not use a fiscal-end share count to estimate diluted EPS.');
+    const zeroAnnual = parseShares(dei, {
+        ...gaap, WeightedAverageNumberOfDilutedSharesOutstanding: shares({ ...weighted[0], val: 0 }, weighted[1]),
+    });
+    assert.deepEqual(annualShareSeries(zeroAnnual).points.map(point => [point.shares, point.heightPercent]), [[100, 100], [0, 0]],
+        'A genuine zero is the latest annual share point.');
+
+    const { parseYahooResearchChart } = load('src/lib/research/yahoo-research.ts');
+    const seconds = day => Date.parse(`${day}T20:00:00Z`) / 1000;
+    const chartQuote = ({ start = '2026-07-24', end = '2026-08-03', observed = end, currency = 'USD', splits, withSplits = true } = {}) =>
+        parseYahooResearchChart({ chart: { result: [{
+            meta: { shortName: 'Share fixture', regularMarketPrice: 10, currency, ...(observed && { regularMarketTime: seconds(observed) }) },
+            timestamp: [seconds(start), seconds(end)], indicators: { quote: [{ open: [10, 10], close: [10, 10], high: [10, 10], low: [10, 10] }] },
+            ...(splits && { events: { splits } }),
+        }] } }, withSplits);
+    const baseQuote = chartQuote();
+    assert.deepEqual(baseQuote.splitCoverage, { startDate: '2026-07-24', endDate: '2026-08-03' },
+        'The actual split-enabled response provides bounds even when a recent listing returns short history.');
+    assert.equal(chartQuote({ withSplits: false }).splitCoverage, undefined, 'A chart without requested split events cannot establish coverage.');
+    let quote = baseQuote;
+    let availableFacts = financials;
+    const providerOverrides = {
+        'sec-edgar.ts': { fetchSecFundamentals: async () => availableFacts },
+        'security-classification.ts': { getSecurityClassification: async () => null },
+        'yahoo-research.ts': { fetchYahooResearch: async () => quote },
+    };
+    const stubbedPaths = Object.keys(providerOverrides).map(name => path.resolve('src/lib/research', name));
+    stubbedPaths.forEach((providerPath, index) => moduleOverrides.set(providerPath, Object.values(providerOverrides)[index]));
+    try {
+        const { getResearchSnapshot } = load('src/lib/research/snapshot.ts');
+        const read = async () => parseResearchSnapshotResponse(JSON.parse(JSON.stringify({ success: true,
+            data: await getResearchSnapshot('SHAR', 'US', undefined, false),
+        })));
+        const snapshot = await read();
+        assert.deepEqual(snapshot.valuation.secShare, selected);
+        const ratios = snapshot => [
+            snapshot.valuation.marketCap, snapshot.valuation.priceEarnings, snapshot.valuation.priceSales, snapshot.valuation.freeCashFlowYieldPercent,
+        ];
+        assert.deepEqual(ratios(snapshot), [1200, 10, 1, 10], 'Current valuation uses the DEI count and USD annual financials.');
+        for (const corrupt of [
+            data => { data.valuation.shareCount = 110; },
+            data => { delete data.valuation.secShare; data.valuation.shareCount = null; },
+            data => { data.valuation.secShare.namespace = 'us-gaap'; },
+            data => { data.fundamentals.history[0].secShare.periodStart = '2025-02-30'; },
+            data => { data.fundamentals.metricProvenance.shares.secShare.unit = 'pure'; },
+        ]) {
+            const invalid = structuredClone(snapshot);
+            corrupt(invalid);
+            assert.throws(() => parseResearchSnapshotResponse({ success: true, data: invalid }));
+        }
+        quote = chartQuote({ currency: 'CAD' });
+        assert.deepEqual(ratios(await read()), [1200, null, null, null], 'Market capitalization uses the quote currency while USD SEC ratios require a USD quote.');
+        const splitSeconds = seconds('2026-07-26');
+        quote = chartQuote({ splits: { [splitSeconds]: { date: splitSeconds, numerator: 2, denominator: 1 } } });
+        assert.deepEqual(ratios(await read()), [null, null, null, null], 'A split between the share date and quote withholds share-based valuation.');
+        quote = chartQuote({ observed: '2026-07-10' });
+        assert.deepEqual(ratios(await read()), [null, null, null, null], 'A quote before the dated share observation cannot use it.');
+        quote = chartQuote({ observed: '2026-07-28' });
+        assert.deepEqual(ratios(await read()), [null, null, null, null], 'A quote before a selected amendment cannot use its unpublished share value.');
+        quote = chartQuote({ observed: null });
+        const undated = await read();
+        assert.deepEqual(ratios(undated), [null, null, null, null], 'Undated quotes cannot establish split coverage.');
+        assert.match(undated.warnings.join(' '), /quote observation date is unavailable/);
+        quote = chartQuote({ end: '2026-08-02', observed: '2026-08-03' });
+        assert.deepEqual(ratios(await read()), [null, null, null, null], 'Split coverage must extend through the quote day.');
+        quote = chartQuote({ splits: { malformed: { date: '2026-07-26' } } });
+        assert.deepEqual(ratios(await read()), [null, null, null, null], 'Malformed event dates cannot establish an uninterrupted share basis.');
+        quote = chartQuote({ start: '2025-08-04' });
+        availableFacts = parseShares({ EntityCommonStockSharesOutstanding: shares(
+            source(55, '2025-07-01', '2025-07-28', '0001111111-25-000008'),
+        ) }, annualOnly);
+        const stale = await read();
+        assert.equal(stale.fundamentals.shares, 55, 'Keep the older dated count inspectable.');
+        assert.deepEqual(ratios(stale), [null, null, null, null], 'An SEC share date before the returned 1Y chart cannot rule out missed splits.');
+        assert.match(stale.warnings.join(' '), /split coverage does not span the SEC share reporting date/);
+        quote = baseQuote;
+        availableFacts = parseShares(ambiguous);
+        assert.deepEqual(ratios(await read()), [null, null, null, null], 'Ambiguity is not repaired with the annual weighted average.');
+        availableFacts = parseShares({ EntityCommonStockSharesOutstanding: shares({ ...amendment, val: 0 }) });
+        const zero = await read();
+        assert.equal(zero.valuation.shareCount, 0);
+        assert.deepEqual(ratios(zero), [null, null, null, null], 'A reported zero remains visible and cannot supply a positive share denominator.');
+        availableFacts = parseShares({ EntityCommonStockSharesOutstanding: shares({ ...amendment, val: 120.5 }) });
+        assert.equal((await read()).valuation.marketCap, 1205, 'Retain precision for a decimal SEC share value.');
+    } finally {
+        stubbedPaths.forEach(providerPath => moduleOverrides.delete(providerPath));
+        modules.delete(path.resolve('src/lib/research/snapshot.ts'));
+    }
+}
 
 const priorFetch = globalThis.fetch;
 let providerReturnedAt = 0;

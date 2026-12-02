@@ -80,6 +80,9 @@ const makeDiscoveryRow = (overrides) => ({
         priceEarnings: 31.2,
         priceSales: 10.4,
         freeCashFlowYieldPercent: 2.8,
+        secShare: { namespace: 'dei', concept: 'EntityCommonStockSharesOutstanding', basis: 'outstanding',
+            source: 'SEC EDGAR', unit: 'shares', reportingDate: '2026-02-01', filedDate: '2026-02-20',
+            form: '10-K', accession: '0000000000-26-000001' },
     },
     catalyst: {
         date: dayOffset(4),
@@ -514,7 +517,7 @@ async function setupContext({ width, height = 900, theme, owner = false, seedGue
                     { symbol: 'AAPL', values: [null, null, null, null, null, null, null], score: null, category: 'unconfirmed' },
                     { symbol: 'LLY', values: [12, null, null, 100, null, null, null], score: 38, category: 'momentum only' },
                     { symbol: 'NVDA', values: [null, null, 0, null, null, null, null], score: 0, category: 'momentum only' },
-                    { symbol: 'CAT', values: [12, 35, -2, 100, 50, 100, 0], score: 68, category: 'turnaround' },
+                    { symbol: 'CAT', values: [12, 35, -2, 100, 50, 100, 0], score: 58, category: 'turnaround', balanceComparisonGap: 'currency' },
                     { symbol: 'COST', values: [20, 55, 25, 100, 50, 100, 0], score: 100, category: 'quality compounder' },
                 ];
                 const rows = cases.map((item, index) => makeDiscoveryRow({
@@ -522,7 +525,17 @@ async function setupContext({ width, height = 900, theme, owner = false, seedGue
                     discoveryScore: Math.round(52 + (item.score ?? 0) * 0.35), category: item.category,
                     qualityCoverage: {
                         availableCount: item.values.filter(value => value !== null).length,
-                        checks: keys.map((key, i) => ({ key, value: item.values[i], reportingPeriods: item.values[i] === null ? [] : ['2025-12-31'], missingReason: item.values[i] === null ? `${key} unavailable in fixture` : null })),
+                        ...(item.balanceComparisonGap && { balanceComparisonGap: item.balanceComparisonGap }),
+                        checks: keys.map((key, i) => {
+                            const value = item.values[i];
+                            const currency = key === 'cash' || (key === 'debt' && item.symbol === 'COST') ? 'EUR'
+                                : key === 'debt' || key === 'freeCashFlow' ? 'USD' : null;
+                            return {
+                                key, value, reportingPeriods: value === null ? [] : ['2025-12-31'],
+                                missingReason: value === null ? `${key} unavailable in fixture` : null,
+                                ...(value !== null && currency && { currency }),
+                            };
+                        }),
                     },
                     earlyTrendStage: index < 3 ? 'emerging' : 'confirmed',
                 }));
@@ -866,6 +879,7 @@ try {
             await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'Hide saved' }).click();
             assert.equal(await row('AAPL').count(), 0);
             await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
+            await page.getByTestId('research-early-trends').waitFor();
             const earlyChanges = page.getByTestId('discovery-scan-changes');
             await earlyChanges.locator('summary').click();
             await earlyChanges.getByRole('row').filter({ hasText: 'LLY' }).getByText('Entered', { exact: true }).waitFor();
@@ -1200,7 +1214,7 @@ try {
             const { page } = ctx;
             const cases = [
                 ['AAPL', 0, 'unconfirmed', null, 52], ['LLY', 2, 'momentum only', 38, 65],
-                ['NVDA', 1, 'momentum only', 0, 52], ['CAT', 7, 'turnaround', 68, 76],
+                ['NVDA', 1, 'momentum only', 0, 52], ['CAT', 7, 'turnaround', 58, 72],
                 ['COST', 7, 'quality compounder', 100, 87],
             ];
             await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
@@ -1224,6 +1238,8 @@ try {
                     assert.match(await details.innerText(), count === 0 ? /revenueGrowthPercent unavailable in fixture/ : /2025-12-31/);
                     if (symbol === 'LLY') assert.match(await details.innerText(), /operatingMarginPercent unavailable in fixture/);
                     if (symbol === 'NVDA') assert.match(await details.innerText(), /0/);
+                    if (symbol === 'CAT') assert.match(await details.innerText(), /Cash and debt use different currencies/);
+                    if (symbol === 'COST') assert.match(await details.innerText(), /EUR 50.*EUR 100/s);
                     await assertNoOverflow(page, `quality-peek-${tab}-${symbol}-${width}`);
                     if (symbol === 'NVDA') await page.screenshot({ path: `${output}/quality-peek-${tab}-${width}.png` });
                     await page.keyboard.press('Escape');
@@ -1246,6 +1262,8 @@ try {
                     assert.match(await cell.innerText(), count === 0 ? /revenueGrowthPercent unavailable in fixture/ : /2025-12-31/);
                     if (symbol === 'LLY') assert.match(await cell.innerText(), /operatingMarginPercent unavailable in fixture/);
                     if (symbol === 'NVDA') assert.match(await cell.innerText(), /0/);
+                    if (symbol === 'CAT') assert.match(await cell.innerText(), /Cash and debt use different currencies/);
+                    if (symbol === 'COST') assert.match(await cell.innerText(), /EUR 50.*EUR 100/s);
                     if (symbol === 'NVDA') await page.screenshot({ path: `${output}/quality-comparison-${tab}-${width}.png` });
                 }
                 await assertNoOverflow(page, `quality-comparison-${tab}-${width}`);
@@ -1298,7 +1316,9 @@ try {
             await page.getByRole('tab', { name: 'Trending', exact: true }).click();
 
             await page.getByTestId('discover-peek-AAPL').click();
-            await page.getByTestId('discover-quick-peek-drawer').waitFor();
+            await page.getByTestId('discover-quick-peek-drawer').getByText(
+                'SEC outstanding shares reported 2026-02-01 · dei:EntityCommonStockSharesOutstanding', { exact: true },
+            ).waitFor();
             await assertNoOverflow(page, `quick-peek-${width}-${theme}`);
             await page.screenshot({ path: `${output}/quick-peek-${width}-${theme}.png` });
             await page.keyboard.press('Escape');

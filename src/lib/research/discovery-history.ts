@@ -9,7 +9,7 @@ import type {
     DiscoveryScanComparison,
 } from '../types/research-discovery';
 
-export const DISCOVERY_RANKING_VERSION = '2';
+export const DISCOVERY_RANKING_VERSION = '3';
 
 export type StoredDiscoveryCandidate = DiscoveryRankHistoryRow & {
     readonly discoveryScore: number;
