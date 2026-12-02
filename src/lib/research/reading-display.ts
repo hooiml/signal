@@ -16,16 +16,50 @@ type ClosePoint = { readonly time: string; readonly close: number };
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const positive = (value: unknown): value is number => finite(value) && value > 0;
 
+function hasOrderedCloses(points: readonly ClosePoint[]) {
+    return points.length >= 2 && points.every((point, i) => finite(point.close) && point.close >= 0
+        && Number.isFinite(Date.parse(point.time)) && (i === 0 || Date.parse(point.time) > Date.parse(points[i - 1].time)));
+}
+
 /** A display comparison over returned closes, not adjusted/total return or a forecast. */
 export function priceRangeChange(points: readonly ClosePoint[]) {
-    if (points.length < 2) return null;
-    if (points.some((point, i) => !finite(point.close) || point.close < 0 || !Number.isFinite(Date.parse(point.time))
-        || (i > 0 && Date.parse(point.time) <= Date.parse(points[i - 1].time)))) return null;
+    if (!hasOrderedCloses(points)) return null;
     const first = points[0], last = points[points.length - 1];
     const amount = last.close - first.close;
     const percentage = first.close > 0 ? amount / first.close * 100 : null;
     if (!finite(amount) || (percentage !== null && !finite(percentage))) return null;
     return { amount, percentage, start: first.time, end: last.time };
+}
+
+/** Equal proportional declines keep the earliest peak, then the earliest trough. */
+export function largestClosingDecline(points: readonly ClosePoint[]) {
+    if (!hasOrderedCloses(points)) return null;
+    let peakIndex = 0;
+    let worst: { peak: number; trough: number; ratio: number } | null = null;
+    for (let i = 1; i < points.length; i++) {
+        const peak = points[peakIndex].close;
+        const close = points[i].close;
+        if (close > peak) {
+            peakIndex = i;
+        } else if (close < peak) {
+            const ratio = close / peak;
+            // Decimal prices can give equal proportional declines adjacent floating-point ratios.
+            if (!worst || worst.ratio - ratio > Number.EPSILON * worst.ratio) {
+                worst = { peak: peakIndex, trough: i, ratio };
+            }
+        }
+    }
+    if (!worst) return { kind: 'none' as const };
+    const { peak, trough } = worst;
+    const peakClose = points[peak].close;
+    const recovery = points.findIndex((point, i) => i > trough && point.close >= peakClose);
+    return {
+        kind: 'decline' as const,
+        peak,
+        trough,
+        recovery: recovery === -1 ? null : recovery,
+        percentage: (peakClose - points[trough].close) / peakClose * 100,
+    };
 }
 
 /** A measured span uses chronological closes and counts only observations actually returned. */
