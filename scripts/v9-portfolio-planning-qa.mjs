@@ -49,6 +49,36 @@ const holdings = {
         importedAt: holdingBase.importedAt, provenanceLabel: 'QA',
     }],
 };
+const factorSet = assumptions => ({ version: 1, migrationState: 'current', assumptions: assumptions.map(([factor, direction]) => ({
+    factor, direction, materiality: 'high', evidenceNote: 'Synthetic QA assumption', evidenceDate: '2026-08-20', evidenceId: null,
+})) });
+const factorRecord = (symbol, market, assumptions) => ({
+    ...createResearchRecord({ symbol, market, companyName: `${market} ${symbol}` }), factorAssumptions: factorSet(assumptions),
+});
+const factorRecords = [
+    factorRecord('MSFT', 'US', [['consumer-demand', 'benefits-when-rises'], ['interest-rates', 'harmed-when-rises']]),
+    factorRecord('MSFT', 'MY', [['consumer-demand', 'benefits-when-rises']]),
+    factorRecord('DOWN', 'US', [['consumer-demand', 'harmed-when-rises'], ['interest-rates', 'benefits-when-rises']]),
+    factorRecord('MIXED', 'US', [['consumer-demand', 'mixed']]),
+    factorRecord('MISSING', 'US', [['consumer-demand', 'benefits-when-rises']]),
+    factorRecord('WRONG', 'US', [['consumer-demand', 'benefits-when-rises']]),
+    factorRecord('UNTAGGED', 'US', []),
+];
+const factorHoldings = { ...holdings, holdings: [
+    { ...holdingBase, symbol: 'MSFT', quantity: 10, averageCost: 100 },
+    { ...holdingBase, accountLabel: 'Second account', symbol: 'MSFT', quantity: 5, averageCost: 100 },
+    { ...holdingBase, market: 'MY', currency: 'MYR', symbol: 'MSFT', quantity: 20, averageCost: 2 },
+    ...['DOWN', 'MIXED', 'MISSING', 'WRONG', 'UNTAGGED'].map(symbol => ({ ...holdingBase, symbol, quantity: 2, averageCost: 50 })),
+] };
+const fixtureQuote = (symbol, market, currency, price) => ({ success: true, data: {
+    symbol, market, providerSymbol: symbol, fetchedAt: '2026-11-01T00:00:00Z',
+    quote: { name: symbol, currency, price, dailyChangePercent: 0 },
+} });
+const factorQuotes = {
+    'MY:MSFT': fixtureQuote('MSFT', 'MY', 'MYR', 5),
+    'US:MISSING': fixtureQuote('MISSING', 'US', 'USD', null),
+    'US:WRONG': fixtureQuote('WRONG', 'US', 'MYR', 120),
+};
 const dividendEvent = {
     providerEventId: `MSFT:${today}:${today}:${paymentDate}:0.91`,
     symbol: 'MSFT', market: 'US', status: 'declared', declarationDate: today,
@@ -67,12 +97,18 @@ async function check(name, fn) {
         console.error(`FAIL ${name}: ${error.message}`);
     }
 }
-async function setup(owner, width, quoteCurrency = 'USD', blockPlanningWrites = false) {
+async function setup(owner, width, quoteCurrency = 'USD', blockPlanningWrites = false, fixture = {}) {
     const context = await browser.newContext({ viewport: { width, height: width < 500 ? 812 : 900 }, serviceWorkers: 'block' });
     await context.addInitScript(({ h, guest }) => {
         if (!localStorage.getItem('signal-portfolio-holdings-v1')) localStorage.setItem('signal-portfolio-holdings-v1', JSON.stringify(h));
         if (guest && !localStorage.getItem('signal.guest-research.v1')) localStorage.setItem('signal.guest-research.v1', JSON.stringify({ version: 1, guestId: '11111111-1111-4111-8111-111111111111', records: [{ symbol: 'MSFT', market: 'US', companyName: 'Microsoft', notes: 'private-qa-note' }] }));
-    }, { h: holdings, guest: !owner });
+        window.__qaProtectedWrites = [];
+        const setItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+            if (['signal-portfolio-holdings-v1', 'signal.guest-research.v1'].includes(key)) window.__qaProtectedWrites.push(key);
+            return setItem.call(this, key, value);
+        };
+    }, { h: fixture.holdings ?? holdings, guest: !owner });
     if (blockPlanningWrites) await context.addInitScript(() => {
         const original = Storage.prototype.setItem;
         Storage.prototype.setItem = function setItem(key, value) {
@@ -90,10 +126,10 @@ async function setup(owner, width, quoteCurrency = 'USD', blockPlanningWrites = 
         requests.push({ method: req.method(), path: url.pathname, query: url.search, body: req.postData() || '' });
         if (url.pathname === '/api/owner/session') return route.fulfill({ json: { success: true, data: { configured: owner, unlocked: owner } } });
         if (url.pathname === '/api/signals/v2') return route.fulfill({ json: signals[url.searchParams.get('market') === 'MY' ? 'MY' : 'US'] });
-        if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: owner ? [record] : [], archivedSymbols: [] } });
+        if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: owner ? (fixture.records ?? [record]) : [], archivedSymbols: [] } });
         if (url.pathname.startsWith('/api/research/chart/')) return route.fulfill({ json: { success: true, data: { symbol: url.pathname.split('/').at(-1), market: 'US', fetchedAt: new Date().toISOString(), chart: { interval: '1d', points: researchSnapshotFixture.data.chart.points } } } });
         if (url.pathname === '/api/research/quotes') {
-            const items = req.postDataJSON().map(({ symbol, market }) => ({
+            const items = req.postDataJSON().map(({ symbol, market }) => fixture.quotes?.[`${market}:${symbol}`] ?? ({
                 success: true,
                 data: {
                     symbol, market, providerSymbol: symbol, fetchedAt: '2026-11-01T00:00:00Z',
@@ -118,6 +154,65 @@ async function setup(owner, width, quoteCurrency = 'USD', blockPlanningWrites = 
     return { context, page, requests, errors };
 }
 try {
+    for (const width of [1280, 768, 375]) {
+        const test = await setup(true, width, 'USD', false, { holdings: factorHoldings, records: factorRecords, quotes: factorQuotes });
+        await check(`factor scenario ${width}px`, async () => {
+            const { page, requests, errors } = test;
+            await page.goto(`${base}/v9?view=portfolio&tab=what-if`, { waitUntil: 'domcontentloaded' });
+            const stress = page.getByRole('region', { name: 'Factor stress test' });
+            await stress.waitFor();
+            const factor = stress.getByLabel('Declared factor');
+            const decline = stress.getByLabel('Assumed price decline (%)');
+            await factor.locator('option[value="consumer-demand"]').waitFor({ state: 'attached' });
+            await factor.selectOption('consumer-demand');
+            assert.equal(await decline.inputValue(), '10');
+            const usd = stress.getByRole('region', { name: 'USD factor scenario' });
+            const myr = stress.getByRole('region', { name: 'MYR factor scenario' });
+            const field = (region, label) => region.locator('dt').filter({ hasText: new RegExp(`^${label}$`) }).locator('+ dd');
+            await usd.getByText('US · MSFT', { exact: true }).waitFor();
+            await myr.getByText('MY · MSFT', { exact: true }).waitFor();
+            assert.equal(await usd.getByText('US · MSFT', { exact: true }).count(), 1, 'duplicate listing was not aggregated');
+            assert.match(await field(usd, 'Included value').innerText(), /1,800\.00/);
+            assert.match(await field(usd, 'Illustrated loss').innerText(), /180\.00/);
+            assert.match(await field(myr, 'Included value').innerText(), /100\.00/);
+            assert.match(await field(myr, 'Illustrated loss').innerText(), /10\.00/);
+            assert.match(await usd.innerText(), /US · MISSING/);
+            assert.match(await usd.innerText(), /US · WRONG/);
+            assert.match(await usd.innerText(), /US · UNTAGGED/);
+            const included = usd.locator('dt').filter({ hasText: /^Included listings$/ }).locator('+ dd');
+            assert.doesNotMatch(await included.innerText(), /DOWN|MIXED|MISSING|WRONG/);
+            await page.screenshot({ path: `.tmp/v9-portfolio-qa/factor-${width}.png`, fullPage: true });
+            await decline.fill('25');
+            assert.match(await field(usd, 'Illustrated loss').innerText(), /450\.00/);
+            assert.match(await field(myr, 'Illustrated loss').innerText(), /25\.00/);
+            await factor.selectOption('interest-rates');
+            await usd.getByText('US · DOWN', { exact: true }).waitFor();
+            assert.match(await field(usd, 'Illustrated loss').innerText(), /60\.00/);
+            assert.equal(await field(myr, 'Illustrated loss').innerText(), 'Unavailable');
+            assert.doesNotMatch(await included.innerText(), /MSFT|MIXED/);
+            await decline.fill('0');
+            assert.match(await field(usd, 'Illustrated loss').innerText(), /0\.00/);
+            await decline.fill('100');
+            assert.match(await field(usd, 'Illustrated loss').innerText(), /240\.00/);
+            await decline.fill('101');
+            await stress.getByText('Enter a decline from 0% to 100%.').waitFor();
+            assert.equal(await decline.getAttribute('aria-invalid'), 'true');
+            assert.equal(await field(usd, 'Illustrated loss').innerText(), 'Unavailable');
+            await decline.fill('10');
+            await factor.selectOption('consumer-demand');
+            assert.equal(await included.innerText(), 'US · MSFT');
+            assert.match(await field(usd, 'Illustrated loss').innerText(), /180\.00/);
+            assert.equal(await field(myr, 'Included listings').innerText(), 'MY · MSFT');
+            assert.match(await field(myr, 'Illustrated loss').innerText(), /10\.00/);
+            assert.equal(await page.evaluate(() => localStorage.getItem('signal-portfolio-holdings-v1')), JSON.stringify(factorHoldings));
+            assert.deepEqual(await page.evaluate(() => window.__qaProtectedWrites), [], 'simulation wrote holdings or guest research');
+            assert.ok(!requests.some(r => r.path === '/api/research/watchlist' && r.method !== 'GET'), 'research mutation occurred');
+            assert.deepEqual(errors, []);
+            const overflow = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth);
+            assert.ok(overflow <= 1, `factor scenario overflows ${overflow}px`);
+        });
+        await test.context.close();
+    }
     for (const owner of [true, false]) for (const width of [1280, 768, 375]) {
         const role = owner ? 'owner' : 'guest';
         const { context, page, requests, errors } = await setup(owner, width);
@@ -128,6 +223,7 @@ try {
             await sandbox.getByText('No hypothetical legs').waitFor();
             const stress = page.getByTestId('v9-portfolio-stress');
             await stress.getByText('1 of 2 holdings priced').waitFor();
+            await page.getByRole('region', { name: 'Factor stress test' }).getByText('No factors declared for these holdings.').waitFor();
             const stressBefore = await stress.innerText();
             assert.match(stressBefore, /−10%/);
             assert.match(stressBefore, /−20%/);

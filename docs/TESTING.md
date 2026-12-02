@@ -64,6 +64,12 @@ and the dividend, FX and advisory policy views under Manage portfolio. Run
 `node scripts/v9-pr1-quotes-qa.mjs` on the same build for the existing Portfolio
 and Watchlist quote contracts.
 
+The Portfolio planning suite also covers the V9-E33 factor stress test. Check the
+decline against each currency's priced beneficiaries, duplicate positions across
+accounts, same-symbol listings in different markets, missing quotes, and empty
+factor coverage. Changing the factor or decline must leave the imported snapshot
+and saved research assumptions intact.
+
 For PR-14, run `node scripts/v9-pr14-earnings-qa.mjs` on the local production server
 using `SIGNAL_QA_URL`. The Holdings fixtures exercise the seven-day UTC window,
 same-symbol listings across markets, multiple accounts, unpriced positions,
