@@ -93,6 +93,8 @@ Sector, Low risk only and Hide saved apply to both scans, using each scan's reco
 
 In Trending or Early trends, choose **Compare candidates** when at least two stocks match the visible scan. The two selectors use the active filters and include Trending contenders only when expanded. Compare shows the original list ranks, scores, trend and quality evidence, and available earnings dates from the loaded scan. **Save** adds only the selected listing to the watchlist. **Return to scan** restores the scan position and keeps the filters. With **Hide saved** on, a newly saved stock drops out of the list on return.
 
+The Discovery score row shows each candidate’s weighted trend and quality points. The scan rounds their sum once. A trend score of 80 contributes 52 points. When quality is unavailable, those 52 points are the whole score. A measured quality score of zero appears as **Quality 0 pts**.
+
 Quick Peek and comparison show up to five earlier UTC scan times from the 35-day Discovery history window for the same market, universe, ranking version and list. Sector and risk use the values recorded for each scan. Hide saved uses the watchlist when the detail was opened. A rank keeps its published position. **Checked but unranked** requires a usable list and evidence that the scan checked the listing under the active filters. **Outside active filters** identifies a known mismatch. **Unknown coverage** means the archive cannot establish the result. A scan with no comparable history shows no earlier dates.
 
 ## Early Trends

@@ -2,6 +2,14 @@ import type { DiscoveryCandidate, DiscoveryResult } from '../types/research-disc
 
 const clamp = (value: number, minimum: number, maximum: number) => Math.min(Math.max(value, minimum), maximum);
 
+export const discoveryScoreWeights = { trend: 0.65, quality: 0.35 } as const;
+
+export function discoveryScoreBreakdown(trendScore: number, qualityScore: number | null) {
+    const trendPoints = trendScore * discoveryScoreWeights.trend;
+    const qualityPoints = qualityScore === null ? null : qualityScore * discoveryScoreWeights.quality;
+    return { trendPoints, qualityPoints, total: Math.round(trendPoints + (qualityPoints ?? 0)) };
+}
+
 export const scoreDiscoveryCandidate = (candidate: DiscoveryCandidate): DiscoveryResult => {
     const flags: string[] = [];
     if (candidate.averageDollarVolume < 20_000_000) flags.push('Low dollar liquidity');

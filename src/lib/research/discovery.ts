@@ -1,6 +1,6 @@
 import type { DiscoveryCandidate, DiscoveryCatalyst, DiscoveryContender, DiscoveryResponse, DiscoveryResult, QualityDiscoveryResult } from '../types/research-discovery';
 import { scoreDiscoveryQuality } from './discovery-quality';
-import { scoreDiscoveryCandidate } from './discovery-score';
+import { discoveryScoreBreakdown, scoreDiscoveryCandidate } from './discovery-score';
 import { calculateCohortPerformance, calculateHistorySignals, selectDiscoveryRankHistory, selectDiscoveryScanComparison, snapshotForPeriod, type DiscoveryScanMetadata } from './discovery-history';
 import { sectorForSymbol, sectorRelativeStrength } from './discovery-sectors';
 import { listDiscoverySnapshots, saveDiscoverySnapshot } from './discovery-store';
@@ -119,7 +119,7 @@ const enrichCandidate = async (candidate: DiscoveryResult, scanned: readonly Dis
             candidate: {
                 ...candidate,
                 qualityScore: quality.score,
-                discoveryScore: Math.round(candidate.trendScore * 0.65 + quality.score * 0.35),
+                discoveryScore: discoveryScoreBreakdown(candidate.trendScore, quality.score).total,
                 category: quality.category,
                 qualityReasons: quality.reasons,
                 sector,
@@ -140,7 +140,7 @@ const enrichCandidate = async (candidate: DiscoveryResult, scanned: readonly Dis
             candidate: {
                 ...candidate,
                 qualityScore: null,
-                discoveryScore: Math.round(candidate.trendScore * 0.65),
+                discoveryScore: discoveryScoreBreakdown(candidate.trendScore, null).total,
                 category: 'unconfirmed',
                 qualityReasons: [],
                 sector,

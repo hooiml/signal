@@ -16,7 +16,7 @@ import { anchoredVwap, relativeStrengthSeries, volumeProfile } from '../../src/l
 import { parseYahooResearchChart, toYahooSymbol } from '../../src/lib/research/yahoo-research';
 import { calculateValuation } from '../../src/lib/research/valuation';
 import { cashDebtDisplay } from '../../src/lib/research/financial-display';
-import { scoreDiscoveryCandidate } from '../../src/lib/research/discovery-score';
+import { discoveryScoreBreakdown, scoreDiscoveryCandidate } from '../../src/lib/research/discovery-score';
 import { evaluateResearchAlerts, parseBuyZone } from '../../src/lib/research/alerts';
 import { buildResearchAlertRequest } from '../../src/lib/research/alert-request';
 import { buildResearchCalendarRequest } from '../../src/lib/research/calendar-request';
@@ -3310,6 +3310,17 @@ const runValuationTests = () => {
 };
 
 const runDiscoveryTests = () => {
+    const combined = discoveryScoreBreakdown(91, 87);
+    assertEqual(combined.trendPoints.toFixed(2), '59.15', 'weighted trend points');
+    assertEqual(combined.qualityPoints?.toFixed(2), '30.45', 'weighted quality points');
+    assertEqual(combined.total, 90, 'round the combined points once');
+    for (const quality of [null, 0]) {
+        const score = discoveryScoreBreakdown(80, quality);
+        assertEqual(score.trendPoints, 52, 'trend keeps its weight');
+        assertEqual(score.qualityPoints, quality, 'preserve unavailable versus measured zero');
+        assertEqual(score.total, 52, 'trend alone supplies the total');
+    }
+
     const strong = scoreDiscoveryCandidate({
         symbol: 'MU', name: 'Micron', price: 150, momentum3MonthPercent: 32,
         momentum6MonthPercent: 58, distanceFromMa50Percent: 9, averageDollarVolume: 500_000_000,

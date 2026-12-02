@@ -63,8 +63,8 @@ const makeDiscoveryRow = (overrides) => ({
     risk: 'low',
     reasons: ['Sustained 3M/6M trend', 'Above 50D and 200D moving averages'],
     flags: [],
-    qualityScore: 89,
-    discoveryScore: 88,
+    qualityScore: 88,
+    discoveryScore: 87,
     category: 'quality compounder',
     qualityReasons: ['Positive free cash flow', 'High operating margin stability'],
     sector: 'Technology',
@@ -115,6 +115,8 @@ const discoveryFixture = {
                 price: 229.4,
                 sector: 'Technology',
                 risk: 'low',
+                trendScore: 91,
+                qualityScore: 87,
                 discoveryScore: 90,
                 rankChange1Week: 4,
             }),
@@ -145,6 +147,7 @@ const discoveryFixture = {
                 sector: 'Technology',
                 risk: 'moderate',
                 riskScore: 22,
+                trendScore: 82,
                 discoveryScore: 84,
                 rankChange1Week: -2,
                 catalyst: null,
@@ -156,6 +159,7 @@ const discoveryFixture = {
                 sector: 'Industrials',
                 risk: 'moderate',
                 riskScore: 21,
+                trendScore: 69,
                 discoveryScore: 76,
                 rankChange1Week: 0,
                 scoreChange1Day: 3,
@@ -170,6 +174,7 @@ const discoveryFixture = {
                 price: 912.3,
                 sector: 'Consumer Defensive',
                 risk: 'low',
+                trendScore: 65,
                 discoveryScore: 73,
                 rankChange1Week: 1,
                 contenderReason: 'Steady quality compounder outside top 10',
@@ -197,6 +202,7 @@ const discoveryFixture = {
                 sector: 'Technology',
                 risk: 'moderate',
                 riskScore: 22,
+                trendScore: 82,
                 discoveryScore: 84,
                 earlyTrendStage: 'confirmed',
                 distanceFromMa50Percent: 8.1,
@@ -505,7 +511,8 @@ async function setupContext({ width, height = 900, theme, owner = false, seedGue
             if (sparseHistory) fixture.data.rankHistory = [];
             if (partialEvidence) {
                 for (const row of [...fixture.data.candidates, ...fixture.data.emergingCandidates]) {
-                    if (row.symbol === 'NVDA') Object.assign(row, { momentum3MonthAvailable: false, momentum6MonthAvailable: false, qualityScore: null, qualityReasons: [], catalyst: null });
+                    if (row.symbol === 'NVDA') Object.assign(row, { trendScore: 80, momentum3MonthAvailable: false, momentum6MonthAvailable: false, qualityScore: null, qualityReasons: [], discoveryScore: 52, category: 'unconfirmed', catalyst: null });
+                    if (row.symbol === 'CAT') Object.assign(row, { trendScore: 80, qualityScore: 0, qualityReasons: [], discoveryScore: 52, category: 'momentum only' });
                     if (row.symbol === 'AAPL') row.momentum3MonthPercent = 0;
                     if (row.symbol === 'LLY') Object.assign(row, { momentum3MonthPercent: 0, momentum3MonthAvailable: true });
                 }
@@ -641,6 +648,22 @@ async function assertDiscoverLayout(page, listId, label) {
         return problems;
     });
     assert.deepEqual(findings, [], `${label}: ${findings.join(', ')}`);
+}
+
+async function assertComparisonScores(page, expected) {
+    const row = page.getByRole('table', { name: 'Candidate comparison' }).getByRole('row', { name: /^Discovery score/ });
+    const cells = row.getByRole('cell');
+    assert.deepEqual(await cells.allInnerTexts(), expected);
+    const fits = await cells.evaluateAll(elements => elements.every(cell => {
+        const bounds = cell.getBoundingClientRect();
+        const dialog = cell.closest('dialog').getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        return bounds.left >= dialog.left && bounds.right <= dialog.right
+            && [...range.getClientRects()].every(box => box.left >= bounds.left - 1 && box.right <= bounds.right + 1
+                && box.top >= bounds.top - 1 && box.bottom <= bounds.bottom + 1);
+    }));
+    assert.ok(fits, 'Score contributions fit inside each candidate cell and the dialog');
 }
 
 try {
@@ -913,7 +936,7 @@ try {
         const drawer = page.getByTestId('discover-quick-peek-drawer');
         await drawer.waitFor();
         const drawerText = await drawer.innerText();
-        assert.ok(drawerText.includes('$812.00') && drawerText.includes('Earnings') && drawerText.includes('89'), drawerText);
+        assert.ok(drawerText.includes('$812.00') && drawerText.includes('Earnings') && drawerText.includes('88'), drawerText);
         assert.equal(await drawer.getByTitle('New in discovery scan').innerText(), 'New');
         await page.screenshot({ path: `${output}/quick-peek-1280-light.png` });
 
@@ -1155,7 +1178,7 @@ try {
         [375, 'light'],
         [375, 'dark'],
     ]) {
-        const ctx = await setupContext({ width, theme, owner: false });
+        const ctx = await setupContext({ width, theme, owner: false, partialEvidence: true });
         await runCheck(`Responsive ${width}px ${theme} Trending + Quick-Peek + Picker + Calendar`, async () => {
             const page = ctx.page;
             await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
@@ -1163,6 +1186,10 @@ try {
             await assertDiscoverLayout(page, 'research-trending', `trending-${width}-${theme}`);
             await page.getByRole('button', { name: 'Compare candidates' }).click();
             await page.getByRole('dialog').waitFor();
+            await assertComparisonScores(page, ['90\nTrend 59.15 pts\nQuality 30.45 pts', '87\nTrend 55.9 pts\nQuality 30.8 pts']);
+            await page.getByLabel('First candidate').selectOption('NVDA');
+            await page.getByLabel('Second candidate').selectOption('CAT');
+            await assertComparisonScores(page, ['52\nTrend 52 pts\nQuality unavailable', '52\nTrend 52 pts\nQuality 0 pts']);
             await assertNoOverflow(page, `comparison-${width}-${theme}`);
             await page.screenshot({ path: `${output}/comparison-${width}-${theme}.png` });
             await page.getByRole('dialog').getByRole('button', { name: 'Return to scan' }).click();
@@ -1175,6 +1202,7 @@ try {
             await assertDiscoverLayout(page, 'research-early-trends', `early-${width}-${theme}`);
             await page.getByRole('button', { name: 'Compare candidates' }).click();
             await page.getByRole('dialog').waitFor();
+            await assertComparisonScores(page, ['87\nTrend 55.9 pts\nQuality 30.8 pts', '52\nTrend 52 pts\nQuality unavailable']);
             await assertNoOverflow(page, `early-comparison-${width}-${theme}`);
             await page.screenshot({ path: `${output}/early-comparison-${width}-${theme}.png` });
             await page.getByRole('dialog').getByRole('button', { name: 'Return to scan' }).click();
