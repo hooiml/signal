@@ -6,6 +6,7 @@ import { useMemo, type Dispatch, type SetStateAction } from 'react';
 import { getCalibrationZone, selectHistoricalValidationCases, type CalibrationObservation, type CalibrationValidationCase } from '@/lib/market-calibration';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { MarketV8Timeline } from './MarketV8Timeline';
+import { HISTORICAL_OUTCOME_CAVEAT } from './market-v8-outcome-distribution';
 import { outcomeWindow } from './outcome-window';
 import styles from './market-v8.module.css';
 
@@ -31,13 +32,6 @@ const dateLabel = (date: string | null) => date
     ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`))
     : 'Unavailable';
 const signedPercent = (value: number | null) => value === null ? '—' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)}%`;
-const evidenceLabel = (value: Calibration['horizons'][number]['cohorts'][number]['evidence_level']) => value.charAt(0).toUpperCase() + value.slice(1);
-const evidenceFor = (stats: OutcomeStats, calibration: Calibration) => stats.count < calibration.minimum_sample_size
-    ? 'insufficient' as const
-    : stats.count >= calibration.directional_sample_size && stats.observed >= calibration.minimum_sample_size
-        ? 'established' as const
-        : 'preliminary' as const;
-
 const rowsFor = (horizon: Calibration['horizons'][number] | undefined, zone?: CalibrationZone, observedOnly = false) =>
     (horizon?.observations ?? []).filter((row) => (!observedOnly || row.origin === 'observed') && (zone === undefined || getCalibrationZone(row.score) === zone));
 
@@ -86,7 +80,6 @@ function ForwardOutcomes({ calibration, zone, observedOnly, days, onDaysChange, 
     const stats = outcomeStats(rows, calibration.minimum_sample_size);
     const baseline = outcomeStats(baselineRows, calibration.minimum_sample_size);
     const cases = negativeOnly ? rows.filter((row) => row.forward_return_pct < 0) : rows;
-    const cohort = horizon?.cohorts.find((item) => item.zone === zone);
     const window = outcomeWindow((horizon?.observations ?? []).map(row => row.date), days);
 
     if (!horizon) return <div className={styles.unavailable} data-testid="calibration-forward-view"><b>No {days}-day history</b><p>This connected calibration dataset does not provide a {days}-day horizon. No replacement outcomes are inferred.</p></div>;
@@ -99,7 +92,7 @@ function ForwardOutcomes({ calibration, zone, observedOnly, days, onDaysChange, 
             <div><span>Positive-return frequency</span><strong>{stats.sufficient && stats.positive !== null ? `${stats.positive.toFixed(0)}%` : '—'}</strong><small>Baseline: {baseline.sufficient && baseline.positive !== null ? `${baseline.positive.toFixed(0)}%` : '—'} · descriptive only</small></div>
             <div><span>Outcome range</span><strong>{stats.sufficient ? `${signedPercent(stats.worst)} to ${signedPercent(stats.best)}` : '—'}</strong><small>{stats.observed} observed · {stats.count - stats.observed} reconstructed</small></div>
         </div>
-        <p className={styles.studyNotice}>{stats.sufficient ? `${evidenceLabel(evidenceFor(stats, calibration))} evidence · summary uses the selected origin filter${cohort ? `; backend cohort status is ${evidenceLabel(cohort.evidence_level)}` : ''}.` : `Insufficient evidence · at least ${calibration.minimum_sample_size} comparable samples are required. Summary estimates are withheld.`} {calibration.limitation}</p>
+        {!stats.sufficient && <p className={styles.studyNotice}>At least {calibration.minimum_sample_size} comparable samples are required to summarise returns.</p>}
         <div className={styles.sectionHeading}><h3>Inspect the outcomes</h3><label className={styles.sourceToggle}><input type="checkbox" checked={negativeOnly} onChange={(event) => onNegativeOnlyChange(event.target.checked)} />Negative returns only</label></div>
         <div className={styles.outcomeList}>{cases.length ? cases.map((row) => <details key={`${row.date}-${days}`} className={styles.outcomeRow}><summary><span>{dateLabel(row.date)}<small>Score {row.score} · {marketReadingLabel(row.tier)} · {originLabel(row)}</small></span><b className={row.forward_return_pct < 0 ? styles.conflict : styles.support}>{signedPercent(row.forward_return_pct)}</b><span aria-hidden="true">＋</span></summary><p>{calibration.benchmark_name} return over {days} calendar days after this score snapshot. Forward outcomes are descriptive and do not establish a correct investment decision.</p></details>) : <div className={styles.unavailable}>{negativeOnly ? 'No negative-return observations match this horizon and origin filter.' : 'No forward-return observations match this horizon and origin filter.'}</div>}</div>
     </div>;
@@ -112,7 +105,7 @@ function ZoneComparison({ calibration, observedOnly }: { calibration: Calibratio
     return <div data-testid="calibration-zones-view">
         <p className={styles.panelIntro}>Each zone uses the matching horizon observations. The all-zone baseline is calculated from the underlying eligible observations, so timeline-only points are excluded naturally.</p>
         {labels.length === 0 ? <div className={styles.unavailable}><b>No score-zone history</b><p>Zone cohorts are unavailable for this calibration dataset.</p></div> : <table className={styles.zoneTable}><caption>Benchmark forward outcomes by score zone</caption><thead><tr><th scope="col">Score zone</th><th scope="col">7 days</th><th scope="col">30 days</th></tr></thead><tbody>{[...labels, { zone: 'all' as const, label: 'All-zone baseline' }].map((group) => <tr key={group.zone}><th scope="row">{group.label}</th>{horizons.map((days) => { const horizon = calibration.horizons.find((item) => item.days === days); const stats = outcomeStats(rowsFor(horizon, group.zone === 'all' ? undefined : group.zone, observedOnly), calibration.minimum_sample_size); return <td key={days}><b>{stats.sufficient ? signedPercent(stats.median) : '—'} median</b><span>{stats.sufficient && stats.positive !== null ? `${stats.positive.toFixed(0)}% positive` : 'Insufficient sample'}</span><small>{stats.count} samples · {stats.observed} observed</small></td>; })}</tr>)}</tbody></table>}
-        <p className={styles.studyNotice}>At least {calibration.minimum_sample_size} samples are required for summary estimates. Overlapping observations are descriptive, not independent trials.</p>
+        <p className={styles.studyNotice}>At least {calibration.minimum_sample_size} samples are required for summary estimates.</p>
     </div>;
 }
 
@@ -152,6 +145,7 @@ export function ConnectedHistory({ signal, state, setState }: { signal: MarketSi
         <p className={styles.panelIntro}>{calibration ? `${calibration.benchmark_name} forward outcomes across the connected ${signal.metadata.market} calibration dataset.` : 'No historical calibration response is available for this market and configuration.'}</p>
         {!calibration ? <div className={styles.unavailable}><b>Historical calibration is unavailable</b><p>The signal response does not include historical validation metadata. No fixture or sampled replacement is shown.</p></div> : <>
             <div className={styles.studyMeta}>{calibration.snapshot_count} stored scores · {calibration.timeline.length} paired timeline points · {calibration.observed_snapshot_count} observed · {calibration.reconstructed_snapshot_count} reconstructed · benchmark through {dateLabel(calibration.data_through_date)} · model {calibration.model_version}</div>
+            <p className={styles.studyNotice}>{HISTORICAL_OUTCOME_CAVEAT}</p>
             <div className={styles.calibrationTabs} role="tablist" aria-label="Calibration views">{views.map((name, index) => <button key={name} id={`connected-calibration-tab-${index}`} type="button" role="tab" aria-selected={view === name} tabIndex={view === name ? 0 : -1} aria-controls="connected-calibration-view" onClick={() => selectView(name)} onKeyDown={(event) => { if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return; event.preventDefault(); const next = event.key === 'Home' ? 0 : event.key === 'End' ? views.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + views.length) % views.length; document.getElementById(`connected-calibration-tab-${next}`)?.focus(); }}>{name}</button>)}</div>
             <div id="connected-calibration-view" role="tabpanel" aria-labelledby={`connected-calibration-tab-${views.indexOf(view)}`}>
                 {view === 'Timeline' ? <MarketV8Timeline market={signal.metadata.market} mode={signal.mode} partial={false} data={calibration.timeline} benchmarkLabel={calibration.benchmark_name} modelVersion={calibration.model_version} snapshotDate={calibration.data_through_date ?? undefined} /> : <>

@@ -277,8 +277,14 @@
     min-height: 280px;
     align-self: stretch;
 }
+.v9Settings { margin-block: 12px 20px; scroll-margin-top: 64px; }
+.v9ExternalContext {
+    display: grid;
+    grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr);
+    gap: 18px;
+    margin-bottom: 20px;
+}
 .v9HeadlinesRail {
-    grid-column: 1 / -1;
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: 16px;
@@ -318,18 +324,6 @@
 }
 .v9HeadlineItem:last-child {
     border-bottom: 0;
-}
-@media (min-width: 1520px) {
-    .v9TopStage {
-        grid-template-columns: minmax(330px, 370px) minmax(0, 1fr) minmax(290px, 330px);
-    }
-    .v9HeadlinesRail {
-        grid-column: auto;
-    }
-    .v9HeadlinesList {
-        grid-template-columns: minmax(0, 1fr);
-        column-gap: 0;
-    }
 }
 .v9HeadlineTitle {
     font-size: var(--text-sm);
@@ -774,7 +768,7 @@
     }
 }
 @media (max-width: 960px) {
-    .v9TopStage { grid-template-columns: minmax(0, 1fr); }
+    .v9TopStage, .v9ExternalContext { grid-template-columns: minmax(0, 1fr); }
     .v9HeadlinesList { grid-template-columns: minmax(0, 1fr); column-gap: 0; }
     .v9TopStage > section :has(> svg[role=slider]),
     .v9TopStage > section svg[role=slider] { min-height: 220px; }

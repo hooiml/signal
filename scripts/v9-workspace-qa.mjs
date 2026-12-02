@@ -15,6 +15,7 @@ assert.ok(['127.0.0.1', 'localhost'].includes(new URL(base).hostname));
 const output = '.tmp/v9-workspace';
 const coverageBefore = process.argv.includes('--coverage-before');
 const coverageOnly = coverageBefore || process.argv.includes('--coverage-only');
+const assessmentOnly = process.argv.includes('--assessment-only');
 await mkdir(output, { recursive: true });
 function intradayFixture(url) {
     const day = new Date().toISOString().slice(0, 10);
@@ -277,6 +278,189 @@ async function runCoverage() {
                 });
             } finally { await context.close(); }
         }
+    }
+}
+
+async function runAssessment() {
+    const fullInputs = { vix: {}, put_call: {}, aaii: {}, social: {} };
+    const internals = internalsFixture('US');
+    Object.assign(internals.data.items[0], {
+        latestLabel: '101.3', baselineLabel: '50DMA: 99.6 (+1.7%)', tone: 'up',
+        description: 'High-yield bonds led investment-grade credit.',
+        points: internals.data.items[0].points.map(point => ({ ...point, value: Number((2 * point.baseline - point.value).toFixed(2)) })),
+    });
+    Object.assign(internals.data.items[1], {
+        latestLabel: '0.303', baselineLabel: '50DMA: 0.299 (+1.3%)', tone: 'up',
+        description: 'Equal-weight participation led megacaps.',
+        points: internals.data.items[1].points.map(point => ({ ...point, value: Number((2 * point.baseline - point.value).toFixed(3)) })),
+    });
+    const cases = [
+        { name: 'available', inputs: fullInputs, totals: [1, 0], status: 'available' },
+        { name: 'limited', inputs: { vix: {}, put_call: {} }, totals: [.6, .4], status: 'limited' },
+        { name: 'all-stale', inputs: Object.fromEntries(Object.keys(fullInputs).map(key => [key, { last_updated: '2026-08-01' }])), totals: [1, 0], status: 'unavailable' },
+        { name: 'undated', inputs: Object.fromEntries(Object.keys(fullInputs).map(key => [key, { metadata: { timestamp_basis: 'retrieved' } }])), totals: [1, 0], status: 'unavailable' },
+        { name: 'mismatch', inputs: fullInputs, totals: [1, 0], weightOverrides: { vix: .35, put_call: .25 }, status: 'unavailable' },
+    ];
+    for (const evidence of cases) {
+        const { context, page } = await setup(1280, 'light');
+        try {
+            await scenario(`assessment ${evidence.name}`, async () => {
+                const payload = coverageResponse(evidence);
+                payload.data.metadata.score_delta = { snapshot_date: '2026-09-12', previous_date: '2026-09-11', previous_score: 60, delta: payload.data.composite_score - 60, label: 'Compared with 2026-09-11' };
+                await context.route('**/api/signals/v2?*', route => route.fulfill({ json: payload }));
+                await context.route('**/api/signals/internals?market=US', route => route.fulfill({ json: internals }));
+                await page.goto(`${base}/v9?market=US&mode=standard&enableSocial=true`, { waitUntil: 'domcontentloaded' });
+                const hero = page.getByRole('region', { name: 'Market assessment' });
+                const crossCheck = page.getByRole('region', { name: 'Cross-Market Check' });
+                await hero.waitFor();
+                await crossCheck.getByText('Credit Stress', { exact: true }).waitFor();
+                if (evidence.status === 'unavailable') {
+                    await hero.getByText('Assessment unavailable', { exact: true }).waitFor();
+                    assert.equal(await hero.getAttribute('data-tone'), 'neutral');
+                    const contextBadge = crossCheck.getByText('Context only · 3 checks', { exact: true });
+                    assert.equal(await contextBadge.count(), 1, 'unavailable assessment keeps bullish internals as context');
+                    assert.equal(await contextBadge.getAttribute('data-tone'), 'neutral');
+                    assert.doesNotMatch(await crossCheck.innerText(), /Confirms|Diverge/);
+                    await hero.getByRole('button', { name: /Review indicator evidence/ }).waitFor();
+                    assert.equal(await hero.locator('[class*="v9RadialGauge"]').count(), 0, 'unavailable evidence has no directional gauge');
+                    if (evidence.name === 'all-stale') {
+                        assert.equal(payload.data.composite_score, 70);
+                        await hero.getByText(/No scored input has a verified, fresh observation/).waitFor();
+                        await hero.getByText(/Calculated daily score/).waitFor();
+                        await hero.getByText(/70/).first().waitFor();
+                        assert.ok(await hero.locator('time[datetime="2026-09-12"]').count(), 'calculated score identifies its date');
+                        const delta = hero.getByRole('button', { name: /Calculated score vs.*\+10(?:\.0)? pts/ });
+                        await delta.waitFor();
+                        assert.equal(await delta.locator('[data-direction]').count(), 0, 'unavailable calculated change has neutral styling');
+                        await crossCheck.getByText('101.3', { exact: true }).waitFor();
+                        await page.setViewportSize({ width: 375, height: 900 });
+                        await contextBadge.waitFor();
+                        await crossCheck.getByRole('button', { name: /Inspect 3 baseline charts/ }).click();
+                        const detail = page.getByRole('region', { name: 'Cross-Market Internals' });
+                        await detail.getByLabel('Credit Stress trend chart').waitFor();
+                        assert.equal(await detail.getByText('Constructive', { exact: true }).count(), 2);
+                        assert.equal(await detail.getByText('Cautious', { exact: true }).count(), 1);
+                        assert.doesNotMatch(await detail.innerText(), /Confirms|Diverge/);
+                    }
+                    await hero.getByRole('button', { name: /Review indicator evidence/ }).click();
+                    const indicators = page.getByRole('region', { name: 'Explore indicators' });
+                    await indicators.waitFor();
+                    assert.ok(await indicators.evaluate(node => node.closest('[tabindex="-1"]') === document.activeElement), 'evidence action focuses the evidence wrapper');
+                } else {
+                    if (evidence.status === 'limited') await hero.getByText(/Limited evidence ·/).waitFor();
+                    else assert.equal(await hero.getByText(/Limited evidence ·|Assessment unavailable/).count(), 0);
+                    assert.equal(await hero.locator('[class*="v9RadialGauge"]').count(), 1, 'eligible evidence displays the gauge');
+                    assert.equal(await hero.getByTestId('connected-score').innerText(), String(payload.data.composite_score));
+                    if (evidence.status === 'limited') {
+                        await crossCheck.getByText('Constructive · 2/3', { exact: true }).waitFor();
+                        assert.equal(await crossCheck.getByText('Supportive', { exact: true }).count(), 2);
+                    } else await crossCheck.getByText('Confirms strength · 2/3', { exact: true }).waitFor();
+                }
+                assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
+            });
+        } finally { await context.close(); }
+    }
+    {
+        const { context, page } = await setup(1280, 'light');
+        try {
+            await scenario('daily, rolling and external readings retain separate values and dates', async () => {
+                const payload = coverageResponse({ inputs: fullInputs, totals: [1, 0] });
+                payload.data.metadata.score_delta = { snapshot_date: '2026-09-12', previous_date: '2026-09-11', previous_score: 50, delta: 20, label: 'Compared with 2026-09-11' };
+                payload.data.metadata.score_history = [
+                    { date: '2026-09-11', score: 50, tier: 'neutral', origin: 'observed', model_version: '2.2.0', recalculated_v220: { score: 50, missing_inputs: [] } },
+                    { date: '2026-09-12', score: 70, tier: 'neutral', origin: 'observed', model_version: '2.2.0', recalculated_v220: { score: 70, missing_inputs: [] } },
+                ];
+                await context.route('**/api/signals/v2?*', route => route.fulfill({ json: payload }));
+                await context.route('**/api/signals/fear-greed**', route => route.fulfill({ json: { success: true, data: { available: true, score: 31, rating: 'fear', previousClose: 35, oneWeekAgo: 44, oneMonthAgo: 56, updatedAt: '2026-09-10T00:00:00.000Z' } } }));
+                await page.goto(`${base}/v9?market=US&mode=standard&enableSocial=true`, { waitUntil: 'domcontentloaded' });
+                const chart = page.getByRole('region', { name: 'Market score and history' });
+                const reading = chart.locator('output');
+                await reading.waitFor();
+                assert.match(await reading.innerText(), /12 Sep(?:t)? 2026/);
+                assert.match(await reading.innerText(), /Daily score\s*70\s*\/100/);
+                assert.match(await reading.innerText(), /14-day trailing average\s*60\.0\s*\/100/);
+                const external = page.getByRole('region', { name: 'CNN Fear & Greed' });
+                await external.getByText(/External US sentiment context/).waitFor();
+                assert.match(await external.innerText(), /31\s*\/\s*100/);
+                assert.equal(await external.locator('time').getAttribute('datetime'), '2026-09-10');
+            });
+        } finally { await context.close(); }
+    }
+    {
+        const { context, page } = await setup(1280, 'light');
+        try {
+            await scenario('assessment no observations', async () => {
+                const payload = coverageResponse({ inputs: {}, totals: [0, 1] });
+                await context.route('**/api/signals/v2?*', route => route.fulfill({ json: payload }));
+                await page.goto(`${base}/v9?market=US&mode=standard&enableSocial=true`, { waitUntil: 'domcontentloaded' });
+                await page.getByRole('heading', { name: 'No observations. No market call.' }).waitFor();
+                await page.getByRole('button', { name: /Reload data/ }).waitFor();
+            });
+        } finally { await context.close(); }
+    }
+    for (const width of [1280, 768, 390, 375]) for (const theme of ['light', 'dark']) {
+        const { context, page } = await setup(width, theme);
+        try {
+            await scenario(`assessment layout ${width} ${theme}`, async () => {
+                await page.goto(`${base}/v9?market=US&mode=standard&enableSocial=false`, { waitUntil: 'domcontentloaded' });
+                const hero = page.getByRole('region', { name: 'Market assessment' });
+                const chart = page.getByRole('region', { name: 'Market score and history' });
+                const evidence = page.getByRole('region', { name: 'Explore indicators' });
+                const external = page.getByRole('region', { name: 'CNN Fear & Greed' });
+                await Promise.all([hero.waitFor(), chart.waitFor(), evidence.waitFor(), external.waitFor()]);
+                await external.getByText(/External US sentiment context/).waitFor();
+                assert.ok(await external.locator('time').count(), 'external source has its own date');
+                if (width <= 390) {
+                    const settings = hero.getByRole('link', { name: 'Market settings' });
+                    await settings.focus();
+                    await page.keyboard.press('Enter');
+                    assert.equal(await page.evaluate(() => document.activeElement?.id), 'market-settings', 'settings link moves keyboard focus to controls');
+                    const labels = hero.locator('[class*="v9RadialScaleLabels"] > span');
+                    assert.equal(await labels.count(), 3, 'daily gauge shows all scale labels');
+                    const labelBounds = await labels.evaluateAll(nodes => nodes.map(node => {
+                        const rect = node.getBoundingClientRect();
+                        const range = document.createRange();
+                        range.selectNodeContents(node);
+                        return { left: rect.left, right: rect.right, lines: new Set([...range.getClientRects()].map(part => Math.round(part.top))).size };
+                    }));
+                    assert.ok(labelBounds.every((box, index) => box.lines === 1 && box.left >= 0 && box.right <= width && (!index || box.left >= labelBounds[index - 1].right)), `gauge labels are single-line, non-overlapping and within viewport: ${JSON.stringify(labelBounds)}`);
+                    const order = await page.evaluate(() => {
+                        const nodes = ['Market assessment', 'Market score and history', 'Explore indicators', 'CNN Fear & Greed'].map(label => document.querySelector(`[aria-label="${label}"]`));
+                        return nodes.map((node, index) => ({ y: node.getBoundingClientRect().top, beforeNext: !nodes[index + 1] || !!(node.compareDocumentPosition(nodes[index + 1]) & Node.DOCUMENT_POSITION_FOLLOWING) }));
+                    });
+                    assert.ok(order.every(item => item.beforeNext), 'DOM order follows assessment, chart, evidence, external context');
+                    assert.ok(order.every((item, index) => !index || item.y > order[index - 1].y), 'visual order follows DOM order');
+                }
+                assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
+                const daily = chart.getByRole('button', { name: 'Daily scores', exact: true });
+                await chart.getByText('Rolling averages use recent daily scores and can lag sudden changes.').waitFor();
+                const readingOutput = chart.locator('output');
+                assert.match(await readingOutput.innerText(), /Daily score\s*\d+\s*\/100/);
+                assert.match(await readingOutput.innerText(), /\d+-day trailing average\s*\d+(?:\.\d+)?\s*\/100/);
+                await daily.focus();
+                await page.keyboard.press('Enter');
+                assert.equal(await daily.getAttribute('aria-pressed'), 'true', 'daily control supports keyboard');
+                assert.doesNotMatch(await readingOutput.innerText(), /trailing average/);
+                await page.reload();
+                await daily.waitFor();
+                assert.equal(await daily.getAttribute('aria-pressed'), 'true', 'daily preference survives reload');
+                await chart.getByRole('button', { name: 'Smooth trend', exact: true }).click();
+                await page.evaluate(() => window.scrollTo(0, 0));
+                await page.screenshot({ path: `${output}/assessment-viewport-${width}-${theme}.png` });
+                await page.screenshot({ path: `${output}/assessment-${width}-${theme}.png`, fullPage: true });
+            });
+        } finally { await context.close(); }
+    }
+    {
+        const { context, page } = await setup(390, 'light');
+        try {
+            await scenario('Malaysia external sentiment stays US context', async () => {
+                await page.goto(`${base}/v9?market=MY&mode=standard&enableSocial=false`, { waitUntil: 'domcontentloaded' });
+                const external = page.getByRole('region', { name: 'CNN Fear & Greed' });
+                await external.getByText(/External US sentiment context/).waitFor();
+                await external.locator('time').waitFor();
+            });
+        } finally { await context.close(); }
     }
 }
 
@@ -552,9 +736,18 @@ async function runWorkspace() {
             await smoothTrend.waitFor();
             assert.equal(await smoothTrend.getAttribute('aria-pressed'), 'true', 'V9 defaults to a smoother trend');
             await score.getByText(/14-day trailing average/).waitFor();
+            await score.getByText('Rolling averages use recent daily scores and can lag sudden changes.').waitFor();
+            const chartOutput = score.locator('output');
+            assert.match(await chartOutput.innerText(), new RegExp(`Daily score\\s*${us.composite_score}\\s*/100`));
+            assert.match(await chartOutput.innerText(), new RegExp(`14-day trailing average\\s*${((42 + us.composite_score) / 2).toFixed(1)}\\s*/100`));
             assert.ok(await score.getByTestId('v9-score-trend-path').count() > 0, 'trend is drawn for contiguous readings');
             await exactDaily.click();
             assert.equal(await exactDaily.getAttribute('aria-pressed'), 'true', 'exact daily view is available');
+            assert.doesNotMatch(await chartOutput.innerText(), /trailing average/, 'daily view omits smoothed value');
+            await historyPage.reload();
+            await exactDaily.waitFor();
+            assert.equal(await exactDaily.getAttribute('aria-pressed'), 'true', 'saved daily view survives reload');
+            await modelInfo.click();
             assert.equal(await score.getByTestId('v9-score-trend-path').count(), 0, 'daily view has no smoothed overlay');
             await smoothTrend.click();
             assert.ok(await score.getByTestId('v9-score-trend-path').count() > 0, 'smooth trend can be restored');
@@ -910,11 +1103,14 @@ async function runWorkspace() {
     await owned.context.close();
 }
 try {
-    await runCoverage();
-    if (!coverageOnly) await runWorkspace();
+    if (assessmentOnly) await runAssessment();
+    else {
+        await runCoverage();
+        if (!coverageOnly) await runWorkspace();
+    }
 } finally {
     await browser.close();
-    const reportName = coverageBefore ? 'coverage-before-report' : coverageOnly ? 'coverage-report' : 'report';
+    const reportName = assessmentOnly ? 'assessment-report' : coverageBefore ? 'coverage-before-report' : coverageOnly ? 'coverage-report' : 'report';
     await writeFile(`${output}/${reportName}.json`, JSON.stringify(report, null, 2));
 }
 if (report.failures.length || report.errors.length) process.exitCode = 1;

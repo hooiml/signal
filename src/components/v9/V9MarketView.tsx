@@ -97,7 +97,7 @@ export function V9MarketView({
         todayPanel={<V9MarketTodayPanel market={market} state={today} />}
         onReload={onReload}
         renderSavedSummaryRail={(pulse, refreshing) => <V9MarketSavedRail pulse={pulse} loading={refreshing} />}
-        renderSummaryRail={({ signal: railSignal, referenceDate, receivedAt: refreshedAt, comparisonNotice, onOpenDrivers, onOpenToday, onOpenScenarios }) => (
+        renderSummaryRail={({ signal: railSignal, referenceDate, receivedAt: refreshedAt, comparisonNotice, onOpenDrivers, onOpenToday, onOpenScenarios, onReviewEvidence }) => (
             <V9MarketSummaryRail
                 market={market}
                 mode={mode}
@@ -109,22 +109,23 @@ export function V9MarketView({
                 onOpenDrivers={onOpenDrivers}
                 onOpenToday={onOpenToday}
                 onOpenScenarios={onOpenScenarios}
+                onReviewEvidence={onReviewEvidence}
             />
         )}
         renderSecondaryRail={() => <V9FearGreedCard />}
-        renderBelowTopStage={({ signal: stageSignal, onOpenContext }) => (
+        renderBelowTopStage={({ assessmentScore, onOpenContext }) => (
             <V9CrossMarketStrip
                 market={market}
-                signalScore={stageSignal.composite_score}
+                assessmentScore={assessmentScore}
                 internals={currentInternals}
                 internalsLoading={internalsLoading}
                 onOpenContext={onOpenContext}
             />
         )}
-        renderContextExtra={() => (
+        renderContextExtra={assessmentScore => (
             <V9MarketInternalsGrid
                 market={market}
-                signalScore={signal?.composite_score ?? null}
+                signalScore={assessmentScore}
                 internals={currentInternals}
                 loading={internalsLoading}
             />

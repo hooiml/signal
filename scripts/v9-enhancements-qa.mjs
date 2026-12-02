@@ -657,10 +657,10 @@ try {
         await context.close();
     }
 
-    // Adaptive Top Stage geometry: Fear & Greed under Market Score at both 1280px (2-col) and 1600px (3-col docked headlines)
+    // The assessment and chart lead; external context follows indicator evidence.
     for (const wideWidth of [1280, 1600]) {
         const wide = await createPage(wideWidth, 'dark', true);
-        await runCheck(`adaptive top stage Fear & Greed under score at ${wideWidth}px`, async () => {
+        await runCheck(`Market assessment hierarchy at ${wideWidth}px`, async () => {
             await wide.page.goto(`${base}/v9?market=US&mode=standard&enableSocial=false`, { waitUntil: 'domcontentloaded' });
             await wide.page.getByTestId('v9-top-stage').waitFor();
             const boxes = await wide.page.evaluate(() => {
@@ -668,16 +668,13 @@ try {
                 const fng = document.querySelector('[aria-label="CNN Fear & Greed"]')?.getBoundingClientRect();
                 const chart = document.querySelector('[aria-label="Market score and history"]')?.getBoundingClientRect();
                 const headlines = document.querySelector('[aria-label="Market headlines"]')?.getBoundingClientRect();
-                return { score, fng, chart, headlines };
+                const evidence = document.querySelector('[aria-label="Explore indicators"]')?.getBoundingClientRect();
+                return { score, fng, chart, headlines, evidence };
             });
-            assert.ok(boxes.score && boxes.fng && boxes.chart && boxes.headlines, 'all top-stage cards rendered');
-            assert.ok(Math.abs(boxes.score.left - boxes.fng.left) <= 2, 'Fear & Greed aligns under Market Score column');
-            assert.ok(boxes.fng.top >= boxes.score.bottom - 2, 'Fear & Greed sits directly below Market Score');
-            if (wideWidth >= 1520) {
-                assert.ok(boxes.headlines.left >= boxes.chart.right - 2, 'Headlines docks in 3rd column at >=1520px');
-            } else {
-                assert.ok(boxes.headlines.top >= boxes.chart.bottom - 2, 'Headlines spans full width below chart at <1520px');
-            }
+            assert.ok(boxes.score && boxes.fng && boxes.chart && boxes.headlines && boxes.evidence, 'all Market sections rendered');
+            assert.ok(boxes.chart.left >= boxes.score.right - 2, 'chart sits beside assessment');
+            assert.ok(boxes.fng.top >= boxes.evidence.bottom - 2 && boxes.headlines.top >= boxes.evidence.bottom - 2, 'external context follows indicator evidence');
+            assert.ok(boxes.headlines.left >= boxes.fng.right - 2, 'headlines sit to the right of external sentiment');
             assert.ok(await wide.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'no horizontal overflow');
             await wide.page.screenshot({ path: `${output}/market-top-stage-${wideWidth}-dark.png` });
         });

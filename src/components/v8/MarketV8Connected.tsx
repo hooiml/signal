@@ -102,13 +102,14 @@ type EmbeddedMarket = {
         readonly onOpenToday: () => void;
         readonly onOpenScenarios: () => void;
         readonly onOpenContext: () => void;
+        readonly onReviewEvidence: () => void;
     }) => ReactNode;
     renderBelowTopStage?: (args: {
-        readonly signal: MarketSignal;
+        readonly assessmentScore: number | null;
         readonly onOpenContext: () => void;
     }) => ReactNode;
     renderSecondaryRail?: () => ReactNode;
-    renderContextExtra?: () => ReactNode;
+    renderContextExtra?: (assessmentScore: number | null) => ReactNode;
 };
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Data could not be loaded.';
 const tierClasses: Record<MarketSignal['tier'], string> = {
@@ -535,7 +536,9 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
     const assessmentReference = snapshotDate ?? receivedAt ?? '';
     const referenceLabel = snapshotDay ? fullDate(snapshotDay) : !snapshotDate && marketEvidenceDay(receivedAt) ? `Retrieved ${marketTimestampLabel(receivedAt)}` : 'Snapshot date unavailable';
     const currentCoverage = data ? marketEvidenceCoverage(data, assessmentReference) : null;
-    const currentAccountingVerified = data ? buildMarketBrief(data, assessmentReference).accountingVerified : false;
+    const currentBrief = data ? buildMarketBrief(data, assessmentReference) : null;
+    const currentAccountingVerified = currentBrief?.accountingVerified ?? false;
+    const assessmentScore = data && currentBrief && currentBrief.status !== 'unavailable' ? data.composite_score : null;
     const previewCoverage = !preview || recalculated ? null : snapshotDay && preview.date === snapshotDay && preview.origin === 'observed' && currentAccountingVerified && currentCoverage?.observedPct !== null && currentCoverage?.observedPct !== undefined
         ? `Scored weight ${currentCoverage.observedPct.toFixed(1)}% (${currentCoverage.scoredCount}/${currentCoverage.configuredCount}) · ${currentCoverage.verifiedPartition ? 'Freshness partition verified' : 'Fresh/stale split not fully verifiable'}`
         : 'Historical source-weight percentage unavailable for this point.';
@@ -716,7 +719,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                 {tab === 'Today' ? embedded?.todayPanel : data && (
                     tab === 'History' ? <ConnectedHistory signal={data} state={historyState} setState={setHistoryState} />
                         : tab === 'Alerts' ? <MarketAlertsV6 signal={data} enableSocial={social} theme={embedded?.isDark ? 'dark' : 'light'} />
-                            : <ConnectedPanels advanced={advanced} signal={tab === 'What changed' ? comparisonData ?? data : data} tab={tab} onSelect={openIndicator} scenario={scenario} setScenario={setScenario} explainSnapshotComparison={isEmbedded} contextExtra={isEmbedded ? embedded?.renderContextExtra?.() : undefined} freshnessReference={assessmentReference} showFreshnessClock={useV9TopStage} />
+                            : <ConnectedPanels advanced={advanced} signal={tab === 'What changed' ? comparisonData ?? data : data} tab={tab} onSelect={openIndicator} scenario={scenario} setScenario={setScenario} explainSnapshotComparison={isEmbedded} contextExtra={embedded?.renderContextExtra?.(assessmentScore)} freshnessReference={assessmentReference} showFreshnessClock={useV9TopStage} />
                 )}
             </V8Card>
         </MarketMobileSection>
@@ -730,7 +733,6 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
     );
 
     return <>
-      {embedded?.renderToolbar(advanced, toggleAdvanced, Boolean(historical))}
       <div className={embedded ? `${styles.app} ${styles.embedded}` : styles.app} onKeyDown={event => { if (event.key === 'Escape' && selected) closeInspector(); }}>
         {!embedded && <>
             <a className={styles.skip} href="#market-content">Skip to market conditions</a>
@@ -770,8 +772,8 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                                         onOpenToday: () => openTab('Today'),
                                         onOpenScenarios: () => openTab('Scenarios'),
                                         onOpenContext: () => openTab('Context'),
+                                        onReviewEvidence: () => indicatorsRef.current?.focus(),
                                     })}
-                                {hasScore && embedded?.renderSecondaryRail?.()}
                             </div>}
                             <section className={styles.scorePanel} aria-label="Market score and history" ref={chartPanel}>
                                 {scorePanelBody}
@@ -784,54 +786,13 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                                     indexError={archiveData?.error ?? ''} retryIndex={retryArchive} />
                                 {archivedEvidence}
                             </div>}
-                            {!historical && data && hasScore && <aside className={layout.v9HeadlinesRail} aria-label="Market headlines">
-                                <div className={layout.v9HeadlinesHead}>
-                                    <h2>What is moving {market === 'MY' ? 'Malaysia · Bursa' : 'US markets'}</h2>
-                                    <p className={layout.v9HeadlinesSub}>Context only · outside Signal’s composite score</p>
-                                </div>
-                                {(data.metadata.articles?.length ?? 0) > 0 ? (
-                                    <div className={layout.v9HeadlinesList}>
-                                        {(data.metadata.articles ?? []).slice(0, 5).map((article, idx) => {
-                                            let safeHref: string | null = null;
-                                            if (article.url) {
-                                                try {
-                                                    const parsed = new URL(article.url);
-                                                    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') safeHref = parsed.toString();
-                                                } catch { safeHref = null; }
-                                            }
-                                            return (
-                                                <article key={`${article.title}-${idx}`} className={layout.v9HeadlineItem}>
-                                                    <div className={layout.v9HeadlineTitle}>
-                                                        {safeHref ? (
-                                                            <a href={safeHref} target="_blank" rel="noreferrer">{article.title}</a>
-                                                        ) : (
-                                                            <span>{article.title}</span>
-                                                        )}
-                                                    </div>
-                                                    <div className={layout.v9HeadlineMeta}>
-                                                        <span>{article.source}{article.pubDate ? ` · ${fullDate(article.pubDate)}` : ''}</span>
-                                                        {safeHref ? <a className={styles.textButton} href={safeHref} target="_blank" rel="noreferrer">Read →</a> : <span className={styles.muted}>Context</span>}
-                                                    </div>
-                                                </article>
-                                            );
-                                        })}
-                                    </div>
-                                ) : (
-                                    <p className={layout.v9HeadlinesEmpty}>
-                                        No recent market headlines returned for this snapshot. Context only — outside the score.
-                                    </p>
-                                )}
-                            </aside>}
                         </div>
                     )}
+                    {embedded && <div id="market-settings" className={layout.v9Settings} tabIndex={-1}>{embedded.renderToolbar(advanced, toggleAdvanced, Boolean(historical))}</div>}
                     {data && hasScore && !(useV9TopStage && historical) && <>
                         {historical && <div className={styles.historyBanner}><span>{fullDate(historical.date)} · {archived?.summary.origin ?? data.metadata.score_history?.find(point=>point.date===historical.date)?.origin ?? 'Origin unavailable'}</span><button onClick={returnCurrent}>Return to current ↗</button></div>}
                         {useV9TopStage ? (
                             <>
-                                {embedded?.renderBelowTopStage?.({
-                                    signal: comparisonData ?? data,
-                                    onOpenContext: () => openTab('Context'),
-                                })}
                                 <div ref={indicatorsRef} tabIndex={-1} className={layout.v9EvidenceRow} data-inspecting={!!selected}>
                                     <div className={layout.v9EvidenceCol}>
                                         <MarketIndicatorEvidence
@@ -852,6 +813,51 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                                     {selected && <aside className={`${styles.rail} ${layout.inspector} ${layout.desktopInspector}`} ref={rail} tabIndex={-1} id="indicator-inspector" aria-label="Selected indicator">{inspector}</aside>}
                                 </div>
                                 {investigationSection && <div className={layout.v9InvestigationSlot}>{investigationSection}</div>}
+                                {embedded?.renderBelowTopStage?.({
+                                    assessmentScore,
+                                    onOpenContext: () => openTab('Context'),
+                                })}
+                                <div className={layout.v9ExternalContext}>
+                                    {embedded?.renderSecondaryRail?.()}
+                                    <aside className={layout.v9HeadlinesRail} aria-label="Market headlines">
+                                        <div className={layout.v9HeadlinesHead}>
+                                            <h2>What is moving {market === 'MY' ? 'Malaysia · Bursa' : 'US markets'}</h2>
+                                            <p className={layout.v9HeadlinesSub}>Context only · outside Signal’s composite score</p>
+                                        </div>
+                                        {(data.metadata.articles?.length ?? 0) > 0 ? (
+                                            <div className={layout.v9HeadlinesList}>
+                                                {(data.metadata.articles ?? []).slice(0, 5).map((article, idx) => {
+                                                    let safeHref: string | null = null;
+                                                    if (article.url) {
+                                                        try {
+                                                            const parsed = new URL(article.url);
+                                                            if (parsed.protocol === 'http:' || parsed.protocol === 'https:') safeHref = parsed.toString();
+                                                        } catch { safeHref = null; }
+                                                    }
+                                                    return (
+                                                        <article key={`${article.title}-${idx}`} className={layout.v9HeadlineItem}>
+                                                            <div className={layout.v9HeadlineTitle}>
+                                                                {safeHref ? (
+                                                                    <a href={safeHref} target="_blank" rel="noreferrer">{article.title}</a>
+                                                                ) : (
+                                                                    <span>{article.title}</span>
+                                                                )}
+                                                            </div>
+                                                            <div className={layout.v9HeadlineMeta}>
+                                                                <span>{article.source}{article.pubDate ? ` · ${fullDate(article.pubDate)}` : ''}</span>
+                                                                {safeHref ? <a className={styles.textButton} href={safeHref} target="_blank" rel="noreferrer">Read →</a> : <span className={styles.muted}>Context</span>}
+                                                            </div>
+                                                        </article>
+                                                    );
+                                                })}
+                                            </div>
+                                        ) : (
+                                            <p className={layout.v9HeadlinesEmpty}>
+                                                No recent market headlines returned for this snapshot. Context only — outside the score.
+                                            </p>
+                                        )}
+                                    </aside>
+                                </div>
                                 <div className={layout.v9ContextRow}>
                                     <MarketContextSummary signal={data} onExplore={() => openTab('Context')} />
                                 </div>
