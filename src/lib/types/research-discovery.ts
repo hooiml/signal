@@ -1,3 +1,5 @@
+import type { SecShareProvenance } from './research-snapshot';
+
 export type DiscoveryRisk = 'low' | 'moderate' | 'high';
 export type DiscoveryCategory = 'quality compounder' | 'cyclical acceleration' | 'turnaround' | 'momentum only' | 'fundamentally unsupported' | 'unconfirmed';
 export type EarlyTrendStage = 'emerging' | 'confirmed' | 'extended' | 'not ready';
@@ -74,6 +76,7 @@ export type QualityDiscoveryResult = DiscoveryResult & {
     readonly isNewToRankedList?: boolean;
     readonly earlyTrendStage: EarlyTrendStage;
     readonly valuation: {
+        readonly secShare?: SecShareProvenance;
         readonly guardrail: ValuationGuardrail;
         readonly priceEarnings: number | null;
         readonly priceSales: number | null;

@@ -132,7 +132,7 @@ export const parseDiscoverySnapshot = (generatedAt: string, stored: unknown): Di
     };
 };
 
-const scopesMatch = (current: DiscoveryScanScope, previous: DiscoveryScanScope | undefined): boolean =>
+export const scopesMatch = (current: DiscoveryScanScope, previous: DiscoveryScanScope | undefined): boolean =>
     previous !== undefined && current.market === previous.market && current.rankingVersion === previous.rankingVersion
     && current.universe.length === previous.universe.length
     && current.universe.every((symbol, index) => symbol === previous.universe[index]);

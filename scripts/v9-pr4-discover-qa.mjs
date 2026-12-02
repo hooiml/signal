@@ -80,6 +80,9 @@ const makeDiscoveryRow = (overrides) => ({
         priceEarnings: 31.2,
         priceSales: 10.4,
         freeCashFlowYieldPercent: 2.8,
+        secShare: { namespace: 'dei', concept: 'EntityCommonStockSharesOutstanding', basis: 'outstanding',
+            source: 'SEC EDGAR', unit: 'shares', reportingDate: '2026-02-01', filedDate: '2026-02-20',
+            form: '10-K', accession: '0000000000-26-000001' },
     },
     catalyst: {
         date: dayOffset(4),
@@ -1211,7 +1214,9 @@ try {
             await page.getByRole('tab', { name: 'Trending', exact: true }).click();
 
             await page.getByTestId('discover-peek-AAPL').click();
-            await page.getByTestId('discover-quick-peek-drawer').waitFor();
+            await page.getByTestId('discover-quick-peek-drawer').getByText(
+                'SEC outstanding shares reported 2026-02-01 · dei:EntityCommonStockSharesOutstanding', { exact: true },
+            ).waitFor();
             await assertNoOverflow(page, `quick-peek-${width}-${theme}`);
             await page.screenshot({ path: `${output}/quick-peek-${width}-${theme}.png` });
             await page.keyboard.press('Escape');

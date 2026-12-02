@@ -149,6 +149,7 @@ export function V9DiscoverQuickPeekDrawer({
 
                     <section className={styles.quickPeekSection} aria-label="Valuation context">
                         <h3>Valuation Guardrail</h3>
+                        {row.valuation.secShare && <p>SEC outstanding shares reported {row.valuation.secShare.reportingDate} · {row.valuation.secShare.namespace}:{row.valuation.secShare.concept}</p>}
                         <div className={styles.quickPeekStatGrid}>
                             {valuationMetrics.map(item => (
                                 <div key={item.label}>

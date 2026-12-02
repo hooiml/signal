@@ -1,4 +1,5 @@
 import { parseDiscoveryRankCoverage, recentDiscoveryRankHistory } from '@/lib/research/discovery-history';
+import { isSecShareProvenance } from '@/lib/research/snapshot-input';
 import type {
     DiscoveryCategory,
     DiscoveryCatalyst,
@@ -66,6 +67,7 @@ const isCandidate = (value: unknown): value is QualityDiscoveryResult => {
         && (value.isNewToRankedList === undefined || typeof value.isNewToRankedList === 'boolean')
         && typeof value.firstSeenAt === 'string' && isListedValue(value.earlyTrendStage, earlyTrendStages)
         && isRecord(value.valuation) && isListedValue(value.valuation.guardrail, valuationGuardrails)
+        && (value.valuation.secShare === undefined || (isSecShareProvenance(value.valuation.secShare) && value.valuation.secShare.basis === 'outstanding'))
         && isNullableNumber(value.valuation.priceEarnings) && isNullableNumber(value.valuation.priceSales)
         && isNullableNumber(value.valuation.freeCashFlowYieldPercent)
         && (value.catalyst === null || isCatalyst(value.catalyst))

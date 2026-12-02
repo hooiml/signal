@@ -1,6 +1,8 @@
 import { researchBenchmarkReturnBases, researchBenchmarkStatuses, type ResearchSnapshot } from '../types/research-snapshot';
+import { researchBalanceConcepts, secShareConcepts, type ResearchBalanceFact, type ResearchBalanceInputs, type SecShareProvenance } from '../types/research-snapshot';
 import type { ResearchQuoteBatchResult } from '../types/research-quote';
-import { isAnnualFactDuration } from './metric-provenance';
+import { resolveSecBalanceSheet } from './balance-sheet';
+import { isAnnualFactDuration, isAnnualShareSpan, isSecAnnualShareFilingForm, isSecShareCount, isSecShareFilingForm } from './metric-provenance';
 
 export class ResearchSnapshotInputError extends Error {
     constructor(message: string) {
@@ -21,12 +23,46 @@ const isReportingDate = (value: unknown): value is string => typeof value === 's
     && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value))
     && new Date(value).toISOString().slice(0, 10) === value;
 
+export function isSecShareProvenance(value: unknown): value is SecShareProvenance {
+    return isRecord(value) && value.source === 'SEC EDGAR' && value.unit === 'shares'
+        && (value.sourceUrl === undefined || typeof value.sourceUrl === 'string')
+        && secShareConcepts.some(({ namespace, concept, basis }) => value.namespace === namespace && value.concept === concept && value.basis === basis)
+        && isReportingDate(value.reportingDate) && isReportingDate(value.filedDate) && value.reportingDate <= value.filedDate
+        && isSecShareFilingForm(value.form) && typeof value.accession === 'string' && /^\d{10}-\d{2}-\d{6}$/.test(value.accession)
+        && (value.basis === 'outstanding' ? value.periodStart === undefined
+            : isReportingDate(value.periodStart) && isAnnualShareSpan(value.periodStart, value.reportingDate));
+}
+
+function hasValidSecValuationShare(
+    valuation: Record<string, unknown>,
+    fundamentals: Record<string, unknown>,
+    market: unknown,
+): boolean {
+    const metrics = fundamentals.metricProvenance;
+    const selected = isRecord(metrics) && isRecord(metrics.shares) ? metrics.shares.secShare : undefined;
+    const used = valuation.secShare;
+    if (selected === undefined && used === undefined) return true; // Earlier snapshots have no SEC filing provenance.
+    if (market !== 'US' || fundamentals.source !== 'SEC EDGAR' || !isSecShareCount(fundamentals.shares)
+        || !isSecShareProvenance(selected) || selected.basis !== 'outstanding') return false;
+    const ratiosUnavailable = ['marketCap', 'priceSales', 'priceEarnings', 'freeCashFlowYieldPercent'].every(key => valuation[key] === null);
+    if (used === undefined) return valuation.shareCount == null && ratiosUnavailable;
+    if (valuation.shareCount === 0 && !ratiosUnavailable) return false;
+    return isSecShareProvenance(used) && used.basis === 'outstanding'
+        && used.namespace === selected.namespace && used.concept === selected.concept && used.accession === selected.accession
+        && used.reportingDate === selected.reportingDate && used.filedDate === selected.filedDate && used.form === selected.form
+        && used.sourceUrl === selected.sourceUrl && valuation.shareCount === fundamentals.shares
+        && valuation.shareDate === used.reportingDate && valuation.shareSource === used.source;
+}
+
 const isMetricProvenance = (value: unknown) => isRecord(value)
     && ['debt', 'cash', 'shares', 'shareChange'].every(key => {
         const metric = value[key];
         return isRecord(metric) && Array.isArray(metric.reportingPeriods) && metric.reportingPeriods.length <= 2
             && metric.reportingPeriods.every(isReportingDate)
             && new Set(metric.reportingPeriods).size === metric.reportingPeriods.length
+            && (metric.secShare === undefined || (key === 'shares' && isSecShareProvenance(metric.secShare)
+                && metric.secShare.basis === 'outstanding' && metric.currency === null
+                && metric.reportingPeriods.length === 1 && metric.reportingPeriods[0] === metric.secShare.reportingDate))
             && (metric.currency === null || (typeof metric.currency === 'string' && /^[A-Za-z]{3}$/.test(metric.currency)));
     });
 
@@ -61,6 +97,45 @@ function hasValidCashFlowInputs(inputs: unknown, end: unknown, total: unknown) {
         ? inputs.operatingCashFlow - inputs.capitalExpenditure : null);
 }
 
+function isBalanceFact(value: unknown, concepts: readonly string[]): value is ResearchBalanceFact | null {
+    return value === null || (isRecord(value)
+        && typeof value.value === 'number' && Number.isFinite(value.value)
+        && isReportingDate(value.reportingPeriod) && isReportingDate(value.filed) && value.reportingPeriod <= value.filed
+        && typeof value.concept === 'string' && concepts.includes(value.concept)
+        && typeof value.currency === 'string' && /^[A-Z]{3}$/.test(value.currency)
+        && typeof value.form === 'string' && Boolean(value.form.trim())
+        && (value.accession === null || (typeof value.accession === 'string' && /^\d{10}-\d{2}-\d{6}$/.test(value.accession))));
+}
+
+const isBalanceInputs = (value: unknown): value is ResearchBalanceInputs & Record<string, unknown> =>
+    isRecord(value) && Object.entries(researchBalanceConcepts).every(([role, concepts]) => isBalanceFact(value[role], concepts));
+
+function hasValidBalanceSheet(owner: Record<string, unknown>, annualCurrency?: string) {
+    const inputs = owner.balanceSheet;
+    if (inputs === undefined) return true;
+    if (owner.source !== 'SEC EDGAR' || !isBalanceInputs(inputs)) return false;
+    const { evidence, debt, metricProvenance } = resolveSecBalanceSheet({
+        cash: inputs.cash, currentDebt: inputs.currentDebt, noncurrentDebt: inputs.noncurrentDebt, reportedDebt: inputs.reportedDebt,
+    });
+    const recordedProvenance = owner.metricProvenance;
+    if (recordedProvenance !== undefined) {
+        if (!isRecord(recordedProvenance)) return false;
+        const matches = Object.entries(metricProvenance).every(([key, expected]) => {
+            const actual = recordedProvenance[key];
+            return isRecord(actual) && actual.currency === expected.currency
+                && Array.isArray(actual.reportingPeriods) && actual.reportingPeriods.length === expected.reportingPeriods.length
+                && actual.reportingPeriods.every((date, index) => date === expected.reportingPeriods[index]);
+        });
+        if (!matches) return false;
+    }
+    const amount = (fact: Pick<ResearchBalanceFact, 'value' | 'currency'> | null) =>
+        fact && (!annualCurrency || fact.currency === annualCurrency) ? fact.value : null;
+    const components = [inputs.cash, inputs.currentDebt, inputs.noncurrentDebt, inputs.reportedDebt];
+    return inputs.debtGap === evidence.debtGap && inputs.netCashGap === evidence.netCashGap
+        && owner.cash === amount(inputs.cash) && owner.debt === amount(debt)
+        && (!annualCurrency || components.every(fact => !fact || fact.reportingPeriod === owner.reportingPeriod));
+}
+
 const isFundamentalPeriod = (value: unknown): value is ResearchSnapshot['fundamentals']['history'][number] =>
     isRecord(value)
     && typeof value.reportingPeriod === 'string'
@@ -68,12 +143,17 @@ const isFundamentalPeriod = (value: unknown): value is ResearchSnapshot['fundame
     && (value.comparisonPeriod === undefined || value.comparisonPeriod === null || (typeof value.comparisonPeriod === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.comparisonPeriod)))
     && (value.comparableAnnual === undefined || typeof value.comparableAnnual === 'boolean')
     && (value.shareBasis === undefined || value.shareBasis === 'diluted average' || value.shareBasis === 'outstanding')
+    && (value.secShare === undefined || (value.source === 'SEC EDGAR' && isSecShareCount(value.shares)
+        && isSecShareProvenance(value.secShare) && value.secShare.basis === value.shareBasis
+        && value.secShare.reportingDate === value.reportingPeriod && isSecAnnualShareFilingForm(value.secShare.form)
+        && (value.secShare.basis === 'diluted average' || value.secShare.concept === 'CommonStockSharesOutstanding')))
     && (value.sourceUrl === undefined || isNullableString(value.sourceUrl))
     && ['comparisonRevenue', 'comparisonShares'].every(key => value[key] === undefined || isNullableNumber(value[key]))
     && typeof value.currency === 'string'
     && value.currency.length >= 3
     && value.currency.length <= 8
     && (value.source === 'SEC EDGAR' || value.source === 'Yahoo Finance')
+    && hasValidBalanceSheet(value, value.currency)
     && (value.cashFlowInputs === undefined || (value.source === 'SEC EDGAR' && value.currency === 'USD'
         && hasValidCashFlowInputs(value.cashFlowInputs, value.reportingPeriod, value.freeCashFlow)))
     && hasNullableNumbers(value, [
@@ -115,7 +195,8 @@ const isResearchSnapshot = (value: unknown): value is ResearchSnapshot => {
         && (value.benchmark.returnBasis === null || isBenchmarkReturnBasis(value.benchmark.returnBasis))
         && isBenchmarkStatus(value.benchmark.status)
         && (value.valuation.shareCount === undefined || value.valuation.shareCount === null
-            || (typeof value.valuation.shareCount === 'number' && Number.isSafeInteger(value.valuation.shareCount) && value.valuation.shareCount > 0))
+            || (value.valuation.secShare !== undefined ? isSecShareCount(value.valuation.shareCount)
+                : typeof value.valuation.shareCount === 'number' && Number.isSafeInteger(value.valuation.shareCount) && value.valuation.shareCount > 0))
         && (value.valuation.shareDate === undefined || value.valuation.shareDate === null || isReportingDate(value.valuation.shareDate))
         && (value.valuation.shareSource === undefined || value.valuation.shareSource === null
             || value.valuation.shareSource === 'Yahoo Finance' || value.valuation.shareSource === 'SEC EDGAR')
@@ -130,6 +211,8 @@ const isResearchSnapshot = (value: unknown): value is ResearchSnapshot => {
             'debt', 'cash', 'shares', 'annualRevenue', 'annualNetIncome', 'shareChangePercent',
         ])
         && (value.fundamentals.metricProvenance === undefined || isMetricProvenance(value.fundamentals.metricProvenance))
+        && hasValidSecValuationShare(value.valuation, value.fundamentals, value.market)
+        && hasValidBalanceSheet(value.fundamentals)
         && isNullableString(value.fundamentals.reportingPeriod)
         && (value.fundamentals.source === null || value.fundamentals.source === 'SEC EDGAR' || value.fundamentals.source === 'Yahoo Finance')
         && Array.isArray(value.fundamentals.history)

@@ -8,6 +8,7 @@ import {
     annualMarginComparison,
     annualMarginSeries,
     annualShareSeries,
+    balanceGapDetail,
     balanceSheetCushion,
     cashDebtDisplay,
     compactFinancialAmount,
@@ -278,6 +279,7 @@ export function V9AnnualFinancialsCard({
                         </div>
                         {cushion ? (
                             <div className={styles.cushionRows}>
+                                <small>Reported {cushion.reportingPeriod}</small>
                                 <div className={styles.cushionRow}>
                                     <div>
                                         <span>Cash &amp; equivalents</span>
@@ -299,7 +301,7 @@ export function V9AnnualFinancialsCard({
                             </div>
                         ) : (
                             <p className={styles.finEmpty}>
-                                Cash and debt figures in a single confirmed currency were not supplied.
+                                Net cash unavailable. {balanceGapDetail(fundamentals)}
                             </p>
                         )}
                     </div>
@@ -329,7 +331,7 @@ export function V9AnnualFinancialsCard({
                                         <div className={styles.shareBarWrap}>
                                             <span
                                                 className={styles.shareBar}
-                                                style={{ height: Math.max(10, Math.round(pt.heightPercent * 0.72)) }}
+                                                style={{ height: pt.heightPercent === 0 ? 0 : Math.max(10, Math.round(pt.heightPercent * 0.72)) }}
                                             />
                                         </div>
                                         <small>{pt.reportingPeriod.slice(0, 4)}</small>

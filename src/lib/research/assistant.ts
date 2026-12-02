@@ -1,4 +1,5 @@
 import type { ResearchSnapshot } from '../types/research-snapshot';
+import { alignedBalanceSheet } from './balance-sheet';
 import type {
     AssistedResearch,
     ResearchEvidence,
@@ -41,7 +42,8 @@ export const buildResearchEvidence = (snapshot: ResearchSnapshot): readonly Rese
     if (fundamentalSource && fundamentals.revenueGrowthPercent !== null) evidence.push(evidenceItem(snapshot, 'revenue-growth', 'Annual revenue growth', percent(fundamentals.revenueGrowthPercent), fundamentalSource, period));
     if (fundamentalSource && fundamentals.operatingMarginPercent !== null) evidence.push(evidenceItem(snapshot, 'operating-margin', 'Operating margin', `${fundamentals.operatingMarginPercent.toFixed(1)}%`, fundamentalSource, period));
     if (fundamentalSource && fundamentals.freeCashFlow !== null) evidence.push(evidenceItem(snapshot, 'free-cash-flow', 'Annual free cash flow', money(fundamentals.freeCashFlow, currency), fundamentalSource, period));
-    if (fundamentalSource && valuation.netCash !== null) evidence.push(evidenceItem(snapshot, 'net-cash', valuation.netCash >= 0 ? 'Net cash' : 'Net debt', money(Math.abs(valuation.netCash), currency), fundamentalSource, valuation.reportingPeriod));
+    const balance = alignedBalanceSheet(fundamentals);
+    if (fundamentalSource && balance) evidence.push(evidenceItem(snapshot, 'net-cash', balance.netCash >= 0 ? 'Net cash' : 'Net debt', money(Math.abs(balance.netCash), balance.currency), fundamentalSource, balance.reportingPeriod));
     if (fundamentalSource && fundamentals.shareChangePercent !== null) evidence.push(evidenceItem(snapshot, 'share-change', 'Annual share-count change', percent(fundamentals.shareChangePercent), fundamentalSource, period));
     if (fundamentalSource && valuation.priceEarnings !== null) evidence.push(evidenceItem(snapshot, 'price-earnings', 'Price / earnings', `${valuation.priceEarnings.toFixed(1)}x`, fundamentalSource, valuation.reportingPeriod));
     if (fundamentalSource && valuation.freeCashFlowYieldPercent !== null) evidence.push(evidenceItem(snapshot, 'fcf-yield', 'Free-cash-flow yield', `${valuation.freeCashFlowYieldPercent.toFixed(1)}%`, fundamentalSource, valuation.reportingPeriod));
@@ -91,12 +93,13 @@ export const buildEvidenceFindings = (snapshot: ResearchSnapshot, evidence: read
             ['free-cash-flow'],
         ));
     }
-    if (valuation.netCash !== null) {
-        const netCash = valuation.netCash >= 0;
+    const balance = alignedBalanceSheet(fundamentals);
+    if (balance) {
+        const netCash = balance.netCash >= 0;
         findings.push(finding(
             'balance-sheet',
             netCash ? 'Balance sheet carries net cash' : 'Balance sheet carries net debt',
-            `${netCash ? 'Net cash' : 'Net debt'} is ${money(Math.abs(valuation.netCash), currency)} using the latest available annual facts.`,
+            `${netCash ? 'Net cash' : 'Net debt'} is ${money(Math.abs(balance.netCash), balance.currency)} at ${balance.reportingPeriod}.`,
             netCash ? 'bullCase' : 'bearCase',
             netCash ? 'positive' : 'risk',
             ['net-cash'],

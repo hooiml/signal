@@ -1,4 +1,5 @@
 import type { ResearchSnapshot } from '../types/research-snapshot';
+import { alignedBalanceSheet } from './balance-sheet';
 
 export type PeerBenchmarkMetricKey =
     | 'revenueGrowth'
@@ -43,9 +44,10 @@ const definitions: readonly Definition[] = [
         label: 'Debt / cash',
         higherIsBetter: false,
         suffix: 'x',
-        read: (snapshot) => snapshot.fundamentals.debt === null || snapshot.fundamentals.cash === null || snapshot.fundamentals.cash <= 0
-            ? null
-            : snapshot.fundamentals.debt / snapshot.fundamentals.cash,
+        read: (snapshot) => {
+            const balance = alignedBalanceSheet(snapshot.fundamentals);
+            return balance && balance.cash > 0 ? balance.debt / balance.cash : null;
+        },
     },
     { key: 'priceEarnings', label: 'Price / earnings', higherIsBetter: false, suffix: 'x', read: (snapshot) => snapshot.valuation.priceEarnings },
     { key: 'priceSales', label: 'Price / sales', higherIsBetter: false, suffix: 'x', read: (snapshot) => snapshot.valuation.priceSales },

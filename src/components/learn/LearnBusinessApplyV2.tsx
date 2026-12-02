@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { annualDilutedEpsGrowth } from '@/lib/research/financial-display';
+import { alignedBalanceSheet } from '@/lib/research/balance-sheet';
+import { researchMetricPeriodLabel } from '@/lib/research/metric-provenance';
 import { parseResearchSnapshotResponse } from '@/lib/research/snapshot-input';
 import type { ResearchMarket } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
@@ -44,25 +47,26 @@ export const LearnBusinessApplyV2 = ({ completed, onComplete }: { readonly compl
     const metrics = useMemo(() => {
         if (!snapshot) return [];
         const history = snapshot.fundamentals.history;
+        const balance = alignedBalanceSheet(snapshot.fundamentals);
         const latest = history[0] ?? null;
         const previous = history[1] ?? null;
-        const latestEps = latest?.annualNetIncome !== null && latest?.annualNetIncome !== undefined && latest.shares ? latest.annualNetIncome / latest.shares : null;
-        const previousEps = previous?.annualNetIncome !== null && previous?.annualNetIncome !== undefined && previous.shares ? previous.annualNetIncome / previous.shares : null;
+        const shareTrend = latest?.shareBasis === 'diluted average' ? 'Annual change in diluted average shares'
+            : latest?.shareBasis === 'outstanding' ? 'Annual change in fiscal-end outstanding shares' : 'Annual change from comparable share counts';
         return [
             ['Revenue growth', formatted(snapshot.fundamentals.revenueGrowthPercent, '%'), 'Reported/derived by the connected fundamentals source'],
-            ['EPS growth', formatted(percentChange(latestEps, previousEps), '%'), 'Derived: comparable annual EPS periods'],
+            ['EPS growth', formatted(annualDilutedEpsGrowth(history), '%'), 'Estimated from comparable annual net income per diluted share'],
             ['FCF growth', formatted(percentChange(latest?.freeCashFlow ?? null, previous?.freeCashFlow ?? null), '%'), 'Derived: annual FCF change'],
             ['Gross margin', formatted(snapshot.fundamentals.grossMarginPercent, '%'), 'Derived from sourced annual values'],
             ['Operating margin', formatted(snapshot.fundamentals.operatingMarginPercent, '%'), 'Derived from sourced annual values'],
             ['Net margin', formatted(percentRatio(snapshot.fundamentals.annualNetIncome, snapshot.fundamentals.annualRevenue), '%'), 'Derived: net income / revenue'],
             ['FCF margin', formatted(percentRatio(snapshot.fundamentals.freeCashFlow, snapshot.fundamentals.annualRevenue), '%'), 'Derived: FCF / revenue'],
-            ['Cash', formatted(snapshot.fundamentals.cash, '', true), 'Reported annual value where available'],
-            ['Debt', formatted(snapshot.fundamentals.debt, '', true), 'Reported annual value where available'],
-            ['Net debt', formatted(snapshot.valuation.netCash === null ? null : -snapshot.valuation.netCash, '', true), 'Derived: debt - cash'],
+            ['Cash', formatted(snapshot.fundamentals.cash, '', true), researchMetricPeriodLabel(snapshot.fundamentals, 'cash')],
+            ['Debt', formatted(snapshot.fundamentals.debt, '', true), researchMetricPeriodLabel(snapshot.fundamentals, 'debt')],
+            ['Net debt', formatted(balance ? -balance.netCash : null, '', true), balance ? `Debt less cash · ${balance.currency} · ${balance.reportingPeriod}` : 'Compatible balances unavailable'],
             ['Interest coverage', 'Unavailable', 'The current provider contract has no approved interest-expense input'],
             ['ROIC', 'Unavailable', 'The current provider contract has no approved invested-capital methodology'],
-            ['Share-count trend', formatted(snapshot.fundamentals.shareChangePercent, '%'), 'Derived from comparable diluted annual shares'],
-            ['P/E', formatted(snapshot.valuation.priceEarnings, 'x'), 'Current price / latest positive annual EPS basis'],
+            ['Share-count trend', formatted(snapshot.fundamentals.shareChangePercent, '%'), shareTrend],
+            ['P/E', formatted(snapshot.valuation.priceEarnings, 'x'), 'Current market capitalization divided by positive annual net income'],
             ['Forward P/E', 'Unavailable', 'No approved estimate-history provider'],
             ['FCF yield', formatted(snapshot.valuation.freeCashFlowYieldPercent, '%'), 'Derived: annual FCF / current market capitalization'],
         ] as const;

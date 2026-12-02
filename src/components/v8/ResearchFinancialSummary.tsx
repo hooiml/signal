@@ -5,6 +5,7 @@ import {
     annualMarginComparison,
     annualMarginSeries,
     annualShareSeries,
+    balanceGapDetail,
     balanceSheetCushion,
     compactFinancialAmount,
     compactShareCount,
@@ -96,6 +97,8 @@ export function ResearchQualityAndCushion({ fundamentals }: { fundamentals: Rese
     const shareSeries = annualShareSeries(fundamentals);
     const hasBalanceOrShares = Boolean(
         cushion
+        || fundamentals?.balanceSheet && (fundamentals.balanceSheet.cash || fundamentals.balanceSheet.reportedDebt
+            || fundamentals.balanceSheet.currentDebt || fundamentals.balanceSheet.noncurrentDebt)
         || shareSeries
         || (fundamentals?.shares !== null && fundamentals?.shares !== undefined && Number.isFinite(fundamentals.shares))
         || (fundamentals?.shareChangePercent !== null && fundamentals?.shareChangePercent !== undefined && Number.isFinite(fundamentals.shareChangePercent)),
@@ -105,7 +108,7 @@ export function ResearchQualityAndCushion({ fundamentals }: { fundamentals: Rese
 
     const shareLabel = fundamentals?.source === 'Yahoo Finance' ? 'Annual diluted average shares' : 'Shares outstanding';
     const latestShareChange = fundamentals?.shareChangePercent;
-    const sharePostureLabel = shareSeries
+    const sharePostureLabel = shareSeries?.posture
         ? shareSeries.posture === 'buyback'
             ? `Net share reduction (${financialPercentage(shareSeries.cumulativeChangePercent)} from ${shareSeries.startPeriod.slice(0, 4)} to ${shareSeries.endPeriod.slice(0, 4)})`
             : shareSeries.posture === 'dilution'
@@ -171,6 +174,7 @@ export function ResearchQualityAndCushion({ fundamentals }: { fundamentals: Rese
                         <span className={base.eyebrow}>Balance sheet & ownership</span>
                         <h3>Cash cushion and share count</h3>
                         <p>Reported cash relative to debt and annual changes in share count. Balance and share dates can differ from the annual income statement period.</p>
+                        {!cushion && fundamentals?.balanceSheet && <p data-testid="balance-sheet-gap">Net cash unavailable. {balanceGapDetail(fundamentals)}</p>}
                         {cushion && (
                             <div
                                 className={connected.cushionBlock}
@@ -214,8 +218,9 @@ export function ResearchQualityAndCushion({ fundamentals }: { fundamentals: Rese
                                     <span className={connected.marginValue}>{compactShareCount(fundamentals?.shares)}</span>
                                 </div>
                                 <p className={connected.financialChange}>
-                                    {sharePostureLabel} · {researchMetricPeriodLabel(fundamentals, 'shares')}
+                                    {researchMetricPeriodLabel(fundamentals, 'shares')}
                                 </p>
+                                <p>{sharePostureLabel}{shareSeries && ` · ${shareSeries.shareBasisLabel}`}</p>
                                 {shareSeries && (
                                     <div
                                         className={connected.financialTrend}

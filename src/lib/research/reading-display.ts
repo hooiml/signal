@@ -121,6 +121,7 @@ export function researchAvailability(snapshot: ResearchSnapshot, section: 'Finan
     const missing = fields.filter(([, value]) => !finite(value)).map(([label]) => label);
     if (!missing.length) return null;
     const reasons: string[] = [];
+    if (f.source === 'SEC EDGAR' && snapshot.quote.currency !== 'USD') reasons.push('USD annual financials require a USD quote for price-based ratios.');
     if (!finite(v.marketCap)) {
         const shares = valuationShareCount(snapshot);
         if (!positive(shares)) reasons.push(`Compatible outstanding shares are unavailable or non-positive. Share-based measures need this input.${snapshot.market === 'MY' ? ' Annual diluted average shares are not substituted.' : ''}`);

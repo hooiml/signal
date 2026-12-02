@@ -3290,22 +3290,22 @@ const runBenchmarkTests = () => {
 const runValuationTests = () => {
     const valuation = calculateValuation({
         price: 20, shares: 100, annualRevenue: 1000, annualNetIncome: 200,
-        freeCashFlow: 100, debt: 300, cash: 500,
+        freeCashFlow: 100, netCash: 200,
     });
     assertEqual(valuation.marketCap, 2000, 'market cap uses price and shares');
     assertEqual(valuation.priceEarnings, 10, 'P/E uses market cap and annual net income');
     assertEqual(valuation.priceSales, 2, 'price to sales uses annual revenue');
     assertEqual(valuation.freeCashFlowYieldPercent, 5, 'FCF yield uses market cap');
-    assertEqual(valuation.netCash, 200, 'net cash subtracts debt');
+    assertEqual(valuation.netCash, 200, 'valuation retains the verified net cash amount');
 
     const unavailable = calculateValuation({
         price: null, shares: null, annualRevenue: null, annualNetIncome: null,
-        freeCashFlow: null, debt: null, cash: null,
+        freeCashFlow: null, netCash: null,
     });
     assertEqual(unavailable.marketCap, null, 'missing valuation inputs remain unavailable');
     assertEqual(calculateValuation({
         price: 20, shares: 100, annualRevenue: 1000, annualNetIncome: -20,
-        freeCashFlow: 100, debt: 300, cash: 500,
+        freeCashFlow: 100, netCash: 200,
     }).priceEarnings, null, 'loss-making companies do not display a misleading negative P/E');
 };
 
