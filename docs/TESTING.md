@@ -125,6 +125,11 @@ scroll position. Check Quick Peek and comparison on both lists with sparse
 history, partial coverage and missing evidence. The research harness exercises
 archive compatibility, filter semantics and the five-scan limit.
 
+For PR-29, the same Discover suite checks weighted points at 1280, 768 and 375 pixels
+in both themes. Switch candidates to compare a trend score of 80 with unavailable
+quality and with measured zero quality. Both totals are 52. The research harness
+also checks that fractional trend and quality points are added before rounding.
+
 For PR-15 Research valuation sensitivity, the research harness checks the nine
 present values, exact agreement with each scenario, missing inputs and model limits.
 Run `node scripts/v9-enhancements-qa.mjs` against the local production server

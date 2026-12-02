@@ -3,6 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { retrievedAt } from '@/components/v8/research-v8-connected-data';
 import { discoveryCandidateRankHistory, type DiscoveryFilterState } from '@/lib/research/discover-v9';
+import { discoveryScoreBreakdown, discoveryScoreWeights } from '@/lib/research/discovery-score';
 import type { DiscoveryRankedList, DiscoveryRankHistoryEntry, DiscoveryResponse, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { DiscoveryRankHistory } from './DiscoveryRankHistory';
 import { discoveryTrendText, earningsTimingText } from './discovery-evidence-text';
@@ -11,6 +12,8 @@ import styles from './discovery-comparison.module.css';
 type Candidate = QualityDiscoveryResult & { rank: number };
 type Option = Candidate & { history: readonly DiscoveryRankHistoryEntry[] };
 type SaveCandidate = (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }>;
+
+const points = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 
 function CompareDialog({ options, generatedAt, list, savedSymbols, onSave, onClose }: {
     options: readonly Option[];
@@ -52,7 +55,7 @@ function CompareDialog({ options, generatedAt, list, savedSymbols, onSave, onClo
         }
     }
 
-    function evidence(label: string, value: (row: Option) => ReactNode) {
+    function evidence(label: ReactNode, value: (row: Option) => ReactNode) {
         return <tr><th scope="row">{label}</th>
             {selection.map(row => <td key={row.symbol}>{value(row)}</td>)}</tr>;
     }
@@ -82,7 +85,13 @@ function CompareDialog({ options, generatedAt, list, savedSymbols, onSave, onClo
                 <th key={row.symbol} scope="col">{row.symbol}<small>{row.name}</small></th>)}</tr></thead>
             <tbody>
                 {evidence('Scan rank', row => `#${row.rank}`)}
-                {evidence('Discovery score', row => row.discoveryScore)}
+                {evidence(<>Discovery score<small>{discoveryScoreWeights.trend * 100}% trend + {discoveryScoreWeights.quality * 100}% quality, rounded</small></>, row => {
+                    const { trendPoints, qualityPoints } = discoveryScoreBreakdown(row.trendScore, row.qualityScore);
+                    return <>{row.discoveryScore}
+                        <small>Trend {points.format(trendPoints)} pts</small>
+                        <small>{qualityPoints === null ? 'Quality unavailable' : `Quality ${points.format(qualityPoints)} pts`}</small>
+                    </>;
+                })}
                 {evidence('3M trend', row => discoveryTrendText(row.momentum3MonthPercent, row.momentum3MonthAvailable))}
                 {evidence('6M trend', row => discoveryTrendText(row.momentum6MonthPercent, row.momentum6MonthAvailable))}
                 {evidence('Trend score', row => <>{row.trendScore}<small>{row.reasons.join(' · ') || 'No trend explanation supplied.'}</small></>)}
