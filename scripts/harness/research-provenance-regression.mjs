@@ -317,6 +317,13 @@ assert.match(formatResearchTimestamp(payload.data.quote.observedAt), /20 Oct 202
     assert.equal(financials.shareChangePercent, 10);
     assert.equal(annualShareSeries(financials).shareBasisLabel, 'Annual diluted average shares');
     assert.equal(annualDilutedEpsGrowth(financials.history).toFixed(2), '21.21');
+    const shortenedIncome = parseShares(dei, { ...gaap, NetIncomeLoss: usd(
+        { ...fact(120, '2025-12-31', true), start: '2025-02-01' }, fact(90, '2024-12-31', true),
+    ) });
+    assert.equal(shortenedIncome.history[0].annualNetIncome, 120);
+    assert.equal(annualDilutedEpsGrowth(shortenedIncome.history), null, 'SEC income and diluted shares must cover the same fiscal duration.');
+    assert.equal(annualDilutedEpsGrowth(financials.history.map(row => ({ ...row, netIncomePeriodStart: undefined }))), null,
+        'Legacy SEC periods without the income start cannot establish diluted EPS growth.');
     const mixedAnnual = parseShares(dei, { ...gaap, WeightedAverageNumberOfDilutedSharesOutstanding: shares(weighted[0]) });
     assert.deepEqual(mixedAnnual.history.map(row => row.shareBasis), ['diluted average', 'outstanding']);
     assert.equal(mixedAnnual.shareChangePercent, null);

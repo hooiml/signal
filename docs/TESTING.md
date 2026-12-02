@@ -58,6 +58,8 @@ and zero totals. The source regression also checks the latest filing for the
 matching span when a newer filing covers a different span.
 
 For PR-31, the research provenance and Discover scan regressions exercise the SEC adapter through snapshot valuation and candidate scoring. The fixtures include DEI and GAAP share facts, ambiguous counts, different balance dates, currencies and filing bases, and genuine zero and negative balances. Run the same `peers` browser scenario for Financials, Overview, Compare and Valuation. Check the individual amounts and reporting dates when net cash is unavailable, a matched peer’s net cash, and the exact share fact supporting its multiple. The scenario also retains the PR-28 cash-flow checks.
+
+The SEC earnings-per-share growth fixture requires net income and diluted shares to cover the same fiscal start and end dates in each year. It covers a shortened income period and a legacy record with an unknown start.
 The valuation fixtures also cover a short but sufficient split history, a stock split, a share count older than the returned chart, and a missing quote observation date. An incomplete split window withholds Research and Discover multiples while retaining the SEC share fact in the Research fundamentals.
 
 Run `node scripts/harness/research-backup-storage.mjs` to exercise owner writes and

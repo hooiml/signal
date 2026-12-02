@@ -122,6 +122,7 @@ export type ResearchFundamentalPeriod = {
     readonly grossMarginPercent: number | null;
     readonly operatingMarginPercent: number | null;
     readonly annualNetIncome: number | null;
+    readonly netIncomePeriodStart?: string;
     readonly freeCashFlow: number | null;
     readonly cashFlowInputs?: AnnualCashFlowInputs;
     readonly balanceSheet?: ResearchBalanceSheet;
