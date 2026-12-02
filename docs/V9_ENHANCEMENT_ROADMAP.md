@@ -11,7 +11,7 @@ This document is the canonical, value-ranked reference for enhancements, workflo
 5. **Learn & Glossary** (`?view=learn`)
 6. **Workspace Shell, Navigation & Platform** (`V9Workspace.tsx`, `⌘K`, `Settings`, PWA, Performance)
 
-- **Original planning baseline** `d6cd648` (PR #95, 2026-11-27). For the 2026-12-02 update, see [delivery and active work](#delivery-and-active-work) for roadmap PR-17 through PR-29 and [the prior deliveries](#delivered-roadmap-pr-11-through-pr-16) for PR-11 through PR-16.
+- **Original planning baseline** `d6cd648` (PR #95, 2026-11-27). For the 2026-12-02 update, see [delivery and active work](#delivery-and-active-work) for roadmap PR-17 through PR-29, [the prior deliveries](#delivered-roadmap-pr-11-through-pr-16) for PR-11 through PR-16, and [the post-PR-29 refinement plan](#post-pr-29-refinement-plan) for the next implementation bundles.
 - **V9 Entry Point & Shell:** [`src/app/v9/page.tsx`](../src/app/v9/page.tsx) and [`src/components/v9/V9Workspace.tsx`](../src/components/v9/V9Workspace.tsx).
 - **Related Roadmaps:**
   - [`ENHANCEMENT_ROADMAP.md`](ENHANCEMENT_ROADMAP.md) — classic V8 `E1`–`E28` history and platform-wide `E3`–`E7` gates.
@@ -49,7 +49,7 @@ Roadmap PR-1 ([#98](https://github.com/hooiml/signal/pull/98)) through PR-4 ([#1
 
 To ship faster without sacrificing reviewability or verification discipline under [`AGENTS.md`](../AGENTS.md):
 
-1. **One surface / file cluster per PR:** Related items touching the same components, hooks, and Playwright QA matrix are combined into one PR (`PR-1` through `PR-10`), so lint, production build, visual baselines, and browser suites run once per cohesive bundle instead of 22 separate times.
+1. **One surface / file cluster per PR:** Related items touching the same components, hooks, and browser QA matrix are combined into a cohesive PR. A cross-surface bundle is appropriate when it closes one navigation flow or uses the same data contract and verification matrix. The bundle tables record that shared scope.
 2. **Isolate risk boundaries:** Scoring/provenance changes (`PR-5`) stay separate from Research UI (`PR-2`), Portfolio hydration (`PR-1`), and Discover (`PR-4`).
 3. **Clean optional split points:** Larger bundles (`PR-6`, `PR-7`) note explicit `a`/`b` split boundaries if a diff grows too large during implementation.
 
@@ -104,6 +104,8 @@ Every enhancement sorted strictly from highest value (`Rank 1`) to lesser value 
 ---
 
 ## Detailed Module Specifications
+
+These sections retain the original implementation specifications, including historical “Current V9 gap” descriptions. Read them with the delivery records below; they are not a new list of missing features. The [post-PR-29 plan](#post-pr-29-refinement-plan) records the remaining findings against the reviewed baseline.
 
 ### 1. Portfolio Module (`?view=portfolio`)
 
@@ -279,7 +281,7 @@ Seven enhancements shipped in six implementation PRs. Roadmap PR numbers identif
 
 ## Delivery and active work
 
-Status checked on 2026-12-02 against `main` at `89289b7`. Roadmap PR numbers are planning labels. GitHub links identify the merged changes. “In development” covers local implementation and verification. The forward-validation lab retains its separate [source feasibility and registration gate](FORWARD_VALIDATION_V220.md#feasibility-and-registration-gate).
+Status checked on 2026-12-02 against `main` at [`f42b628`](https://github.com/hooiml/signal/commit/f42b628562105501227487873f12b1a7948f8a5e). Roadmap PR numbers are planning labels, distinct from GitHub pull request numbers. GitHub links identify the merged changes. The [post-PR-29 bundles](#post-pr-29-refinement-plan) below are proposed work, not delivered changes. The forward-validation lab retains its separate [source feasibility and registration gate](FORWARD_VALIDATION_V220.md#feasibility-and-registration-gate).
 
 | Roadmap PR | Enhancement | Status |
 | --- | --- | --- |
@@ -288,14 +290,14 @@ Status checked on 2026-12-02 against `main` at `89289b7`. Roadmap PR numbers are
 | PR-19 | E38, E37 · Group holdings by stock and show earnings coverage gaps | Merged in [#123](https://github.com/hooiml/signal/pull/123) |
 | PR-20 | E32 · Weekly watchlist review session | Merged in [#124](https://github.com/hooiml/signal/pull/124) |
 | PR-21 | E36, E40 · Clarify missing peer margins and compare profit with free cash flow | Merged in [#125](https://github.com/hooiml/signal/pull/125) |
-| PR-22 | E31 · Pre-earnings question and follow-up | Discovery. Feedback supports seeing the price move after results. Demand for saving questions, reminders and written assessments remains unconfirmed. Defer persistence until that need is established. |
-| PR-23 | E33 · Portfolio stress test by declared factor | In development on the merged PR-19 holdings work |
+| PR-22 | E31 · Post-earnings price context; questions and reminders remain deferred | Discovery / source feasibility. Reuse this item for the [bounded read-only follow-up](#pr-22--verified-post-earnings-price-context-existing-v9-e31). Demand for saved questions, reminders and written assessments remains unconfirmed. |
+| PR-23 | E33 · Portfolio stress test by declared factor | Merged in [#128](https://github.com/hooiml/signal/pull/128) |
 | PR-24 | E41 · Compare drivers behind matching historical market scores | Merged in [#126](https://github.com/hooiml/signal/pull/126) |
-| PR-25 | E42 · Chart drawdown and recovery | In development |
-| PR-26 | E34 · Review a decision without hindsight | In development |
-| PR-27 | Market Pulse coverage accuracy | In development |
-| PR-28 | SEC cash-flow period matching | In development on the merged PR-21 annual financials work |
-| PR-29 | Discover score explanation | In development on the merged PR-18 comparison |
+| PR-25 | E42 · Chart drawdown and recovery | Merged in [#129](https://github.com/hooiml/signal/pull/129) |
+| PR-26 | E34 · Review a decision without hindsight | Merged in [#130](https://github.com/hooiml/signal/pull/130) |
+| PR-27 | Market Pulse coverage accuracy | Merged in [#131](https://github.com/hooiml/signal/pull/131) |
+| PR-28 | SEC cash-flow period matching | Merged in [#132](https://github.com/hooiml/signal/pull/132) |
+| PR-29 | Discover score explanation | Merged in [#133](https://github.com/hooiml/signal/pull/133) |
 
 ### Information refinements
 
@@ -305,7 +307,7 @@ Status checked on 2026-12-02 against `main` at `89289b7`. Roadmap PR numbers are
 | PR-28 | Match currency and fiscal start and end dates before subtracting SEC capital expenditure from operating cash flow. Test two USD observations with the same end and different starts. Explain a verified mismatch, expose the inputs behind valid free cash flow when available, and preserve missing, zero and negative values. |
 | PR-29 | Show how trend and quality contributed to each Discover score, preserving the existing rounding and ranking. A trend score of 80 with unavailable quality contributes 52 points. Distinguish this from a measured quality score of zero. |
 
-**Proposed follow-up · Valuation EPS provenance.** Let an owner record the reporting period and source of the earnings-per-share input and see the quote date separately. Older plans should identify unrecorded provenance. This idea has no assigned implementation PR.
+**Assigned follow-up · Valuation EPS provenance.** The previously unassigned proposal is now **V9-E53 / [PR-36](#pr-36--valuation-eps-provenance)**. That specification includes reporting basis, source, currency, legacy plans and the distinction between quote observation and plan-edit dates.
 
 ### First-release acceptance
 
@@ -323,3 +325,213 @@ Status checked on 2026-12-02 against `main` at `89289b7`. Roadmap PR numbers are
 | **V9-E41 · Same score, different drivers** | Compare two archived dates with the same rounded score, market, mode and scoring configuration. Show the largest differences in recorded indicator contributions and any coverage changes. If either date lacks comparable components, explain the gap and withhold the attribution. |
 | **V9-E42 · Drawdown and recovery** | Within the selected chart window, mark the largest decline from an earlier closing peak to a later closing trough and the first later close at or above that peak. Show dates and decline percentage. Cover flat, rising and sparse series, and label an unrecovered decline “Unrecovered within this window.” |
 | **V9-E34 · Review a decision without hindsight** | In the saved timeline, initially show only reasoning and evidence available on the original decision date. Let the reader record a session-only answer before revealing the linked review and stock versus benchmark returns. Keep outcome clues hidden until reveal and label missing comparisons. |
+
+---
+
+## Post-PR-29 refinement plan
+
+### Scope and evidence
+
+This 2026-12-02 plan captures **all 29 findings from the two post-PR-29 reviews**: 28 new items, **V9-E43 through V9-E70**, plus a narrower next step for existing **V9-E31 / PR-22**. They form **14 proposed implementation bundles, PR-30 through PR-43**, and the existing PR-22 discovery item. None of these new bundles is implemented by this roadmap update.
+
+The reviewed source baseline is `f42b628`. Evidence consists of source inspection, targeted synthetic checks, and desktop / 390px mobile spot checks of `/v9`. **Reproduced** below means a deterministic fixture exposed the behavior; it does not establish its frequency across production companies. **Observed** identifies inspected code or UI behavior. **[Inference]** marks an integration consequence that was not reproduced end to end. **Proposal** identifies a product refinement rather than a demonstrated defect. These reviews were not a full regression run, a performance benchmark or a usability study.
+
+Existing capabilities remain the starting point: PR-27 already fixes coverage arithmetic, PR-28 already aligns cash-flow periods, PR-29 already explains score contributions in candidate comparison, PR-18 already supports Discover comparison and rank history, and PR-26 already supplies a replay modal. The items below close specific remaining gaps. They do not reopen those entire features, the retired Morning Briefing, or the gated forward-validation program.
+
+### Combined implementation PRs
+
+**P1** prioritizes evidence correctness and interpretation; **P2** improves exploration, continuity and presentation. Effort is a relative scoping estimate, not a delivery commitment. Implement the P1 corrections first; independent bundles can proceed in parallel. All implementation bundles use the **STANDARD** lane because they touch shared contracts, multiple components, responsive behavior, or state. Apply the additional source, persistence and verification requirements in [TESTING.md](TESTING.md#qa-lane-selection) where relevant. This documentation-only update uses **LIGHT**.
+
+| Roadmap PR | Priority / effort | Combined items | Shared scope and reason to combine | Dependency or split boundary |
+| --- | --- | --- | --- | --- |
+| **PR-30 · Market assessment and reading hierarchy** | P1 / Medium | E43, E54, E56, E57 | Hero availability, daily versus smoothed readings, mobile order and historical-evidence wording share Market presentation and its responsive QA matrix. | Preserve score weights and historical arithmetic; comparison logic belongs to PR-33. |
+| **PR-31 · SEC financial input integrity** | P1 / Medium | E46, E61 | Balance-sheet dates and DEI share facts share the SEC adapter, typed provenance and financial-display fixtures. | Keep outstanding-share valuation separate from annual dilution; retain PR-28 cash-flow checks. |
+| **PR-32 · Discover quality coverage** | P1 / Medium | E45 | Component availability and evidence-supported categories require one consistent quality contract. | Version any changed eligibility/ranking meaning; keep separate from presentation-only PR-35. |
+| **PR-33 · Comparable Market readings** | P1 / Medium | E47, E55 | History deltas and mode comparisons both need an explicit comparable input basis. | Split history and mode-snapshot work if the latter requires a new API contract. |
+| **PR-34 · Research Overview evidence and entry clarity** | P1 / Medium | E44, E48, E49 | Entry exploration, assessment summary and metric-gap explanations share the Overview composition and fixtures. | Reuse current assessment eligibility; EPS persistence belongs to PR-36 and fund presentation to PR-43. |
+| **PR-35 · Discover candidate explanations** | P1 / Small–Medium | E50, E51, E52 | Quick Peek, comparison and list labels should explain the same contribution math and screening criteria. | Reuse PR-29 helpers; consume PR-32 coverage when available without adding a second scorer. |
+| **PR-36 · Valuation EPS provenance** | P1 / Medium | E53 | Input basis, saved provenance, legacy recovery and example presets form one valuation-plan contract. | Separate persistence/migration review; preserve PR-17 listing identity and PR-15 sensitivity. |
+| **PR-37 · Discover rank and universe clarity** | P2 / Small–Medium | E62, E63, E64 | Falling ranks, hidden contenders and stage-first ordering belong to ranked-list interpretation. | Keep default scores, ranks and existing comparable-scan rules; respect PR-32 version changes. |
+| **PR-38 · Discover scan refresh states** | P2 / Medium | E65 | Last completed result, cache age, explicit refresh and refresh failure share one request lifecycle. | Ship bounded refresh first; split optional enrichment delivery if it changes response/cache architecture. |
+| **PR-39 · Research exploration continuity** | P2 / Medium | E58, E66 | Unsaved comparison and return to the originating filtered scan close one exploration flow through the shell. | URL/session state only; no automatic stock, note or plan saves. |
+| **PR-40 · Portfolio quote and stress explanation** | P2 / Small–Medium | E60, E70 | Holdings dates, pricing gaps and stress denominators share accepted holdings and eligible quotes. | Preserve per-currency totals and PR-23's declared-factor rule. |
+| **PR-41 · Decision outcome interpretation** | P2 / Medium | E67, E69 | Decision counts and price-date alignment share the outcome analytics model and explanations. | Define the session and aggregation policies before implementation; retain exact-date behavior. |
+| **PR-42 · Blind replay entry** | P2 / Small–Medium | E68 | One focused entry-flow extension to the existing PR-26 replay. | Keep separate from outcome-return arithmetic; no persistence or history rewrite. |
+| **PR-43 · Instrument-aware Research** | P2 / Medium | E59 | ETF identity and metric applicability require a coherent Research presentation. | Initial presentation uses verified existing fields; additional fund data remains source-gated. |
+| **Existing PR-22 · Post-earnings price context** | P2 / Discovery | Existing E31 | Reuse the existing earnings follow-up item for a bounded read-only event comparison. | Verify release timing and stock/benchmark price coverage first; questions, reminders and persistence remain deferred. |
+
+The combinations above follow shared components, data contracts or one user flow. Do not combine all “trust” findings into one PR: SEC inputs, Discover eligibility, Market comparisons and valuation persistence have different failure modes and rollback boundaries. Optional splits retain the parent roadmap number with `a` / `b` suffixes and the same acceptance criteria.
+
+### PR-30 · Market assessment and reading hierarchy
+
+**Items: V9-E43, V9-E54, V9-E56, V9-E57.** Extend the delivered coverage and historical-comparison work without changing the scoring model.
+
+- **E43 · Make unavailable or limited assessment state visible. Reproduced:** a synthetic all-stale input set retained a score of 70 and a directional tier while `buildMarketBrief` returned unavailable; the V9 hero omitted that brief and still presented the tier. Drive the hero's interpretation from assessment availability as well as the calculated score. A dated calculated value may remain inspectable, but unavailable evidence must produce a neutral unavailable state, the reason and an appropriate next action. Limited evidence must remain visibly qualified. Do not turn missing coverage into zero or change weights to obtain a more convenient verdict.
+- **E54 · Distinguish the current daily reading, the smoothed series and external context. Observed / proposal:** the daily score, selected rolling trend and CNN reading can legitimately differ. Label the daily endpoint and the line's rolling window beside their values; explain smoothing lag and keep external sentiment visibly separate. Preserve raw daily values, the daily-series option, saved smoothing preference, dates and US-context labeling on MY.
+- **E56 · Put useful Market context first on mobile. Observed / proposal:** the 390px spot check placed controls and the gauge before the main chart, with external sentiment ahead of that chart. Prioritize assessment state, up to two supported reasons, the chart, indicator evidence, then external context/news. Compact secondary options without hiding them. Retain the existing palette and verify matching DOM/visual order, keyboard access and no overflow.
+- **E57 · Describe historical sample evidence without implying predictive strength. Reproduced / proposal:** a 20-observation fixture containing five observed and 15 reconstructed rows met the existing “Established” label. Use sample-size/coverage wording rather than a predictive-confidence claim. Keep historical-frequency, overlapping-period and not-forward-validated explanations visible on desktop as well as mobile, with observed/reconstructed counts and the existing baseline comparison. This wording does not satisfy the E4/E5 enrollment gate.
+
+**Acceptance:** cover current, limited, all-stale, undated, accounting-mismatch and unavailable states; daily/smoothed/external values with different dates; small and reconstruction-heavy historical samples; both themes at desktop and phone widths. The score, weights, historical rates and provenance must remain unchanged by presentation work.
+
+**Owning files:** [V9MarketSummaryRail](../src/components/v9/V9MarketSummaryRail.tsx), [market-brief](../src/lib/market-brief.ts), [MarketV8Connected](../src/components/v8/MarketV8Connected.tsx), [MarketV8Outcomes](../src/components/v8/MarketV8Outcomes.tsx), [market-calibration](../src/lib/market-calibration.ts).
+
+### PR-31 · SEC financial input integrity
+
+**Items: V9-E46, V9-E61.** Apply the source-alignment principle established by PR-28 to the remaining balance-sheet and share inputs.
+
+- **E46 · Align balance-sheet components before aggregation. Reproduced:** cash of 100 at one reporting date and debt of 80 at another produced net cash of 20 in a synthetic fixture. The adapter also selects current and noncurrent debt independently. Require compatible source basis, currency/unit and the same reported balance-sheet date before summing debt components or subtracting total debt from cash. If compatibility cannot be established, withhold the aggregate, show the available component values and their dates, and explain the gap. Preserve genuine zero and negative balances.
+- **E61 · Read outstanding shares from the correct SEC namespace. Reproduced:** a Company Facts fixture containing `dei:EntityCommonStockSharesOutstanding` but no corresponding `us-gaap` fact lost the share count and dependent valuation ratios. Read supported DEI facts as well as the existing supported concepts, retain source, unit, date, form/accession and share basis, and define deterministic selection. Never add alternative representations together or blindly sum ambiguous share classes. Keep a dated outstanding count for valuation distinct from annual weighted-average/dilution series. The [SEC XBRL guide](https://www.sec.gov/file/xbrl-guide-2026-11-20#page=68) identifies the DEI concept; production incidence was not measured in this review.
+
+**Acceptance:** fixtures for DEI-only, GAAP-only, both namespaces, multiple or ambiguous classes, missing dates/units, and valid zero/missing distinctions; matching and mismatched cash/debt dates; mismatched current/noncurrent debt; valid ratios with their exact share date and basis. Apply the alignment contract to downstream valuation, Overview, Compare and Discover calculations, not just display formatting. Withhold unsupported calculations and preserve annual-share comparability. If an older common balance-sheet date is selected, label that date rather than presenting it as the latest individual fact. Keep all PR-28 cash-flow start/end/currency regressions passing; do not substitute a quote or current fact into a historical period.
+
+**Owning files:** [sec-edgar](../src/lib/research/sec-edgar.ts), [financial-display](../src/lib/research/financial-display.ts), [valuation](../src/lib/research/valuation.ts). Extend existing financial/provenance types only where needed to carry the verified inputs.
+
+### PR-32 · Discover quality coverage
+
+**Item: V9-E45.** Correct the distinction between unavailable quality inputs and measured weak fundamentals before expanding their presentation.
+
+**Reproduced:** all seven missing checks produced a numeric zero; positive growth/FCF with an unknown operating margin could receive the same turnaround category as an observed negative margin. PR-29 already distinguishes a wholly unavailable quality score from measured zero in comparison; it does not repair component-level loss of meaning upstream.
+
+**Acceptance:** expose available checks out of seven, each missing reason and available source period; require observed evidence for category predicates, particularly the margin condition for a turnaround. An entirely empty successful fundamentals response must remain unavailable rather than measured zero. Preserve valid zero and negative inputs and the documented 65% trend / 35% quality weights; do not silently redistribute missing weight. Fully populated fixtures must keep their existing scores unless an explicitly documented scoring change is intended. If category eligibility, ranking membership or score meaning changes, update the ranking version and prevent history comparisons across incompatible versions. Cover all-missing, partial, measured-zero, observed-loss and complete fundamentals through list, Quick Peek and comparison.
+
+**Owning files:** [discovery-quality](../src/lib/research/discovery-quality.ts), [discovery-ranking](../src/lib/research/discovery-ranking.ts), [discovery](../src/lib/research/discovery.ts), [discovery-history](../src/lib/research/discovery-history.ts).
+
+### PR-33 · Comparable Market readings
+
+**Items: V9-E47, V9-E55.** Give every change or side-by-side value a consistent evidence basis.
+
+- **E47 · Make longer-term change follow the selected history basis. Reproduced:** current 70, recorded baseline 20 and recalculated baseline 60 yielded a +50 longer-term comparison while the recalculated chart implied +10. Derive the delta and baseline from the active recorded/recalculated series, report the actual baseline date, and withhold incompatible model/configuration comparisons. Preserve observed/backfilled/gap labels and the distinction between raw daily values and smoothing.
+- **E55 · Compare Momentum and Contrarian on matching evidence. Observed / [Inference]:** the strip fetches the other mode separately while describing the pair as the same tape; a real mismatch frequency was not measured. Prefer deriving both interpretations from one immutable input snapshot. Otherwise require matching component observations, source settings, effective weights, market and model version before claiming a same-evidence comparison. If that cannot be established, show the mismatch and withhold direct mode attribution. Driver explanations must use each mode's actual contributions, not apply one mode's weight pull to both labels.
+
+**Acceptance:** switch history basis, window, mode and source settings; cover sparse baselines and incompatible versions. Reproduce the 70/20/60 case. For mode comparison, test matching snapshots, same dates with changed components, different observation dates/weights, partial responses and late requests. Reuse the same-response precedent from PR-11's social toggle where feasible. Do not let a late comparison overwrite the selected configuration.
+
+**Owning files:** [v9-live-market-pulse](../src/lib/v9-live-market-pulse.ts), [MarketV8Connected](../src/components/v8/MarketV8Connected.tsx), [V9MarketCompareStrip](../src/components/v9/V9MarketCompareStrip.tsx).
+
+### PR-34 · Research Overview evidence and entry clarity
+
+**Items: V9-E44, V9-E48, V9-E49.** Help a reader understand the available evidence before saving a stock or constructing a plan.
+
+- **E44 · Label hypothetical entry values by their origin. Observed:** without a saved entry, the slider defaults to 90% of the quote, clamped to the 52-week range, under “Your Calm Entry Target.” Distinguish no target selected, an explicitly labeled example, a temporary user selection and a saved position-plan target. Prefer an unselected start; if retaining the default, state its 10%-below-price rule and any clamping. “Saves nothing” alone does not explain its origin. Preserve same-currency saved-plan markers, explicit Save and reset behavior.
+- **E48 · Add a compact evidence summary to Overview. Proposal:** reuse the existing current-assessment helper to show what supports the case, the main concern, material unknowns and a next check. Link each statement to its actual metric, period or source; retain existing eligibility and limited-evidence rules. Do not infer overall quality or a buy conclusion from an unsupported security or sparse evidence. Keep the summary above optional note-taking for an unsaved exploratory reader.
+- **E49 · Explain missing metrics where they appear. Observed / proposal:** a bare N/A does not distinguish non-positive earnings, an absent provider field, incompatible periods/currencies or an inapplicable company metric. Put the reason beside or within an accessible disclosure on the tile, with the fiscal/observation date when available. Use existing gap codes where possible and say the reason is unavailable when the response cannot establish it; do not invent a provider outage or promise that retrying will recover a legitimately unavailable ratio.
+
+**Acceptance:** unsaved owner, saved owner and guest flows; all four entry states; same- and different-currency plans; complete, partial, negative, zero and missing fundamentals; ineligible instruments. Overview statements must reconcile with detailed Financials/Valuation. Opening, dragging, reading explanations and changing tabs must not save notes, targets or plans.
+
+**Owning files:** [V9ResearchView](../src/components/v9/V9ResearchView.tsx), [V9ResearchOverviewCards](../src/components/v9/V9ResearchOverviewCards.tsx), [current-assessment](../src/lib/research/current-assessment.ts), [financial-display](../src/lib/research/financial-display.ts).
+
+### PR-35 · Discover candidate explanations
+
+**Items: V9-E50, V9-E51, V9-E52.** Make existing screening outputs legible and appropriately scoped across the candidate surfaces.
+
+- **E50 · Bring PR-29 contribution detail into Quick Peek. Observed:** comparison explains weighted contributions, while Quick Peek shows the headline values without that arithmetic. Reuse the same helper to show trend × 65%, quality × 35%, total and rounding, alongside quality coverage. Preserve the distinction between unavailable quality and measured zero; never implement a second scoring formula in the drawer.
+- **E51 · Name the technical scope of the risk screen. Observed / proposal:** the low-risk label summarizes five technical/liquidity threshold checks. Use wording such as “Technical risk screen: no flags,” identify the checked conditions, and expose missing evidence. It must not imply low overall investment risk. Keep the underlying thresholds and ranking unchanged in this presentation PR.
+- **E52 · Explain valuation-screen matches and conflicting evidence. Reproduced / proposal:** the existing OR thresholds could label P/E 17, negative FCF yield and P/S 20 “attractive,” while P/S 2 alone could be labeled “expensive.” Show which fixed rule matched, which available metrics conflict and which are missing. Prefer “matches a valuation screen” / “no screen match” and partial or mixed evidence over an unsupported comprehensive verdict. State that the screen is not adjusted for sector or growth. A new sector-relative fair-value model is outside this bundle.
+
+**Acceptance:** reconcile list, drawer and comparison for complete, partial, missing and measured-zero quality; rounding boundaries; no/one/multiple technical flags; conflicting valuation metrics and no qualifying rule. Preserve numeric scores, ranks and filter semantics. Any desired threshold or eligibility change belongs in an explicitly versioned scoring change, not a copy update.
+
+**Owning files:** [V9DiscoverQuickPeekDrawer](../src/components/v9/V9DiscoverQuickPeekDrawer.tsx), [DiscoveryCandidateComparison](../src/components/v9/DiscoveryCandidateComparison.tsx), [discovery-score](../src/lib/research/discovery-score.ts), [discovery-opportunity](../src/lib/research/discovery-opportunity.ts).
+
+### PR-36 · Valuation EPS provenance
+
+**Item: V9-E53.** Consolidates the previously unassigned EPS-provenance follow-up; it is not a second valuation-sensitivity or market-identity feature.
+
+**Observed / proposal:** saved plans contain the EPS number and scenarios but do not retain its source, reporting basis, period or currency. The presentation can pair it with quote currency without establishing the EPS basis. Record whether EPS is annual, trailing, forward or normalized; the applicable fiscal period or forecast horizon; currency; source/reference; and capture time. Show the quote observation date separately from retrieval and plan-edit dates. Label preset horizon, discount, growth and terminal multiples as examples until explicitly chosen or saved by the user.
+
+**Acceptance:** support explicit source entry/update without overwriting authored assumptions when quotes refresh. Validate currency and basis before presenting comparable derived values; an unknown EPS currency must not silently inherit quote currency. Older plans must say “Source not recorded,” preserve their EPS/scenarios and allow explicit completion; do not invent missing provenance from today's quote. Preserve owner + market + ticker identity, ambiguous-legacy recovery, save conflicts, guest session-only exploration and rollback. Verify parsing, saving, reloading, legacy assignment and the sensitivity centre cell after provenance changes. Any persisted contract or migration must be specified and reviewed before rollout; no historical plan backfill from current facts.
+
+**Owning files:** [research-valuation-plan](../src/lib/research/research-valuation-plan.ts), [research-valuation-plan-store](../src/lib/research/research-valuation-plan-store.ts), [ResearchValuationReasoningV9](../src/components/v9/ResearchValuationReasoningV9.tsx).
+
+### PR-37 · Discover rank and universe clarity
+
+**Items: V9-E62, V9-E63, V9-E64.** Extend PR-12/PR-18 rather than rebuild their comparisons or history.
+
+- **E62 · Include falling ranks in scan changes. Reproduced:** a comparable move from rank 2 to rank 8 yielded no change entry because only entries, upward moves and exits were represented. Add “Moved down” with old/new ranks and scan dates under the existing comparability rules. “No confirmed changes” must account for both directions. Preserve unknown membership and partial-scan safeguards; do not explain score-versus-peer causes unless the stored evidence supports that distinction.
+- **E63 · Explain universe, filters and hidden contenders. Observed:** Trending uses a curated 40-stock universe and separates ten leaders from ten hidden-by-default contenders; filters apply to the visible pool. Show matches among leaders and contenders and provide a direct way to reveal matching contenders. Expose the supported universe and distinguish outside-universe, checked-but-unranked and unavailable-data states. Keep original rank numbers when filtering. A zero-match leaders view must not imply there are no matches in the checked universe.
+- **E64 · Explain Early Trends ordering. Observed / proposal:** Emerging candidates precede Confirmed candidates, with score ordering within stage. Use stage groups or “Emerging first, then score” copy so the list does not appear incorrectly sorted. Keep the existing ordering and thresholds.
+
+**Acceptance:** upward/downward/unchanged/entered/left cases; incomplete and incompatible scan histories; no leader match with matching hidden contenders; no match anywhere; outside-universe queries; both Early Trends stages with scores that cross. Compare filters and universe/ranking versions exactly, including any PR-32 version boundary.
+
+**Owning files:** [discover-v9](../src/lib/research/discover-v9.ts), [discovery-history](../src/lib/research/discovery-history.ts), [discovery-universe](../src/lib/research/discovery-universe.ts), [DiscoveryScanChanges](../src/components/v9/DiscoveryScanChanges.tsx), [ResearchTrendingV8](../src/components/v8/ResearchTrendingV8.tsx), [ResearchEarlyTrendsV8](../src/components/v8/ResearchEarlyTrendsV8.tsx).
+
+### PR-38 · Discover scan refresh states
+
+**Item: V9-E65.** Improve the lifecycle of an existing cached scan before adding more data work.
+
+**Observed / [Inference]:** the service awaits price, fundamentals, ownership and earnings work before returning; the UI does not expose a successful-result refresh path. The route already has a one-hour cache. These facts suggest a waiting/refresh opportunity, but the review did not measure provider latency or establish a performance gain.
+
+**First slice:** render the last available completed scan promptly with its original completion/data dates. Keep it visible while checking for a newer result or recovering from a refresh failure. Add an explicit **Check for a newer scan** action and distinguish initial loading, no completed result, cached/unchanged result, new result and failed refresh. A request time is not a new scan date, and the action must not promise to bypass the server cache. Use the existing public cache/storage boundaries and bounded requests; do not add continuous polling or a scheduler.
+
+**Optional split:** evaluate whether ownership/catalyst enrichment can settle independently without delaying core ranked results. If this requires response-schema, ranking-readiness, cache or storage changes, document and implement it as PR-38b after the bounded refresh slice. Preserve one identifiable scan and distinguish pending enrichment from missing evidence; do not fabricate completion timestamps or compare partly enriched snapshots as complete equivalents.
+
+**Acceptance:** initial load, cached success, same cached response after checking, actual newer scan, refresh failure retaining the old result, partial enrichment, cancellation and late-response races. Measure first useful result and completion time before claiming a speed improvement.
+
+**Owning files:** [ResearchDiscoverV8](../src/components/v8/ResearchDiscoverV8.tsx), [discovery](../src/lib/research/discovery.ts), [discovery route](../src/app/api/research/discovery/route.ts).
+
+### PR-39 · Research exploration continuity
+
+**Items: V9-E58, V9-E66.** Treat comparison and returning to a scan as one read-only exploration flow.
+
+- **E58 · Compare the current stock before saving it. Observed / proposal:** Research Compare currently draws from saved stocks and can fall back away from an unsaved subject. Seed comparison with the current market/ticker and allow a searched or supported suggested peer. Keep unsaved selections in session/URL state and offer explicit Save separately. Preserve currency, source-period and peer-margin-gap disclosures from PR-16/PR-21.
+- **E66 · Restore the originating Discover context. [Inference]:** locally held filters and contender expansion are lost when their component unmounts, while the full Research handoff lacks a return origin. Reproduce the affected journey, then preserve the Discover tab, filters, contender expansion, selected listing and appropriate scroll/focus in bounded URL/session state. Offer a clear return to the filtered scan and handle browser Back/Forward. PR-18 already preserves the comparison-dialog return; extend continuity to full Research navigation and tab switches.
+
+**Acceptance:** filtered leaders and expanded contenders → Quick Peek → Research → unsaved comparison → back to Discover; browser navigation; same symbol in different markets; reload/deep-link with no prior session; source failure and saved-stock refresh. Resolve listing identity exactly, ignore stale return state safely, and perform no research/plan mutations merely by exploring.
+
+**Owning files:** [V9Workspace](../src/components/v9/V9Workspace.tsx), [V9ResearchCompare](../src/components/v9/V9ResearchCompare.tsx), [ResearchTrendingV8](../src/components/v8/ResearchTrendingV8.tsx), [ResearchEarlyTrendsV8](../src/components/v8/ResearchEarlyTrendsV8.tsx).
+
+### PR-40 · Portfolio quote and stress explanation
+
+**Items: V9-E60, V9-E70.** Make current holdings coverage and hypothetical loss denominators inspectable in the same units.
+
+- **E60 · Show quote observation dates and unpriced reasons. Observed:** Holdings' “Live prices updated” message uses retrieval time. Present the latest available quote observation and age, with retrieval time separately if useful; a prior-session quote must not be described as a fresh market observation. Show why a holding is unpriced, such as no eligible saved-listing match, missing quote or currency mismatch. Retain the visible position and exclude it from priced totals until its quote is eligible.
+- **E70 · Reconcile factor stress coverage and impact. Observed / proposal:** PR-23 already applies a uniform hypothetical decline to priced holdings declared to benefit when the factor rises. Add affected value as a percentage of priced holdings, and illustrated loss as a percentage of the same per-currency denominator. Explain the included declarations and dates/materiality where recorded; separately expose priced holdings excluded by direction, unassessed holdings and missing quotes. A mixed or opposite-direction declaration is not an automatic hedge offset, and the illustration is not an estimated causal sensitivity.
+
+**Acceptance:** totals reconcile to accepted holdings without double-counting account rows. For an illustrative USD 10,000 priced portfolio with USD 3,000 included, show 30% exposure; a hypothetical 10% decline produces USD 300 loss / 3% of priced holdings. Keep USD and MYR separate; cover zero priced value, partial quotes, missing factor tags and all-excluded holdings. Percentages must identify their denominator and never imply coverage of the unpriced portfolio.
+
+**Owning files:** [ResearchHoldingsV8](../src/components/v8/ResearchHoldingsV8.tsx), [useV9QuoteBatch](../src/components/v9/useV9QuoteBatch.ts), [V9PortfolioScenarios](../src/components/v9/V9PortfolioScenarios.tsx).
+
+### PR-41 · Decision outcome interpretation
+
+**Items: V9-E67, V9-E69.** Clarify both the unit being counted and the dates being compared.
+
+- **E67 · Offer an explicit available-session comparison policy. Observed / proposal:** current exact-UTC-date lookup intentionally withholds returns when a decision/review date lacks a matching close, including weekend dates. Preserve that exact-date mode as the default. Before adding an optional alternative, define the session convention, market timezone/cutoff and maximum permitted gap. A candidate policy is the latest completed common stock/benchmark session at or before each timestamp, only when completion can be established. Show original decision/review timestamps, actual priced dates, the chosen convention and any shift. Missing data alone must not be called a holiday, and no future close or arbitrary nearby bar may silently replace a required observation. Keep price-only / dividends-excluded disclosures.
+- **E69 · Separate original decisions from review/assessment records. Observed / proposal:** the current summary can count each history entry as a saved decision and each linked reassessment as another assessed item. Report unique recorded decisions, decisions reviewed, pending decisions and assessment records separately. A review can assess an older decision and also record its own new decision; preserve both roles. Group assessments by exact listing and original decision identity. Define and disclose one aggregation rule, such as latest eligible assessment or a specified horizon, before producing decision-level rates. Retain all review history and do not call the counts predictive accuracy.
+
+**Acceptance:** one original decision with three reassessments remains one original decision / three assessment records unless a later record itself contains a new decision; entries with `Not recorded` do not become authored decisions. Distinguish missing original snapshots/broken review links from a decision awaiting review. Test same symbols in different markets, multiple decisions, no review, missing prices, weekends, exchange holidays, different stock/benchmark sessions and intraday cutoffs. Both instruments use the same disclosed comparison convention with two valid, distinct endpoints. Keep the result unavailable when the required price/session evidence is absent. Any persistence/backfill proposal is a separate scope decision; the initial change should calculate and explain from retained records.
+
+**Owning files:** [outcome-analytics](../src/lib/research/outcome-analytics.ts), [ResearchOutcomeAnalyticsV6](../src/components/v6/ResearchOutcomeAnalyticsV6.tsx), [DecisionTimelineDetails](../src/components/v9/DecisionTimelineDetails.tsx).
+
+### PR-42 · Blind replay entry
+
+**Item: V9-E68.** Extend the shipped PR-26 replay to protect the journey before the modal opens.
+
+**Observed / proposal:** the modal hides outcomes correctly, but its ordinary timeline entry can expose the review and returns before the reader chooses replay. Add a direct blind-replay entry before outcome-bearing timeline content is rendered or exposed. Let the reader select an eligible original decision using only information available then, give a session-only answer, and explicitly reveal the outcome.
+
+**Acceptance:** no later assessment, return, date, color, option label or accessible text leaks before reveal in this entry flow. Selection and ordering use original-decision information; defer the price comparison until reveal. Switching decisions, closing and reopening must clear the answer/reveal state as appropriate; ordinary timeline reading remains available. Reuse the existing replay logic and missing-evidence behavior. Verify keyboard/focus and screen-reader output as well as visual hiding; create no saved answer or review mutation.
+
+**Owning files:** [V9SavedDecisionTimeline](../src/components/v9/V9SavedDecisionTimeline.tsx), [DecisionTimelineDetails](../src/components/v9/DecisionTimelineDetails.tsx), and the existing PR-26 replay components.
+
+### PR-43 · Instrument-aware Research
+
+**Item: V9-E59.** Match Research content to verified security type before expanding provider coverage.
+
+**Observed / proposal:** security classification already distinguishes ETFs, while the V9 Overview uses the company-oriented presentation. First identify the supported instrument type and explain why company earnings, corporate financials or valuation ratios are inapplicable where appropriate. Present the existing quote, price history and supported facts without treating inapplicable fields as provider failures. Unknown classifications must remain unknown; do not infer a fund's structure from its ticker.
+
+**Acceptance:** supported equity, verified ETF and unknown identity; appropriate Overview/detail navigation, metric labels and assessment eligibility; missing source fields; same-symbol market separation. Preserve useful price/chart comparison and explicit save behavior.
+
+**Later source-gated expansion:** benchmark, expense ratio, domicile, distribution policy and portfolio concentration/holdings can be useful only with verified definitions, source dates, units and permitted coverage. Confirm provider feasibility before promising those fields. This item does not add a new exchange, ETF look-through, tax advice or unsupported fund data by default.
+
+**Owning files:** [security-classification](../src/lib/research/security-classification.ts), [V9ResearchView](../src/components/v9/V9ResearchView.tsx), [V9ResearchOverviewCards](../src/components/v9/V9ResearchOverviewCards.tsx).
+
+### PR-22 · Verified post-earnings price context (existing V9-E31)
+
+**Finding 29 reuses the existing item. Status: discovery / source feasibility, not ready for implementation until the event and price contract is established.** The useful first slice is a read-only view of what the stock and its benchmark did after a verified earnings release. Saved questions, reminders and written follow-up assessments remain demand-gated.
+
+**Proposed acceptance:** show the actual release date/time and certainty, an official release/filing link when available, the first eligible post-release session and a five-session price comparison for the stock and benchmark. Define the common reference close and each endpoint, including before-open/after-close releases, market timezone, weekends and holidays; display all actual price dates. Use an eligible comparable benchmark and disclose price-only returns. Distinguish not-yet-mature horizons from missing data. An estimated Calendar date is not evidence that results were published. If timing or price coverage cannot support attribution to the event window, withhold the comparison and explain what is missing. Describe price movement after the event without claiming that earnings caused it, and do not invent beat/miss labels without verified consensus evidence.
+
+**Reuse and boundary:** extend the existing Research earnings ticket / Discover Calendar context and supported chart-history adapters after feasibility is documented. Keep this separate from PR-41's decision-date convention: a market reaction after publication and a saved-decision comparison answer different questions. Preserve the [original delivery-status entry](#delivery-and-active-work), existing estimated-date warnings and all currency/source boundaries.
+
+### Implementation verification and release boundaries
+
+- Each implementation PR must extend the owning deterministic fixtures for the specific failure or invariant above and run the affected checks in [TESTING.md](TESTING.md). Use the complete affected browser matrix for shared or responsive changes, including loading, partial, unavailable, retry, keyboard and focus states. Passing a synthetic fixture establishes that case, not live-provider coverage.
+- Presentation bundles must preserve their stated numeric outputs. Changes to ranking meaning need versioned scan comparability; financial calculations need per-input dates/units; saved-plan changes need legacy and rollback verification. Record any expanded API or persistence scope before implementation.
+- Keep the existing E4/E5 prospective-validation, Malaysia source-parity and corporate-action gates. Do not introduce providers, enrollment, background jobs or persisted user workflows through a wording/navigation PR. The scoped data and product gates above remain open until their evidence exists.
