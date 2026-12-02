@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { researchSnapshotFixture } from '../harness/research-read-fixture.mjs';
-import { annualHistoryFixture } from './v9-pr21-annual-fixture.mjs';
+import { researchReadFixture, researchSnapshotFixture } from '../harness/research-read-fixture.mjs';
+import { annualCashFlowFacts, annualHistoryFixture } from './v9-pr21-annual-fixture.mjs';
 
 const chart = { interval: '1d', points: Array.from({ length: 40 }, (_, index) => ({
     time: new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10),
@@ -29,6 +29,8 @@ function snapshotFor(symbol, market) {
 }
 
 export async function checkPeers({ page, base, records, output, width }) {
+    const { parseSecCompanyFacts } = researchReadFixture().load('src/lib/research/sec-edgar.ts');
+    const cashPeriods = currency => parseSecCompanyFacts(annualCashFlowFacts(currency), 'https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json');
     const extras = ['AA', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8'].map(symbol => ({ ...records[0], symbol, companyName: `Other fixture ${symbol}` }));
     const searches = [], symbolReads = [], chartReads = [];
     let mismatch = true;
@@ -59,6 +61,7 @@ export async function checkPeers({ page, base, records, output, width }) {
                 await firstPeerGate;
             }
             const snapshot = snapshotFor(symbol, market);
+            if (symbol === 'P5' || symbol === 'P4') snapshot.fundamentals = cashPeriods(symbol === 'P5' ? 'USD' : 'EUR');
             if (symbol === '1155' && mismatch) snapshot.market = 'US';
             return ok(snapshot);
         }
@@ -244,6 +247,28 @@ export async function checkPeers({ page, base, records, output, width }) {
     assert.match(secOnlyCells[1], /Incompatible currency/);
     assert.doesNotMatch(secOnlyCells[1], /\d/);
     assert.equal(await secOnlyRows.first().getByRole('link', { name: /SEC EDGAR/ }).getAttribute('href'), 'https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json');
+
+    await page.goto(`${base}/v9?view=research&ticker=P5&market=US&tab=financials`, { waitUntil: 'domcontentloaded' });
+    const cashTable = page.getByRole('table', { name: 'Profit and free cash flow' });
+    for (const [year, lines] of [
+        [2025, ['Unavailable', 'USD fiscal periods differ. Operating cash flow starts 2025-01-01. Capital spending starts 2025-02-01.']],
+        [2024, ['-25', 'Operating cash flow 0', 'Less capital spending 25']],
+        [2023, ['0', 'Operating cash flow 50', 'Less capital spending 50']],
+    ]) {
+        const row = cashTable.getByRole('row').filter({ hasText: `${year}-12-31` });
+        await row.getByRole('link', { name: 'SEC EDGAR source' }).waitFor();
+        assert.deepEqual((await row.getByRole('cell').last().innerText()).split(/\n+/), lines);
+    }
+    await assertFinancialFit(cashTable);
+    await captureFinancials(cashTable, 'sec-periods');
+
+    await page.goto(`${base}/v9?view=research&ticker=P4&market=US&tab=financials`, { waitUntil: 'domcontentloaded' });
+    const foreignCash = cashTable.getByRole('row').filter({ hasText: '2024-12-31' }).getByRole('cell').last();
+    await foreignCash.getByText('Incompatible currency').waitFor();
+    assert.deepEqual((await foreignCash.innerText()).split(/\n+/), [
+        'EUR -25', 'Operating cash flow 0', 'Less capital spending 25', 'Incompatible currency',
+    ]);
+    await assertFinancialFit(cashTable);
 
     await page.goto(`${base}/v9?view=research&ticker=P7&market=US&tab=financials`, { waitUntil: 'domcontentloaded' });
     const emptyFinancials = page.getByRole('region', { name: 'Profit and free cash flow' });

@@ -53,6 +53,15 @@ export type AnnualCurrencyMismatch = {
     readonly value: number | null;
     readonly currency: string;
     readonly sourceUrl?: string;
+    readonly cashFlowInputs?: AnnualCashFlowInputs;
+};
+
+// Both SEC inputs use the row's currency and reporting end. Different starts preclude a total.
+export type AnnualCashFlowInputs = {
+    readonly operatingStart: string;
+    readonly capitalStart: string;
+    readonly operatingCashFlow: number;
+    readonly capitalExpenditure: number;
 };
 
 export type ResearchFundamentalPeriod = {
@@ -71,6 +80,7 @@ export type ResearchFundamentalPeriod = {
     readonly operatingMarginPercent: number | null;
     readonly annualNetIncome: number | null;
     readonly freeCashFlow: number | null;
+    readonly cashFlowInputs?: AnnualCashFlowInputs;
     readonly debt: number | null;
     readonly cash: number | null;
     readonly shares: number | null;

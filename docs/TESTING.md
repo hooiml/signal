@@ -50,6 +50,13 @@ spending in different currencies must leave free cash flow unavailable. Run
 `node scripts/v9-pr7-qa.mjs peers` against the local production build with
 `SIGNAL_QA_URL` set. The Research harness also exercises the source adapters.
 
+For PR-28, the same `peers` scenario uses SEC Company Facts with two USD
+cash-flow inputs ending December 31 but starting a month apart. Check that
+Financials shows both starts and withholds the total. For matching annual
+spans, check operating cash flow and capital spending beside the negative
+and zero totals. The source regression also checks the latest filing for the
+matching span when a newer filing covers a different span.
+
 Run `node scripts/harness/research-backup-storage.mjs` to exercise owner writes and
 restore against disposable PostgreSQL. Set `SIGNAL_TEST_PG_BIN` to the PostgreSQL
 bin directory when its commands are outside PATH. The test uses the repository

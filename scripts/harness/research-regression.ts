@@ -3950,6 +3950,7 @@ const runSecCompanyFactsTests = () => {
     } } });
     assertEqual(mismatched.reportingPeriod, '2024-12-31', 'SEC summary period is the latest annual revenue period');
     assertEqual(mismatched.freeCashFlow, null, 'SEC FCF stays unavailable when latest-period capex is missing instead of borrowing an older year');
+    assertEqual(mismatched.history[0]?.cashFlowInputs, undefined, 'A missing input supplies no evidence of a fiscal-period mismatch');
     assertEqual(mismatched.grossMarginPercent, null, 'SEC gross margin stays unavailable when latest-period gross profit is missing');
     assertEqual(mismatched.history[1]?.freeCashFlow, 200, 'SEC history still computes FCF for the year whose inputs match');
     assertEqual(mismatched.annualNetIncome, 140, 'SEC summary uses the latest amended filing for the matching period');
@@ -3978,13 +3979,16 @@ const runSecCompanyFactsTests = () => {
     assertEqual(reportedCurrencies.annualNetIncome, 0, 'a reported USD zero takes precedence over a foreign-currency income value');
     assertEqual(reportedCurrencies.freeCashFlow, 0, 'a reported USD cash-flow zero takes precedence over a foreign-currency cash-flow value');
     assertEqual(reportedCurrencies.history[1]?.freeCashFlow, null, 'cash flow components in different currencies do not affect normalized history');
+    assertEqual(reportedCurrencies.history[1]?.cashFlowInputs, undefined, 'Cash flow components in different currencies do not form a USD input pair');
     assertEqual(JSON.stringify(reportedCurrencies.annualCurrencyMismatches), JSON.stringify([
         { reportingPeriod: '2026-12-31', field: 'annualNetIncome', currency: 'EUR', value: -80, sourceUrl },
-        { reportingPeriod: '2026-12-31', field: 'freeCashFlow', currency: 'EUR', value: -20, sourceUrl },
+        { reportingPeriod: '2026-12-31', field: 'freeCashFlow', currency: 'EUR', value: -20, sourceUrl,
+            cashFlowInputs: { operatingStart: '2026-01-01', capitalStart: '2026-01-01', operatingCashFlow: 10, capitalExpenditure: 30 } },
         { reportingPeriod: '2024-12-31', field: 'annualNetIncome', currency: 'EUR', value: 0, sourceUrl },
         { reportingPeriod: '2024-12-31', field: 'freeCashFlow', currency: 'EUR', value: null, sourceUrl },
         { reportingPeriod: '2024-12-31', field: 'freeCashFlow', currency: 'USD', value: null, sourceUrl },
-        { reportingPeriod: '2022-12-31', field: 'freeCashFlow', currency: 'EUR', value: 0, sourceUrl },
+        { reportingPeriod: '2022-12-31', field: 'freeCashFlow', currency: 'EUR', value: 0, sourceUrl,
+            cashFlowInputs: { operatingStart: '2022-01-01', capitalStart: '2022-01-01', operatingCashFlow: 70, capitalExpenditure: 70 } },
     ]), 'SEC keeps foreign-only fiscal ends and signed or zero amounts, records split cash-flow units without a value, and rejects different dates and nonannual facts');
 
     const boundedCurrencyHistory = parseSecCompanyFacts({ facts: { 'us-gaap': {

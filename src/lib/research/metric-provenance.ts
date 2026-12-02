@@ -3,6 +3,10 @@ import { isResearchCalendarDate } from './calendar-input';
 
 type Fundamentals = ResearchSnapshot['fundamentals'] | null | undefined;
 
+// SEC Company Facts can include partial-year comparisons in an FY filing.
+export const isAnnualFactDuration = (start: string | null, end: string): boolean =>
+    start !== null && (Date.parse(end) - Date.parse(start)) / 86_400_000 >= 300;
+
 export function annualReportingDates(fundamentals: Fundamentals): string[] {
     if (!fundamentals) return [];
     const observations = [...fundamentals.history, ...(fundamentals.annualCurrencyMismatches ?? [])];
