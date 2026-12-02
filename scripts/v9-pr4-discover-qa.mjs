@@ -450,7 +450,7 @@ async function runCheck(name, fn) {
     }
 }
 
-async function setupContext({ width, height = 900, theme, owner = false, seedGuest = true, seedDividends = true, blockPickerPresetWrite = false, corruptPickerPresets = false, dual = false, noScanBaseline = false, partialScan = false, unknownMembership = false, incompleteList = false, sparseHistory = false, partialEvidence = false, qualityCases = false, ownerSaveFailsOnce = false }) {
+async function setupContext({ width, height = 900, theme, owner = false, seedGuest = true, seedDividends = true, blockPickerPresetWrite = false, corruptPickerPresets = false, dual = false, noScanBaseline = false, partialScan = false, unknownMembership = false, incompleteList = false, sparseHistory = false, partialEvidence = false, qualityCases = false, screenCases = false, ownerSaveFailsOnce = false }) {
     const context = await browser.newContext({
         viewport: { width, height },
         colorScheme: theme,
@@ -511,6 +511,29 @@ async function setupContext({ width, height = 900, theme, owner = false, seedGue
         if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: owner ? (dual ? dualRecords : [aaplRecord, maybankRecord]) : [], archivedSymbols: [] } });
         if (url.pathname === '/api/research/discovery') {
             const fixture = structuredClone(discoveryFixture);
+            if (screenCases) {
+                for (const row of [...fixture.data.candidates, ...fixture.data.emergingCandidates]) {
+                    if (row.symbol === 'AAPL') Object.assign(row, {
+                        riskScore: 0, riskMissingChecks: [],
+                        valuation: { guardrail: 'attractive', priceEarnings: 17, priceSales: 20, freeCashFlowYieldPercent: -2 },
+                    });
+                    if (row.symbol === 'LLY') Object.assign(row, {
+                        risk: 'moderate', riskScore: 20, volumeSpikeRatio: 5, flags: ['Abnormal volume spike'],
+                        riskMissingChecks: ['maxDailyMovePercent'],
+                        valuation: { guardrail: 'expensive', priceEarnings: null, priceSales: 2, freeCashFlowYieldPercent: null },
+                    });
+                    if (row.symbol === 'NVDA') Object.assign(row, {
+                        risk: 'low', riskScore: 0,
+                        riskMissingChecks: ['averageDollarVolume', 'maxDailyMovePercent', 'volumeSpikeRatio', 'distanceFromMa50Percent', 'annualizedVolatilityPercent'],
+                        valuation: { guardrail: 'unavailable', priceEarnings: null, priceSales: null, freeCashFlowYieldPercent: null },
+                    });
+                    if (row.symbol === 'CAT') Object.assign(row, {
+                        trendScore: 0, qualityScore: 90, discoveryScore: 31, riskMissingChecks: [],
+                        riskScore: 35, volumeSpikeRatio: 5, distanceFromMa50Percent: 27, flags: ['Abnormal volume spike', 'Far above 50-day average'],
+                        valuation: { guardrail: 'extreme', priceEarnings: 55, priceSales: 20, freeCashFlowYieldPercent: 1 },
+                    });
+                }
+            }
             if (qualityCases) {
                 const keys = ['revenueGrowthPercent', 'grossMarginPercent', 'operatingMarginPercent', 'freeCashFlow', 'debt', 'cash', 'shareChangePercent'];
                 const cases = [
@@ -652,6 +675,8 @@ async function assertDiscoverLayout(page, listId, label) {
         for (const row of rows) {
             const button = row.querySelector('button');
             const score = button.querySelector('[class*="_score_"]');
+            const riskLabel = button.querySelector('[data-risk] small');
+            if (!riskLabel || riskLabel.scrollWidth > riskLabel.clientWidth + 1) problems.push('technical screen label is clipped');
             const metric = score?.querySelector('small');
             if (!score || !metric || !metric.textContent.includes('Trend') || !metric.textContent.includes('Quality')) {
                 problems.push('missing score metrics');
@@ -801,7 +826,7 @@ try {
             assert.deepEqual(JSON.parse(writes[1].body), JSON.parse(writes[0].body));
             await page.getByRole('dialog').getByRole('button', { name: 'Return to scan' }).click();
             const filters = page.getByTestId('discover-filter-bar');
-            await filters.getByRole('button', { name: 'Low risk only' }).click();
+            await filters.getByRole('button', { name: 'No technical flags' }).click();
             await filters.getByRole('button', { name: 'Hide saved' }).click();
             assert.equal(await page.getByRole('button', { name: 'Compare candidates' }).getAttribute('aria-disabled'), 'true');
         } finally { await ctx.context.close(); }
@@ -873,7 +898,7 @@ try {
             assert.equal(await row('LLY').count(), 0);
             assert.equal(await row('OLD').count(), 0);
             await row('AAPL').waitFor();
-            await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'Low risk only' }).click();
+            await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'No technical flags' }).click();
             assert.equal(await row('AAPL').count(), 0);
             await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'Reset' }).click();
             await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'Hide saved' }).click();
@@ -956,11 +981,11 @@ try {
         await list.locator('li[data-group]').nth(2).getByTestId('discover-rank-delta').filter({ hasText: '1W rank ▼ -2' }).waitFor();
         assert.equal(await list.locator('li[data-group]').nth(2).getByTestId('discover-rank-delta').filter({ hasText: 'New' }).count(), 0);
 
-        // Filters: Sector, Low risk only, Hide saved
+        // Filters: Sector, technical flags, Hide saved
         const filterBar = page.getByTestId('discover-filter-bar');
         await filterBar.getByLabel('Filter by sector').selectOption('Technology');
         assert.equal(await list.locator('li[data-group]').count(), 2); // AAPL + NVDA
-        await filterBar.getByRole('button', { name: 'Low risk only' }).click();
+        await filterBar.getByRole('button', { name: 'No technical flags' }).click();
         assert.equal(await list.locator('li[data-group]').count(), 1); // AAPL
         await filterBar.getByRole('button', { name: 'Hide saved' }).click();
         await page.getByText('No candidates match the active filters.').waitFor();
@@ -968,7 +993,7 @@ try {
         assert.equal(await list.locator('li[data-group]').count(), 4);
 
         // Quick-Peek Drawer on LLY + Save to watchlist + Escape close preserves filter
-        await filterBar.getByRole('button', { name: 'Low risk only' }).click();
+        await filterBar.getByRole('button', { name: 'No technical flags' }).click();
         await page.getByTestId('discover-peek-LLY').click();
         const drawer = page.getByTestId('discover-quick-peek-drawer');
         await drawer.waitFor();
@@ -983,7 +1008,7 @@ try {
         await drawer.waitFor({ state: 'detached' });
 
         // Filter still active after closing drawer and LLY now shows Saved badge
-        assert.equal(await filterBar.getByRole('button', { name: 'Low risk only' }).getAttribute('aria-pressed'), 'true');
+        assert.equal(await filterBar.getByRole('button', { name: 'No technical flags' }).getAttribute('aria-pressed'), 'true');
         assert.equal(await list.locator('li[data-group]').nth(1).getByTestId('discover-saved-badge').innerText(), 'Saved');
 
         // Open full research from Quick-Peek
@@ -1004,7 +1029,7 @@ try {
         assert.equal(await early.locator('li[data-stage]').count(), 2);
         await early.locator('li[data-stage]').first().getByTestId('discover-rank-delta').filter({ hasText: 'New' }).waitFor();
         await early.locator('li[data-stage]').nth(1).getByTestId('discover-rank-delta').filter({ hasText: '1W rank ▼ -2' }).waitFor();
-        await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'Low risk only' }).click();
+        await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'No technical flags' }).click();
         assert.equal(await early.locator('li[data-stage]').count(), 1);
         assert.equal(await early.locator('li[data-stage]').first().getByTestId('discover-saved-badge').innerText(), 'Saved');
         await page.getByTestId('discover-peek-LLY').click();
@@ -1207,6 +1232,55 @@ try {
     await intermediate.context.close();
 
     }
+    // PR-35: the same evidence is legible in the list, drawer and comparison.
+    for (const [width, theme] of [[1280, 'light'], [1280, 'dark'], [768, 'light'], [768, 'dark'], [375, 'light'], [375, 'dark']]) {
+        const ctx = await setupContext({ width, theme, screenCases: true });
+        await runCheck(`PR-35 screen evidence at ${width}px ${theme}`, async () => {
+            const { page } = ctx;
+            await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+            const list = page.getByTestId('research-trending');
+            const aapl = list.getByTestId('discover-peek-AAPL').locator('xpath=ancestor::li[1]');
+            assert.match(await aapl.innerText(), /Valuation screen match.*Mixed evidence/i);
+            assert.match(await aapl.innerText(), /No flags/i);
+            await list.getByTestId('discover-peek-AAPL').click();
+            let drawer = page.getByTestId('discover-quick-peek-drawer');
+            const valuation = drawer.getByRole('region', { name: 'Valuation context' });
+            assert.match(await valuation.innerText(), /Mixed evidence/i);
+            assert.match(await valuation.innerText(), /P\/E\s*·\s*17×\s*·\s*Matches/i);
+            assert.match(await valuation.innerText(), /P\/S\s*·\s*20×\s*·\s*Conflicts/i);
+            assert.match(await valuation.innerText(), /FCF yield\s*·\s*-2%\s*·\s*Conflicts/i);
+            assert.match(await valuation.innerText(), /sector.*growth/i);
+            const risk = drawer.getByRole('region', { name: 'Technical risk screen' });
+            assert.match(await risk.innerText(), /No flags/i);
+            for (const label of ['20-day average volume × latest price', 'Largest one-day move over 60 sessions', '20-day peak volume vs. average', 'Price vs. 50-day average', 'Annualized volatility over 60 sessions']) {
+                assert.match(await risk.innerText(), new RegExp(label, 'i'));
+            }
+            await assertNoOverflow(page, `screen-peek-${width}-${theme}`);
+            await page.keyboard.press('Escape');
+            await list.getByTestId('discover-peek-LLY').click();
+            drawer = page.getByTestId('discover-quick-peek-drawer');
+            assert.match(await drawer.getByRole('region', { name: 'Technical risk screen' }).innerText(), /1 flag · Partial evidence.*Evidence unavailable/is);
+            assert.match(await drawer.getByRole('region', { name: 'Valuation context' }).innerText(), /Partial evidence.*P\/S.*2/is);
+            await page.keyboard.press('Escape');
+            await list.getByTestId('discover-peek-CAT').click();
+            assert.match(await drawer.getByRole('region', { name: 'Score and quality breakdown' }).innerText(), /Total just under 31\.5 → 31 rounded/);
+            assert.match(await drawer.getByRole('region', { name: 'Technical risk screen' }).innerText(), /2 flags/);
+            assert.match(await drawer.getByRole('region', { name: 'Valuation context' }).innerText(), /No valuation screen match/);
+            await page.keyboard.press('Escape');
+            await page.getByRole('button', { name: 'Compare candidates' }).click();
+            const dialog = page.getByRole('dialog');
+            const table = dialog.getByRole('table', { name: 'Candidate comparison' });
+            assert.match(await table.getByRole('row', { name: /^Technical risk screen/ }).innerText(), /No flags.*Partial evidence/is);
+            assert.match(await table.getByRole('row', { name: /^Valuation screen/ }).innerText(), /Mixed evidence.*Partial evidence/is);
+            await dialog.getByLabel('Second candidate').selectOption('NVDA');
+            assert.match(await table.getByRole('row', { name: /^Technical risk screen/ }).getByRole('cell').nth(1).innerText(), /^Evidence unavailable/i);
+            assert.match(await table.getByRole('row', { name: /^Valuation screen/ }).getByRole('cell').nth(1).innerText(), /^Valuation evidence unavailable/i);
+            await assertNoOverflow(page, `screens-comparison-${width}-${theme}`);
+            await dialog.getByRole('button', { name: 'Return to scan' }).click();
+        });
+        await ctx.context.close();
+    }
+
     // PR-32: each coverage state remains distinguishable on every Discover surface.
     for (const width of [1280, 768, 375]) {
         const ctx = await setupContext({ width, theme: 'light', qualityCases: true });
@@ -1232,7 +1306,10 @@ try {
                     const drawer = page.getByTestId('discover-quick-peek-drawer');
                     await drawer.waitFor();
                     assert.match(await drawer.innerText(), new RegExp(category, 'i'));
-                    assert.match(await drawer.innerText(), new RegExp(`Quality score\\s*${score ?? 'Unavailable'}`, 'i'));
+                    const breakdown = drawer.getByRole('region', { name: 'Score and quality breakdown' });
+                    assert.match(await breakdown.innerText(), /Trend 80 × 65% = 52 pts/);
+                    assert.match(await breakdown.innerText(), score === null ? /Quality unavailable/ : new RegExp(`Quality ${score} × 35% =`));
+                    assert.match(await breakdown.innerText(), new RegExp(`→ ${total} rounded`));
                     await drawer.getByText(`${count}/7 checks available`, { exact: true }).click();
                     const details = drawer.locator('details').filter({ hasText: `${count}/7 checks available` });
                     assert.match(await details.innerText(), count === 0 ? /revenueGrowthPercent unavailable in fixture/ : /2025-12-31/);
@@ -1291,10 +1368,10 @@ try {
             await assertDiscoverLayout(page, 'research-trending', `trending-${width}-${theme}`);
             await page.getByRole('button', { name: 'Compare candidates' }).click();
             await page.getByRole('dialog').waitFor();
-            await assertComparisonScores(page, ['90\nTrend 59.15 pts\nQuality 30.45 pts', '87\nTrend 55.9 pts\nQuality 30.8 pts']);
+            await assertComparisonScores(page, ['90\nTrend 91 × 65% = 59.15 pts\nQuality 87 × 35% = 30.45 pts\nTotal 89.6 → 90 rounded', '87\nTrend 86 × 65% = 55.9 pts\nQuality 88 × 35% = 30.8 pts\nTotal 86.7 → 87 rounded']);
             await page.getByLabel('First candidate').selectOption('NVDA');
             await page.getByLabel('Second candidate').selectOption('CAT');
-            await assertComparisonScores(page, ['52\nTrend 52 pts\nQuality unavailable', '52\nTrend 52 pts\nQuality 0 pts']);
+            await assertComparisonScores(page, ['52\nTrend 80 × 65% = 52 pts\nQuality unavailable\nTotal 52 → 52 rounded', '52\nTrend 80 × 65% = 52 pts\nQuality 0 × 35% = 0 pts\nTotal 52 → 52 rounded']);
             await assertNoOverflow(page, `comparison-${width}-${theme}`);
             await page.screenshot({ path: `${output}/comparison-${width}-${theme}.png` });
             await page.getByRole('dialog').getByRole('button', { name: 'Return to scan' }).click();
@@ -1307,7 +1384,7 @@ try {
             await assertDiscoverLayout(page, 'research-early-trends', `early-${width}-${theme}`);
             await page.getByRole('button', { name: 'Compare candidates' }).click();
             await page.getByRole('dialog').waitFor();
-            await assertComparisonScores(page, ['87\nTrend 55.9 pts\nQuality 30.8 pts', '52\nTrend 52 pts\nQuality unavailable']);
+            await assertComparisonScores(page, ['87\nTrend 86 × 65% = 55.9 pts\nQuality 88 × 35% = 30.8 pts\nTotal 86.7 → 87 rounded', '52\nTrend 80 × 65% = 52 pts\nQuality unavailable\nTotal 52 → 52 rounded']);
             await assertNoOverflow(page, `early-comparison-${width}-${theme}`);
             await page.screenshot({ path: `${output}/early-comparison-${width}-${theme}.png` });
             await page.getByRole('dialog').getByRole('button', { name: 'Return to scan' }).click();
@@ -1316,6 +1393,11 @@ try {
             await page.getByRole('tab', { name: 'Trending', exact: true }).click();
 
             await page.getByTestId('discover-peek-AAPL').click();
+            const scoreBreakdown = page.getByTestId('discover-quick-peek-drawer').getByRole('region', { name: 'Score and quality breakdown' });
+            const scoreText = await scoreBreakdown.innerText();
+            assert.match(scoreText, /Trend 91 × 65% = 59\.15 pts/);
+            assert.match(scoreText, /Quality 87 × 35% = 30\.45 pts/);
+            assert.match(scoreText, /Total 89\.6 → 90 rounded/);
             await page.getByTestId('discover-quick-peek-drawer').getByText(
                 'SEC outstanding shares reported 2026-02-01 · dei:EntityCommonStockSharesOutstanding', { exact: true },
             ).waitFor();

@@ -16,7 +16,7 @@ import { anchoredVwap, relativeStrengthSeries, volumeProfile } from '../../src/l
 import { parseYahooResearchChart, toYahooSymbol } from '../../src/lib/research/yahoo-research';
 import { calculateValuation } from '../../src/lib/research/valuation';
 import { cashDebtDisplay } from '../../src/lib/research/financial-display';
-import { discoveryScoreBreakdown, scoreDiscoveryCandidate } from '../../src/lib/research/discovery-score';
+import { discoveryScoreBreakdown, discoveryTechnicalRiskEvidence, scoreDiscoveryCandidate } from '../../src/lib/research/discovery-score';
 import { evaluateResearchAlerts, parseBuyZone } from '../../src/lib/research/alerts';
 import { buildResearchAlertRequest } from '../../src/lib/research/alert-request';
 import { buildResearchCalendarRequest } from '../../src/lib/research/calendar-request';
@@ -42,7 +42,7 @@ import {
     selectPickerCandidates,
 } from '../../src/lib/research/picker';
 import { sectorRelativeStrength } from '../../src/lib/research/discovery-sectors';
-import { classifyEarlyTrend, classifyValuation } from '../../src/lib/research/discovery-opportunity';
+import { classifyEarlyTrend, classifyValuation, discoveryValuationEvidence } from '../../src/lib/research/discovery-opportunity';
 import { describeContender, rankDiscoveryTiers } from '../../src/lib/research/discovery-ranking';
 import { filterDiscoveryCandidates } from '../../src/lib/research/discovery-filters';
 import { parseNasdaqInstitutionalHoldings } from '../../src/lib/research/institutional-ownership';
@@ -3320,6 +3320,10 @@ const runDiscoveryTests = () => {
     assertEqual(combined.trendPoints.toFixed(2), '59.15', 'weighted trend points');
     assertEqual(combined.qualityPoints?.toFixed(2), '30.45', 'weighted quality points');
     assertEqual(combined.total, 90, 'round the combined points once');
+    assertEqual(discoveryScoreBreakdown(0, 1).total, 0, 'combined contribution below half rounds down');
+    assertEqual(discoveryScoreBreakdown(1, 0).total, 1, 'combined contribution above half rounds up');
+    assertEqual(discoveryScoreBreakdown(1, 1).total, 1, 'fractional contributions are added before rounding');
+    assertEqual(discoveryScoreBreakdown(0, 90).total, 31, 'binary value just below half preserves the recorded rounding outcome');
     for (const quality of [null, 0]) {
         const score = discoveryScoreBreakdown(80, quality);
         assertEqual(score.trendPoints, 52, 'trend keeps its weight');
@@ -3335,6 +3339,30 @@ const runDiscoveryTests = () => {
     });
     assertEqual(strong.risk, 'low', 'liquid sustained trend has low manipulation-pattern risk');
     assertEqual(strong.trendScore >= 75, true, 'sustained momentum earns a strong trend score');
+
+    const riskBoundary = {
+        symbol: 'BOUNDARY', name: 'Boundary', price: 100, momentum3MonthPercent: 10,
+        momentum6MonthPercent: 20, distanceFromMa50Percent: 25, averageDollarVolume: 20_000_000,
+        volumeSpikeRatio: 4, maxDailyMovePercent: 18, annualizedVolatilityPercent: 70,
+        aboveMa50: true, aboveMa200: true,
+    };
+    assertEqual(scoreDiscoveryCandidate(riskBoundary).flags.length, 0, 'threshold equality produces no technical flags');
+    assertEqual(discoveryTechnicalRiskEvidence({ ...riskBoundary, riskMissingChecks: [] }).summary, 'No flags', 'complete clear checks report no technical flags');
+    assertEqual(discoveryTechnicalRiskEvidence({ ...riskBoundary, riskMissingChecks: ['maxDailyMovePercent'] }).checks.find(check => check.key === 'maxDailyMovePercent')?.status, 'missing', 'missing technical evidence is not reported as clear');
+    assertEqual(discoveryTechnicalRiskEvidence({ ...riskBoundary, averageDollarVolume: 0, riskMissingChecks: [] }).checks.find(check => check.key === 'averageDollarVolume')?.status, 'flagged', 'measured zero liquidity remains a flag');
+    assertEqual(discoveryTechnicalRiskEvidence({ ...riskBoundary, averageDollarVolume: 0 }).checks.find(check => check.key === 'averageDollarVolume')?.status, 'missing', 'legacy zero liquidity without coverage is disclosed as missing');
+    assertEqual(discoveryTechnicalRiskEvidence({ ...riskBoundary, maxDailyMovePercent: 19, riskMissingChecks: [] }).summary, '1 flag', 'one breached technical threshold reports one flag');
+    assertEqual(discoveryTechnicalRiskEvidence({ ...riskBoundary, maxDailyMovePercent: 19, annualizedVolatilityPercent: 71, riskMissingChecks: [] }).summary, '2 flags', 'multiple breached technical thresholds report their count');
+    assertEqual(discoveryTechnicalRiskEvidence({ ...riskBoundary, riskMissingChecks: ['averageDollarVolume', 'maxDailyMovePercent', 'volumeSpikeRatio', 'distanceFromMa50Percent', 'annualizedVolatilityPercent'] }).summary, 'Evidence unavailable', 'all missing technical checks report unavailable evidence');
+    for (const [input, flag] of [
+        [{ averageDollarVolume: 19_999_999 }, 'Low dollar liquidity'],
+        [{ maxDailyMovePercent: 18.01 }, 'Extreme one-day move'],
+        [{ volumeSpikeRatio: 4.01 }, 'Abnormal volume spike'],
+        [{ distanceFromMa50Percent: 25.01 }, 'Far above 50-day average'],
+        [{ annualizedVolatilityPercent: 70.01 }, 'Very high volatility'],
+    ] as const) {
+        assertEqual(scoreDiscoveryCandidate({ ...riskBoundary, ...input }).flags.join(','), flag, `${flag} triggers only beyond its threshold`);
+    }
 
     const spike = scoreDiscoveryCandidate({
         symbol: 'SPIKE', name: 'Spike', price: 8, momentum3MonthPercent: 120,
@@ -4170,6 +4198,19 @@ const runDiscoveryOpportunityTests = () => {
         momentum6MonthPercent: 70, distanceFromMa50Percent: 18, risk: 'moderate',
     }), 'extended', 'large move far above MA50 is already extended');
     assertEqual(classifyValuation({ priceEarnings: 17, priceSales: 3, freeCashFlowYieldPercent: 5.2 }), 'attractive', 'cash-generative low multiple is attractive');
+    assertEqual(classifyValuation({ priceEarnings: 17, priceSales: 20, freeCashFlowYieldPercent: -1 }), 'attractive', 'matching P/E preserves the existing OR rule despite conflicting metrics');
+    assertEqual(classifyValuation({ priceEarnings: null, priceSales: 2, freeCashFlowYieldPercent: null }), 'expensive', 'P/S alone retains the existing guardrail classification');
+    const mixed = discoveryValuationEvidence({ priceEarnings: 17, priceSales: 20, freeCashFlowYieldPercent: -2 });
+    assertEqual(mixed.summary, 'Valuation screen match · Mixed evidence', 'conflicting available valuation metrics are disclosed');
+    assertEqual(mixed.metrics.map(metric => metric.status).join(','), 'matched,conflicting,conflicting', 'matched and conflicting metrics retain individual statuses');
+    assertEqual(mixed.matchedRules.join(','), '0 < P/E ≤ 18×', 'valuation evidence identifies the matching rule');
+    const salesOnly = discoveryValuationEvidence({ priceEarnings: null, priceSales: 2, freeCashFlowYieldPercent: null });
+    assertEqual(salesOnly.summary, 'Valuation screen match · Partial evidence', 'P/S-only evidence is identified as partial');
+    assertEqual(salesOnly.matchedRules.join(','), 'P/S ≤ 15×', 'P/S-only match names its actual threshold');
+    assertEqual(discoveryValuationEvidence({ priceEarnings: 18, priceSales: 15, freeCashFlowYieldPercent: 5 }).matchedRules.includes('0 < P/E ≤ 18×'), true, 'P/E equality matches its threshold');
+    assertEqual(discoveryValuationEvidence({ priceEarnings: 51, priceSales: 16, freeCashFlowYieldPercent: 2 }).summary, 'No valuation screen match', 'available values outside every threshold report no match');
+    assertEqual(discoveryValuationEvidence({ priceEarnings: 51, priceSales: 16, freeCashFlowYieldPercent: 2 }).metrics.map(metric => metric.status).join(','), 'not-matched,not-matched,not-matched', 'each available value outside all screens is identified as not matched');
+    assertEqual(discoveryValuationEvidence({ priceEarnings: null, priceSales: null, freeCashFlowYieldPercent: null }).summary, 'Valuation evidence unavailable', 'absent valuation evidence is not described as a screen failure');
     assertEqual(classifyValuation({ priceEarnings: 62, priceSales: 22, freeCashFlowYieldPercent: 0.8 }), 'extreme', 'high multiples and low cash yield trigger an extreme guardrail');
     assertEqual(classifyValuation({ priceEarnings: null, priceSales: null, freeCashFlowYieldPercent: null }), 'unavailable', 'missing valuation stays unavailable');
 };

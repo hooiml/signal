@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useContext, useMemo, useState } from 'react';
+import { useCallback, useContext, useId, useMemo, useState } from 'react';
 import { V9DiscoverQuickPeekDrawer } from '@/components/v9/V9DiscoverQuickPeekDrawer';
 import { QualityCoverage } from '@/components/v9/DiscoveryQualityCoverage';
 import { DiscoveryCandidateComparison } from '@/components/v9/DiscoveryCandidateComparison';
-import { hasDiscoveryTrend, signedPercent } from '@/components/v9/discovery-evidence-text';
+import { hasDiscoveryTrend, signedPercent, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
+import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import {
     defaultDiscoveryFilterState,
@@ -47,6 +48,7 @@ export function ResearchTrendingV8({
     onSaveToWatchlist?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }>;
 }) {
     const isV9 = Boolean(useContext(V9Navigation));
+    const listId = useId();
     const [showContenders, setShowContenders] = useState(false);
     const [filters, setFilters] = useState<DiscoveryFilterState>(defaultDiscoveryFilterState);
     const [peek, setPeek] = useState<{ row: Row; history: readonly DiscoveryRankHistoryEntry[] } | null>(null);
@@ -102,7 +104,7 @@ export function ResearchTrendingV8({
         <p className={styles.meta}>{data.scannedCount} of {data.universeSize} stocks scanned · {retrievedAt(data.generatedAt)}</p>
         <details className={styles.method}>
             <summary>How this list is built</summary>
-            <p>Ranked by sustained 3- and 6-month momentum and SEC-confirmed business quality. A research shortlist, not a buy recommendation or a forecast. High-risk and fundamentally unsupported names are excluded. Holder filings are delayed quarterly 13F disclosures, not evidence of current buying.</p>
+            <p>Ranked by sustained 3- and 6-month momentum and SEC-confirmed business quality. A research shortlist, not a buy recommendation or a forecast. Stocks with a high technical risk score or a fundamentally unsupported classification are excluded. Holder filings are delayed quarterly 13F disclosures, not evidence of current buying.</p>
         </details>
         {isV9 && (
             <div className={styles.filterBar} data-testid="discover-filter-bar" role="group" aria-label="Filter trending candidates">
@@ -123,7 +125,7 @@ export function ResearchTrendingV8({
                     aria-pressed={filters.lowRiskOnly}
                     onClick={() => setFilters(current => ({ ...current, lowRiskOnly: !current.lowRiskOnly }))}
                 >
-                    Low risk only
+                    No technical flags
                 </button>
                 <button
                     type="button"
@@ -159,16 +161,22 @@ export function ResearchTrendingV8({
             {filteredPool.map(({ row, rank, group }) => {
                 const isSaved = savedSet.has(row.symbol.trim().toUpperCase());
                 const badges = isV9 ? formatDiscoveryBadges(row) : [];
+                const riskSummary = discoveryTechnicalRiskEvidence(row).summary;
+                const valuationSummary = isV9 ? valuationScreenText(row.valuation) : '';
+                const description = [...badges.map(badge => badge.label), `Technical screen · ${riskSummary}`, valuationSummary].filter(Boolean).join('. ');
+                const descriptionId = `${listId}-${rank}`;
                 const rowButton = (
-                    <button type="button" onClick={() => onSelect(row.symbol)} aria-label={`Read ${row.symbol}, ${row.name}, rank ${rank}`} aria-description={badges.length > 0 ? badges.map(({ label }) => label).join(', ') : undefined}>
+                    <button type="button" onClick={() => onSelect(row.symbol)} aria-label={`Read ${row.symbol}, ${row.name}, rank ${rank}`} aria-describedby={descriptionId}>
                         <span className={styles.rank}>{rank}</span>
                         <span className={styles.name}>
+                            <span id={descriptionId} hidden>{description}</span>
                             <span className={styles.titleLine}>
                                 <b>{row.symbol}</b>
                                 {isV9 && isSaved && <span className={styles.savedBadge} data-testid="discover-saved-badge">Saved</span>}
                                 {badges.map(({ label, tone, title }) => <span key={title} className={styles.deltaBadge} data-tone={tone} data-testid="discover-rank-delta" title={title}>{label}</span>)}
                             </span>
                             <small>{row.name} · ${row.price.toFixed(2)}</small>
+                            {isV9 && <small className={styles.screenSummary}>{valuationSummary}</small>}
                         </span>
                         <span className={styles.score}>
                             <b>{row.discoveryScore}</b>
@@ -177,7 +185,9 @@ export function ResearchTrendingV8({
                         </span>
                         <span className={styles.move} data-direction={direction(row.momentum3MonthPercent)}><small>3M </small>{isV9 && !hasDiscoveryTrend(row.momentum3MonthPercent, row.momentum3MonthAvailable) ? <span aria-label="3M trend unavailable" title="Trend unavailable">—</span> : signedPercent(row.momentum3MonthPercent)}</span>
                         <span className={styles.move} data-direction={direction(row.momentum6MonthPercent)}><small>6M </small>{isV9 && !hasDiscoveryTrend(row.momentum6MonthPercent, row.momentum6MonthAvailable) ? <span aria-label="6M trend unavailable" title="Trend unavailable">—</span> : signedPercent(row.momentum6MonthPercent)}</span>
-                        <span className={styles.risk} data-risk={row.risk}>{row.risk} risk</span>
+                        <span className={styles.risk} data-risk={row.risk}>
+                            <small>Technical screen</small>{riskSummary}
+                        </span>
                         <span className={styles.category}>{row.category}<small>{'contenderReason' in row ? `Contender · ${row.contenderReason}` : row.catalyst ? `Earnings ${row.catalyst.date}` : ''}</small><small className={styles.holders} data-activity={row.ownership?.activity ?? 'unavailable'} title={row.ownership?.reportPeriod ? `Latest listed holder report ${row.ownership.reportPeriod}` : undefined}>{holderLabel(row.ownership)}</small></span>
                     </button>
                 );

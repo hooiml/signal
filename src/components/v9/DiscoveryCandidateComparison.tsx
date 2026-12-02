@@ -3,7 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { retrievedAt } from '@/components/v8/research-v8-connected-data';
 import { discoveryCandidateRankHistory, type DiscoveryFilterState } from '@/lib/research/discover-v9';
-import { discoveryScoreBreakdown, discoveryScoreWeights } from '@/lib/research/discovery-score';
+import { ScoreContributions, TechnicalRiskEvidence, ValuationEvidence, valuationScreenScope } from './DiscoveryCandidateEvidence';
 import type { DiscoveryRankedList, DiscoveryRankHistoryEntry, DiscoveryResponse, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { DiscoveryRankHistory } from './DiscoveryRankHistory';
 import { QualityCoverage } from './DiscoveryQualityCoverage';
@@ -13,8 +13,6 @@ import styles from './discovery-comparison.module.css';
 type Candidate = QualityDiscoveryResult & { rank: number };
 type Option = Candidate & { history: readonly DiscoveryRankHistoryEntry[] };
 type SaveCandidate = (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }>;
-
-const points = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 
 function CompareDialog({ options, generatedAt, list, savedSymbols, onSave, onClose }: {
     options: readonly Option[];
@@ -86,13 +84,7 @@ function CompareDialog({ options, generatedAt, list, savedSymbols, onSave, onClo
                 <th key={row.symbol} scope="col">{row.symbol}<small>{row.name}</small></th>)}</tr></thead>
             <tbody>
                 {evidence('Scan rank', row => `#${row.rank}`)}
-                {evidence(<>Discovery score<small>{discoveryScoreWeights.trend * 100}% trend + {discoveryScoreWeights.quality * 100}% quality, rounded</small></>, row => {
-                    const { trendPoints, qualityPoints } = discoveryScoreBreakdown(row.trendScore, row.qualityScore);
-                    return <>{row.discoveryScore}
-                        <small>Trend {points.format(trendPoints)} pts</small>
-                        <small>{qualityPoints === null ? 'Quality unavailable' : `Quality ${points.format(qualityPoints)} pts`}</small>
-                    </>;
-                })}
+                {evidence('Discovery score', row => <>{row.discoveryScore}<ScoreContributions row={row} /></>)}
                 {evidence('3M trend', row => discoveryTrendText(row.momentum3MonthPercent, row.momentum3MonthAvailable))}
                 {evidence('6M trend', row => discoveryTrendText(row.momentum6MonthPercent, row.momentum6MonthAvailable))}
                 {evidence('Trend score', row => <>{row.trendScore}<small>{row.reasons.join(' · ') || 'No trend explanation supplied.'}</small></>)}
@@ -100,7 +92,8 @@ function CompareDialog({ options, generatedAt, list, savedSymbols, onSave, onClo
                     {row.qualityReasons.length > 0 && <small>{row.qualityReasons.join(' · ')}</small>}
                     <QualityCoverage coverage={row.qualityCoverage} />
                 </>)}
-                {evidence('Risk', row => row.risk)}
+                {evidence('Technical risk screen', row => <TechnicalRiskEvidence row={row} />)}
+                {evidence(<>Valuation screen<small>{valuationScreenScope}</small></>, row => <ValuationEvidence valuation={row.valuation} />)}
                 {evidence('Catalyst', ({ catalyst }) => catalyst
                     ? <>Earnings · {catalyst.date}<small>{earningsTimingText(catalyst.timing)} · Unconfirmed · {catalyst.source}</small></>
                     : 'No upcoming earnings date supplied.')}

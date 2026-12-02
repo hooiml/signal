@@ -4,6 +4,7 @@ import { useEffect, useId, useRef } from 'react';
 import { formatDiscoveryBadges } from '@/lib/research/discover-v9';
 import type { DiscoveryContender, DiscoveryRankHistoryEntry, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { DiscoveryRankHistory } from './DiscoveryRankHistory';
+import { ScoreContributions, TechnicalRiskEvidence, ValuationEvidence, valuationScreenScope } from './DiscoveryCandidateEvidence';
 import { QualityCoverage } from './DiscoveryQualityCoverage';
 import { discoveryTrendText, earningsTimingText, hasDiscoveryTrend, signedPercent } from './discovery-evidence-text';
 import styles from './v9-workspace.module.css';
@@ -52,12 +53,6 @@ export function V9DiscoverQuickPeekDrawer({
     if (!row) return null;
 
     const badges = formatDiscoveryBadges(row);
-    const valuationMetrics = [
-        { label: 'Guardrail', value: row.valuation.guardrail },
-        { label: 'P/E Ratio', value: row.valuation.priceEarnings === null ? 'Unavailable' : `${row.valuation.priceEarnings.toFixed(1)}×` },
-        { label: 'P/S Ratio', value: row.valuation.priceSales === null ? 'Unavailable' : `${row.valuation.priceSales.toFixed(1)}×` },
-        { label: 'FCF Yield', value: row.valuation.freeCashFlowYieldPercent === null ? 'Unavailable' : `${row.valuation.freeCashFlowYieldPercent.toFixed(1)}%` },
-    ];
 
     return (
         <dialog
@@ -115,23 +110,9 @@ export function V9DiscoverQuickPeekDrawer({
 
                     <section className={styles.quickPeekSection} aria-label="Score and quality breakdown">
                         <h3>Score &amp; Quality Breakdown</h3>
-                        <div className={styles.quickPeekStatGrid}>
-                            <div>
-                                <small>Discovery score</small>
-                                <strong>{row.discoveryScore}</strong>
-                            </div>
-                            <div>
-                                <small>Trend score</small>
-                                <strong>{row.trendScore}</strong>
-                            </div>
-                            <div>
-                                <small>Quality score</small>
-                                <strong>{row.qualityScore ?? 'Unavailable'}</strong>
-                            </div>
-                            <div>
-                                <small>Risk profile</small>
-                                <strong style={{ textTransform: 'capitalize' }}>{row.risk} ({row.riskScore})</strong>
-                            </div>
+                        <div className={styles.quickPeekEvidence}>
+                            <strong>Discovery score {row.discoveryScore}</strong>
+                            <ScoreContributions row={row} />
                         </div>
                         <QualityCoverage coverage={row.qualityCoverage} />
                         {row.qualityReasons.length > 0 && (
@@ -144,22 +125,18 @@ export function V9DiscoverQuickPeekDrawer({
                                 {row.reasons.slice(0, 3).map(reason => <li key={reason}>{reason}</li>)}
                             </ul>
                         )}
-                        {row.flags.length > 0 && (
-                            <p className={styles.quickPeekFlags}>Flags: {row.flags.join(' · ')}</p>
-                        )}
+                    </section>
+
+                    <section className={styles.quickPeekSection} aria-label="Technical risk screen">
+                        <h3>Technical risk screen</h3>
+                        <div className={styles.quickPeekEvidence}><TechnicalRiskEvidence row={row} /></div>
                     </section>
 
                     <section className={styles.quickPeekSection} aria-label="Valuation context">
-                        <h3>Valuation Guardrail</h3>
+                        <h3>Valuation screen</h3>
+                        <div className={styles.quickPeekEvidence}><ValuationEvidence valuation={row.valuation} /></div>
+                        <small>{valuationScreenScope}</small>
                         {row.valuation.secShare && <p>SEC outstanding shares reported {row.valuation.secShare.reportingDate} · {row.valuation.secShare.namespace}:{row.valuation.secShare.concept}</p>}
-                        <div className={styles.quickPeekStatGrid}>
-                            {valuationMetrics.map(item => (
-                                <div key={item.label}>
-                                    <small>{item.label}</small>
-                                    <strong style={{ textTransform: 'capitalize' }}>{item.value}</strong>
-                                </div>
-                            ))}
-                        </div>
                     </section>
 
                     <section className={styles.quickPeekSection} aria-label="Catalyst date">

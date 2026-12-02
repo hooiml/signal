@@ -42,7 +42,8 @@
 .move { white-space: nowrap; text-align: right; font-size: var(--text-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
 .move small { display: none; }
 .move[data-direction="down"] { color: var(--down); }
-.risk { font-size: var(--text-sm); text-transform: capitalize; }
+.risk { max-width: 9rem; font-size: var(--text-sm); }
+.list .name .screenSummary, .list .risk small { white-space: normal; }
 .risk[data-risk="low"] { color: var(--muted); }
 .risk[data-risk="moderate"] { color: var(--caution); }
 .risk[data-risk="high"] { color: var(--down); }

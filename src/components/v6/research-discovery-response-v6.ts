@@ -1,6 +1,6 @@
 import { parseDiscoveryRankCoverage, recentDiscoveryRankHistory } from '@/lib/research/discovery-history';
 import { isSecShareProvenance } from '@/lib/research/snapshot-input';
-import { discoveryQualityKeys, type DiscoveryQualityCoverage } from '@/lib/types/research-discovery';
+import { discoveryQualityKeys, discoveryTechnicalRiskKeys, type DiscoveryQualityCoverage } from '@/lib/types/research-discovery';
 import type {
     DiscoveryCategory,
     DiscoveryCatalyst,
@@ -80,6 +80,9 @@ const isCandidate = (value: unknown): value is QualityDiscoveryResult => {
         && isNullableNumber(value.scoreChange1Day) && isNullableNumber(value.scoreChange1Week)
         && isNullableNumber(value.scoreChange1Month) && isNullableNumber(value.rankChange1Week)
         && (value.isNewToRankedList === undefined || typeof value.isNewToRankedList === 'boolean')
+        && (value.riskMissingChecks === undefined || (Array.isArray(value.riskMissingChecks)
+            && value.riskMissingChecks.every(key => isListedValue(key, discoveryTechnicalRiskKeys))
+            && new Set(value.riskMissingChecks).size === value.riskMissingChecks.length))
         && typeof value.firstSeenAt === 'string' && isListedValue(value.earlyTrendStage, earlyTrendStages)
         && isRecord(value.valuation) && isListedValue(value.valuation.guardrail, valuationGuardrails)
         && (value.valuation.secShare === undefined || (isSecShareProvenance(value.valuation.secShare) && value.valuation.secShare.basis === 'outstanding'))
