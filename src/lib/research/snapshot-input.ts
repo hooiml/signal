@@ -1,5 +1,6 @@
 import { researchBenchmarkReturnBases, researchBenchmarkStatuses, type ResearchSnapshot } from '../types/research-snapshot';
 import type { ResearchQuoteBatchResult } from '../types/research-quote';
+import { isAnnualFactDuration } from './metric-provenance';
 
 export class ResearchSnapshotInputError extends Error {
     constructor(message: string) {
@@ -51,6 +52,15 @@ const isBenchmarkReturnBasis = (value: unknown) => typeof value === 'string' && 
 const hasNullableNumbers = (value: Record<string, unknown>, keys: readonly string[]) =>
     keys.every((key) => isNullableNumber(value[key]));
 
+function hasValidCashFlowInputs(inputs: unknown, end: unknown, total: unknown) {
+    if (!isRecord(inputs) || !isReportingDate(end) || !isReportingDate(inputs.operatingStart) || !isReportingDate(inputs.capitalStart)
+        || !isAnnualFactDuration(inputs.operatingStart, end) || !isAnnualFactDuration(inputs.capitalStart, end)
+        || typeof inputs.operatingCashFlow !== 'number' || !Number.isFinite(inputs.operatingCashFlow)
+        || typeof inputs.capitalExpenditure !== 'number' || !Number.isFinite(inputs.capitalExpenditure)) return false;
+    return total === (inputs.operatingStart === inputs.capitalStart
+        ? inputs.operatingCashFlow - inputs.capitalExpenditure : null);
+}
+
 const isFundamentalPeriod = (value: unknown): value is ResearchSnapshot['fundamentals']['history'][number] =>
     isRecord(value)
     && typeof value.reportingPeriod === 'string'
@@ -64,6 +74,8 @@ const isFundamentalPeriod = (value: unknown): value is ResearchSnapshot['fundame
     && value.currency.length >= 3
     && value.currency.length <= 8
     && (value.source === 'SEC EDGAR' || value.source === 'Yahoo Finance')
+    && (value.cashFlowInputs === undefined || (value.source === 'SEC EDGAR' && value.currency === 'USD'
+        && hasValidCashFlowInputs(value.cashFlowInputs, value.reportingPeriod, value.freeCashFlow)))
     && hasNullableNumbers(value, [
         'annualRevenue', 'revenueGrowthPercent', 'grossMarginPercent', 'operatingMarginPercent',
         'annualNetIncome', 'freeCashFlow', 'debt', 'cash', 'shares', 'shareChangePercent',
@@ -90,6 +102,7 @@ const isResearchSnapshot = (value: unknown): value is ResearchSnapshot => {
     if (!isRecord(value) || !isRecord(value.benchmark) || !isRecord(value.quote) || !isRecord(value.fundamentals)
         || !isRecord(value.valuation) || !isRecord(value.technicals) || !isRecord(value.chart)) return false;
     const benchmark = value.benchmark;
+    const annualSource = value.fundamentals.source;
     return typeof value.symbol === 'string'
         && (value.market === 'US' || value.market === 'MY')
         && typeof value.fetchedAt === 'string'
@@ -128,6 +141,8 @@ const isResearchSnapshot = (value: unknown): value is ResearchSnapshot => {
                 && (item.field === 'annualNetIncome' || item.field === 'freeCashFlow')
                 && typeof item.currency === 'string' && /^[A-Za-z]{3}$/.test(item.currency)
                 && (item.sourceUrl === undefined || typeof item.sourceUrl === 'string')
+                && (item.cashFlowInputs === undefined || (annualSource === 'SEC EDGAR' && item.field === 'freeCashFlow' && typeof item.value === 'number'
+                    && hasValidCashFlowInputs(item.cashFlowInputs, item.reportingPeriod, item.value)))
                 && isNullableNumber(item.value))))
         && new Set(value.fundamentals.history.map((period) => period.reportingPeriod)).size === value.fundamentals.history.length
         && hasNullableNumbers(value.valuation, [

@@ -7,6 +7,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { researchSnapshotFixture } from './research-read-fixture.mjs';
 import { isolatedSnapshot } from './research-improvements-regression.mjs';
+import { annualCashFlowFacts } from '../qa/v9-pr21-annual-fixture.mjs';
 
 // Exercise actual parsing, adapters and presentation with isolated providers; no SQL/network.
 const modules = new Map();
@@ -34,6 +35,15 @@ function load(file) {
 }
 
 const { parseSecCompanyFacts } = load('src/lib/research/sec-edgar.ts');
+const cashPeriods = parseSecCompanyFacts(annualCashFlowFacts());
+assert.equal(cashPeriods.freeCashFlow, null, 'A shared fiscal end cannot reconcile USD cash flows with different starts.');
+assert.deepEqual(cashPeriods.history.map(row => row.freeCashFlow), [null, -25, 0],
+    'Keep negative and zero totals from exact annual pairs, including the amendment to the matching span.');
+assert.deepEqual(cashPeriods.history.map(row => row.cashFlowInputs), [
+    { operatingStart: '2025-01-01', capitalStart: '2025-02-01', operatingCashFlow: 200, capitalExpenditure: 30 },
+    { operatingStart: '2024-01-01', capitalStart: '2024-01-01', operatingCashFlow: 0, capitalExpenditure: 25 },
+    { operatingStart: '2023-01-01', capitalStart: '2023-01-01', operatingCashFlow: 50, capitalExpenditure: 50 },
+]);
 const fact = (val, end, annual = false) => ({ val, end, filed: '2026-08-01', form: annual ? '10-K' : '10-Q', fp: annual ? 'FY' : 'Q2', ...(annual ? { start: `${end.slice(0, 4)}-01-01` } : {}) });
 const usd = (...entries) => ({ units: { USD: entries } });
 const fundamentals = parseSecCompanyFacts({ facts: { 'us-gaap': {
@@ -59,6 +69,20 @@ assert.equal(fundamentals.shareChangePercent, 10);
 assert.deepEqual(fundamentals.metricProvenance.shareChange.reportingPeriods, ['2024-12-31', '2025-12-31']);
 
 const { parseResearchSnapshotResponse, parseResearchQuoteResponse } = load('src/lib/research/snapshot-input.ts');
+const cashPayload = structuredClone(researchSnapshotFixture);
+cashPayload.data.fundamentals = cashPeriods;
+assert.deepEqual(parseResearchSnapshotResponse(cashPayload).fundamentals.history, cashPeriods.history);
+for (const corrupt of [
+    row => { row.freeCashFlow = 170; },
+    row => { row.cashFlowInputs.capitalStart = '2025-02-30'; },
+    row => { row.cashFlowInputs.capitalStart = '2025-12-01'; },
+    row => { row.cashFlowInputs.operatingCashFlow = null; },
+    row => { row.currency = 'EUR'; },
+]) {
+    const invalid = structuredClone(cashPayload);
+    corrupt(invalid.data.fundamentals.history[0]);
+    assert.throws(() => parseResearchSnapshotResponse(invalid));
+}
 const payload = structuredClone(researchSnapshotFixture);
 payload.data.fundamentals = fundamentals;
 payload.data.quote = { ...payload.data.quote, observedAt: '2026-10-20T20:00:00.000Z' };
@@ -75,6 +99,7 @@ for (const corrupt of [
 }
 const legacy = structuredClone(payload);
 delete legacy.data.fundamentals.metricProvenance;
+for (const row of legacy.data.fundamentals.history) delete row.cashFlowInputs;
 assert.doesNotThrow(() => parseResearchSnapshotResponse(legacy), 'Older snapshots remain readable without invented provenance.');
 assert.throws(() => parseResearchQuoteResponse({ data: { quote: { ...payload.data.quote, observedAt: 'unknown' } } }));
 const { researchMetricPeriodLabel, formatResearchTimestamp } = load('src/lib/research/metric-provenance.ts');

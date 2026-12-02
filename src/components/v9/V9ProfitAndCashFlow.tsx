@@ -1,7 +1,7 @@
 import { annualReportingDates } from '@/lib/research/metric-provenance';
 import { researchPriceCurrency } from '@/lib/research/price-format';
 import { toYahooSymbol } from '@/lib/research/yahoo-research';
-import type { AnnualCurrencyMismatch, ResearchFundamentalPeriod, ResearchSnapshot } from '@/lib/types/research-snapshot';
+import type { AnnualCashFlowInputs, AnnualCurrencyMismatch, ResearchFundamentalPeriod, ResearchSnapshot } from '@/lib/types/research-snapshot';
 import styles from './v9-research-compare.module.css';
 
 const amountFormat = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 21 });
@@ -17,6 +17,7 @@ function amount(value: number | null | undefined, mismatches: readonly AnnualCur
     if (!mismatches.length) return 'Unavailable';
     return <>{mismatches.map((item, index) => <div key={index}>
         {item.currency}{item.value != null && <> {reportedAmount(item.value)}</>}
+        {item.cashFlowInputs && <CashFlowDetail inputs={item.cashFlowInputs} currency={item.currency} />}
     </div>)}
         <small className={styles.periodDetail}>Incompatible currency</small></>;
 }
@@ -53,10 +54,22 @@ export function V9ProfitAndCashFlow({ snapshot }: { readonly snapshot: ResearchS
                             </span>
                         </th>
                         <td>{amount(period?.annualNetIncome, mismatches.filter(item => item.field === 'annualNetIncome'))}</td>
-                        <td>{amount(period?.freeCashFlow, mismatches.filter(item => item.field === 'freeCashFlow'))}</td>
+                        <td>{amount(period?.freeCashFlow, mismatches.filter(item => item.field === 'freeCashFlow'))}
+                            {period?.cashFlowInputs && <CashFlowDetail inputs={period.cashFlowInputs} currency={period.currency} />}
+                        </td>
                     </tr>;
                 })}</tbody>
             </table>
         </div>}
     </section>;
+}
+
+function CashFlowDetail({ inputs, currency }: { inputs: AnnualCashFlowInputs; currency: string }) {
+    if (inputs.operatingStart !== inputs.capitalStart) return <small className={styles.periodDetail}>
+        {currency} fiscal periods differ. Operating cash flow starts {inputs.operatingStart}. Capital spending starts {inputs.capitalStart}.
+    </small>;
+    return <small className={styles.periodDetail}>
+        Operating cash flow {reportedAmount(inputs.operatingCashFlow)}<br />
+        Less capital spending {reportedAmount(inputs.capitalExpenditure)}
+    </small>;
 }

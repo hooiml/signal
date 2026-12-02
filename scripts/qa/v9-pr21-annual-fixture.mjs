@@ -1,3 +1,19 @@
+// SEC source fixture shared by the parser and the rendered Financials checks.
+export function annualCashFlowFacts(cashCurrency = 'USD') {
+    const fact = (year, start, val, filed = `${year + 1}-03-01`) => ({
+        start: `${year}-${start}`, end: `${year}-12-31`, val, filed, form: '10-K', fp: 'FY',
+    });
+    const inCurrency = (currency, ...entries) => ({ units: { [currency]: entries } });
+    return { facts: { 'us-gaap': {
+        Revenues: inCurrency('USD', ...[2025, 2024, 2023].map(year => fact(year, '01-01', 900))),
+        NetCashProvidedByUsedInOperatingActivities: inCurrency(cashCurrency,
+            fact(2025, '01-01', 200), fact(2024, '01-01', 0), fact(2023, '01-01', 50)),
+        PaymentsToAcquirePropertyPlantAndEquipment: inCurrency(cashCurrency,
+            fact(2025, '02-01', 30), fact(2024, '01-01', 25), fact(2023, '01-01', 45),
+            fact(2023, '01-01', 50, '2024-04-01'), fact(2023, '02-01', 80, '2024-05-01')),
+    } } };
+}
+
 // Synthetic annual periods shared by the Compare and Financials browser checks.
 export function annualHistoryFixture(symbol, market) {
     const currency = market === 'MY' ? 'MYR' : 'USD';
