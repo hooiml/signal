@@ -195,6 +195,14 @@ present values, exact agreement with each scenario, missing inputs and model lim
 Run `node scripts/v9-enhancements-qa.mjs` against the local production server
 via `SIGNAL_QA_URL` for case selection, responsive table layout and read-only exploration.
 
+For PR-34, run `node scripts/v9-pr2-overview-qa.mjs` with `SIGNAL_QA_URL` pointing
+to a local production server. At 1280, 768 and 375 pixels, check the saved owner's
+entry markers and reset, then explore a clamped example as an unsaved owner and
+guest. Follow the evidence to Financials and reconcile the annual loss and missing
+cash flow with the dated Overview tiles. Inspect the request log and guest storage
+before and after explicit Save. Reload to check which fields were saved. The suite
+also covers zero earnings, a different-currency plan and an ineligible fund.
+
 For V9-E35, run `node scripts/harness/valuation-plan-storage.mjs` with PostgreSQL's
 bin directory on PATH or in `SIGNAL_TEST_PG_BIN`. This creates a disposable cluster
 and calls the owner valuation route against its migrated tables. Check independent US

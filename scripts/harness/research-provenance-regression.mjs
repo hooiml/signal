@@ -664,4 +664,65 @@ assert.match(panel('Financials', payload.data), /Components reported 2026-03-31 
 assert.match(panel('Financials', legacy.data), /Reporting date unavailable/);
 assert.match(panel('Valuation', payload.data), /not historical ratios at the financial year end/);
 assert.match(panel('Valuation', my), /Share reporting date unavailable/);
-console.log('Research provenance regression passed: balance periods, quote provenance, authored reviews, nullable route boundaries, and cross-market Alerts and Inbox evaluation.');
+
+const { overviewMetricGap } = load('src/lib/research/overview-metric-gap.ts');
+const { V9ResearchKeyMetrics } = load('src/components/v9/V9ResearchKeyMetrics.tsx');
+const { V9ProfitAndCashFlow } = load('src/components/v9/V9ProfitAndCashFlow.tsx');
+const overview = {
+    ...researchSnapshotFixture.data,
+    quote: { ...researchSnapshotFixture.data.quote, instrumentType: 'EQUITY', observedAt: '2026-08-01T20:00:00Z' },
+    fundamentals: cashPeriods,
+    valuation: { ...researchSnapshotFixture.data.valuation, marketCap: 1000, reportingPeriod: cashPeriods.reportingPeriod },
+};
+assert.deepEqual(overviewMetricGap(overview, 'freeCashFlowYieldPercent'), {
+    status: 'unavailable', reason: 'Fiscal periods differ. Operating cash flow starts 2025-01-01. Capital spending starts 2025-02-01.',
+    context: 'Fiscal year ended 2025-12-31 · Quote observed 1 Aug 2026, 20:00 UTC',
+});
+assert.match(renderToStaticMarkup(React.createElement(V9ProfitAndCashFlow, { snapshot: overview })), /fiscal periods differ\. Operating cash flow starts 2025-01-01\. Capital spending starts 2025-02-01/);
+const cashCurrency = {
+    ...overview,
+    fundamentals: {
+        ...fundamentals, freeCashFlow: null,
+        annualCurrencyMismatches: ['CAD', 'USD'].map(currency => ({ currency, field: 'freeCashFlow', value: null, reportingPeriod: '2025-12-31' })),
+    },
+};
+assert.match(overviewMetricGap(cashCurrency, 'freeCashFlowYieldPercent').reason, /capital spending use different currencies \(CAD and USD\)/);
+assert.match(overviewMetricGap(cashCurrency, 'priceEarnings').reason, /did not supply annual net income/);
+for (const margin of ['grossMarginPercent', 'operatingMarginPercent']) {
+    assert.match(overviewMetricGap(cashCurrency, margin).reason, /reason is unavailable/);
+    const withAnnualRevenue = annualRevenue => ({ ...cashCurrency, fundamentals: { ...cashCurrency.fundamentals, annualRevenue } });
+    assert.match(overviewMetricGap(withAnnualRevenue(null), margin).reason, /did not supply annual revenue/);
+    assert.match(overviewMetricGap(withAnnualRevenue(0), margin).reason, /Annual revenue was zero/);
+    assert.equal(overviewMetricGap({ ...cashCurrency, fundamentals: { ...cashCurrency.fundamentals, [margin]: 0 } }, margin), null);
+}
+assert.match(overviewMetricGap({ ...overview, quote: { ...overview.quote, currency: 'CAD' } }, 'priceEarnings').context, /Quote observed 1 Aug 2026, 20:00 UTC/);
+for (const [annualNetIncome, wording] of [[0, 'zero'], [-20, 'negative']]) {
+    const financial = { ...overview, fundamentals: { ...overview.fundamentals, annualNetIncome } };
+    assert.equal(overviewMetricGap(financial, 'priceEarnings').reason, `Annual net income was ${wording}.`);
+    assert.match(panel('Valuation', financial), /Annual net income is zero or negative/);
+    assert.doesNotMatch(overviewMetricGap({ ...financial, valuation: { ...financial.valuation, reportingPeriod: '2022-12-31' } }, 'priceEarnings').reason, /negative|was zero/);
+}
+const comparison = { ...fundamentals.history[0], comparisonPeriod: '2023-12-31', comparableAnnual: false };
+const unaligned = { ...overview, fundamentals: { ...fundamentals, revenueGrowthPercent: null, history: [comparison] } };
+assert.deepEqual(overviewMetricGap(unaligned, 'revenueGrowthPercent'), {
+    status: 'unavailable', reason: 'The reporting dates do not form a comparable annual pair.', context: 'Fiscal year ended 2025-12-31 · Comparison year ended 2023-12-31',
+});
+const zeroBaseline = { ...unaligned, fundamentals: { ...unaligned.fundamentals, history: [{ ...comparison, comparableAnnual: true, comparisonRevenue: 0 }] } };
+assert.match(overviewMetricGap(zeroBaseline, 'revenueGrowthPercent').reason, /comparison year was zero/);
+const undated = { ...researchSnapshotFixture.data, quote: { ...overview.quote, observedAt: null } };
+assert.deepEqual(overviewMetricGap(undated, 'operatingMarginPercent'), {
+    status: 'unavailable', reason: 'The reason is unavailable in this response.', context: '',
+});
+const fund = { ...undated, quote: { ...overview.quote, instrumentType: 'ETF' } };
+const renderMetrics = snapshot => renderToStaticMarkup(React.createElement(V9ResearchKeyMetrics, { snapshot }));
+assert.equal(renderMetrics(fund).match(/<strong>Not applicable<\/strong>/g)?.length, 4);
+assert.match(renderMetrics(fund), /Company financials do not apply to this fund\./);
+const reported = {
+    ...overview,
+    fundamentals: { ...overview.fundamentals, operatingMarginPercent: -2, revenueGrowthPercent: 0 },
+    valuation: { ...overview.valuation, priceEarnings: 23, freeCashFlowYieldPercent: 0 },
+};
+assert.deepEqual([...renderMetrics(reported).matchAll(/<strong>([^<]+)<\/strong>/g)].map(([, value]) => value), ['23.0×', '0.00%', '-2.0%', '+0.0%']);
+assert.match(renderMetrics({ ...reported, valuation: { ...reported.valuation, freeCashFlowYieldPercent: -2.5 } }), /<strong>-2\.50%<\/strong>/);
+
+console.log('Research provenance regression passed: Overview metric gaps, balance periods, quote provenance, authored reviews, nullable route boundaries, and cross-market Alerts and Inbox evaluation.');

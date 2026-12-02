@@ -9,7 +9,6 @@ import type { ResearchThemeV6 } from '@/components/v6/research-v6';
 import { ResearchFilingsV8 } from '@/components/v8/ResearchFilingsV8';
 import { ResearchPeersV8 } from '@/components/v8/ResearchPeersV8';
 import { ResearchEarningsTicket } from '@/components/v8/ResearchEarningsTicket';
-import { MetricGlossary } from '@/components/v8/MetricGlossary';
 import { FirstVisitCallout, useFirstVisit } from '@/components/v8/V8FirstVisit';
 import { ownerUnlockHref } from '@/lib/owner-access-client';
 import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord, ResearchReviewSnapshot } from '@/lib/types/research';
@@ -33,6 +32,8 @@ import type { V9GuestDrafts } from './useV9GuestDrafts';
 import { V9GuestResearchRecovery } from './V9GuestResearchRecovery';
 import { V9DecisionPacketExport } from './V9DecisionPacketExport';
 import type { V9ResearchDetail } from './V9ResearchDetails';
+import { V9ResearchEvidenceSummary } from './V9ResearchEvidenceSummary';
+import { V9ResearchKeyMetrics } from './V9ResearchKeyMetrics';
 import { V9AnnualFinancialsCard, V9EntryGuardrailCard } from './V9ResearchOverviewCards';
 import { fmtPrice, V9DueComparison, V9ReviewPanel } from './V9ResearchReview';
 import { V9Navigation } from './v9-navigation';
@@ -1038,28 +1039,7 @@ export function V9ResearchView({
                                     <button type="button" className={styles.ghostBtn} onClick={() => { setHistoryError(false); setHistoryAttempt(value => value + 1); }}>Retry chart history</button></div>
                                 : <p role="status">Loading five-year history…</p>)}
 
-                            <div className={styles.metricGrid}>
-                                <div className={styles.metricTile}>
-                                    <small><MetricGlossary metric="pe">P/E Ratio</MetricGlossary></small>
-                                    <strong>{snapshot.valuation.priceEarnings !== null ? `${snapshot.valuation.priceEarnings.toFixed(1)}×` : 'N/A'}</strong>
-                                    <span>{snapshot.valuation.reportingPeriod ?? 'Reported'}</span>
-                                </div>
-                                <div className={styles.metricTile}>
-                                    <small><MetricGlossary metric="fcf-yield">FCF Yield</MetricGlossary></small>
-                                    <strong>{snapshot.valuation.freeCashFlowYieldPercent !== null ? `${snapshot.valuation.freeCashFlowYieldPercent.toFixed(2)}%` : 'N/A'}</strong>
-                                    <span>Annual cash flow</span>
-                                </div>
-                                <div className={styles.metricTile}>
-                                    <small><MetricGlossary term="operating-margin">Operating Margin</MetricGlossary></small>
-                                    <strong>{snapshot.fundamentals.operatingMarginPercent !== null ? `${snapshot.fundamentals.operatingMarginPercent.toFixed(1)}%` : 'N/A'}</strong>
-                                    <span>{snapshot.fundamentals.reportingPeriod ?? 'Latest fiscal'}</span>
-                                </div>
-                                <div className={styles.metricTile}>
-                                    <small><MetricGlossary term="revenue-growth">Revenue Growth</MetricGlossary></small>
-                                    <strong>{snapshot.fundamentals.revenueGrowthPercent !== null ? `${snapshot.fundamentals.revenueGrowthPercent >= 0 ? '+' : ''}${snapshot.fundamentals.revenueGrowthPercent.toFixed(1)}%` : 'N/A'}</strong>
-                                    <span>Year over year</span>
-                                </div>
-                            </div>
+                            <V9ResearchKeyMetrics snapshot={snapshot} />
                         </section>
 
                         <V9AnnualFinancialsCard
@@ -1070,6 +1050,15 @@ export function V9ResearchView({
                     </div>
 
                     <div className={styles.researchStack}>
+                        <V9ResearchEvidenceSummary
+                            key={snapshot.fetchedAt}
+                            snapshot={snapshot}
+                            financialsHref={panelHref('financials')}
+                            valuationHref={panelHref('valuation')}
+                            sourcesHref={panelHref('sources')}
+                            filingsHref={panelHref('filings')}
+                        />
+
                         <V9EntryGuardrailCard
                             snapshot={snapshot}
                             ownerRecord={ownerRecord}
