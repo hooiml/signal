@@ -20,7 +20,7 @@ import { GuestWorkspaceConflictError } from '@/lib/research/guest-workspace';
 import { dueReviewReasons } from '@/lib/research/due-review';
 import { buildRebasedPeerOverlay } from '@/lib/research/peer-overlay';
 import { researchOverlaySymbols, type PeerSuggestionMatch } from '@/lib/research/peer-suggestions';
-import { priceSpanChange, researchPanelCoverage } from '@/lib/research/reading-display';
+import { largestClosingDecline, priceSpanChange, researchPanelCoverage } from '@/lib/research/reading-display';
 import { isSecAccessionNumber } from '@/lib/research/sec-filing-selection';
 import { toYahooSymbol } from '@/lib/research/yahoo-research';
 import { useReviewDay } from '@/lib/research/use-review-day';
@@ -122,6 +122,13 @@ function PriceChart({
         const counts: Record<ChartRange, number> = { '1M': 22, '3M': 66, '1Y': 252, '5Y': 1260 };
         return points.slice(-counts[range]);
     }, [points, range]);
+
+    const drawdown = useMemo(() => largestClosingDecline(sliced), [sliced]);
+    const milestones = drawdown?.kind === 'decline' ? [
+        { label: 'Peak', index: drawdown.peak, glyph: '▲', path: 'M 0 -5 L 5 4 H -5 Z' },
+        { label: 'Trough', index: drawdown.trough, glyph: '▼', path: 'M 0 5 L 5 -4 H -5 Z' },
+        { label: 'Recovery', index: drawdown.recovery, glyph: '■', path: 'M -4 -4 H 4 V 4 H -4 Z' },
+    ].flatMap(mark => mark.index === null ? [] : [{ ...mark, point: sliced[mark.index], index: mark.index }]) : [];
 
     const togglePeerOverlay = (peer: string) => {
         onOverlayChange(selectedPeers.includes(peer)
@@ -407,7 +414,7 @@ function PriceChart({
                 </div>
             )}
 
-            {coords.length > 1 ? (
+            {coords.length > 1 && (
                 <div className={styles.chartSvgStage}>
                 <svg
                     className={styles.chartSvg}
@@ -594,6 +601,14 @@ function PriceChart({
                             <circle cx={activeCoord.x.toFixed(1)} cy={activeCoord.y.toFixed(1)} r="4.5" fill="var(--surface)" stroke={stroke} strokeWidth="2.5" />
                         </>
                     )}
+                    <g aria-hidden="true" pointerEvents="none" fill="var(--ink)" stroke="var(--surface)" strokeWidth="1.5">
+                        {milestones.map(mark => {
+                            // The overlay can omit a zero close when rebasing the subject.
+                            const index = rebased ? rebased.subject.findIndex(point => point.date === mark.point.time) : mark.index;
+                            const coord = coords[index];
+                            return coord && <path key={mark.label} data-drawdown-point={mark.label} d={mark.path} transform={`translate(${coord.x} ${coord.y})`} />;
+                        })}
+                    </g>
                 </svg>
                 {hoverIndex !== null && !validSpan && active && activeCoord && (
                     <div
@@ -620,9 +635,18 @@ function PriceChart({
                     </div>
                 )}
                 </div>
-            ) : (
-                <p style={{ margin: '12px 0', color: 'var(--muted)', fontSize: 13 }}>Historical price closes were not returned for this security.</p>
             )}
+            <div className={styles.drawdownSummary} data-testid="v9-chart-drawdown">
+                <strong>Largest closing decline{drawdown?.kind === 'decline' && ` · ${drawdown.percentage < 0.005 ? '<0.01' : drawdown.percentage.toFixed(2)}%`}</strong>
+                {drawdown?.kind === 'decline' ? <>
+                    <span>{symbol}</span>
+                    {milestones.map(mark => <span key={mark.label}>
+                        <span aria-hidden="true">{mark.glyph} </span>{mark.label} {mark.point.time} · {fmtPrice(mark.point.close, currency)}
+                    </span>)}
+                    {drawdown.recovery === null && <span>Unrecovered within this window</span>}
+                </> : <span>{drawdown ? 'No closing decline in this window.' : sliced.length < 2
+                    ? 'At least two closing prices are needed.' : 'Chronological closing prices are unavailable.'}</span>}
+            </div>
             {overlayActive && (
                 <p className={styles.pinLegend} data-testid="v9-peer-overlay-note">
                     Rebased to 0% at range start · Price return only · Currencies are not combined.

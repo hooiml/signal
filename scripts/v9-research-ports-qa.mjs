@@ -28,7 +28,7 @@ const records = pairs.map(([symbol, market]) => createResearchRecord({ symbol, m
 records[1] = { ...records[1], decisionJournal: { ...records[1].decisionJournal, nextReviewAt: '2020-01-01' } };
 const marketFixture = marketRequestFixture(); const signals = {};
 for (const market of ['US','MY']) signals[market] = await (await marketFixture.route.GET(marketFixture.request(`market=${market}&mode=standard&enableSocial=true`))).json();
-const report = { checks: [], failures: [], errors: [], requests: [] };
+const report = { checks: [], failures: [], errors: [], warnings: [], requests: [], geometry: [] };
 const points = Array.from({ length: 100 }, (_, i) => ({
     time: new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10),
     open: 100 + i, high: 102 + i, low: 99 + i, close: 101 + i, volume: 10000,
@@ -65,6 +65,7 @@ async function setup(width, theme, owner = false, options = {}) {
     const page = await context.newPage(); page.setDefaultTimeout(12000); const requests = [];
     let allowedSaveFailure = Boolean(options.expectedSaveFailure);
     page.on('pageerror', e => report.errors.push(e.message)); page.on('console', m => {
+        if (m.type() === 'warning') report.warnings.push(m.text());
         if (m.type() !== 'error') return;
         if (allowedSaveFailure && m.text().includes('500 (Internal Server Error)') && m.location().url.includes('/api/research/watchlist/AAPL')) { allowedSaveFailure = false; return; }
         report.errors.push(m.text());
@@ -123,6 +124,89 @@ async function setup(width, theme, owner = false, options = {}) {
         return route.fulfill({ json: { success: false, error: 'Not in fixture' } });
     });
     return { context, page, requests };
+}
+async function checkClosingDecline(width) {
+    const makePoints = closes => closes.map((close, i) => ({ ...points[0],
+        time: new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10), close }));
+    const windowSeries = makePoints(Array.from({ length: 70 }, (_, i) =>
+        i === 0 || i === 2 ? 200 : i === 1 ? 80 : i >= 49 ? 90 : 120));
+    let chartPoints = windowSeries;
+    const fixture = await setup(width, 'light', false, { snapshot: (symbol, market) => {
+        const result = snapshotFor(symbol, market);
+        result.data.chart.points = chartPoints;
+        return result;
+    } });
+    const page = fixture.page;
+    const open = async () => {
+        await page.goto(`${base}/v9?view=research&ticker=AAPL&market=US&tab=overview`, { waitUntil: 'domcontentloaded' });
+        const chart = page.locator('#research-price-chart');
+        await chart.getByText('Largest closing decline').waitFor();
+        return chart;
+    };
+    try {
+        await check(`closing decline and chart interactions ${width}`, async () => {
+            const chart = await open();
+            const range = chart.getByRole('group', { name: 'Chart range' });
+            const decline = chart.getByTestId('v9-chart-drawdown');
+            await range.getByRole('button', { name: '1Y', exact: true }).click();
+            await decline.getByText(/60\.00%/).waitFor();
+            assert.match(await decline.innerText(), /2026-01-01/);
+            assert.match(await decline.innerText(), /2026-01-02/);
+            assert.match(await decline.innerText(), /2026-01-03/);
+            for (const point of ['Peak', 'Trough', 'Recovery']) assert.equal(await chart.locator(`[data-drawdown-point="${point}"]`).count(), 1);
+            assert.equal(await chart.locator('[data-drawdown-point="Peak"]').evaluate(node => getComputedStyle(node).pointerEvents), 'none');
+            await range.getByRole('button', { name: '5Y', exact: true }).click();
+            await decline.getByText('No closing decline in this window.', { exact: true }).waitFor();
+            assert.ok(fixture.requests.some(r => r.path === '/api/research/chart/AAPL'));
+            await range.getByRole('button', { name: '1M', exact: true }).click();
+            await decline.getByText(/25\.00%/).waitFor();
+            assert.match(await decline.innerText(), /2026-02-18/);
+            assert.match(await decline.innerText(), /2026-02-19/);
+            await decline.getByText('Unrecovered within this window').waitFor();
+            for (const point of ['Peak', 'Trough']) assert.equal(await chart.locator(`[data-drawdown-point="${point}"]`).count(), 1);
+            assert.equal(await chart.locator('[data-drawdown-point="Recovery"]').count(), 0);
+            const slider = chart.getByRole('slider');
+            await slider.scrollIntoViewIfNeeded();
+            const box = await slider.boundingBox(); assert.ok(box);
+            await page.mouse.move(box.x + box.width * .25, box.y + box.height * .5);
+            const hoverValue = await slider.getAttribute('aria-valuetext');
+            await page.mouse.move(box.x + box.width * .75, box.y + box.height * .5);
+            assert.notEqual(await slider.getAttribute('aria-valuetext'), hoverValue);
+            await page.mouse.move(box.x + box.width * .25, box.y + box.height * .5);
+            await page.mouse.down(); await page.mouse.move(box.x + box.width * .75, box.y + box.height * .5); await page.mouse.up();
+            await chart.getByTestId('v9-chart-measurement').waitFor();
+            await chart.getByRole('button', { name: 'Clear measure' }).click();
+            await slider.focus(); await page.keyboard.press('Home'); await page.keyboard.press('Shift+ArrowRight');
+            assert.match(await chart.getByTestId('v9-chart-measurement').innerText(), /2026-02-18/);
+            await page.keyboard.press('Escape');
+            assert.equal(await chart.getByTestId('v9-chart-measurement').count(), 0);
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
+            await decline.evaluate(node => node.scrollIntoView({ block: 'center' }));
+            const geometry = await decline.evaluate(node => {
+                const summary = node.getBoundingClientRect();
+                const plot = node.closest('#research-price-chart').querySelector('svg[role="slider"]').getBoundingClientRect();
+                return { summary: { left: summary.left, right: summary.right, top: summary.top, bottom: summary.bottom },
+                    plot: { top: plot.top, bottom: plot.bottom }, viewport: { width: innerWidth, height: innerHeight } };
+            });
+            report.geometry.push({ width, ...geometry });
+            assert.ok(geometry.summary.left >= 0 && geometry.summary.right <= width && geometry.summary.top >= 0 && geometry.summary.bottom <= 820,
+                `Drawdown summary must be visible above mobile navigation: ${JSON.stringify(geometry)}`);
+            assert.ok(geometry.plot.bottom <= geometry.summary.top + 1, `Plot and summary overlap: ${JSON.stringify(geometry)}`);
+            await page.screenshot({ path: `${output}/closing-decline-${width}.png` });
+        });
+        for (const [name, closes, expected] of [
+            ['flat', [100, 100, 100], 'No closing decline in this window.'],
+            ['rising', [100, 110, 120], 'No closing decline in this window.'],
+            ['sparse', [100], 'At least two closing prices are needed.'],
+        ]) {
+            await check(`closing decline ${name} ${width}`, async () => {
+                chartPoints = makePoints(closes);
+                const chart = await open();
+                await chart.getByText(expected, { exact: true }).waitFor();
+            });
+        }
+        assert.ok(!fixture.requests.some(isMutation));
+    } finally { await fixture.context.close(); }
 }
 async function checkWeeklySession() {
     const dueRecords = [['AAPL','US'], ['AAPL','MY'], ['MSFT','US']].map(([symbol, market], index) => {
@@ -344,6 +428,12 @@ async function checkWeeklySession() {
     await unavailable.context.close();
 }
 try {
+    if (process.argv.includes('--closing-decline-only')) {
+        for (const width of [1280, 768, 375]) await checkClosingDecline(width);
+    } else {
+    if (!process.argv.includes('--weekly-only')) {
+        for (const width of [1280, 768, 375]) await checkClosingDecline(width);
+    }
     await checkWeeklySession();
     if (!process.argv.includes('--weekly-only')) {
     for (const width of [1280,768,375]) for (const theme of ['light','dark']) {
@@ -541,5 +631,6 @@ try {
         });
     } finally { releaseBenchmark(); await delayed.context.close(); }
     }
-} finally { await browser.close(); await writeFile(`${output}/${process.argv.includes('--weekly-only') ? 'weekly-report.json' : 'report.json'}`, JSON.stringify(report,null,2)); }
+    }
+} finally { await browser.close(); await writeFile(`${output}/${process.argv.includes('--closing-decline-only') ? 'closing-decline-report.json' : process.argv.includes('--weekly-only') ? 'weekly-report.json' : 'report.json'}`, JSON.stringify(report,null,2)); }
 if (report.failures.length || report.errors.length) process.exitCode = 1;

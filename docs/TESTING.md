@@ -188,6 +188,17 @@ Financials & valuation, exercise an optional benchmark, and check a missing quot
 observation against a known retrieval time in Sources & coverage. Use fixture data
 for both US and MY so these checks never need production records.
 
+On V9 Research Overview, **Largest closing decline** uses only the stock's daily
+closes in the selected window. For each close, the chart measures the percentage
+drop from the highest preceding close in that window. The largest drop wins,
+with ties going to the earliest peak, then the earliest trough.
+Recovery is the first observed close after that
+trough at or above the peak. Missing sessions are never interpolated.
+Run `node scripts/v9-research-ports-qa.mjs --closing-decline-only` against the
+local production server via `SIGNAL_QA_URL` for the rendered markers, dates,
+range changes and chart interactions. The research reading harness also covers
+tied declines, sparse dates and a trough at zero.
+
 The same suite covers the owner’s weekly session in Watchlist. Open **Due this week**
 and choose **Start weekly review**. Each listing opens its **Then vs now** comparison
 and review editor in the displayed order. **Save and continue** completes the

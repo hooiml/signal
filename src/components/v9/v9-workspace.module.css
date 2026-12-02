@@ -2018,6 +2018,17 @@ a.ghostBtn { color: var(--link); }
 .v9PriceTooltipVal span[data-direction=up] { color: var(--up); font-size: 12px; font-weight: 650; }
 .v9PriceTooltipVal span[data-direction=down] { color: var(--down); font-size: 12px; font-weight: 650; }
 .chartMeta { font-size: 13px; color: var(--muted); }
+.drawdownSummary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 14px;
+    border-top: 1px solid var(--line);
+    padding-top: 8px;
+    font-size: 13px;
+    color: var(--muted);
+}
+.drawdownSummary strong { color: var(--ink); }
 .pinLegend {
     display: flex;
     align-items: center;
