@@ -216,6 +216,19 @@ Run `node scripts/v9-enhancements-qa.mjs --valuation-scope-only` and
 `SIGNAL_QA_URL`. Check save and reopen, the read-only legacy preview, the assignment
 request and guest exploration. See [valuation plan rollout and rollback](WORKFLOWS.md#market-specific-research-valuation-plans).
 
+For PR-36, the valuation domain checks in `scripts/research-memory-phase9-check.mjs`
+cover the four EPS reporting bases, missing periods and currencies, differing
+quote units (including GBP and GBp), and each sensitivity table's centre cell.
+The disposable PostgreSQL suite above verifies saved provenance after reload,
+legacy assignment without backfill and conflicts with older writers. In the
+browser, run `node scripts/research-valuation-v9-qa.mjs` and both
+`--valuation-scope-only` and `--valuation-visual-only` modes of
+`scripts/v9-enhancements-qa.mjs` against the local production server.
+Enter and edit a source, check the distinct capture,
+quote observation, retrieval and plan-edit times, and reopen the listing.
+Check standalone scenario values and the absence of market comparisons when
+the EPS basis or currency is unknown or the currencies differ.
+
 For V9 workspace changes, run `node scripts/v9-workspace-qa.mjs` against the local
 production server at `SIGNAL_QA_URL` (default `http://127.0.0.1:3000`). It exercises
 workspace navigation with fixture data and captures Market Pulse and its intraday timeline at 1280, 768

@@ -70,7 +70,24 @@ try {
     const { load } = researchReadFixture({ sqlOverride: query });
     const { createResearchValuationPlan } = load('src/lib/research/research-valuation-plan.ts');
     const plan = (ticker, eps) => ({ ...createResearchValuationPlan(ticker), currentEps: eps });
-    const seedPlan = (owner, ticker, eps) => execute(`INSERT INTO research_valuation_plans (user_id,ticker,payload) VALUES (${literal(owner)},${literal(ticker)},${literal(JSON.stringify(plan(ticker, eps)))}::jsonb)`);
+    const legacyPlan = (ticker, eps) => {
+        const payload = { ...plan(ticker, eps), years: 7, annualDiscountRatePct: 8 };
+        payload.scenarios = payload.scenarios.map((scenario, index) => ({
+            ...scenario, epsCagrPct: index * 3 + 2, terminalPe: index * 5 + 12,
+        }));
+        delete payload.epsProvenance;
+        delete payload.assumptionsStatus;
+        return payload;
+    };
+    const assumptions = plan => [
+        plan.currentEps, plan.years, plan.annualDiscountRatePct,
+        ...plan.scenarios.map(({ epsCagrPct, terminalPe }) => [epsCagrPct, terminalPe]),
+    ];
+    const unknownProvenance = { source: null, basis: null, period: null, currency: null, capturedAt: null };
+    const provenance = {
+        source: "Issuer's annual filing", basis: 'annual', period: 'FY 2025', currency: 'USD', capturedAt: '2026-01-20T03:45:00.000Z',
+    };
+    const seedPlan = (owner, ticker, eps) => execute(`INSERT INTO research_valuation_plans (user_id,ticker,payload) VALUES (${literal(owner)},${literal(ticker)},${literal(JSON.stringify(legacyPlan(ticker, eps)))}::jsonb)`);
     const record = (owner, ticker, market) => execute(`INSERT INTO research_records (user_id,symbol,market_type,company_name) VALUES (${literal(owner)},${literal(ticker)},${literal(market)},'Fixture')`);
     record('default', 'SINGLE', 'US');
     record('default', 'DUAL', 'US');
@@ -101,33 +118,66 @@ try {
         assert.equal(response.status, status, JSON.stringify(result));
         return result;
     }
-    assert.equal((await request('SINGLE', undefined)).data.currentEps, 1);
-    await request('SINGLE', undefined, 'POST', plan('SINGLE', 9));
-    assert.equal((await request('SINGLE', 'US')).data.currentEps, 9);
+    const blank = (await request('BLANK', 'US')).data;
+    assert.equal(blank.assumptionsStatus, 'example');
+    assert.deepEqual(blank.epsProvenance, unknownProvenance);
+    const singleLegacy = (await request('SINGLE', undefined)).data;
+    assert.deepEqual(assumptions(singleLegacy), assumptions(legacyPlan('SINGLE', 1)));
+    assert.equal(singleLegacy.assumptionsStatus, 'authored');
+    assert.deepEqual(singleLegacy.epsProvenance, unknownProvenance);
+    await request('SINGLE', undefined, 'POST', legacyPlan('SINGLE', 9));
+    assert.deepEqual(assumptions((await request('SINGLE', 'US')).data), assumptions(legacyPlan('SINGLE', 9)));
+    await request('SINGLE', 'US', 'POST', { ...plan('SINGLE', 9), epsProvenance: { source: 'Earnings release' } });
+    await request('SINGLE', undefined, 'POST', legacyPlan('SINGLE', 10), true, 409);
+    const cleared = (await request('SINGLE', 'US', 'POST', { ...plan('SINGLE', 9), epsProvenance: unknownProvenance })).data;
+    assert.deepEqual(cleared.epsProvenance, unknownProvenance);
+    await request('SINGLE', undefined, 'POST', legacyPlan('SINGLE', 10));
     await request('SINGLE', 'GB', 'GET', undefined, true, 400);
     await request('DUAL', 'US', 'GET', undefined, false, 401);
     let pending = await request('DUAL', 'US', 'GET', undefined, true, 409);
     assert.equal(pending.code, 'VALUATION_ASSIGNMENT_REQUIRED');
-    assert.equal(pending.data.currentEps, 2);
+    const pendingLegacy = pending.data;
+    assert.deepEqual(assumptions(pendingLegacy), assumptions(legacyPlan('DUAL', 2)));
+    assert.equal(pendingLegacy.assumptionsStatus, 'authored');
+    assert.deepEqual(pendingLegacy.epsProvenance, unknownProvenance);
     execute("DELETE FROM research_records WHERE user_id = 'default' AND symbol = 'DUAL' AND market_type = 'MY'");
     assert.equal((await request('DUAL', 'US', 'GET', undefined, true, 409)).data.currentEps, 2);
     record('default', 'DUAL', 'MY');
     await request('DUAL', 'US', 'POST', plan('DUAL', 5), true, 409);
     await request('DUAL', 'US', 'POST', { assignLegacy: true }, false, 401);
     await request('DUAL', undefined, 'POST', { assignLegacy: true }, true, 400);
-    assert.equal((await request('DUAL', 'US', 'POST', { assignLegacy: true })).data.currentEps, 2);
+    assert.deepEqual((await request('DUAL', 'US', 'POST', { assignLegacy: true })).data, pendingLegacy);
+    assert.deepEqual((await request('DUAL', 'US')).data, pendingLegacy);
+    const [assigned] = await query`SELECT payload FROM research_listing_valuation_plans WHERE user_id = 'default' AND ticker = 'DUAL' AND market_type = 'US'`;
+    assert.deepEqual(assigned.payload, rows.find(row => row.user_id === 'default' && row.ticker === 'DUAL').payload);
     await request('DUAL', 'MY', 'POST', { assignLegacy: true }, true, 409);
-    await request('DUAL', 'MY', 'POST', plan('DUAL', 6));
-    await request('DUAL', 'US', 'POST', plan('DUAL', 7));
-    assert.equal((await request('DUAL', 'US')).data.currentEps, 7);
-    assert.equal((await request('DUAL', 'MY')).data.currentEps, 6);
+    const myProvenance = { ...provenance, basis: 'forward', period: 'Next 12 months', currency: 'MYR' };
+    await request('DUAL', 'MY', 'POST', { ...plan('DUAL', 6), epsProvenance: myProvenance });
+    const savedUs = (await request('DUAL', 'US', 'POST', { ...pendingLegacy, epsProvenance: provenance })).data;
+    assert.deepEqual(assumptions(savedUs), assumptions(pendingLegacy));
+    assert.equal(savedUs.assumptionsStatus, 'authored');
+    assert.deepEqual(savedUs.epsProvenance, provenance);
+    assert.notEqual(savedUs.updatedAt, savedUs.epsProvenance.capturedAt);
+    assert.deepEqual((await request('DUAL', 'US')).data, savedUs);
+    const savedMy = (await request('DUAL', 'MY')).data;
+    assert.equal(savedMy.currentEps, 6);
+    assert.equal(savedMy.assumptionsStatus, 'authored');
+    assert.deepEqual(savedMy.epsProvenance, myProvenance);
+    for (const invalid of [{ currency: 'US' }, { basis: 'quarterly' }, { capturedAt: '2026-02-31T00:00:00.000Z' }]) {
+        await request('DUAL', 'US', 'POST', { ...savedUs, epsProvenance: { ...provenance, ...invalid } }, true, 400);
+    }
+    for (const oldPayload of [legacyPlan('DUAL', 7), { ...legacyPlan('DUAL', 7), epsProvenance: null }]) {
+        const conflict = await request('DUAL', 'US', 'POST', oldPayload, true, 409);
+        assert.match(conflict.error, /reload the listing/i);
+    }
+    assert.deepEqual((await request('DUAL', 'US')).data, savedUs);
     await request('DUAL', undefined, 'GET', undefined, true, 409);
     await request('DUAL', undefined, 'POST', plan('DUAL', 10), true, 409);
     record('default', 'ORPHAN', 'MY');
     pending = await request('ORPHAN', 'MY', 'GET', undefined, true, 409);
     assert.equal(pending.data.currentEps, 3);
     assert.equal((await request('ORPHAN', 'MY', 'POST', { assignLegacy: true })).data.currentEps, 3);
-    await request('DUAL', 'MY', 'POST', plan('DUAL', null));
+    await request('DUAL', 'MY', 'POST', { ...savedMy, currentEps: null });
     const { enrichResearchInboxWithAttention } = load('src/lib/research/research-attention.ts');
     const inbox = await enrichResearchInboxWithAttention(
         { generatedAt: '2026-12-01T00:00:00Z', monitoredCount: 2, items: [], warnings: [] },
@@ -150,13 +200,14 @@ try {
     run('psql', [...args, '-f', 'scripts/sql/valuation-plans-down.sql']);
     const archived = await query`SELECT user_id,market_type,ticker,payload FROM research_listing_valuation_plans_rollback ORDER BY user_id,ticker,market_type`;
     assert.deepEqual(archived, beforeRollback);
+    assert.deepEqual(archived.find(row => row.ticker === 'DUAL' && row.market_type === 'US').payload.epsProvenance, provenance);
     const originals = await query`SELECT user_id,ticker,payload FROM research_valuation_plans ORDER BY user_id,ticker`;
     assert.deepEqual(originals.map(row => [row.user_id, row.ticker, row.payload.currentEps]), [
         ['default', 'DUAL', 2], ['default', 'ORPHAN', 3], ['default', 'RACE', 8], ['default', 'SINGLE', 1], ['other', 'SINGLE', 4],
     ]);
     assert.throws(migrateUp, /psql failed/);
     assert.deepEqual(await query`SELECT user_id,market_type,ticker,payload FROM research_listing_valuation_plans_rollback ORDER BY user_id,ticker,market_type`, beforeRollback);
-    console.log('Valuation plan PostgreSQL passed: migration, owner access, assignment, listing isolation and rollback.');
+    console.log('Valuation plan PostgreSQL passed: migration, owner access, legacy assignment, EPS provenance, save conflicts, listing isolation and rollback.');
 } finally {
     if (await readFile(join(data, 'postmaster.pid'), 'utf8').catch(() => null)) run('pg_ctl', ['-D', data, '-m', 'immediate', '-w', 'stop']);
     const resolved = await realpath(directory);

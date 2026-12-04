@@ -1,6 +1,7 @@
 'use client';
 
 import { formatResearchPrice } from '@/lib/research/price-format';
+import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { useEffect, useMemo, useState } from 'react';
 import { OwnerAccessNotice } from '@/components/OwnerAccessNotice';
 import { ownerAccessIssue, type OwnerAccessIssue } from '@/lib/owner-access-client';
@@ -10,8 +11,10 @@ import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import {
     createResearchValuationPlan,
     evaluateResearchValuationPlan,
+    epsReportingBases,
     parseResearchValuationPlan,
     researchValuationSensitivity,
+    type EpsProvenance,
     type ResearchValuationPlan,
 } from '@/lib/research/research-valuation-plan';
 import styles from './research-valuation-v9.module.css';
@@ -56,6 +59,7 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
     const [message, setMessage] = useState<string | null>(null);
     const [accessIssue, setAccessIssue] = useState<OwnerAccessIssue | null>(null);
     const [sensitivityCase, setSensitivityCase] = useState('base');
+    const [edited, setEdited] = useState(false);
 
     const retryLoad = () => {
         setPlanState({ status: 'loading' });
@@ -96,17 +100,19 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
     }, [endpoint, loadAttempt, localOnly, ticker]);
 
     const quote = snapshot?.market === market && normalizeResearchListingSymbol(snapshot.symbol) === ticker ? snapshot.quote : null;
-    const marketPrice = quote?.price ?? null;
+    const quotePrice = quote?.price ?? null;
     const currency = quote?.currency ?? null;
 
     const evaluation = useMemo(() => {
         try {
-            return { result: evaluateResearchValuationPlan(plan, marketPrice), error: null as string | null };
+            return { result: evaluateResearchValuationPlan(plan, quotePrice, currency), error: null as string | null };
         } catch (error) {
             return { result: null, error: error instanceof Error ? error.message : 'Check the valuation assumptions.' };
         }
-    }, [plan, marketPrice]);
+    }, [plan, quotePrice, currency]);
     const result = evaluation.result;
+    const marketPrice = result?.comparableMarketPrice ?? null;
+    const epsCurrency = result?.plan.epsProvenance.currency ?? null;
     const sensitivity = researchValuationSensitivity(result, sensitivityCase);
 
     const rangePlot = useMemo(() => {
@@ -137,11 +143,23 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
 
     const updateShared = (key: 'currentEps' | 'years' | 'annualDiscountRatePct', value: string) => {
         const number = value.trim() !== '' ? Number(value) : key === 'currentEps' ? null : NaN;
-        setPlan((current) => ({ ...current, [key]: number, updatedAt: new Date().toISOString() }));
+        const updatedAt = new Date().toISOString();
+        setEdited(true);
+        setPlan(current => ({
+            ...current, [key]: number, updatedAt,
+            epsProvenance: key === 'currentEps' ? { ...current.epsProvenance, capturedAt: updatedAt } : current.epsProvenance,
+        }));
+    };
+
+    const updateProvenance = (change: Partial<EpsProvenance>) => {
+        const updatedAt = new Date().toISOString();
+        setEdited(true);
+        setPlan(current => ({ ...current, updatedAt, epsProvenance: { ...current.epsProvenance, ...change, capturedAt: updatedAt } }));
     };
 
     const updateScenario = (id: string, key: 'epsCagrPct' | 'terminalPe', value: string) => {
         const number = value.trim() === '' ? NaN : Number(value);
+        setEdited(true);
         setPlan((current) => ({
             ...current,
             scenarios: current.scenarios.map((scenario) => scenario.id === id ? { ...scenario, [key]: number } : scenario),
@@ -156,7 +174,7 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
         setAccessIssue(null);
         const failure = assignLegacy ? 'Could not assign saved assumptions. Reload valuation assumptions and try again.' : 'Could not save valuation assumptions.';
         try {
-            const body = assignLegacy ? { assignLegacy: true } : parseResearchValuationPlan({ ...plan, updatedAt: new Date().toISOString() });
+            const body = assignLegacy ? { assignLegacy: true } : parseResearchValuationPlan({ ...plan, assumptionsStatus: 'authored', updatedAt: new Date().toISOString() });
             const response = await fetch(endpoint, {
                 method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
             });
@@ -169,7 +187,7 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
             }
             if (!response.ok) throw new Error(failure);
             const savedPlan = planForTicker(data, ticker);
-            setPlan(current => assignLegacy || current === plan ? savedPlan : current);
+            setPlan(current => assignLegacy || current === plan ? savedPlan : { ...current, assumptionsStatus: savedPlan.assumptionsStatus });
             setPlanState({ status: 'ready' });
             setMessage(assignLegacy ? 'Valuation assumptions assigned.' : 'Valuation assumptions saved.');
         } catch (error) {
@@ -197,6 +215,7 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
             </div>
             <dl className={styles.inputGrid}>
                 <div className={styles.field}><dt>Current EPS</dt><dd>{legacyPlan.currentEps ?? 'Not entered'}</dd></div>
+                <div className={styles.field}><dt>EPS source</dt><dd>{legacyPlan.epsProvenance.source ?? 'Source not recorded'}</dd></div>
                 <div className={styles.field}><dt>Forecast years</dt><dd>{legacyPlan.years}</dd></div>
                 <div className={styles.field}><dt>Discount rate</dt><dd>{legacyPlan.annualDiscountRatePct}%</dd></div>
                 {legacyPlan.scenarios.map(scenario => <div className={styles.field} key={scenario.id}>
@@ -222,15 +241,47 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
                 </div>
                 <div className={styles.priceMeta}>
                     <span>Market price · {listing}</span>
-                    <strong>{formatResearchPrice(marketPrice, currency)}</strong>
+                    <strong>{formatResearchPrice(quotePrice, currency)}</strong>
+                    <span>Quote observed · {formatResearchTimestamp(quote?.observedAt)}</span>
+                    <span>Quote retrieved · {formatResearchTimestamp(quote ? snapshot?.fetchedAt : null)}</span>
                 </div>
             </div>
 
             <div className={styles.inputGrid}>
                 <label className={styles.field}>
-                    <span>Current EPS {currency ? `(${currency})` : '(same currency as market price)'}</span>
+                    <span>Current EPS</span>
                     <input aria-label="Current EPS" type="number" step="any" inputMode="decimal" value={inputNumber(plan.currentEps)} onChange={(event) => updateShared('currentEps', event.target.value)} className={styles.input} placeholder="Enter evidence-backed EPS" />
                 </label>
+                <label className={styles.field}>
+                    <span>EPS currency</span>
+                    <input className={styles.input} value={plan.epsProvenance.currency ?? ''} maxLength={3} placeholder="e.g. MYR" onChange={event => updateProvenance({ currency: event.target.value || null })} />
+                </label>
+                <label className={styles.field}>
+                    <span>EPS reporting basis</span>
+                    <select className={styles.input} value={plan.epsProvenance.basis ?? ''} onChange={event => updateProvenance({ basis: epsReportingBases.find(basis => basis === event.target.value) ?? null })}>
+                        <option value="">Select basis</option>
+                        {epsReportingBases.map(basis => <option key={basis} value={basis}>{basis[0].toUpperCase() + basis.slice(1)}</option>)}
+                    </select>
+                </label>
+                <label className={styles.field}>
+                    <span>EPS period or forecast horizon</span>
+                    <input className={styles.input} value={plan.epsProvenance.period ?? ''} maxLength={120} placeholder="e.g. FY 2025" onChange={event => updateProvenance({ period: event.target.value || null })} />
+                </label>
+                <label className={styles.field}>
+                    <span>EPS source or reference</span>
+                    <input className={styles.input} value={plan.epsProvenance.source ?? ''} maxLength={500} placeholder="Filing, estimate or reference" onChange={event => updateProvenance({ source: event.target.value || null })} />
+                </label>
+            </div>
+            <p className={styles.status}>
+                {!plan.epsProvenance.source?.trim() && <>Source not recorded · </>}
+                EPS captured · {formatResearchTimestamp(plan.epsProvenance.capturedAt)}
+            </p>
+            <p className={styles.status}>{plan.assumptionsStatus === 'example'
+                ? 'Forecast years, discount rate, growth rates and terminal multiples start as examples. Edit them or save to adopt them.'
+                : 'Your valuation assumptions.'}
+                {(edited || plan.assumptionsStatus === 'authored') && <> Plan edited · {formatResearchTimestamp(plan.updatedAt)}</>}
+            </p>
+            <div className={styles.inputGrid}>
                 <label className={styles.field}>
                     <span>Forecast years</span>
                     <input aria-label="Forecast years" type="number" min="1" max="10" value={inputNumber(plan.years)} onChange={(event) => updateShared('years', event.target.value)} className={styles.input} />
@@ -242,6 +293,7 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
             </div>
 
             {evaluation.error && <p role="alert" className={styles.error}>{evaluation.error} Adjust the assumptions before saving.</p>}
+            {result?.comparisonIssue && <p className={styles.notice}>{result.comparisonIssue}</p>}
 
             {plan.currentEps === null ? (
                 <p className={styles.notice}>Enter a current EPS supported by your source before scenario values are calculated. This prevents trailing P/E from being silently re-labeled as forward earnings evidence.</p>
@@ -251,10 +303,10 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
                         <div
                             className={styles.rangeVisual}
                             role="img"
-                            aria-label={`Scenario value range from ${rangePlot.points.map(p => `${p.label} ${formatResearchPrice(p.value, currency)}`).join(', ')}${marketPrice ? `, compared with market price ${formatResearchPrice(marketPrice, currency)}` : ''}.`}
+                            aria-label={`Scenario value range from ${rangePlot.points.map(p => `${p.label} ${formatResearchPrice(p.value, epsCurrency)}`).join(', ')}${marketPrice ? `, compared with market price ${formatResearchPrice(marketPrice, currency)}` : ''}.`}
                         >
                             <div className={styles.rangeHead}>
-                                <strong>Scenario present-value range vs. market price</strong>
+                                <strong>Scenario present-value range{marketPrice !== null && ' vs. market price'}</strong>
                                 <span>Discounted at {plan.annualDiscountRatePct}% over {plan.years}y</span>
                             </div>
                             <div className={styles.rangeTrackWrap}>
@@ -266,7 +318,7 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
                                 <div className={styles.rangeTrack}>
                                     <span className={styles.rangeSpan} style={{ left: `${rangePlot.leftPct}%`, width: `${rangePlot.widthPct}%` }} />
                                     {rangePlot.points.map(pt => (
-                                        <span key={pt.id} className={styles.rangePin} style={{ left: `${pt.pct}%` }} title={`${pt.label}: ${formatResearchPrice(pt.value, currency)}`} />
+                                        <span key={pt.id} className={styles.rangePin} style={{ left: `${pt.pct}%` }} title={`${pt.label}: ${formatResearchPrice(pt.value, epsCurrency)}`} />
                                     ))}
                                     {rangePlot.marketPct !== null && (
                                         <span className={styles.rangePin} data-kind="market" style={{ left: `${rangePlot.marketPct}%` }} title={`Market price: ${formatResearchPrice(marketPrice, currency)}`} />
@@ -289,7 +341,7 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
                                 <article key={scenario.id} className={styles.scenarioCol}>
                                     <div className={styles.scenarioHead}>
                                         <strong>{scenario.label}</strong>
-                                        <span className={styles.scenarioValue}>{evaluated ? formatResearchPrice(evaluated.presentValue, currency) : '—'}</span>
+                                        <span className={styles.scenarioValue}>{evaluated ? formatResearchPrice(evaluated.presentValue, epsCurrency) : '—'}</span>
                                     </div>
                                     <div className={styles.scenarioInputs}>
                                         <label className={styles.field}>
@@ -338,7 +390,7 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
                         <tbody>{sensitivity.rows.map((row, r) => <tr key={row.epsCagrPct}>
                             <th scope="row">{axisNumber.format(row.epsCagrPct)}%</th>
                             {row.values.map((value, c) => <td key={sensitivity.terminalPes[c]} className={r === 1 && c === 1 ? styles.centerValue : undefined}>
-                                {formatResearchPrice(value, currency)}
+                                {formatResearchPrice(value, epsCurrency)}
                             </td>)}
                         </tr>)}</tbody>
                     </table>
