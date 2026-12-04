@@ -9,6 +9,8 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+Run `node scripts/v9-pr4-discover-qa.mjs --contenders-only` against the local production server for the E63 Trending filter regression. Its partial scan covers hidden matches, original ranks, comparison after reveal, and a ranked shortlist with zero matches.
+
 For the combined V9 Research deep-dive and continuity workflows (PR-7a and PR-7b),
 run `node scripts/v9-pr7-qa.mjs` with `SIGNAL_QA_URL` pointing to the local
 production server. The Chromium suite uses synthetic owner and guest workspaces at

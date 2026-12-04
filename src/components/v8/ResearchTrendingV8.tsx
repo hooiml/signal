@@ -92,12 +92,15 @@ export function ResearchTrendingV8({
 
     if (!data) return <ScanStatus scan={scan} />;
 
-    const visiblePool = showContenders ? allRows : allRows.filter(({ group }) => group === 'Leader');
-    const filteredPool = isV9
-        ? visiblePool.filter(item => filterDiscoveryRows([item.row], filters, savedSet).length > 0)
-        : visiblePool;
-    const leaderCount = allRows.filter(({ group }) => group === 'Leader').length;
-    const filtersActive = filters.sector !== 'all' || filters.lowRiskOnly || filters.hideSaved;
+    const filtersActive = isV9 && (filters.sector !== 'all' || filters.lowRiskOnly || filters.hideSaved);
+    const matchingPool = filtersActive
+        ? allRows.filter(({ row }) => filterDiscoveryRows([row], filters, savedSet).length > 0)
+        : allRows;
+    const filteredPool = showContenders ? matchingPool : matchingPool.filter(({ group }) => group === 'Leader');
+    const contenderCount = matchingPool.filter(({ group }) => group === 'Contender').length;
+    const revealLabel = filtersActive
+        ? `Show ${contenderCount} matching contender${contenderCount === 1 ? '' : 's'}`
+        : `Show ${contenderCount} contenders`;
     const peekRow = peek?.row ?? null;
 
     return <>
@@ -154,7 +157,9 @@ export function ResearchTrendingV8({
             <p className={styles.meta}>
                 {allRows.length === 0
                     ? 'No candidates passed the current eligibility checks.'
-                    : <>No candidates match the active filters. <button type="button" className={styles.link} onClick={() => setFilters(defaultDiscoveryFilterState)}>Reset filters</button></>}
+                    : matchingPool.length > 0
+                        ? 'No leaders match the current view.'
+                        : <>No candidates in this ranked shortlist match the active filters. <button type="button" className={styles.link} onClick={() => setFilters(defaultDiscoveryFilterState)}>Reset filters</button></>}
             </p>
         ) : <ol className={styles.list} data-testid="research-trending" data-v9-peek={isV9 ? 'true' : undefined}>
             <li className={styles.head} aria-hidden="true"><span>#</span><span>Stock</span><span>Score</span><span className={styles.num}>3M</span><span className={styles.num}>6M</span><span>Risk</span><span>Category</span>{isV9 && <span />}</li>
@@ -215,7 +220,7 @@ export function ResearchTrendingV8({
                 );
             })}
         </ol>}
-        {allRows.length > leaderCount && <button className={styles.more} aria-expanded={showContenders} onClick={() => setShowContenders(value => !value)}>{showContenders ? 'Hide contenders' : `Show ${allRows.length - leaderCount} contenders`}</button>}
+        {(contenderCount > 0 || showContenders) && <button className={styles.more} aria-expanded={showContenders} onClick={() => setShowContenders(value => !value)}>{showContenders ? 'Hide contenders' : revealLabel}</button>}
         {data.warnings.map(warning => <p key={warning} className={styles.meta}>{warning}</p>)}
         {isV9 && (
             <V9DiscoverQuickPeekDrawer
