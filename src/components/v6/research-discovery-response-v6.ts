@@ -104,6 +104,17 @@ const isSymbolList = (value: unknown): value is string[] =>
     Array.isArray(value) && value.every(symbol => typeof symbol === 'string' && symbol.trim().length > 0)
     && new Set(value).size === value.length;
 
+function parseScanCoverage(value: unknown, universeSize: number, scannedCount: number, ranked: readonly QualityDiscoveryResult[]): DiscoveryResponse['scanCoverage'] {
+    if (!isRecord(value) || !isSymbolList(value.universe) || !isSymbolList(value.checkedSymbols)
+        || value.universe.length !== universeSize || !Number.isInteger(scannedCount)
+        || scannedCount > universeSize) return undefined;
+    const universe = new Set(value.universe);
+    const observed = new Set([...value.checkedSymbols, ...ranked.map(row => row.symbol)]);
+    if (!value.universe.every(symbol => symbol === symbol.trim().toUpperCase())
+        || observed.size > scannedCount || ![...observed].every(symbol => universe.has(symbol))) return undefined;
+    return { universe: value.universe, checkedSymbols: value.checkedSymbols };
+}
+
 function comparisonRows(value: unknown): readonly DiscoveryComparisonRow[] | null {
     if (!Array.isArray(value) || !value.every((row, index): row is DiscoveryComparisonRow =>
         isRecord(row) && typeof row.symbol === 'string' && row.symbol.trim().length > 0
@@ -168,6 +179,8 @@ export const parseDiscoveryResponseV6 = (payload: unknown): DiscoveryResponse =>
         rankHistory: parseRankHistory(data.rankHistory, data.generatedAt),
         universeSize: data.universeSize,
         scannedCount: data.scannedCount,
+        scanCoverage: parseScanCoverage(data.scanCoverage, data.universeSize, data.scannedCount,
+            [...data.candidates, ...data.contenders, ...data.emergingCandidates]),
         candidates: data.candidates,
         contenders: data.contenders,
         emergingCandidates: data.emergingCandidates,

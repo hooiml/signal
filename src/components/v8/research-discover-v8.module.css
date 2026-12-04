@@ -116,6 +116,9 @@
 .method { margin: 0 16px 10px; font-size: var(--text-sm); }
 .method > summary { display: flex; align-items: center; width: fit-content; min-height: 44px; color: var(--link); cursor: pointer; }
 .body .method p { margin: 0 0 8px; color: var(--muted); }
+.tickerLookup { display: grid; gap: 4px; max-width: 16rem; margin-bottom: 8px; }
+.tickerLookup input { min-width: 0; min-height: 44px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+.tickerLookup ~ p { overflow-wrap: anywhere; }
 .scanChanges { margin: 0 16px 12px; font-size: var(--text-sm); }
 .scanChanges summary { padding: 12px 0; min-height: 44px; color: var(--link); font-weight: 600; cursor: pointer; }
 .body .scanChanges p { margin: 0 0 8px; color: var(--muted); }

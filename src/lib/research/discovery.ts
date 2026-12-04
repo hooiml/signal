@@ -298,6 +298,7 @@ export const getTrendDiscovery = async (): Promise<DiscoveryResponse> => {
         rankingVersion: discoveryScanScope.rankingVersion,
         universeSize: discoveryUniverse.length,
         scannedCount: scanned.length,
+        scanCoverage: { universe: scan.scope.universe, checkedSymbols: scan.coveredSymbols },
         candidates,
         contenders,
         emergingCandidates,

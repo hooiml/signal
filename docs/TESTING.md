@@ -11,6 +11,8 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 Run `node scripts/v9-pr4-discover-qa.mjs --contenders-only` against the local production server for the E63 Trending filter regression. Its partial scan covers hidden matches, original ranks, comparison after reveal, and a ranked shortlist with zero matches.
 
+For PR-37, run the full Discover suite (`node scripts/v9-pr4-discover-qa.mjs`) on the same production build. Check both directions in Scan changes, including the previous and current ranks and scan dates. In **Scan universe and coverage**, check a ranked ticker, a checked but unranked ticker, an in-universe ticker with missing ranking inputs, and an outside ticker. Lookup uses the full scan even when filters hide a row. In Early trends, check that a lower-scoring Emerging candidate appears ahead of a higher-scoring Confirmed candidate. The research harness also checks current coverage on a first scan and partial scan, legacy responses, and ranking-version boundaries.
+
 For the combined V9 Research deep-dive and continuity workflows (PR-7a and PR-7b),
 run `node scripts/v9-pr7-qa.mjs` with `SIGNAL_QA_URL` pointing to the local
 production server. The Chromium suite uses synthetic owner and guest workspaces at
