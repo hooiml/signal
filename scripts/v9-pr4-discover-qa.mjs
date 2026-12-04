@@ -760,6 +760,51 @@ try {
         process.exit(0);
     }
     if (!process.argv.includes('--quality-only')) {
+    await runCheck('V9-E63 hidden contender matches retain scan rank and visible comparison scope', async () => {
+        const ctx = await setupContext({ width: 1280, theme: 'light', partialScan: true });
+        try {
+            const { page } = ctx;
+            await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+            const filterBar = page.getByTestId('discover-filter-bar');
+            const list = page.getByTestId('research-trending');
+            const sector = filterBar.getByLabel('Filter by sector');
+            const reveal = page.getByRole('button', { name: 'Show 1 matching contender', exact: true });
+            const cost = page.getByRole('button', { name: 'Read COST, Costco Wholesale, rank 5' });
+            await sector.selectOption('Consumer Defensive');
+            await page.getByText('No leaders match the current view.').waitFor();
+            assert.equal(await cost.count(), 0);
+            await reveal.click();
+            await cost.waitFor();
+            assert.equal(await list.locator('li[data-group]').count(), 1);
+            assert.equal(await sector.inputValue(), 'Consumer Defensive');
+            await page.getByRole('button', { name: 'Hide contenders' }).click();
+            await reveal.waitFor();
+            await sector.selectOption('all');
+            await filterBar.getByRole('button', { name: 'No technical flags' }).click();
+            await reveal.waitFor();
+            await list.getByRole('button', { name: /Read AAPL/ }).waitFor();
+            await filterBar.getByRole('button', { name: 'Hide saved' }).click();
+            const compare = page.getByRole('button', { name: 'Compare candidates' });
+            assert.equal(await compare.getAttribute('aria-disabled'), 'true'); // Only LLY is visible.
+            await reveal.click();
+            await compare.click();
+            const dialog = page.getByRole('dialog');
+            assert.equal(await dialog.getByLabel('First candidate').inputValue(), 'LLY');
+            assert.equal(await dialog.getByLabel('Second candidate').inputValue(), 'COST');
+            await dialog.getByRole('button', { name: 'Return to scan' }).click();
+            await sector.selectOption('Technology');
+            await page.getByText('No candidates in this ranked shortlist match the active filters.').waitFor();
+            await page.getByText(/6 of 7 stocks scanned/).waitFor();
+            await page.getByRole('button', { name: 'Reset filters' }).click();
+            assert.equal(await list.locator('li[data-group]').count(), 5);
+        } finally { await ctx.context.close(); }
+    });
+    if (process.argv.includes('--contenders-only')) {
+        assert.deepEqual(report.failures, []);
+        assert.deepEqual(report.errors, []);
+        await browser.close();
+        process.exit(0);
+    }
     await runCheck('V9-E39 dated history and V9-E30 partial evidence on both lists', async () => {
         const ctx = await setupContext({ width: 1280, theme: 'light', partialEvidence: true });
         try {
@@ -988,7 +1033,8 @@ try {
         await filterBar.getByRole('button', { name: 'No technical flags' }).click();
         assert.equal(await list.locator('li[data-group]').count(), 1); // AAPL
         await filterBar.getByRole('button', { name: 'Hide saved' }).click();
-        await page.getByText('No candidates match the active filters.').waitFor();
+        await page.getByText('No candidates in this ranked shortlist match the active filters.').waitFor();
+        assert.equal(await page.getByRole('button', { name: /Show .*contender/ }).count(), 0);
         await filterBar.getByRole('button', { name: 'Reset' }).click();
         assert.equal(await list.locator('li[data-group]').count(), 4);
 
