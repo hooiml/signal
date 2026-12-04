@@ -84,6 +84,13 @@ accounts, same-symbol listings in different markets, missing quotes, and empty
 factor coverage. Changing the factor or decline must leave the imported snapshot
 and saved research assumptions intact.
 
+For PR-40, run the Portfolio planning and quote suites above. In the factor
+breakdown, reconcile USD 3,000 included against USD 10,000 priced, then check
+the USD 300 loss at a 10% decline. Cover mixed and opposite directions,
+unassessed positions, missing quotes, all-excluded priced positions and a
+zero denominator. In Holdings, compare the observation date with the
+retrieval date and check pricing gaps in both account and stock views.
+
 For PR-14, run `node scripts/v9-pr14-earnings-qa.mjs` on the local production server
 using `SIGNAL_QA_URL`. The Holdings fixtures exercise the seven-day UTC window,
 same-symbol listings across markets, multiple accounts, unpriced positions,

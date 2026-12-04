@@ -31,7 +31,13 @@ The accepted holdings snapshot is parsed and copied before calculation. The simu
 
 V9 also shows fixed 10% and 20% price drops against the accepted snapshot. Each currency has its own priced subtotal and priced and missing holding counts. The illustrated loss equals the priced subtotal multiplied by the price drop. Cash, FX conversion, missing quotes, and hypothetical legs are excluded. If no holding in a currency has an eligible price, its priced value and stress results are unavailable.
 
-In **Factor stress test**, select a factor declared on a held listing and enter a hypothetical decline in holding prices from 0% to 100%. Only priced positions tagged **Benefits when factor rises** for that factor contribute. For each currency, Signal lists each included market and symbol once and sums its accepted positions across accounts. The illustrated loss is the included value multiplied by the chosen percentage, regardless of the tag’s materiality. A currency with no priced beneficiaries shows an unavailable loss. Missing prices and holdings without a declaration for the selected factor are listed separately and can overlap. The controls are session-only and leave holdings and research tags unchanged.
+In **Factor stress test**, select a factor declared on a held listing and enter a hypothetical price decline from 0% to 100%. Signal applies that decline uniformly to priced positions tagged **Benefits when factor rises**. The declaration’s materiality and evidence date provide context. Mixed and opposite declarations contribute no hedge offset.
+
+Each currency uses its own priced holdings as the denominator, excluding cash and unpriced positions. For example, USD 3,000 included out of USD 10,000 priced gives 30% exposure. A 10% decline illustrates a USD 300 loss, or 3% of priced holdings. A currency with priced positions and no beneficiaries shows zero included value and loss. A zero denominator leaves the shares unavailable. Without any eligible quotes the amounts for included value and loss are also unavailable.
+
+Open **Holdings breakdown** to reconcile the priced amount across beneficiaries, positions excluded by direction, and positions without a declaration for the selected factor. The unassessed list also identifies unpriced holdings without a declaration. They appear under missing prices as well and contribute no amount to the denominator. Each listing combines its accepted account positions within that currency. The controls affect only the current session.
+
+In **Holdings**, the quote date and age come from the latest dated quote used to price an accepted position. The account and stock views show the observation date or the reason a position is unpriced. A priced position whose provider omitted the date still contributes to its currency’s priced total.
 
 ## Coverage, Risk, And Policy
 

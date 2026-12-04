@@ -1,4 +1,4 @@
-import { holdingQuotePrice, type PortfolioQuote } from './holding-quote';
+import { assessHoldingQuote, type HoldingQuoteUnavailableReason, type PortfolioQuote } from './holding-quote';
 import type { ResearchMarket, ResearchRecord } from '../types/research';
 import {
     portfolioHoldingSnapshotVersion,
@@ -50,6 +50,8 @@ export type PortfolioReconciledHolding = {
     readonly holding: PortfolioImportedHolding;
     readonly researchRecord: ResearchRecord | null;
     readonly currentPrice: number | null;
+    readonly quoteObservedAt: string | null;
+    readonly unpricedReason: HoldingQuoteUnavailableReason | 'unmatched-listing' | null;
     readonly marketValue: number | null;
     readonly costBasis: number;
 };
@@ -448,11 +450,15 @@ export const reconcilePortfolioHoldings = (
     return snapshot.holdings.map((holding) => {
         const identity = `${holding.market}:${holding.symbol}`;
         const researchRecord = recordsByIdentity.get(identity) ?? null;
-        const currentPrice = researchRecord ? holdingQuotePrice(quotes?.get(identity), holding.currency) : null;
+        const quote = researchRecord ? quotes?.get(identity) : undefined;
+        const { price: currentPrice, reason } = assessHoldingQuote(quote, holding.currency);
+        const observedAt = quote?.observedAt;
         return {
             holding,
             researchRecord,
             currentPrice,
+            quoteObservedAt: currentPrice !== null && observedAt && Number.isFinite(Date.parse(observedAt)) ? observedAt : null,
+            unpricedReason: researchRecord ? reason : 'unmatched-listing',
             marketValue: currentPrice === null ? null : Number((holding.quantity * currentPrice).toFixed(2)),
             costBasis: Number((holding.quantity * holding.averageCost).toFixed(2)),
         };
