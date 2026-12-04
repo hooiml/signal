@@ -11,12 +11,16 @@
 .body p { font-size: var(--text-sm); }
 .body h3 { margin-top: 18px; margin-bottom: 8px; font-size: var(--text-base); }
 .meta { color: var(--muted); }
+.scanRefresh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 0 16px 12px; font-size: var(--text-sm); }
+.scanRefresh small, .scanRefresh [role="status"] { display: block; color: var(--muted); }
 .discover .primary, .discover .secondary { min-height: 44px; padding: 0 14px; border-radius: 8px; font: inherit; font-size: var(--text-sm); font-weight: 600; box-shadow: var(--control-shadow); cursor: pointer; }
 .discover .primary { border: 1px solid var(--cta); background: var(--cta); color: var(--on-cta); }
 .discover .primary:hover:not(:disabled) { background: var(--cta-hover); border-color: var(--cta-hover); }
 .discover .primary:disabled { opacity: 0.5; cursor: default; }
 .discover .secondary { margin-left: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 .discover .secondary:hover { border-color: var(--line-strong); background: var(--surface-subtle); }
+.scanRefresh .secondary { margin-left: 0; }
+.scanRefresh .secondary:disabled { cursor: default; opacity: .65; }
 .discover .link { justify-self: start; min-height: 32px; padding: 0; border: 0; background: none; color: var(--link); font-weight: 600; cursor: pointer; }
 
 /* Ranked rows shared by Trending and Picker */

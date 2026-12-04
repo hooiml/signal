@@ -18,7 +18,6 @@ import {
 } from '@/lib/research/discover-v9';
 import type { DiscoveryRankHistoryEntry, DiscoveryContender, InstitutionalOwnershipEvidence, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { DiscoveryScan } from './ResearchDiscoverV8';
-import { retrievedAt } from './research-v8-connected-data';
 import styles from './research-discover-v8.module.css';
 
 type Row = QualityDiscoveryResult | DiscoveryContender;
@@ -31,7 +30,7 @@ const holderLabel = (ownership: InstitutionalOwnershipEvidence | null) => owners
     : `Holder filings: ${ownership.activity === 'increases-led' ? 'increases led' : ownership.activity === 'decreases-led' ? 'decreases led' : 'mixed'}${ownership.institutionalOwnershipPercent === null ? '' : ` · ${ownership.institutionalOwnershipPercent.toFixed(0)}% institutional`}`;
 
 export function ScanStatus({ scan }: { scan: DiscoveryScan }) {
-    if (scan.error) return <p role="alert">{scan.error} <button className={styles.secondary} onClick={scan.retry}>Retry scan</button></p>;
+    if (scan.error) return <p role="alert"><strong>No completed scan is available.</strong> {scan.error} <button className={styles.secondary} onClick={scan.retry}>Retry scan</button></p>;
     return <p role="status">Scanning liquid US trend candidates… The first scan of the hour can take up to a minute.</p>;
 }
 
@@ -104,7 +103,7 @@ export function ResearchTrendingV8({
     const peekRow = peek?.row ?? null;
 
     return <>
-        <p className={styles.meta}>{data.scannedCount} of {data.universeSize} stocks scanned · {retrievedAt(data.generatedAt)}</p>
+        <p className={styles.meta}>{data.scannedCount} of {data.universeSize} stocks scanned</p>
         <details className={styles.method}>
             <summary>How this list is built</summary>
             <p>Ranked by sustained 3- and 6-month momentum and SEC-confirmed business quality. A research shortlist, not a buy recommendation or a forecast. Stocks with a high technical risk score or a fundamentally unsupported classification are excluded. Holder filings are delayed quarterly 13F disclosures, not evidence of current buying.</p>

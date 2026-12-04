@@ -243,7 +243,7 @@ export function ResearchPickerV8({
         )}
         {!scan.data || !trace ? <ScanStatus scan={scan} /> : <section aria-label="Picker shortlist">
             <div className={styles.resultHead}>
-                <p className={styles.meta}>{trace.selected.length} of {trace.counts.scanned} scanned stocks selected · scan {retrievedAt(scan.data.generatedAt)}</p>
+                <p className={styles.meta}>{trace.selected.length} of {trace.counts.scanned} scanned stocks selected</p>
                 <button className={styles.primary} disabled={!trace.selected.length || starting} onClick={() => void startBasket()}>{starting ? 'Capturing entry prices…' : 'Start paper basket'}</button>
             </div>
             <p role="status" className={styles.meta}>{message}</p>
