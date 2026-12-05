@@ -124,7 +124,9 @@ export function V9SavedDecisionTimeline({ records }: { records: readonly Researc
                 <label>Saved decision<select value={selected.key} onChange={event => setKey(event.target.value)}>
                     {choices.map(item => <option key={item.key} value={item.key}>{item.symbol} · {item.market} · {item.original
                         ? `${item.original.decisionJournal.decision} · ${reviewUtcDate(item.original.reviewedAt)}`
-                        : 'Original unavailable'} · {item.review ? `Reviewed ${reviewUtcDate(item.review.reviewedAt)}` : 'Pending review'}</option>)}
+                        : item.status === 'invalid-link' ? 'Invalid original link' : 'Original unavailable'} · {item.review
+                        ? `${item.status === 'reviewed' ? 'Reviewed' : 'Assessment'} ${reviewUtcDate(item.review.reviewedAt)}`
+                        : 'Pending review'}</option>)}
                 </select></label>
                 <DecisionTimelineDetails selected={selected}
                     record={records.find(item => item.market === selected.market && item.symbol === selected.symbol)} />

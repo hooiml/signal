@@ -1843,10 +1843,12 @@ const runOutcomeAnalyticsTests = () => {
             decision: 'Ready',
             confidence: 'high',
             observedPrice: 100,
+            observedCurrency: 'USD',
             nextReviewAt: '2026-02-10',
         },
     }, '2026-01-01T12:00:00.000Z');
-    const priorId = first.reviewHistory[0]!.id;
+    const original = first.reviewHistory[0]!;
+    const priorId = original.id;
     const second = appendResearchReview({
         ...first,
         decisionJournal: {
@@ -1854,19 +1856,22 @@ const runOutcomeAnalyticsTests = () => {
             decision: 'Watch',
             confidence: 'medium',
             observedPrice: 110,
+            observedCurrency: 'usd',
             priorReviewId: priorId,
             priorOutcome: 'correct',
             outcomeNote: 'The thesis held through the review period.',
         },
     }, '2026-02-05T12:00:00.000Z');
     const analytics = buildResearchOutcomeAnalytics([second]);
-    assertEqual(analytics.historicalDecisions, 2, 'outcome analytics counts saved decision snapshots');
-    assertEqual(analytics.linkedDecisions, 1, 'outcome analytics counts decisions linked to later reviews');
-    assertEqual(analytics.assessedDecisions, 1, 'outcome analytics counts resolved assessments');
+    assertEqual(analytics.recordedDecisions, 2, 'a linked assessment can also author a new decision');
+    assertEqual(analytics.reviewedDecisions, 1, 'outcome analytics counts decisions linked to later reviews');
+    assertEqual(analytics.pendingDecisions, 1, 'the new decision authored in the review is pending');
+    assertEqual(analytics.assessmentRecords, 1, 'the dual-role review is also an assessment record');
+    assertEqual(analytics.assessedDecisions, 1, 'outcome analytics counts decisions with resolved judgments');
     assertEqual(analytics.correct, 1, 'outcome analytics preserves explicit correct outcomes');
     assertEqual(analytics.assessments[0]?.decision, 'Ready', 'outcome analytics groups by the assessed decision');
     assertEqual(analytics.assessments[0]?.confidence, 'high', 'outcome analytics groups by assessed confidence');
-    assertEqual(analytics.assessments[0]?.priceChangePercent, 10, 'outcome analytics derives linked observed-price change');
+    assertEqual(analytics.assessments[0]?.priceChangePercent, 10, 'outcome analytics compares linked prices in the same normalized currency');
     assertEqual(analytics.assessments[0]?.checklistCompletionPercent, 100, 'outcome analytics measures assessed checklist completeness');
     assertEqual(analytics.onTimeAssessments, 1, 'outcome analytics compares assessment time with the recorded schedule');
     assertEqual(analytics.byDecision[0]?.label, 'Ready', 'outcome analytics emits populated decision groups');
@@ -1878,18 +1883,103 @@ const runOutcomeAnalyticsTests = () => {
             : review),
     }]);
     assertEqual(unresolved.assessedDecisions, 0, 'outcome analytics excludes unresolved judgments from resolved totals');
-    assertEqual(unresolved.unresolvedDecisions, 1, 'outcome analytics reports unresolved linked reviews separately');
+    assertEqual(unresolved.unresolvedDecisions, 1, 'outcome analytics reports reviewed decisions without resolved judgments');
+    assertEqual(unresolved.reviewedDecisions, 1, 'an unresolved linked judgment still counts the original as reviewed');
+    assertEqual(unresolved.assessmentRecords, 1, 'an unresolved judgment remains an assessment record');
 
     const review = second.reviewHistory[0]!;
+    for (const observedCurrency of [undefined, 'MYR']) {
+        const incompatible = { ...review, decisionJournal: { ...review.decisionJournal, observedCurrency } };
+        const result = buildResearchOutcomeAnalytics([{ ...second, reviewHistory: [incompatible, original] }]);
+        assertEqual(result.assessments[0]?.priceChangePercent, null, 'unknown or mismatched currencies withhold the saved-price change');
+        assertEqual(result.assessedDecisions, 1, 'missing price comparability does not erase the recorded judgment');
+    }
+    const early = { ...review, id: 'assessment-a', decisionJournal: { ...review.decisionJournal, decision: 'Not recorded' as const } };
+    const late = { ...early, id: 'assessment-z', reviewedAt: '2026-02-15T12:00:00.000Z',
+        decisionJournal: { ...early.decisionJournal, priorOutcome: 'mixed' as const } };
+    const laterUnresolved = { ...early, id: 'assessment-unresolved', reviewedAt: '2026-03-05T12:00:00.000Z',
+        decisionJournal: { ...early.decisionJournal, priorOutcome: 'unresolved' as const } };
+    const reassessed = { ...first, reviewHistory: [early, laterUnresolved, original, late] };
+    const summary = buildResearchOutcomeAnalytics([reassessed, reassessed]);
+    assertEqual(summary.recordedDecisions, 1, 'one original with three reassessments stays one recorded decision');
+    assertEqual(summary.reviewedDecisions, 1, 'reassessments do not inflate reviewed decisions');
+    assertEqual(summary.pendingDecisions, 0, 'Not recorded snapshots do not become pending decisions');
+    assertEqual(summary.assessmentRecords, 3, 'the three assessments count once each for the exact listing');
+    assertEqual(summary.unresolvedDecisions, 0, 'a later unresolved reassessment does not erase an earlier resolved judgment');
+    assertEqual(summary.assessments.length, 2, 'recent resolved assessment history retains both resolved records');
+    assertEqual(savedDecisionTimelines([reassessed]).length, 3, 'timeline retains all three reassessments including the unresolved record');
+    assertEqual(summary.correct, 0, 'the first resolved judgment is not in the decision-level total');
+    assertEqual(summary.mixed, 1, 'the latest resolved judgment represents the original');
+    assertEqual(summary.byDecision[0]?.assessed, 1, 'breakdowns count one assessed decision per original');
+    assertEqual(summary.scheduledAssessments, 1, 'only one schedule contributes per original');
+    assertEqual(summary.onTimeAssessments, 0, 'schedule uses the latest resolved review even when an earlier review was on time');
+
+    const tied = { ...late, reviewedAt: '2026-02-05T20:00:00+08:00' };
+    const tiedHistory = [tied, original, early];
+    for (const history of [tiedHistory, [...tiedHistory].reverse()]) {
+        const tie = buildResearchOutcomeAnalytics([{ ...first, reviewHistory: history }]);
+        assertEqual(tie.mixed, 1, 'equal assessment timestamps use descending assessment ID regardless of input order');
+        assertEqual(tie.assessments[0]?.assessmentReviewId, tied.id, 'resolved assessment history uses the same chronological tie break');
+    }
+
+    const myOriginal = { ...original, checklist: base.checklist };
+    const acrossMarkets = buildResearchOutcomeAnalytics([reassessed, { ...first, market: 'MY', reviewHistory: [myOriginal, early] }]);
+    assertEqual(acrossMarkets.recordedDecisions, 2, 'the same symbol and original ID across markets are two decisions');
+    assertEqual(acrossMarkets.reviewedDecisions, 2, 'each listing can review its own original with the same review ID');
+    assertEqual(acrossMarkets.byMarket.find(group => group.label === 'US')?.mixed, 1, 'US retains its own latest resolved judgment');
+    assertEqual(acrossMarkets.byMarket.find(group => group.label === 'MY')?.correct, 1, 'MY retains its own latest resolved judgment');
+    assertEqual(acrossMarkets.averageChecklistCompletionPercent, 50, 'checklist averaging weights each resolved original once');
+
     const choices = savedDecisionTimelines([
         { ...second, whyInterested: 'Edited after review' },
         { ...second, market: 'MY', reviewHistory: [review] },
     ]);
     assertEqual(choices.length, 4, 'each listing keeps its linked review and its pending decision');
     const selected = choices.find(item => item.market === 'US' && item.review !== null)!;
-    assertEqual(selected.original, first.reviewHistory[0], 'original comes from the linked immutable snapshot');
+    assertEqual(selected.original, original, 'original comes from the linked immutable snapshot');
     assertEqual(selected.review, review, 'later reasoning stays in its own review');
-    assertEqual(choices.find(item => item.market === 'MY' && item.review !== null)?.original, null, 'missing original cannot be borrowed from the other listing');
+    assertEqual(choices.find(item => item.market === 'MY' && item.review !== null)?.status, 'missing-original', 'missing original cannot be borrowed from the other listing');
+
+    const older = { ...early, id: 'assessment-before-original', reviewedAt: '2025-12-31T12:00:00.000Z' };
+    const legacy = { ...early, id: 'legacy-review', reviewedAt: '2026-01-18T12:00:00.000Z',
+        decisionJournal: { ...base.decisionJournal, decision: 'Not recorded' as const } };
+    const wrongTarget = { ...early, id: 'assessment-of-legacy', decisionJournal: { ...early.decisionJournal, priorReviewId: legacy.id } };
+    const broken = { ...first, reviewHistory: [wrongTarget, legacy, older, original] };
+    const brokenChoices = savedDecisionTimelines([broken]);
+    assertEqual(brokenChoices.filter(item => item.status === 'invalid-link').length, 2, 'links to a future or unrecorded original remain visible as invalid');
+    assertEqual(brokenChoices.find(item => item.status === 'pending')?.original?.id, original.id, 'an invalid link does not mark a recorded original reviewed');
+    const brokenSummary = buildResearchOutcomeAnalytics([broken, { ...first, market: 'MY', reviewHistory: [early] }]);
+    assertEqual(brokenSummary.recordedDecisions, 1, 'an unrecorded or missing original does not become an authored decision');
+    assertEqual(brokenSummary.reviewedDecisions, 0, 'broken assessment links do not count as reviewed');
+    assertEqual(brokenSummary.pendingDecisions, 1, 'the original with no eligible review stays pending');
+    assertEqual(brokenSummary.assessmentRecords, 3, 'invalid and missing links still count as assessment records');
+    assertEqual(brokenSummary.unlinkedAssessmentRecords, 3, 'all broken assessment links are tracked separately');
+
+    const imported = parseResearchRecord({ ...first, decisionJournal: {}, reviewHistory: [
+        { ...original, id: 'no-journal', decisionJournal: undefined },
+        { ...early, id: 'outcome-without-id', decisionJournal: { priorOutcome: 'incorrect' } },
+        { ...late, id: 'note-without-id', decisionJournal: { outcomeNote: 'Judgment recorded without its original.' } },
+        { ...laterUnresolved, id: 'blank-note', decisionJournal: { outcomeNote: '   ' } },
+        { ...original, id: 'action-only', decisionJournal: { decision: 'Watch' } },
+    ] });
+    assertEqual(imported.decisionJournal.decision, 'Watch', 'the top-level draft keeps its decision default');
+    assertEqual(imported.decisionJournal.confidence, 'medium', 'the top-level draft keeps its confidence default');
+    assertEqual(imported.reviewHistory[0]?.decisionJournal.decision, 'Not recorded', 'an absent historical journal does not create a decision');
+    assertEqual(imported.reviewHistory[1]?.decisionJournal.decision, 'Not recorded', 'an absent action in a partial historical journal does not create a decision');
+    assertEqual(imported.reviewHistory[4]?.decisionJournal.decision, 'Watch', 'a historically authored action survives a partial import');
+    assertEqual(imported.reviewHistory[4]?.decisionJournal.confidence, 'unrecorded', 'an omitted historical confidence stays unknown');
+    const importedSummary = buildResearchOutcomeAnalytics([imported]);
+    assertEqual(importedSummary.recordedDecisions, 1, 'only the explicitly recorded historical action is authored');
+    assertEqual(importedSummary.pendingDecisions, 1, 'the authored import without a linked assessment stays pending');
+    assertEqual(importedSummary.assessmentRecords, 2, 'an explicit prior judgment or nonblank outcome note remains an assessment without an ID');
+    assertEqual(importedSummary.unlinkedAssessmentRecords, 2, 'assessments without an original ID count as unlinked');
+    assertEqual(JSON.stringify(parseResearchRecord(JSON.parse(JSON.stringify(imported))).reviewHistory), JSON.stringify(imported.reviewHistory),
+        'normalizing retained history preserves explicit outcomes and unknown historical decision fields on round-trip');
+    const linkedImport = { ...imported, reviewHistory: [...imported.reviewHistory,
+        { ...early, decisionJournal: { ...early.decisionJournal, priorReviewId: 'action-only' } }] };
+    const importedConfidence = buildResearchOutcomeAnalytics([linkedImport]).byConfidence;
+    assertEqual(importedConfidence.find(group => group.label === 'unrecorded')?.assessed, 1,
+        'a resolved decision with omitted confidence contributes to the unrecorded confidence group');
 
     const start = '2026-01-02T00:15:00+08:00'; // Jan 1 UTC
     const end = '2026-02-05T12:00:00Z';
@@ -1902,6 +1992,32 @@ const runOutcomeAnalyticsTests = () => {
     assertEqual(decisionPeriodReturns(start, end, stock, index.slice(1)).benchmark.change, null, 'both benchmarks and stocks need both dates');
     assertEqual(decisionPeriodReturns(start, end, stock, [index[0]!, { ...index[1]!, close: 0 }]).benchmark.change, null, 'invalid close withholds the comparison');
     assertEqual(decisionPeriodReturns(start, start, stock, index).stock.change, null, 'one daily close cannot measure two intraday decisions');
+
+    const bar = (time: string, close: number) => ({ time, close });
+    // NYSE observed Independence Day on Friday July 3, 2026. July 4–5 were the weekend.
+    const prices = [bar('2026-07-01', 100), bar('2026-07-02', 105), bar('2026-07-06', 210), bar('2026-07-07', 110)];
+    const comparison = [bar('2026-07-01', 50), bar('2026-07-02', 51), bar('2026-07-07', 91)];
+    const available = (from: string, to: string, shares = prices, benchmark = comparison, market: 'US' | 'MY' = 'US') =>
+        decisionPeriodReturns(from, to, shares, benchmark, { market, convention: 'prior-session' });
+    const thursday = '2026-07-02T18:00:00Z';
+    const monday = '2026-07-06T18:00:00Z';
+    const holiday = available(thursday, '2026-07-03T18:00:00Z');
+    assertEqual(holiday.end.date, '2026-07-02', 'exchange holiday uses an evidenced prior common close');
+    assertEqual(available(thursday, '2026-07-05T18:00:00Z').end.shift, 3, 'Sunday shift counts calendar days');
+    assertEqual(available(thursday, monday).end.shift, 4, 'Monday intraday still admits Thursday at the maximum gap');
+    assertEqual(available(thursday, monday).stock.change, 5, 'both dates use the same common stock closes');
+    assertEqual(available(thursday, monday).benchmark.change, 2, 'benchmark return uses the identical dates');
+    assertEqual(available(thursday, '2026-07-07T18:00:00Z').stock.change, null, 'stock-only Monday cannot fill the gap');
+    assertEqual(available(thursday, '2026-07-03T03:59:59Z').end.date, '2026-07-01', 'US before local midnight excludes Thursday');
+    assertEqual(available(thursday, '2026-07-03T04:00:00Z').end.date, '2026-07-02', 'US midnight uses daylight saving time');
+    assertEqual(available('2026-07-02T15:59:59Z', '2026-07-02T16:00:00Z', prices, comparison, 'MY').stock.change, 5, 'MY midnight splits two intraday entries across local dates');
+    assertEqual(available(thursday, monday, prices, comparison.slice(0, 2)).stock.change, null, 'a final benchmark candle lacks completion evidence');
+    assertEqual(available('2026-07-02T18:00:00', monday).stock.change, null, 'a timestamp without an offset cannot establish the local cutoff');
+    assertEqual(available(thursday, monday, prices, [...comparison, bar('2026-07-02', 53)]).stock.change, null, 'ambiguous common close withholds both returns');
+    assertEqual(available(thursday, monday, prices, comparison.map(p => p.time === '2026-07-02' ? bar(p.time, 0) : p)).stock.change, null, 'invalid common close cannot silently fall back');
+    assertEqual(available('2026-07-04T18:00:00Z', monday).benchmark.change, null, 'timestamps resolving to the same session have no return');
+    assertEqual(decisionPeriodReturns(thursday, monday, prices, comparison).stock.change, null, 'exact mode withholds both returns for an incomplete pair');
+    assertEqual(decisionPeriodReturns(thursday, '2026-07-05T18:00:00Z', prices, comparison).stock.change, null, 'weekend comparison stays unavailable by default');
 };
 
 const runSinceLastVisitTests = () => {
