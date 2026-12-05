@@ -7,6 +7,7 @@ import { emptyEarningsCalendarFixture, researchReadFixture, researchSnapshotFixt
 import { checkCitation } from './qa/v9-pr7-citation.mjs';
 import { checkPeers } from './qa/v9-pr7-peers.mjs';
 import { checkPins } from './qa/v9-pr54-pins.mjs';
+import { checkOwnerPacket } from './qa/v9-pr47-packet.mjs';
 import { checkGuestPacket, checkInsights } from './qa/v9-pr7-insights.mjs';
 import { checkBackup, checkGuestPreview } from './qa/v9-pr7-continuity.mjs';
 
@@ -58,6 +59,9 @@ async function setup(browser, width, owner) {
         if (path.startsWith('/api/research/chart/')) return ok({ symbol, market: listingMarket, fetchedAt: template.updatedAt, chart });
         if (path === '/api/research/search') return ok([]);
         if (path.startsWith('/api/research/benchmark/')) return ok(researchSnapshotFixture.data.benchmark);
+        if (path.startsWith('/api/research/valuation-plan/') && req.method() === 'GET' && owner) {
+            return route.fulfill({ status: 409, json: { success: false, code: 'VALUATION_ASSIGNMENT_REQUIRED' } });
+        }
         if (path === '/api/research/quotes') return ok({ fetchedAt: template.updatedAt, items: [] });
         if (path === '/api/research/calendar') return route.fulfill({ json: emptyEarningsCalendarFixture(req, url) });
         if (path.startsWith('/api/research/filings/')) return ok({ symbol, cik: '0000320193', issuer: 'QA', filings: [] });
@@ -119,6 +123,7 @@ const checks = [
     ['chart-provenance', true, checkChartProvenance],
     ['pins-owner', true, checkPins], ['pins-guest', false, checkPins],
     ['backup', true, checkBackup], ['owner-preview', false, checkGuestPreview], ['guest-export', false, checkGuestPacket],
+    ['owner-export', true, checkOwnerPacket],
 ];
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
 const results = [];

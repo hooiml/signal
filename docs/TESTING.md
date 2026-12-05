@@ -45,6 +45,14 @@ Results and restore screenshots are written to `.tmp/v9-pr7/`. For a focused rer
 append a scenario name (`citation-owner`, `citation-guest`, `peers`, `insights`,
 `backup`, `owner-preview` or `guest-export`).
 
+For PR-47, run `node scripts/v9-pr7-qa.mjs owner-export guest-export`. Copy,
+download and print preserve the current frozen Markdown after the fixture
+inputs change. A subsequent packet shows changes from the previous one for
+that listing and workspace while the page is open. The owner packet uses the
+saved Base valuation sensitivity, EPS provenance and saved entry target.
+Check the same symbol in both markets, mismatched plan and quote currencies,
+unassigned and failed valuation reads, and the switch from owner to guest records.
+
 PR-13 extends the `insights` scenario with a saved decision timeline. Select a
 dated decision and check its original reasoning, linked review edits and price
 returns at all three widths. The comparison uses stock and benchmark closing

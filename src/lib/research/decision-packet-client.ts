@@ -2,7 +2,10 @@
 
 import { parseMarketReplayIndex, parseMarketReplaySnapshot, type MarketReplaySnapshot } from '../types/market-replay';
 import type { SignalConfig } from '../signal-config';
-import type { DecisionPacket } from './decision-packet';
+import type { DecisionPacket, DecisionPacketValuation } from './decision-packet';
+import { normalizeResearchListingSymbol } from './listing-identity';
+import { parseResearchValuationPlan } from './research-valuation-plan';
+import type { ResearchRecord } from '../types/research';
 
 async function readReplay(query: URLSearchParams, signal?: AbortSignal): Promise<unknown> {
     const response = await fetch(`/api/signals/replay?${query}`, { signal });
@@ -28,6 +31,22 @@ export async function fetchLatestMarketContext({ market, mode, enableSocial }: S
     return snapshot;
 }
 
+export async function fetchDecisionPacketValuation(
+    { market, symbol }: Pick<ResearchRecord, 'market' | 'symbol'>,
+    signal: AbortSignal,
+): Promise<DecisionPacketValuation> {
+    const ticker = normalizeResearchListingSymbol(symbol);
+    const response = await fetch(`/api/research/valuation-plan/${encodeURIComponent(ticker)}?market=${market}`, {
+        signal, cache: 'no-store',
+    });
+    const result: unknown = await response.json();
+    if (typeof result !== 'object' || result === null) return 'read-failed';
+    if (response.status === 409 && 'code' in result && result.code === 'VALUATION_ASSIGNMENT_REQUIRED') return 'assignment-required';
+    if (!response.ok || !('success' in result) || result.success !== true || !('data' in result)) return 'read-failed';
+    const plan = parseResearchValuationPlan(result.data);
+    return plan.ticker === ticker ? plan : 'read-failed';
+}
+
 const escapeHtml = (value: string): string => value
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -43,6 +62,10 @@ button{padding:10px 14px;border:1px solid #172033;border-radius:6px;background:#
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,monospace}
 @media print{button{display:none}body{margin:0;max-width:none;padding:0}}
 </style></head><body><button type="button" onclick="window.print()">Print / Save as PDF</button><pre>${escapeHtml(packet.markdown)}</pre></body></html>`;
+
+export function copyDecisionPacket(packet: DecisionPacket): Promise<void> {
+    return navigator.clipboard.writeText(packet.markdown);
+}
 
 export function downloadDecisionPacket(packet: DecisionPacket): void {
     const url = URL.createObjectURL(new Blob([packet.markdown], { type: 'text/markdown;charset=utf-8' }));

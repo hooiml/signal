@@ -505,4 +505,10 @@ export async function checkGuestPacket({ page, base, requests }) {
     await page.getByRole('button', { name: 'Update note' }).click();
     await packet.getByRole('alert').filter({ hasText: 'Saved research changed after this packet was frozen.' }).waitFor();
     assert.equal(await packet.getByTestId('decision-packet-preview').textContent(), markdown);
+    await page.getByRole('button', { name: 'Export decision packet' }).click();
+    const comparison = packet.getByRole('region', { name: 'Changes since previous packet' });
+    await comparison.getByText('Saved note', { exact: true }).press('Enter');
+    await comparison.getByText('First saved line.', { exact: false }).waitFor();
+    await comparison.getByText('Draft text is still unsaved.', { exact: false }).waitFor();
+    assert.equal(requests.filter(request => request.path.startsWith('/api/research/valuation-plan')).length, 0);
 }

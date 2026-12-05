@@ -2,23 +2,31 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { trackProductAnalyticsEvent } from '@/lib/product-analytics-client';
-import { buildGuestDecisionPacket, buildResearchDecisionPacket, type DecisionPacket } from '@/lib/research/decision-packet';
-import { downloadDecisionPacket, fetchLatestMarketContext, openDecisionPacketPrintView } from '@/lib/research/decision-packet-client';
+import { buildGuestDecisionPacket, buildResearchDecisionPacket, changedDecisionPacketSections, type DecisionPacket } from '@/lib/research/decision-packet';
+import { copyDecisionPacket, downloadDecisionPacket, fetchDecisionPacketValuation, fetchLatestMarketContext, openDecisionPacketPrintView } from '@/lib/research/decision-packet-client';
+import { researchListingKey } from '@/lib/research/listing-identity';
 import type { SignalConfig } from '@/lib/signal-config';
-import type { MarketReplaySnapshot } from '@/lib/types/market-replay';
 import type { ResearchRecord } from '@/lib/types/research';
+import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import styles from './v9-workspace.module.css';
 
-export function V9DecisionPacketExport({ record, guest, hasGuestDraft, mode, enableSocial }: {
+const packetTextClass = 'mt-3 max-h-96 overflow-y-auto whitespace-pre-wrap rounded-lg border border-[var(--line)] p-3 text-xs leading-5 [overflow-wrap:anywhere]';
+
+export function V9DecisionPacketExport({ record, snapshot, history, guest, hasGuestDraft, mode, enableSocial }: {
     readonly record: ResearchRecord;
+    readonly snapshot: ResearchSnapshot | null;
+    readonly history: Map<string, DecisionPacket>;
     readonly guest: boolean;
     readonly hasGuestDraft: boolean;
     readonly mode: SignalConfig['mode'];
     readonly enableSocial: boolean;
 }) {
     const [generating, setGenerating] = useState(false);
-    const [frozen, setFrozen] = useState<{ packet: DecisionPacket; source: ResearchRecord } | null>(null);
+    const [frozen, setFrozen] = useState<{ packet: DecisionPacket; previous: DecisionPacket | null; source: ResearchRecord } | null>(null);
+    const [copyFeedback, setCopyFeedback] = useState<{ packet: DecisionPacket; message: string } | null>(null);
     const packet = frozen?.packet;
+    const previous = frozen?.previous;
+    const changes = packet && previous ? changedDecisionPacketSections(previous, packet) : [];
     const changed = frozen && (guest
         ? frozen.source.notes !== record.notes || frozen.source.companyName !== record.companyName
         : frozen.source.revision !== record.revision);
@@ -31,12 +39,10 @@ export function V9DecisionPacketExport({ record, guest, hasGuestDraft, mode, ena
         const controller = new AbortController();
         request.current = controller;
         setGenerating(true);
-        let marketContext: MarketReplaySnapshot | null = null;
-        try {
-            marketContext = await fetchLatestMarketContext({ market: record.market, mode, enableSocial }, controller.signal);
-        } catch {
-            // The packet records a missing market snapshot and still preserves the saved thesis.
-        }
+        const [marketContext, valuationPlan] = await Promise.all([
+            fetchLatestMarketContext({ market: record.market, mode, enableSocial }, controller.signal).catch(() => null),
+            guest ? undefined : fetchDecisionPacketValuation(record, controller.signal).catch(() => 'read-failed' as const),
+        ]);
         if (controller.signal.aborted) return;
         const input = {
             record,
@@ -44,9 +50,23 @@ export function V9DecisionPacketExport({ record, guest, hasGuestDraft, mode, ena
             marketContext,
             marketContextOptions: { mode, enableSocial },
         };
-        setFrozen({ packet: guest ? buildGuestDecisionPacket(input) : buildResearchDecisionPacket(input), source: record });
+        const packet = guest ? buildGuestDecisionPacket(input) : buildResearchDecisionPacket({ ...input, snapshot, valuationPlan });
+        const key = researchListingKey(record.market, record.symbol);
+        const previous = history.get(key) ?? null;
+        history.set(key, packet);
+        setFrozen({ packet, previous, source: record });
         request.current = null;
         setGenerating(false);
+    }
+
+    async function copy() {
+        if (!packet) return;
+        try {
+            await copyDecisionPacket(packet);
+            setCopyFeedback({ packet, message: 'Markdown copied.' });
+        } catch {
+            setCopyFeedback({ packet, message: 'Clipboard unavailable. Use Download Markdown to save this packet.' });
+        }
     }
 
     function exportPacket(format: 'markdown' | 'print') {
@@ -70,11 +90,28 @@ export function V9DecisionPacketExport({ record, guest, hasGuestDraft, mode, ena
                     {changed && <p role="alert">Saved research changed after this packet was frozen. Export again to include your changes.</p>}
                 </div>
                 <div className="flex flex-wrap gap-2">
+                    <button type="button" className={styles.ghostBtn} onClick={() => void copy()}>Copy Markdown</button>
                     <button type="button" className={styles.primaryBtn} onClick={() => exportPacket('markdown')}>Download Markdown</button>
                     <button type="button" className={styles.ghostBtn} onClick={() => exportPacket('print')}>Open print / PDF view</button>
                 </div>
             </div>
-            <pre data-testid="decision-packet-preview" className="mt-3 max-h-96 overflow-y-auto whitespace-pre-wrap rounded-lg border border-[var(--line)] p-3 text-xs leading-5 [overflow-wrap:anywhere]">{packet.markdown}</pre>
+            {copyFeedback?.packet === packet && <p role="status">{copyFeedback.message}</p>}
+            {previous && <section className="mt-3" aria-labelledby="v9-decision-packet-comparison">
+                <h3 id="v9-decision-packet-comparison">Changes since previous packet</h3>
+                <p>Previous packet frozen <time dateTime={previous.generatedAt}>{previous.generatedAt}</time></p>
+                {changes.length === 0 ? <p>No packet content changed.</p> : <ul className="mt-1">
+                    {changes.map(change => <li key={change.title}>
+                        <details className="py-1">
+                            <summary className="cursor-pointer py-2 text-xs font-semibold text-[var(--link)] hover:underline">{change.title}</summary>
+                            <p>Previous packet</p>
+                            {change.previous === null ? <p>Section unavailable.</p> : <pre className={packetTextClass}>{change.previous}</pre>}
+                            <p className="mt-2">Current packet</p>
+                            {change.current === null ? <p>Section unavailable.</p> : <pre className={packetTextClass}>{change.current}</pre>}
+                        </details>
+                    </li>)}
+                </ul>}
+            </section>}
+            <pre data-testid="decision-packet-preview" className={packetTextClass}>{packet.markdown}</pre>
         </section>}
     </div>;
 }

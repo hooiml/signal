@@ -2,6 +2,11 @@ import { personalReviewDate } from './review-lifecycle';
 import type { SignalConfig } from '../signal-config';
 import type { MarketReplaySnapshot } from '../types/market-replay';
 import type { InvestmentChecklist, ResearchRecord } from '../types/research';
+import type { ResearchSnapshot } from '../types/research-snapshot';
+import { entryGuardrailDistances, positionPlanPriceContext } from './financial-display';
+import { normalizeResearchListingSymbol, researchListingKey } from './listing-identity';
+import { researchPriceCurrency } from './price-format';
+import { evaluateResearchValuationPlan, researchValuationSensitivity, type ResearchValuationPlan } from './research-valuation-plan';
 
 export type DecisionPacket = {
     readonly title: string;
@@ -12,6 +17,8 @@ export type DecisionPacket = {
 };
 
 export type ResearchDecisionPacket = DecisionPacket & { readonly recordRevision: number };
+export type DecisionPacketValuation = ResearchValuationPlan | 'assignment-required' | 'read-failed';
+type PacketResearchSnapshot = Pick<ResearchSnapshot, 'market' | 'symbol' | 'quote' | 'fetchedAt' | 'sources'>;
 
 const checklistLabels: Readonly<Record<keyof InvestmentChecklist, string>> = {
     understandBusiness: 'Understand the business',
@@ -31,6 +38,97 @@ const valueOrUnavailable = (value: number | null, suffix = ''): string =>
     value === null || !Number.isFinite(value) ? 'Not recorded.' : `${value}${suffix}`;
 const markdownUrl = (value: string): string => value.replace(/\)/g, '%29');
 const filenamePart = (value: string): string => value.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'research';
+const positive = (value: number | null): number | null =>
+    value !== null && Number.isFinite(value) && value > 0 ? value : null;
+const signedPercent = (value: number): string => `${value > 0 ? '+' : ''}${value.toFixed(2)}%`;
+const axisNumber = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 15, useGrouping: false });
+
+function positionDistanceLines(record: ResearchRecord, snapshot: PacketResearchSnapshot | null): readonly string[] {
+    const plan = record.positionPlan;
+    const context = positionPlanPriceContext(plan, snapshot?.quote);
+    const currency = researchPriceCurrency(plan.currency);
+    const entry = currency ? positive(plan.plannedEntryPrice) : null;
+    const stop = currency ? positive(plan.invalidationPrice) : null;
+    const cost = currency ? positive(plan.averageCost) : null;
+    const guardrail = entryGuardrailDistances(entry, context?.currentPrice ?? null, null, stop, cost);
+    const distance = (label: string, value: number | null) => value !== null && Number.isFinite(value)
+        ? [`- ${label}: ${signedPercent(value)}`]
+        : [];
+
+    return [
+        '## Position plan and entry guardrail distances',
+        '',
+        `- Target source: Saved position plan (record updated ${record.updatedAt}).`,
+        ...(context && snapshot ? [
+            `- Quote used: ${context.currentPrice} ${context.currency} per share`,
+            `- Quote source: ${snapshot.sources.includes('Yahoo Finance') ? 'Yahoo Finance' : 'Research snapshot'}`,
+            `- Quote observed: ${snapshot.quote.observedAt ?? 'Not recorded.'}`,
+            `- Research snapshot fetched: ${snapshot.fetchedAt}`,
+            ...distance('Planned entry vs. quote (% of quote)', context.distances.plannedEntryPercent),
+            ...distance('Average cost vs. quote (% of quote)', context.distances.averageCostPercent),
+            ...distance('Invalidation vs. quote (% of quote)', context.distances.invalidationPercent),
+        ] : ['- Quote distances unavailable. A positive quote and saved plan prices in the same known currency are required.']),
+        ...distance('Quote vs. saved entry target (% of entry)', guardrail.quoteToTargetPercent),
+        ...distance('Saved entry target to invalidation (% of entry)', guardrail.invalidationBufferPercent),
+        ...distance('Saved entry target vs. average cost (% of cost)', guardrail.targetToCostPercent),
+        ...(guardrail.invalidationBufferPercent === null && guardrail.targetToCostPercent === null
+            ? ['- Saved target distances require a positive entry and a positive invalidation or average cost in a known plan currency.']
+            : []),
+    ];
+}
+
+function valuationLines(valuation: DecisionPacketValuation): readonly string[] {
+    const heading = ['## Base valuation sensitivity', ''];
+    if (valuation === 'assignment-required') {
+        return [...heading, 'Assign the saved valuation assumptions to a market to include them in a packet.'];
+    }
+    if (valuation === 'read-failed') {
+        return [...heading, 'Saved valuation assumptions could not be loaded when this packet was generated.'];
+    }
+    if (valuation.assumptionsStatus !== 'authored') {
+        return [...heading, 'No saved valuation assumptions for this listing.'];
+    }
+    const { epsProvenance: eps } = valuation;
+    const sensitivity = researchValuationSensitivity(evaluateResearchValuationPlan(valuation, null), 'base');
+    return [
+        ...heading,
+        '- Assumptions source: Saved valuation plan',
+        `- Valuation plan updated: ${valuation.updatedAt}`,
+        `- Starting EPS: ${valueOrUnavailable(valuation.currentEps, eps.currency ? ` ${eps.currency} per share` : ' per share (currency not recorded)')}`,
+        `- EPS source: ${valueOrMissing(eps.source ?? '')}`,
+        `- EPS reporting basis: ${valueOrMissing(eps.basis ?? '')}`,
+        `- EPS reporting period: ${valueOrMissing(eps.period ?? '')}`,
+        `- EPS currency: ${valueOrMissing(eps.currency ?? '')}`,
+        `- EPS captured: ${valueOrMissing(eps.capturedAt ?? '')}`,
+        `- Forecast horizon: ${valuation.years} years`,
+        `- Annual discount rate: ${valuation.annualDiscountRatePct}%`,
+        '',
+        ...(sensitivity ? [
+            `Present value per share (${eps.currency ?? 'currency not recorded'}).`,
+            '',
+            `| EPS growth | ${sensitivity.terminalPes.map(pe => `P/E ${axisNumber.format(pe)}×`).join(' | ')} |`,
+            '| ---: | ---: | ---: | ---: |',
+            ...sensitivity.rows.map(({ epsCagrPct, values }) => `| ${axisNumber.format(epsCagrPct)}% | ${values.map(value =>
+                value !== null && Number.isFinite(value) ? value.toFixed(value > 0 && value < 1 ? 6 : 2) : 'Unavailable').join(' | ')} |`),
+        ] : ['Valuation sensitivity unavailable. A valid saved starting EPS is required.']),
+    ];
+}
+
+export function changedDecisionPacketSections(previous: DecisionPacket, current: DecisionPacket) {
+    const sections = (packet: DecisionPacket) => new Map(packet.markdown.split(/^## /m).slice(1).map(section => {
+        const end = section.indexOf('\n');
+        const title = section.slice(0, end).replace(/^Checklist \(\d+\/\d+\)$/, 'Checklist');
+        const content = section.slice(end + 1).replace(/^- Generated: .*\n/m, '').trim();
+        return [title, content];
+    }));
+    const before = sections(previous);
+    const after = sections(current);
+    return [...new Set([...after.keys(), ...before.keys()])].flatMap(title => {
+        const oldContent = before.get(title) ?? null;
+        const newContent = after.get(title) ?? null;
+        return oldContent === newContent ? [] : [{ title, previous: oldContent, current: newContent }];
+    });
+}
 
 type MarketContextOptions = Pick<SignalConfig, 'mode' | 'enableSocial'>;
 
@@ -83,6 +181,8 @@ export const buildGuestDecisionPacket = ({
             '',
             `> Browser-local guest research generated ${generatedAt}.`,
             '',
+            '## Record metadata',
+            '',
             `- Company: ${valueOrMissing(record.companyName)}`,
             `- Market: ${record.market}`,
             '',
@@ -101,7 +201,16 @@ export const buildResearchDecisionPacket = ({
     generatedAt,
     marketContext,
     marketContextOptions,
-}: DecisionPacketInput<ResearchRecord>): ResearchDecisionPacket => {
+    snapshot,
+    valuationPlan,
+}: DecisionPacketInput<ResearchRecord> & {
+    readonly snapshot?: PacketResearchSnapshot | null;
+    readonly valuationPlan?: DecisionPacketValuation;
+}): ResearchDecisionPacket => {
+    const matchingSnapshot = snapshot && researchListingKey(snapshot.market, snapshot.symbol) === researchListingKey(record.market, record.symbol)
+        ? snapshot : null;
+    const valuation = valuationPlan && typeof valuationPlan === 'object' && valuationPlan.ticker !== normalizeResearchListingSymbol(record.symbol)
+        ? 'read-failed' : valuationPlan;
     const evidence = record.acceptedEvidence.flatMap((item) => item.sources.map((source) => ({
         item,
         source,
@@ -157,6 +266,8 @@ export const buildResearchDecisionPacket = ({
         `- Invalidation price: ${valueOrUnavailable(position.invalidationPrice)}`,
         `- Price currency: ${position.currency || 'Not recorded.'}`,
         '',
+        ...(snapshot === undefined ? [] : [...positionDistanceLines(record, matchingSnapshot), '']),
+        ...(valuation === undefined ? [] : [...valuationLines(valuation), '']),
         `## Checklist (${completedChecklist}/${checklist.length})`,
         '',
         ...checklist.map(([key, complete]) => `- [${complete ? 'x' : ' '}] ${checklistLabels[key]}`),
@@ -179,7 +290,7 @@ export const buildResearchDecisionPacket = ({
         '',
         '## Limitations and decision boundary',
         '',
-        '- This packet freezes saved research state and, when available, one persisted observed market snapshot. It does not refresh after generation.',
+        '- This packet freezes saved research state and any available valuation plan, listing quote and observed Market Pulse snapshot. It does not refresh after generation.',
         '- Market posture is context, not a ticker-level buy or sell instruction.',
         '- Missing fields and missing accepted evidence remain explicitly unavailable; they are not inferred.',
         '- Prices, fundamentals, and market conditions can change after the timestamps above.',
