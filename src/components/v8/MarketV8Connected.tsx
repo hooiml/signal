@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { WorkspaceNavigation } from '@/components/navigation/WorkspaceNavigation';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -136,12 +136,21 @@ export function MarketV8Connected({ initialMarket }: { initialMarket?: Market })
     return <MarketView initialConfig={{ ...defaults.config, market: initialMarket ?? defaults.config.market }} initialPreferenceError={defaults.error} />;
 }
 
-export function EmbeddedMarketView(props: EmbeddedMarket) {
-    const { config } = props;
-    return <MarketView key={`${config.market}-${config.mode}-${config.enableSocial}`} initialConfig={config} initialPreferenceError="" embedded={props} />;
+// Match the breakpoint where the V9 score and chart stack in market-v8-connected.module.css.
+const stackedMarketQuery = '(max-width: 960px)';
+function subscribeMarketLayout(onChange: () => void) {
+    const media = window.matchMedia(stackedMarketQuery);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
 }
 
-function MarketView({ initialConfig, initialPreferenceError, embedded }: { initialConfig: SignalConfig; initialPreferenceError: string; embedded?: EmbeddedMarket }) {
+export function EmbeddedMarketView(props: EmbeddedMarket) {
+    const { config } = props;
+    const toolbarFirst = useSyncExternalStore(subscribeMarketLayout, () => !window.matchMedia(stackedMarketQuery).matches, () => false);
+    return <MarketView key={`${config.market}-${config.mode}-${config.enableSocial}`} initialConfig={config} initialPreferenceError="" embedded={props} toolbarFirst={toolbarFirst} />;
+}
+
+function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFirst = false }: { initialConfig: SignalConfig; initialPreferenceError: string; embedded?: EmbeddedMarket; toolbarFirst?: boolean }) {
     const params = useSearchParams();
     const v9Href = useContext(V9Navigation);
     const returnsToToday = !embedded && params.get('returnTo') === 'today';
@@ -725,6 +734,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
         </MarketMobileSection>
     ) : null;
 
+    const marketSettings = embedded && <div key="market-settings" id="market-settings" className={layout.v9Settings} tabIndex={-1}>{embedded.renderToolbar(advanced, toggleAdvanced, Boolean(historical))}</div>;
     const noSavedForMarket = Boolean(
         isEmbedded
         && !advanced
@@ -745,6 +755,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
             {!embedded && <div className={styles.toolbar}><div className={styles.marketControls}><label className={styles.visuallyHidden} htmlFor="market-select">Market</label><select id="market-select" value={market} onChange={event => { setMarket(event.target.value as Market); resetView(); }}><option value="US">US Market</option><option value="MY">Malaysia</option></select><V8SegmentedControl kind="pressed" label="Interpretation mode" className={styles.segment} legendClassName={styles.visuallyHidden} value={mode} onChange={value => { setMode(value); resetView(); }} options={[{ value: 'standard', label: 'Momentum' }, { value: 'contrarian', label: 'Contrarian' }]} /><label className={styles.sourceToggle}><input type="checkbox" checked={social} onChange={event => { setSocial(event.target.checked); resetView(); }} />{market==='MY'?'Include news in score':'Include social in score'}</label><V8Disclosure className={`${styles.muted} ${layout.controlHelp}`} summary="About these settings"><div><p data-testid="mode-explanation">{mode === 'standard' ? 'Momentum: high scores read as trend confirmation' : 'Contrarian: high scores read as crowding risk, low scores as opportunity'}</p><p data-testid="social-inclusion-status">{marketSourceToggleStatus(market, social, data, loading, loadError)}</p></div></V8Disclosure></div><div className={styles.depthActions}><button className={styles.secondaryButton} aria-pressed={advanced} onClick={toggleAdvanced}><>Detailed<span className={layout.longLabel}> view</span></></button><button className={styles.secondaryButton} disabled={loading} onClick={reload}>{loading?'Loading…':<>Reload<span className={layout.longLabel}> data</span></>}</button></div></div>}
             <MarketContent id="market-content" tabIndex={-1} className={`${styles.workspace} ${layout.layout}`}>
                 <div className={styles.mainColumn}>
+                    {toolbarFirst && marketSettings}
                     {resetNotice && <p role="status">{resetNotice}</p>}
                     {selected && <div className={styles.inspectorAccess}><span role="status"><MetricGlossary metric={metricForIndicator(selected)}>{data?.components[selected]?.display_name ?? getIndicatorDisplayName(selected)}</MetricGlossary> detail updated.</span><button onClick={() => rail.current?.focus({ preventScroll: true })}>Move to indicator detail</button></div>}
                     {!savedPreview && (!data || !hasScore || (!isEmbedded && historical)) && <div className={styles.hero}><div className={styles.heroKicker}><span>{market==='US'?'United States':'Malaysia'} / {historical?'Historical snapshot':'Market conditions'}</span><span className={styles.fixtureBadge}>{historical ? `Snapshot ${fullDate(historical.date)}` : snapshotDay ? `Snapshot ${fullDate(snapshotDay)}` : data ? referenceLabel : "Awaiting source data"}</span></div><h1>{historical ? `Reading on ${fullDate(historical.date)}` : !data ? loading?'Market conditions':'Market data unavailable.' : !hasScore?'No observations. No market call.':data.metadata.interpretation_context?.regime ?? data.interpretation.action}</h1><p>{historical?'Archived scores and evidence are kept separate from the current reading.':data && !hasScore ? 'No current component observations were returned. Stored history remains separate.' : data?.interpretation.reasoning ?? 'Current values will appear when the service returns. No demo values are substituted.'}</p></div>}
@@ -788,7 +799,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded }: { initi
                             </div>}
                         </div>
                     )}
-                    {embedded && <div id="market-settings" className={layout.v9Settings} tabIndex={-1}>{embedded.renderToolbar(advanced, toggleAdvanced, Boolean(historical))}</div>}
+                    {!toolbarFirst && marketSettings}
                     {data && hasScore && !(useV9TopStage && historical) && <>
                         {historical && <div className={styles.historyBanner}><span>{fullDate(historical.date)} · {archived?.summary.origin ?? data.metadata.score_history?.find(point=>point.date===historical.date)?.origin ?? 'Origin unavailable'}</span><button onClick={returnCurrent}>Return to current ↗</button></div>}
                         {useV9TopStage ? (

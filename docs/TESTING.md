@@ -143,6 +143,9 @@ daily score with the selected rolling average and CNN’s separate US reading.
 Switch to daily scores with the keyboard and reload to check the saved preference. Verify the
 assessment, chart, indicators and external context appear in that order on
 phones and fit at 1280, 768, 390 and 375 pixels in both themes.
+The Market controls precede the score and chart on desktop. At 960px and below,
+the score and chart precede the controls. The assessment suite checks both visual
+and DOM order and exercises the phone’s Market settings link with the keyboard.
 
 Run the PR-8 history suite for the sample-size wording on both horizons and in
 the linked calibration view. The 20-period fixture includes five observed and
