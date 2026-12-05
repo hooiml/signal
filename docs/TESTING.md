@@ -815,6 +815,12 @@ and blocking error. A bounded viewport screenshot is attempted before browser cl
 when `SIGNAL_QA_SCREENSHOTS=0` disables success captures. Find the JSON reports and
 screenshots under `.tmp/signal-learn-v0.1-qa/` and `.tmp/signal-learn-v0.2-qa/`.
 
+### Signal Learn domain checks
+
+The Learn v0.2, v0.3 and v0.4 PowerShell domain checks use the TypeScript
+compiler installed in the worktree that contains the scripts. If the local
+compiler or required types are missing, run `npm ci` in that worktree.
+
 ### Signal Learn v0.2 QA
 
 For the business-fundamentals modules, Financials Lab, historical business replay, current-company application, and independent mastery contract, run:

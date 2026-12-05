@@ -19,9 +19,7 @@ finally {
 & (Join-Path $PSScriptRoot "generate-repo-map.ps1") -Check
 Write-Host "Map excludes temporary PowerShell startup profile files."
 & (Join-Path $PSScriptRoot "check-file-size.ps1")
-& (Join-Path $PSScriptRoot "check-learn-v0.2.ps1")
-& (Join-Path $PSScriptRoot "check-learn-v0.3.ps1")
-& (Join-Path $PSScriptRoot "check-learn-v0.4.ps1")
+& (Join-Path $PSScriptRoot "check-learn-compiler.ps1")
 & (Join-Path $PSScriptRoot "check-research.ps1")
 node (Join-Path $PSScriptRoot "earnings-ticket-regression.mjs")
 if ($LASTEXITCODE -ne 0) { throw "Earnings ticket regression failed with exit code $LASTEXITCODE" }
