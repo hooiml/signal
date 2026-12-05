@@ -945,7 +945,7 @@ async function runWorkspace() {
     });
     await scenario('research filings, peers and ticker stay in V9', async () => {
         await page.goto(`${base}/v9?market=US&view=research&ticker=AAPL`, { waitUntil: 'domcontentloaded' });
-        await page.getByRole('navigation', { name: 'Company research' }).waitFor();
+        await page.getByRole('navigation').filter({ has: page.getByRole('link', { name: 'Filings', exact: true }) }).waitFor();
         for (const name of ['Filings', 'Peers']) {
             await page.getByRole('link', { name, exact: true }).click();
             await page.waitForURL(url => url.searchParams.get('tab') === name.toLowerCase());

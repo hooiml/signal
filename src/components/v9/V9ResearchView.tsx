@@ -15,6 +15,7 @@ import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord, Research
 import type { SignalConfig } from '@/lib/signal-config';
 import type { ResearchChartPoint, ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
+import { researchInstrumentLabel, verifiedResearchInstrument } from '@/lib/research/instrument-classification';
 import { GuestWorkspaceConflictError } from '@/lib/research/guest-workspace';
 import { dueReviewReasons } from '@/lib/research/due-review';
 import { buildRebasedPeerOverlay } from '@/lib/research/peer-overlay';
@@ -724,6 +725,9 @@ export function V9ResearchView({
     const filingHref = (filing: string) => v9Href('research', { ticker: symbol, market, tab: 'evidence', filing });
     const [range, setRange] = useState<ChartRange>('3M');
     const [snapshot, setSnapshot] = useState<ResearchSnapshot | null>(null);
+    const [assessmentTime, setAssessmentTime] = useState(0);
+    const instrument = verifiedResearchInstrument(snapshot?.quote, assessmentTime);
+    const equity = instrument === 'EQUITY';
     const [extendedPoints, setExtendedPoints] = useState<readonly ResearchChartPoint[] | null>(null);
     const [historyError, setHistoryError] = useState(false);
     const [historyAttempt, setHistoryAttempt] = useState(0);
@@ -752,6 +756,7 @@ export function V9ResearchView({
         readResearchSnapshot(symbol, market, controller.signal)
             .then(result => {
                 if (controller.signal.aborted) return;
+                setAssessmentTime(Date.now());
                 setSnapshot(result);
             })
             .catch(cause => {
@@ -911,10 +916,11 @@ export function V9ResearchView({
                 </div>
             </div>
 
-            <nav className={styles.underlineTabs} aria-label="Company research">
-                {[...readingPanels, ...(ownerRecord ? ownerPanels : [])].map(([id, label]) => (
-                    <Link key={id} className={styles.uTab} href={panelHref(id)} aria-current={activeReadingPanel === id ? 'page' : undefined}>{label}</Link>
-                ))}
+            <nav className={styles.underlineTabs} aria-label={equity ? 'Company research' : 'Security research'}>
+                {[...readingPanels, ...(ownerRecord ? ownerPanels : [])].map(([id, label]) => {
+                    if (id === 'financials' && snapshot && !equity) return <Link key="sources" className={styles.uTab} href={panelHref('sources')} aria-current={panel === 'sources' ? 'page' : undefined}>Sources &amp; coverage</Link>;
+                    return <Link key={id} className={styles.uTab} href={panelHref(id)} aria-current={activeReadingPanel === id ? 'page' : undefined}>{label}</Link>;
+                })}
             </nav>
 
             {showTour && <FirstVisitCallout tour={tour} surface="research" ready={ready} saved={!!savedRecord}
@@ -950,7 +956,7 @@ export function V9ResearchView({
                 <ResearchCompare records={noteRecords} subject={{ symbol, market, snapshot, loading, error, onRetry: retryReading }}
                     suggestions={peers.suggested} firstChoice={compareFirst} peerChoice={comparePeer} overviewHref={panelHref('overview')} />
             </div>}
-            {detail && <ResearchDetails key={detail} detail={detail} symbol={symbol} market={market} snapshot={snapshot} ownerRecord={ownerRecord}
+            {detail && <ResearchDetails key={detail} detail={detail} symbol={symbol} market={market} snapshot={snapshot} instrument={instrument} ownerRecord={ownerRecord}
                 loading={loading} error={error} href={panelHref} onRetry={retryReading} />}
 
             {ownerPanel && (workspace === 'checking' || (owner && !records)) && <div className={styles.card} role="status">Loading saved research…</div>}
@@ -1007,13 +1013,13 @@ export function V9ResearchView({
                                 <div className={styles.quoteTitle}>
                                     <h1>{snapshot.quote.name || snapshot.symbol}</h1>
                                     <p>
-                                        {snapshot.market} · {snapshot.symbol}
-                                        {snapshot.quote.classification?.sector ? ` · ${snapshot.quote.classification.sector}` : ''}
-                                        {snapshot.valuation.marketCap ? ` · Mkt Cap ${fmtCompact(snapshot.valuation.marketCap, snapshot.quote.currency)}` : ''}
+                                        {snapshot.market} · {snapshot.symbol} · <span>{researchInstrumentLabel[instrument]}</span>
+                                        {equity && snapshot.quote.classification?.sector ? ` · ${snapshot.quote.classification.sector}` : ''}
+                                        {equity && snapshot.valuation.marketCap ? ` · Mkt Cap ${fmtCompact(snapshot.valuation.marketCap, snapshot.quote.currency)}` : ''}
                                     </p>
-                                    {researchPanelCoverage(snapshot.market).earningsDates
+                                    {equity && (researchPanelCoverage(snapshot.market).earningsDates
                                         ? <ResearchEarningsTicket symbol={snapshot.symbol} market={snapshot.market} />
-                                        : <p className={styles.quoteCoverageNote} data-testid="v9-earnings-coverage-note">Earnings · Unavailable for Malaysia listings (US Nasdaq calendar only)</p>}
+                                        : <p className={styles.quoteCoverageNote} data-testid="v9-earnings-coverage-note">Earnings · Unavailable for Malaysia listings (US Nasdaq calendar only)</p>)}
                                 </div>
                                 <div className={styles.quotePrice}>
                                     <strong>{fmtPrice(snapshot.quote.price, snapshot.quote.currency)}</strong>
@@ -1053,20 +1059,23 @@ export function V9ResearchView({
                                     <button type="button" className={styles.ghostBtn} onClick={() => { setHistoryError(false); setHistoryAttempt(value => value + 1); }}>Retry chart history</button></div>
                                 : <p role="status">Loading five-year history…</p>)}
 
-                            <V9ResearchKeyMetrics snapshot={snapshot} />
+                            <V9ResearchKeyMetrics snapshot={snapshot} instrument={instrument} />
                         </section>
 
-                        <V9AnnualFinancialsCard
+                        {equity && <V9AnnualFinancialsCard
                             snapshot={snapshot}
                             financialsHref={panelHref('financials')}
                             fmtCompact={fmtCompact}
-                        />
+                        />}
                     </div>
 
                     <div className={styles.researchStack}>
                         <V9ResearchEvidenceSummary
                             key={snapshot.fetchedAt}
                             snapshot={snapshot}
+                            instrument={instrument}
+                            now={assessmentTime}
+                            technicalsHref={panelHref('technicals')}
                             financialsHref={panelHref('financials')}
                             valuationHref={panelHref('valuation')}
                             sourcesHref={panelHref('sources')}
@@ -1106,6 +1115,7 @@ export function V9ResearchView({
                                     {savedRecord
                                         ? <Link className={styles.primaryBtn} href={panelHref('review')}>Edit saved research</Link>
                                         : <button type="button" className={styles.primaryBtn} disabled={!records || writer.saving || loading} onClick={() => void saveOwnerStock()}>{writer.saving ? 'Saving…' : 'Save stock'}</button>}
+                                    {ownerRecord && !equity && <Link className={styles.textLink} href={panelHref('valuation')}>Your valuation assumptions</Link>}
                                     {!savedRecord && writer.error && <p role="alert">{writer.error}</p>}
                                     {!savedRecord && writer.accessIssue && <OwnerAccessNotice issue={writer.accessIssue} resource="Saved research" />}
                                 </div>

@@ -41,6 +41,8 @@ function snapshotFor(symbol, market) {
     const data = structuredClone(researchSnapshotFixture.data);
     data.symbol = symbol; data.market = market;
     data.quote.name = `Fixture ${symbol}`; data.quote.currency = market === 'MY' ? 'MYR' : 'USD';
+    data.quote.instrumentType = 'EQUITY';
+    data.quote.classification = { source: 'Yahoo Finance', instrumentType: 'EQUITY', sector: null, industry: null, retrievedAt: new Date().toISOString() };
     if (market === 'MY') data.quote.price = 12.34;
     data.quote.observedAt = symbol === 'MSFT' ? null : '2026-09-10T12:00:00Z';
     const annual = {

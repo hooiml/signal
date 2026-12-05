@@ -66,15 +66,16 @@ const isMetricProvenance = (value: unknown) => isRecord(value)
             && (metric.currency === null || (typeof metric.currency === 'string' && /^[A-Za-z]{3}$/.test(metric.currency)));
     });
 
-const isResearchQuote = (value: unknown): value is ResearchSnapshot['quote'] => {
-    if (!isRecord(value)) return false;
-    const classification = value.classification;
-    const validClassification = classification === undefined || classification === null || (isRecord(classification)
+const isValidClassification = (classification: unknown) =>
+    classification === undefined || classification === null || (isRecord(classification)
         && classification.source === 'Yahoo Finance'
         && (classification.instrumentType === 'EQUITY' || classification.instrumentType === 'ETF')
         && isNullableString(classification.sector) && isNullableString(classification.industry)
         && typeof classification.retrievedAt === 'string' && Number.isFinite(Date.parse(classification.retrievedAt)));
-    return validClassification && (value.instrumentType === undefined || isNullableString(value.instrumentType))
+
+const isResearchQuote = (value: unknown): value is ResearchSnapshot['quote'] => {
+    if (!isRecord(value)) return false;
+    return isValidClassification(value.classification) && (value.instrumentType === undefined || isNullableString(value.instrumentType))
         && (value.observedAt === undefined || value.observedAt === null || (typeof value.observedAt === 'string' && Number.isFinite(Date.parse(value.observedAt))))
         && isNullableString(value.name)
         && isNullableString(value.currency)
@@ -249,7 +250,11 @@ export const parseResearchSnapshotResponse = (payload: unknown): ResearchSnapsho
     if (payload.success !== true || !isResearchSnapshot(payload.data)) {
         throw new ResearchSnapshotInputError(typeof payload.error === 'string' ? payload.error : 'Unable to load free-source data.');
     }
-    return payload.data;
+    const snapshot = payload.data;
+    if (!isValidClassification(snapshot.quote.classification)) {
+        return { ...snapshot, quote: { ...snapshot.quote, classification: null } };
+    }
+    return snapshot;
 };
 
 export const parseResearchChartResponse = (payload: unknown): ResearchSnapshot['chart'] => {

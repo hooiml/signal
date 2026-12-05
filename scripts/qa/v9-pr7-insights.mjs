@@ -25,7 +25,7 @@ async function checkBlindEntry(page, mySymbol, chartRequests, chartsBeforeEntry,
     const answer = dialog.getByLabel('What would you decide, and why?');
     const reveal = dialog.getByRole('button', { name: 'Reveal outcome' });
     const outcomes = page.getByRole('region', { name: 'Decision outcome analytics', includeHidden: true });
-    const forbidden = /Recent assessments|Linked review|Later outcome note|Recorded assessment|Later edit:|Updated margins|Poisoned future|Pending review|2026-09-15|\+12\.00%|\+6\.00%/i;
+    const forbidden = /Recent assessments|Linked review|Later outcome note|Recorded assessment|Later edit:|Updated margins|Poisoned future|Pending review|Comparison dates|Prior completed session|2026-09-15|\+12\.00%|\+6\.00%/i;
     const storage = () => page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
     await entry.waitFor();
     const initialStorage = await storage();
@@ -120,7 +120,8 @@ export async function checkInsights({ page, base, records, requests, output, wid
     // An additional assessment of the same original must not add or reorder a blind choice.
     const reassessment = { ...later, id: 'another-assessment', reviewedAt: '2026-09-12T00:00:00Z',
         decisionJournal: { ...later.decisionJournal, decision: 'Not recorded', priorOutcome: 'unresolved' } };
-    my.reviewHistory = [later, reassessment, prior];
+    my.reviewHistory = [later, reassessment, { ...reassessment, id: 'first-assessment', reviewedAt: '2026-09-09T00:00:00Z',
+        decisionJournal: { ...reassessment.decisionJournal, priorOutcome: 'incorrect', observedPrice: 95 } }, prior];
     us.reviewHistory = [
         { ...prior, id: 'us-later', reviewedAt: '2026-09-15T00:00:00Z', decisionJournal: { ...prior.decisionJournal, priorReviewId: 'us-earlier', priorOutcome: 'mixed', observedCurrency: 'USD' } },
         { ...prior, id: 'us-earlier', decisionJournal: { ...prior.decisionJournal, observedCurrency: 'USD' } },
@@ -138,17 +139,24 @@ export async function checkInsights({ page, base, records, requests, output, wid
     missing.reviewHistory = [{ ...later, id: 'orphan', decisionJournal: { ...later.decisionJournal, priorReviewId: 'missing-original', observedCurrency: 'USD' } }];
 
     const chartRequests = [];
+    let failStockChart = false;
+    let releaseStockChart;
+    const heldStockChart = new Promise(resolve => { releaseStockChart = resolve; });
     const point = (time, close) => ({ time, open: close, high: close, low: close, close, volume: 10000,
         ma50: null, ma200: null, ema20: null, ema50: null, sma200: null, averageVolume20: null, rsi14: null,
         macd: null, macdSignal: null, macdHistogram: null, atr14: null, atrPercent14: null, anchoredVwap: null,
         adx14: null, plusDi14: null, minusDi14: null, supertrend: null, supertrendDirection: null });
-    await page.route('**/api/research/chart/**', route => {
+    await page.route('**/api/research/chart/**', async route => {
         const url = new URL(route.request().url());
         const symbol = decodeURIComponent(url.pathname.split('/').at(-1));
         const market = url.searchParams.get('market');
         chartRequests.push({ symbol, market });
+        if (symbol === 'AAPL' && failStockChart) {
+            await heldStockChart;
+            return route.fulfill({ json: { success: false, error: 'Chart unavailable' } });
+        }
         const end = symbol === 'KLCI' ? 106 : 112;
-        const points = [point('2026-09-01', 100)];
+        const points = [point('2026-08-28', 100), point('2026-09-01', 100), point('2026-09-14', symbol === 'KLCI' ? 103 : 108)];
         if (symbol !== 'AAPL') points.push(point('2026-09-15', end));
         return route.fulfill({ json: { success: true, data: { symbol, market, fetchedAt: '2026-09-16T12:00:00.000Z', chart: { interval: '1d', points } } } });
     });
@@ -229,6 +237,11 @@ export async function checkInsights({ page, base, records, requests, output, wid
     const timeline = page.getByRole('region', { name: 'Saved decision timeline' });
     const selection = timeline.getByLabel('Saved decision');
     await selection.waitFor();
+    const stat = name => outcomes.locator('dl > div').filter({ has: page.getByText(name, { exact: true }) }).locator('dd');
+    for (const [label, value] of [['Recorded decisions', '6'], ['Reviewed decisions', '2'], ['Pending decisions', '4'],
+        ['Assessment records', '5'], ['Correct / mixed / incorrect', '1 / 1 / 0']]) {
+        assert.equal(await stat(label).textContent(), value, label);
+    }
     const options = selection.locator('option');
     const choose = async pattern => {
         const matching = options.filter({ hasText: pattern });
@@ -244,6 +257,28 @@ export async function checkInsights({ page, base, records, requests, output, wid
     await timeline.getByText(/Updated margins/).waitFor();
     await timeline.getByText(new RegExp(`${my.symbol}.*\\+12\\.00%`)).waitFor();
     await timeline.getByText(/FBM KLCI.*\+6\.00%/).waitFor();
+    const convention = timeline.getByLabel('Comparison dates');
+    assert.equal(await convention.inputValue(), 'exact-utc');
+    const beforePolicy = chartRequests.length;
+    await convention.focus();
+    await convention.press('End');
+    await timeline.getByText('Decision close · 2026-08-28 (4 calendar days earlier)', { exact: true }).waitFor();
+    await timeline.getByText('Review close · 2026-09-14 (1 calendar day earlier)', { exact: true }).waitFor();
+    await timeline.getByText(`${my.symbol} +8.00%`, { exact: true }).waitFor();
+    await timeline.getByText('FBM KLCI +3.00%', { exact: true }).waitFor();
+    assert.equal(chartRequests.length, beforePolicy, 'Both conventions use the same loaded charts');
+    const pricePanel = timeline.getByRole('heading', { name: 'Price returns' }).locator('..');
+    await pricePanel.evaluate(panel => panel.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const pricedDates = await pricePanel.getByText(/^(Decision|Review) close · /).all();
+    assert.equal(pricedDates.length, 2);
+    for (const row of pricedDates) {
+        assert.ok(await row.evaluate(element => {
+            const box = element.getBoundingClientRect();
+            return element.contains(document.elementFromPoint(box.left + 6, box.top + box.height / 2));
+        }), 'Priced date and shift are visible above the navigation');
+    }
+    if (output) await pricePanel.screenshot({ path: `${output}/comparison-${width}.png` });
+    await convention.press('Home');
     assert.ok(chartRequests.some(request => request.symbol === my.symbol && request.market === 'MY'));
     assert.ok(chartRequests.some(request => request.symbol === 'KLCI' && request.market === 'MY'));
     const timelineGeometry = await timeline.evaluate(element => ({ width: element.clientWidth, scroll: element.scrollWidth,
@@ -339,7 +374,15 @@ export async function checkInsights({ page, base, records, requests, output, wid
     const pendingEvidence = timeline.locator('details').filter({ hasText: 'Evidence saved since this decision' });
     if (!await pendingEvidence.evaluate(element => element.open)) await pendingEvidence.locator('summary').click();
     await timeline.getByText(/Later filing/).waitFor();
+    failStockChart = true;
+    const pendingStockRequest = page.waitForRequest(request => request.url().includes('/api/research/chart/AAPL'));
     await choose(/AAPL.*US.*Watch.*2026-09-01/);
+    await timeline.getByText('Loading closing prices…').waitFor();
+    await pendingStockRequest;
+    releaseStockChart();
+    await timeline.getByRole('button', { name: 'Retry' }).waitFor();
+    failStockChart = false;
+    await timeline.getByRole('button', { name: 'Retry' }).click();
     await timeline.getByText('AAPL closing price missing for 2026-09-15.', { exact: true }).waitFor();
     await opener.click();
     await answer.fill('Missing price answer');
@@ -350,7 +393,7 @@ export async function checkInsights({ page, base, records, requests, output, wid
     assert.ok(chartRequests.some(request => request.symbol === 'VOO' && request.market === 'US'));
     const recent = page.getByRole('region', { name: 'Recent assessments' });
     await recent.getByText('+12.00%', { exact: true }).waitFor();
-    assertV9StockLink(await recent.getByRole('link', { name: `${my.symbol} · MY` }).getAttribute('href'), base, my.symbol, 'MY', 'review');
+    assertV9StockLink(await recent.getByRole('link', { name: `${my.symbol} · MY` }).first().getAttribute('href'), base, my.symbol, 'MY', 'review');
     await outcomes.getByRole('button', { name: 'By market' }).click();
     const lab = page.getByRole('region', { name: 'Decision Review Lab' });
     assert.deepEqual(await lab.getByLabel('Paper decision horizon').locator('option').allTextContents(), ['1M', '3M', '6M', '1Y']);

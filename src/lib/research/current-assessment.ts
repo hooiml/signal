@@ -1,5 +1,6 @@
 import type { ResearchSnapshot } from '../types/research-snapshot';
 import { annualAmountComparison, financialPercentage, type AnnualAmount } from './financial-display';
+import { verifiedResearchInstrument } from './instrument-classification';
 
 export type ResearchAssessmentMetric = 'revenueGrowthPercent' | 'annualNetIncome' | 'freeCashFlow';
 
@@ -97,17 +98,15 @@ export function assessCurrentResearch(snapshot: ResearchSnapshot | null, now: nu
 
     const type = snapshot?.quote.instrumentType?.toUpperCase();
     const classification = snapshot?.quote.classification;
-    const classifiedAt = classification ? Date.parse(classification.retrievedAt) : NaN;
     const knownSector = new Set(['Basic Materials', 'Communication Services', 'Consumer Cyclical',
         'Consumer Defensive', 'Energy', 'Healthcare', 'Industrials', 'Real Estate', 'Technology', 'Utilities']);
-    const classificationCurrent = classification?.source === 'Yahoo Finance' && Number.isFinite(classifiedAt)
-        && classifiedAt <= now + CLOCK_SKEW_TOLERANCE && now - classifiedAt <= 2 * DAY;
-    const applicable = type === 'EQUITY' && classificationCurrent && classification?.instrumentType === type
-        && knownSector.has(classification.sector ?? '') && !!classification.industry && !/^REIT(?:\W|$)/i.test(classification.industry);
+    const verifiedEquity = verifiedResearchInstrument(snapshot?.quote, now) === 'EQUITY';
+    const applicable = verifiedEquity && knownSector.has(classification?.sector ?? '')
+        && !!classification?.industry && !/^REIT(?:\W|$)/i.test(classification.industry);
     if (snapshot && !applicable) return {
         status: 'unsupported',
         applicable: !!applicable, headline: 'Assessment not supported for this security',
-        summary: type !== 'EQUITY' ? 'Company checks require provider identification as an equity.' : !classificationCurrent || !classification?.sector || !classification.industry || classification.instrumentType !== type ? 'Current sector and industry classification could not be verified for this listing.' : 'This listing’s provider classification falls outside the supported company checks, which exclude financial businesses and REITs.',
+        summary: type !== 'EQUITY' ? 'Company checks require provider identification as an equity.' : !verifiedEquity || !classification?.sector || !classification.industry ? 'Current sector and industry classification could not be verified for this listing.' : 'This listing’s provider classification falls outside the supported company checks, which exclude financial businesses and REITs.',
         supporting: [], concerns: [], gaps, coverage, findings: [], limitations,
         watchNext: 'Inspect the sourced facts and issuer report using measures appropriate to this instrument.',
     };

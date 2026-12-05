@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import Link from 'next/link';
+import { companyResearchScope, researchInstrumentLabel, type ResearchInstrument } from '@/lib/research/instrument-classification';
 import { assessCurrentResearch, type ResearchAssessmentFinding, type ResearchAssessmentMetric } from '@/lib/research/current-assessment';
 import { compactFinancialAmount } from '@/lib/research/financial-display';
 import { financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
@@ -29,14 +29,27 @@ function EvidenceFindings({ findings, fundamentals, href }: {
     })}</ul>;
 }
 
-export function V9ResearchEvidenceSummary({ snapshot, financialsHref, valuationHref, sourcesHref, filingsHref }: {
+export function V9ResearchEvidenceSummary({ snapshot, instrument, now, technicalsHref, financialsHref, valuationHref, sourcesHref, filingsHref }: {
     readonly snapshot: ResearchSnapshot;
+    readonly instrument: ResearchInstrument;
+    readonly now: number;
+    readonly technicalsHref: string;
     readonly financialsHref: string;
     readonly valuationHref: string;
     readonly sourcesHref: string;
     readonly filingsHref: string;
 }) {
-    const [now] = useState(() => Date.now());
+    if (instrument !== 'EQUITY') {
+        const classification = snapshot.quote.classification;
+        const closes = snapshot.chart.points.length;
+        return <section className={styles.card} aria-label="Evidence summary" data-testid="v9-research-evidence" data-status="unsupported">
+            <div className={styles.sectionHead}><div><h2>Evidence summary</h2><p>{researchInstrumentLabel[instrument]}</p></div></div>
+            <p>{companyResearchScope[instrument]}</p>
+            <p>{closes ? `${closes} daily ${closes === 1 ? 'close' : 'closes'} in the price history.` : 'Daily price history was not supplied.'}</p>
+            {instrument === 'ETF' && classification && <p>{classification.source} · Classification retrieved {formatResearchTimestamp(classification.retrievedAt)}</p>}
+            <p><Link href={technicalsHref}>Chart &amp; technicals</Link> · <Link href={sourcesHref}>Sources &amp; coverage</Link></p>
+        </section>;
+    }
     const assessment = assessCurrentResearch(snapshot, now);
     const { fundamentals, quote } = snapshot;
     const supporting = assessment.findings.filter(item => item.kind === 'supporting');

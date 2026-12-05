@@ -36,8 +36,9 @@ function snapshotFor(symbol, market) {
     Object.assign(data, { symbol, market, chart });
     Object.assign(data.quote, { name: `Fixture ${symbol}`, price: market === 'MY' ? 40 : 200, currency, observedAt: data.fetchedAt });
     const classification = classifications[symbol];
-    if (classification) data.quote.classification = {
-        sector: classification[0], industry: classification[1], instrumentType: 'EQUITY', source: 'Yahoo Finance', retrievedAt: data.fetchedAt,
+    if (classification || /^P[2-8]$/.test(symbol) || (market === 'MY' && symbol === '1155')) data.quote.instrumentType = 'EQUITY';
+    if (data.quote.instrumentType === 'EQUITY') data.quote.classification = {
+        sector: classification?.[0] ?? null, industry: classification?.[1] ?? null, instrumentType: 'EQUITY', source: 'Yahoo Finance', retrievedAt: new Date().toISOString(),
     };
     const { annual, history, annualCurrencyMismatches } = annualHistoryFixture(symbol, market);
     Object.assign(data.fundamentals, annual, { history, ...(annualCurrencyMismatches ? { annualCurrencyMismatches } : {}) });

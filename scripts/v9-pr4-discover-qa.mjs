@@ -785,8 +785,8 @@ async function checkResearchContinuity() {
                 await page.getByTestId('discover-quick-peek-drawer').getByRole('button', { name: /Open full research/ }).click();
                 await page.waitForURL(url => url.searchParams.get('view') === 'research' && url.searchParams.get('ticker') === 'COST');
                 const researchUrl = page.url();
-                const companyNav = page.getByRole('navigation', { name: 'Company research' });
-                await companyNav.getByRole('link', { name: 'Compare', exact: true }).click();
+                const researchNav = page.getByRole('navigation', { name: 'Security research' });
+                await researchNav.getByRole('link', { name: 'Compare', exact: true }).click();
                 const compare = page.getByRole('region', { name: 'Compare stocks' });
                 await compare.waitFor();
                 assert.equal(await compare.getByLabel('First stock').inputValue(), 'US:COST');
@@ -916,6 +916,63 @@ async function checkResearchContinuity() {
 
 try {
     if (process.argv.includes('--refresh-only')) {
+        for (const tab of ['trending', 'early']) {
+            await runCheck(`Comparison keeps its scan until reopened (${tab})`, async () => {
+                const { page, context } = await setupContext({ width: 1280, theme: 'light' });
+                const refresh = Promise.withResolvers();
+                try {
+                    await page.goto(`${base}/v9?view=discover&discover=${tab}`, { waitUntil: 'networkidle' });
+                    const hideSaved = page.getByRole('button', { name: 'Hide saved' });
+                    await hideSaved.click();
+                    const newer = structuredClone(discoveryFixture);
+                    newer.data.generatedAt = '2026-11-27T02:00:00.000Z';
+                    const rows = tab === 'trending' ? newer.data.candidates : newer.data.emergingCandidates;
+                    rows.find(row => row.symbol === 'LLY').momentum3MonthPercent = 22.2;
+                    rows.push(makeDiscoveryRow({ discoveryScore: 75, earlyTrendStage: 'confirmed' }));
+                    const ranks = rows => rows.map(({ symbol, sector, risk }, i) => ({ symbol, sector, risk, rank: i + 1 }));
+                    newer.data.rankHistory.unshift({ generatedAt: discoveryFixture.data.generatedAt,
+                        candidates: ranks(discoveryFixture.data.candidates), earlyCandidates: ranks(discoveryFixture.data.emergingCandidates),
+                        checkedCandidates: newer.data.rankHistory[0].checkedCandidates });
+                    await page.route('**/api/research/discovery', async route => {
+                        await refresh.promise;
+                        await route.fulfill({ json: newer });
+                    });
+                    await page.getByRole('button', { name: 'Check for a newer scan' }).click();
+                    await page.getByText('Checking for a newer scan…').waitFor();
+                    const open = page.getByRole('button', { name: 'Compare candidates' });
+                    await open.click();
+                    const dialog = page.getByRole('dialog', { name: 'Compare candidates' });
+                    const first = dialog.getByLabel('First candidate');
+                    const second = dialog.getByLabel('Second candidate');
+                    const trend = dialog.getByRole('row', { name: /^3M trend/ }).getByRole('cell').first();
+                    const history = dialog.getByRole('table', { name: 'Rank history' }).locator('tbody tr').first();
+                    async function checkReading(date, momentum, earlierRank) {
+                        assert.equal(await first.inputValue(), 'LLY');
+                        assert.equal(await trend.innerText(), momentum);
+                        assert.equal(await history.getByRole('cell').first().innerText(), earlierRank);
+                        assert.equal(await dialog.locator('header time').innerText(), date);
+                    }
+                    await checkReading('26 Nov 2026, 02:00 UTC', '+18.4%', 'Checked but unranked');
+                    refresh.resolve();
+                    await page.getByText('Showing a newer scan.').waitFor();
+                    await checkReading('26 Nov 2026, 02:00 UTC', '+18.4%', 'Checked but unranked');
+                    assert.equal(await second.inputValue(), 'NVDA');
+                    assert.equal(await first.getByRole('option', { name: /^MSFT/ }).count(), 0);
+                    await dialog.getByRole('button', { name: 'Save NVDA' }).click();
+                    await dialog.getByRole('button', { name: 'NVDA saved' }).waitFor();
+                    await dialog.getByRole('button', { name: 'Return to scan' }).click();
+                    assert.equal(await hideSaved.getAttribute('aria-pressed'), 'true');
+                    await open.click();
+                    await checkReading('27 Nov 2026, 02:00 UTC', '+22.2%', tab === 'trending' ? '#2' : '#1');
+                    assert.equal(await first.getByRole('option', { name: /^NVDA/ }).count(), 0);
+                    await second.selectOption('MSFT');
+                    assert.equal(await second.inputValue(), 'MSFT');
+                } finally {
+                    refresh.resolve();
+                    await context.close();
+                }
+            });
+        }
         for (const width of [1280, 768, 375]) {
             await runCheck(`V9-E65 scan refresh lifecycle ${width}px`, async () => {
                 const pending = [];
@@ -1592,7 +1649,7 @@ try {
             await agenda.getByText('Dual MY review').waitFor();
             await agenda.getByRole('button', { name: `DUAL · ${market}` }).click();
             await page.waitForURL(u => u.searchParams.get('view') === 'research' && u.searchParams.get('ticker') === 'DUAL' && u.searchParams.get('market') === market);
-            await page.getByRole('navigation', { name: 'Company research' }).getByRole('link', { name: 'Monitoring rules' }).click();
+            await page.getByRole('navigation').getByRole('link', { name: 'Monitoring rules', exact: true }).click();
             const rule = market === 'US' ? 'aapl-pe' : '1155-rsi';
             const metric = market === 'US' ? 'price-earnings' : 'rsi14';
             assert.equal(await page.getByLabel(`Metric for rule ${rule}`).inputValue(), metric);

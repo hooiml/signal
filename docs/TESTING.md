@@ -13,6 +13,8 @@ For PR-39, run `node scripts/v9-pr4-discover-qa.mjs` and `node scripts/v9-pr7-qa
 
 For PR-38, run `node scripts/v9-pr4-discover-qa.mjs --refresh-only` against the local production server at `SIGNAL_QA_URL`. At 1280, 768 and 375 pixels, check initial loading, a first failure and retry, and the last completed public scan while a check is pending or fails. Only a later `generatedAt` replaces the displayed scan. Check a result with missing enrichment, an older response, and a canceled request when leaving Discover. Within the open document, returning to a scan view restores the last result while the existing one-hour server cache is checked.
 
+The refresh suite also opens Compare candidates in Trending and Early trends while a newer scan is pending. The open comparison retains its scan time, choices, and rank history. Reopening shows the newer evidence and timestamp and reapplies Hide saved to any watchlist saves made in the dialog.
+
 Run `node scripts/v9-pr4-discover-qa.mjs --contenders-only` against the local production server for the E63 Trending filter regression. Its partial scan covers hidden matches, original ranks, comparison after reveal, and a ranked shortlist with zero matches.
 
 For PR-37, run the full Discover suite (`node scripts/v9-pr4-discover-qa.mjs`) on the same production build. Check both directions in Scan changes, including the previous and current ranks and scan dates. In **Scan universe and coverage**, check a ranked ticker, a checked but unranked ticker, an in-universe ticker with missing ranking inputs, and an outside ticker. Lookup uses the full scan even when filters hide a row. In Early trends, check that a lower-scoring Emerging candidate appears ahead of a higher-scoring Confirmed candidate. The research harness also checks current coverage on a first scan and partial scan, legacy responses, and ranking-version boundaries.
@@ -34,6 +36,16 @@ dated decision and check its original reasoning, linked review edits and price
 returns at all three widths. The comparison uses stock and benchmark closing
 prices on both UTC dates (VOO for US listings and FBM KLCI for MY). Missing
 history, a missing close and a decision awaiting review have explicit gaps.
+
+For PR-41, run the same `insights` scenario at all three widths. Check the four
+decision and assessment counts, switch from exact UTC dates to prior completed
+sessions by keyboard, and check the actual dates, shifts and both returns.
+Switching conventions reuses the loaded charts. Exercise a failed chart read,
+retry, and an incomplete pair. In blind replay, check the comparison control,
+results and chart requests stay absent through answer entry and appear on reveal.
+The research harness covers repeated assessments, broken links, market-local
+midnight, a weekend and a holiday, differing series, unconfirmed closes and
+the four-calendar-day limit. See the [PR-41 conventions](V9_ENHANCEMENT_ROADMAP.md#pr-41--decision-outcome-interpretation).
 
 For V9-E68, enter **Decision Outcomes** and open **Blind replay** with the keyboard.
 Check the page accessibility tree and markup before opening replay, after selecting an
@@ -236,6 +248,15 @@ guest. Follow the evidence to Financials and reconcile the annual loss and missi
 cash flow with the dated Overview tiles. Inspect the request log and guest storage
 before and after explicit Save. Reload to check which fields were saved. The suite
 also covers zero earnings, a different-currency plan and an ineligible fund.
+
+The same suite covers PR-43. Check the Overview, Financials and Valuation links
+for a verified equity, an ETF and an unclassified listing. The equity keeps its
+company metrics. The ETF and unknown listing show closing-price and volume data,
+explain company assessment eligibility, and retain the chart and explicit save.
+The same symbol in US and MY must use each listing’s own classification.
+In Sources & coverage, check that raw company notices are explained separately
+from price coverage. Owners can open their personal valuation assumptions for an
+unclassified listing. Opening them must leave the saved plan untouched.
 
 For V9-E35, run `node scripts/harness/valuation-plan-storage.mjs` with PostgreSQL's
 bin directory on PATH or in `SIGNAL_TEST_PG_BIN`. This creates a disposable cluster

@@ -187,10 +187,20 @@ Object.assign(msftSnapshot.valuation, { priceEarnings: null, freeCashFlowYieldPe
 msftSnapshot.technicals.low52Week = 400; // 10% below 425 would fall outside the range.
 Object.assign(nvdaSnapshot.fundamentals, { annualNetIncome: 0, freeCashFlow: 0, revenueGrowthPercent: 0 });
 Object.assign(nvdaSnapshot.valuation, { priceEarnings: null, freeCashFlowYieldPercent: 0 });
-const fundSnapshot = { ...structuredClone(researchSnapshotFixture.data), symbol: 'FUND', fetchedAt: aaplSnapshot.fetchedAt };
-Object.assign(fundSnapshot.quote, { name: 'Example fund', instrumentType: 'ETF' });
+const fundSnapshot = buildSnapshot({ symbol: 'FUND', market: 'US', name: 'Example fund', price: 100, currency: 'USD', low52: 80, high52: 120 });
+Object.assign(fundSnapshot.quote, { instrumentType: 'ETF', classification: { source: 'Yahoo Finance', instrumentType: 'ETF', sector: null, industry: null, retrievedAt: fundSnapshot.fetchedAt } });
+fundSnapshot.warnings = ['Price history has a genuine coverage gap.', 'Company financial statements were not supplied.'];
 const missingSnapshot = { ...structuredClone(researchSnapshotFixture.data), symbol: 'EMPTY', fetchedAt: aaplSnapshot.fetchedAt,
     quote: { ...aaplSnapshot.quote, name: 'Example company' } };
+const unknownSnapshot = structuredClone(aaplSnapshot);
+Object.assign(unknownSnapshot, { symbol: 'UNKNOWN' });
+Object.assign(unknownSnapshot.quote, { name: 'Unknown security', instrumentType: null, classification: null });
+const sharedUsSnapshot = structuredClone(aaplSnapshot);
+Object.assign(sharedUsSnapshot, { symbol: 'SHARED' });
+sharedUsSnapshot.quote.name = 'US shared equity';
+const sharedMySnapshot = structuredClone(fundSnapshot);
+Object.assign(sharedMySnapshot, { symbol: 'SHARED', market: 'MY' });
+Object.assign(sharedMySnapshot.quote, { name: 'MY shared fund', currency: 'MYR' });
 
 const baseAapl = createResearchRecord({ symbol: 'AAPL', market: 'US', companyName: 'Apple Inc.' });
 const ownerAapl = {
@@ -289,7 +299,7 @@ async function createPage(width, theme, owner = true) {
     });
 
     const stats = { calendarPosts: [], mutations: [], msftCalendarAttempts: 0 };
-    const savedRecords = owner ? [ownerAapl, ownerNvdaMismatch] : [];
+    const savedRecords = owner ? [ownerAapl, ownerNvdaMismatch, createResearchRecord({ symbol: 'UNKNOWN', market: 'US', companyName: 'Unknown security' })] : [];
     await context.route('**/*', async route => {
         const req = route.request();
         const url = new URL(req.url());
@@ -358,9 +368,18 @@ async function createPage(width, theme, owner = true) {
         }
         if (url.pathname.startsWith('/api/research/symbol/')) {
             const sym = decodeURIComponent(url.pathname.split('/').at(-1) || 'AAPL').toUpperCase();
-            const data = { MSFT: msftSnapshot, NVDA: nvdaSnapshot, '5347': mySnapshot, FUND: fundSnapshot, EMPTY: missingSnapshot, AAPL: aaplSnapshot }[sym];
+            const data = sym === 'SHARED' ? (url.searchParams.get('market') === 'MY' ? sharedMySnapshot : sharedUsSnapshot)
+                : { MSFT: msftSnapshot, NVDA: nvdaSnapshot, '5347': mySnapshot, FUND: fundSnapshot, EMPTY: missingSnapshot, UNKNOWN: unknownSnapshot, AAPL: aaplSnapshot }[sym];
             return route.fulfill({ json: { success: true, data } });
         }
+        if (url.pathname.startsWith('/api/research/chart/')) {
+            return route.fulfill({ json: { success: true, data: { symbol: 'MSFT', market: url.searchParams.get('market'), fetchedAt: msftSnapshot.fetchedAt, chart: msftSnapshot.chart } } });
+        }
+        if (url.pathname.startsWith('/api/research/valuation-plan/')) return route.fulfill({ json: { success: true, data: {
+            ticker: 'UNKNOWN', currentEps: 6.75, epsProvenance: { source: 'Annual report', basis: 'annual', period: 'FY 2025', currency: 'USD', capturedAt: '2026-09-01T00:00:00Z' },
+            assumptionsStatus: 'authored', years: 5, annualDiscountRatePct: 10,
+            scenarios: ['bear', 'base', 'bull'].map(id => ({ id, label: id, currentEps: 6.75, epsCagrPct: 5, terminalPe: 20, years: 5, annualDiscountRatePct: 10 })), updatedAt: '2026-09-10T00:00:00Z',
+        } } });
         if (url.pathname.startsWith('/api/research/valuation-history/')) {
             return route.fulfill({ json: { success: true, data: { symbol: 'AAPL', market: 'US', observations: [], capabilities: {}, warnings: [] } } });
         }
@@ -442,6 +461,86 @@ async function checkUnsavedOverview(width, owner) {
         await page.reload();
         await note.getByText('Saved', { exact: true }).waitFor();
         await guardrail.getByText('No target selected', { exact: true }).waitFor();
+    } finally {
+        await context.close();
+    }
+}
+
+async function checkInstrumentOverview(width) {
+    const { context, page, stats } = await createPage(width, 'light', false);
+    try {
+        for (const [symbol, market, identity, name] of [
+            ['SHARED', 'US', 'Equity', 'US shared equity'],
+            ['SHARED', 'MY', 'Exchange-traded fund (ETF)', 'MY shared fund'],
+            ['FUND', 'US', 'Exchange-traded fund (ETF)', 'Example fund'],
+            ['UNKNOWN', 'US', 'Instrument type unknown', 'Unknown security'],
+        ]) {
+            await page.goto(`${base}/v9?view=research&ticker=${symbol}&market=${market}`);
+            await page.getByText(name, { exact: true }).first().waitFor();
+            await page.getByText(identity, { exact: true }).first().waitFor();
+            await page.locator('#research-price-chart svg').first().waitFor();
+            const evidence = page.getByTestId('v9-research-evidence');
+            if (identity === 'Equity') {
+                await page.getByTestId('v9-annual-financials').waitFor();
+                assert.notEqual(await evidence.getAttribute('data-status'), 'unsupported');
+            } else {
+                assert.equal(await evidence.getAttribute('data-status'), 'unsupported');
+                assert.match(await evidence.innerText(), /company|corporate|financial/i);
+                assert.match(await evidence.innerText(), identity.startsWith('Exchange') ? /fund|ETF/i : /unknown|unverified|classif/i);
+                assert.equal(await page.getByTestId('v9-annual-financials').count(), 0);
+                assert.equal(stats.calendarPosts.filter(post => post.ticker === symbol && post.market === market).length, 0, `${symbol} ${market} must not request company earnings`);
+                for (const [metric, label] of [['low52Week', '52-week closing low'], ['high52Week', '52-week closing high'], ['averageVolume20', '20-session average volume']]) {
+                    assert.match(await page.locator(`[data-metric="${metric}"]`).innerText(), new RegExp(label, 'i'));
+                }
+                assert.equal(await page.locator('[data-metric="priceEarnings"]').count(), 0);
+                await page.getByRole('link', { name: 'Sources & coverage', exact: true }).first().waitFor();
+                if (symbol === 'FUND') {
+                    assert.match(await page.locator('[data-metric="averageVolume20"]').innerText(), /Unavailable/);
+                    assert.match(await page.locator('[data-metric="low52Week"]').innerText(), /80\.00/);
+                    await page.screenshot({ path: `${output}/instrument-etf-${width}.png`, fullPage: true });
+                    await page.getByRole('link', { name: 'Sources & coverage', exact: true }).first().click();
+                    await page.getByText('Raw provider notices', { exact: true }).click();
+                    await page.getByText(/Notices about missing company statements or ratios do not describe gaps/).waitFor();
+                    await page.getByText('Price history has a genuine coverage gap.').waitFor();
+                    await page.getByText('Company financial statements were not supplied.').waitFor();
+                }
+                for (const tab of ['financials', 'valuation']) {
+                    await page.goto(`${base}/v9?view=research&ticker=${symbol}&market=${market}&tab=${tab}`);
+                    await page.getByText(identity.startsWith('Exchange') ? /Company earnings, corporate financial statements/ : /quote and current listing classification must agree/).first().waitFor();
+                    await page.getByRole('link', { name: 'Back to overview', exact: true }).first().waitFor();
+                    await page.getByRole('link', { name: 'Sources & coverage', exact: true }).first().waitFor();
+                    assert.equal(await page.getByTestId('v9-annual-financials').count(), 0);
+                    assert.equal(await page.getByTestId('valuation-reasoning-v9').count(), 0);
+                    assert.match(await page.locator('main').innerText(), /company|corporate|financial/i);
+                }
+            }
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${symbol} ${market} overflows`);
+        }
+        await page.goto(`${base}/v9?view=research&ticker=FUND&market=US&overlay=MSFT`);
+        await page.getByTestId('v9-peer-overlay-line-MSFT').waitFor();
+        assert.equal(await page.evaluate(() => localStorage.getItem('signal.guest-research.v1')), null);
+        assert.deepEqual(stats.mutations, []);
+        const note = page.getByRole('region', { name: 'Thesis and note' });
+        await note.getByRole('button', { name: 'Save to watchlist', exact: true }).click();
+        await note.getByText('Saved', { exact: true }).waitFor();
+        const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('signal.guest-research.v1')));
+        assert.ok(saved.records.some(record => record.symbol === 'FUND' && record.market === 'US'));
+        assert.deepEqual(stats.mutations, []);
+    } finally {
+        await context.close();
+    }
+}
+
+async function checkUnknownOwnerPlan(width) {
+    const { context, page, stats } = await createPage(width, 'light', true);
+    try {
+        await page.goto(`${base}/v9?view=research&ticker=UNKNOWN&market=US`);
+        await page.getByRole('link', { name: 'Your valuation assumptions' }).click();
+        await page.getByRole('button', { name: 'Show valuation assumptions' }).click();
+        const panel = page.getByTestId('valuation-reasoning-v9');
+        await panel.getByLabel('Current EPS').waitFor();
+        assert.equal(await panel.getByLabel('Current EPS').inputValue(), '6.75');
+        assert.deepEqual(stats.mutations, []);
     } finally {
         await context.close();
     }
@@ -534,6 +633,8 @@ try {
         });
 
         await context.close();
+        await runCheck(`PR-43 instrument identity, detail, chart and explicit save (${width})`, () => checkInstrumentOverview(width));
+        await runCheck(`PR-43 unknown owner valuation assumptions (${width})`, () => checkUnknownOwnerPlan(width));
         for (const owner of [true, false]) {
             await runCheck(`PR-34 ${owner ? 'unsaved owner' : 'guest'} evidence, exploration and explicit Save (${width})`, () => checkUnsavedOverview(width, owner));
         }
@@ -575,7 +676,7 @@ try {
         const fund = page.getByTestId('v9-research-evidence');
         await page.locator('[data-testid="v9-research-evidence"][data-status="unsupported"]').waitFor();
         assert.doesNotMatch(await fund.innerText(), /net profit|revenue grew/i);
-        assert.deepEqual(await page.locator('[data-metric] strong').allTextContents(), Array(4).fill('Not applicable'));
+        assert.equal(await page.locator('[data-metric="priceEarnings"]').count(), 0);
         await page.goto(`${base}/v9?view=research&ticker=EMPTY&market=US`);
         await page.locator('[data-testid="v9-research-evidence"][data-status="insufficient"]').waitFor();
         assert.match(await page.locator('[data-metric="operatingMarginPercent"]').innerText(), /reason is unavailable/i);

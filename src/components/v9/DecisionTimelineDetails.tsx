@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { readResearchChart } from '@/components/v8/read-research-chart';
-import { decisionPeriodReturns, reviewUtcDate, type SavedDecisionTimeline } from '@/lib/research/outcome-analytics';
+import { decisionMarketZone, decisionPeriodReturns, maxSessionShiftDays, reviewUtcDate,
+    type DecisionPriceConvention, type SavedDecisionTimeline } from '@/lib/research/outcome-analytics';
 import type { ResearchRecord, ResearchReviewSnapshot } from '@/lib/types/research';
 import styles from './v9-saved-decision.module.css';
 
@@ -44,60 +45,84 @@ function ReviewEvidence({ evidence, original, review }: {
 
 const signed = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(2)}%`;
 
+function describePriceDate(point: ReturnType<typeof decisionPeriodReturns>['start'], missingDates: readonly string[]) {
+    if (point.issue) return point.issue;
+    if (!point.date || missingDates.includes(point.date)) return 'Unavailable';
+    if (!point.shift) return `${point.date} (exact date)`;
+    return `${point.date} (${point.shift} calendar day${point.shift === 1 ? '' : 's'} earlier)`;
+}
+
 function PeriodReturns({ symbol, market, originalAt, reviewedAt }: Pick<SavedDecisionTimeline, 'symbol' | 'market'> & {
     originalAt: string; reviewedAt: string;
 }) {
     const benchmark = market === 'MY' ? 'KLCI' : 'VOO';
     const benchmarkName = market === 'MY' ? 'FBM KLCI' : 'VOO';
+    const [convention, setConvention] = useState<DecisionPriceConvention>('exact-utc');
     const [attempt, setAttempt] = useState(0);
-    const [result, setResult] = useState<{ attempt: number; returns: ReturnType<typeof decisionPeriodReturns> | null }>();
+    type Chart = Awaited<ReturnType<typeof readResearchChart>>;
+    const [result, setResult] = useState<{ attempt: number; charts: [Chart, Chart] | null }>();
     useEffect(() => {
         const controller = new AbortController();
         const stock = readResearchChart(symbol, market, controller.signal);
         const index = symbol === benchmark ? stock : readResearchChart(benchmark, market, controller.signal);
-        Promise.all([stock, index]).then(([stockChart, benchmarkChart]) => {
-            if (!controller.signal.aborted) setResult({ attempt,
-                returns: decisionPeriodReturns(originalAt, reviewedAt, stockChart.points, benchmarkChart.points) });
+        Promise.all([stock, index]).then(charts => {
+            if (!controller.signal.aborted) setResult({ attempt, charts });
         }).catch(() => {
-            if (!controller.signal.aborted) setResult({ attempt, returns: null });
+            if (!controller.signal.aborted) setResult({ attempt, charts: null });
         });
         return () => controller.abort();
-    }, [attempt, symbol, market, benchmark, originalAt, reviewedAt]);
+    }, [attempt, symbol, market, benchmark]);
     const ready = result?.attempt === attempt ? result : null;
-    return <div className={styles.returns} role="status">
-        <h4>Price returns through {reviewUtcDate(reviewedAt)}</h4>
-        {!ready ? <p>Loading closing prices…</p> : !ready.returns
+    const returns = useMemo(() => ready?.charts && decisionPeriodReturns(originalAt, reviewedAt,
+        ready.charts[0].points, ready.charts[1].points, { convention, market }),
+    [ready, originalAt, reviewedAt, convention, market]);
+    return <div className={styles.returns}>
+        <h4>Price returns</h4>
+        <label>Comparison dates<select value={convention}
+            onChange={event => setConvention(event.target.value === 'prior-session' ? 'prior-session' : 'exact-utc')}>
+            <option value="exact-utc">Exact UTC dates</option>
+            <option value="prior-session">Prior completed session</option>
+        </select></label>
+        <p>Decision <time dateTime={originalAt}>{originalAt}</time> · Review <time dateTime={reviewedAt}>{reviewedAt}</time></p>
+        <p>{convention === 'exact-utc' ? 'Uses each saved UTC date’s close, which can fall after an intraday entry.'
+            : `Uses the latest common session in the prior ${maxSessionShiftDays} calendar days. Each session is eligible after midnight in ${decisionMarketZone[market]} once both series show a later bar.`} Price only. Excludes dividends.</p>
+        <div role="status">{!ready ? <p>Loading closing prices…</p> : !returns
             ? <p>Price comparison unavailable. <button type="button" onClick={() => setAttempt(attempt + 1)}>Retry</button></p>
-            : ready.returns.stock.change !== null && ready.returns.benchmark.change !== null ? <>
-                <div className={styles.pair}><strong>{symbol} {signed(ready.returns.stock.change)}</strong>
-                    <strong>{benchmarkName} {signed(ready.returns.benchmark.change)}</strong></div>
-                <p>Closing prices on {reviewUtcDate(originalAt)} and {reviewUtcDate(reviewedAt)}. Excludes dividends.</p>
-            </> : <><p>Price comparison unavailable.</p>
-                {ready.returns.stock.missing.length > 0 && <p>{symbol} closing price missing for {ready.returns.stock.missing.join(' and ')}.</p>}
-                {ready.returns.benchmark.missing.length > 0 && <p>{benchmarkName} closing price missing for {ready.returns.benchmark.missing.join(' and ')}.</p>}
+            : <>
+                {returns.stock.change !== null && returns.benchmark.change !== null
+                    ? <div className={styles.pair}><strong>{symbol} {signed(returns.stock.change)}</strong>
+                        <strong>{benchmarkName} {signed(returns.benchmark.change)}</strong></div>
+                    : <p>Price comparison unavailable.</p>}
+                {([['Decision', returns.start], ['Review', returns.end]] as const).map(([label, point]) =>
+                    <p key={label}>{label} close · {describePriceDate(point, [...returns.stock.missing, ...returns.benchmark.missing])}</p>)}
+                {returns.start.date && returns.end.date && !returns.distinct && <p>Two distinct, ordered price dates are required.</p>}
+                {returns.stock.missing.length > 0 && <p>{symbol} closing price missing for {returns.stock.missing.join(' and ')}.</p>}
+                {returns.benchmark.missing.length > 0 && <p>{benchmarkName} closing price missing for {returns.benchmark.missing.join(' and ')}.</p>}
             </>}
+        </div>
     </div>;
 }
 
 export function DecisionTimelineDetails({ selected, record }: { selected: SavedDecisionTimeline; record?: ResearchRecord }) {
-    const { original, review } = selected;
+    const { status, original, review } = selected;
     return <>
         <ol className={styles.steps}>
             <li><h3>Original decision {original && <time dateTime={original.reviewedAt}>{reviewUtcDate(original.reviewedAt)}</time>}</h3>
                 {original ? <><p>{original.decisionJournal.decision} · {original.decisionJournal.confidence} confidence</p>
-                    <Reasoning snapshot={original} /></> : <p>Original decision and reasoning unavailable in saved history.</p>}
+                    <Reasoning snapshot={original} /></> : <p>{status === 'invalid-link'
+                    ? 'The linked snapshot does not contain an earlier recorded decision.'
+                    : 'Original decision and reasoning unavailable in saved history.'}</p>}
             </li>
-            <li><h3>{review ? 'Linked review' : 'Pending review'} {review && <time dateTime={review.reviewedAt}>{reviewUtcDate(review.reviewedAt)}</time>}</h3>
+            <li><h3>{status === 'pending' ? 'Pending review' : status === 'reviewed' ? 'Linked review' : 'Unlinked assessment'} {review && <time dateTime={review.reviewedAt}>{reviewUtcDate(review.reviewedAt)}</time>}</h3>
                 {review ? <><p>Recorded assessment · {review.decisionJournal.priorOutcome}</p>
+                    {review.decisionJournal.decision !== 'Not recorded' && <p>New decision recorded in this review · {review.decisionJournal.decision}</p>}
                     {review.decisionJournal.outcomeNote && <p className={styles.authored}>{review.decisionJournal.outcomeNote}</p>}
                     <Reasoning snapshot={review} previous={original ?? undefined} />
                 </> : <p>No later review links to this decision yet.</p>}
                 {record && <ReviewEvidence evidence={review ?? record} original={original ?? null} review={review ?? null} />}
             </li>
         </ol>
-        {original && review && reviewUtcDate(original.reviewedAt) === reviewUtcDate(review.reviewedAt)
-            ? <p className={styles.returns}>Price comparison unavailable. Both reviews fall on the same UTC date.</p>
-            : original && review ? <PeriodReturns key={selected.key} market={selected.market} symbol={selected.symbol}
+        {original && review ? <PeriodReturns key={selected.key} market={selected.market} symbol={selected.symbol}
             originalAt={original.reviewedAt} reviewedAt={review.reviewedAt} />
             : <p className={styles.returns}>Price comparison unavailable until both dated reviews are present.</p>}
     </>;

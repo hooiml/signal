@@ -1,9 +1,24 @@
 import { MetricGlossary } from '@/components/v8/MetricGlossary';
 import { overviewMetricGap } from '@/lib/research/overview-metric-gap';
+import type { ResearchInstrument } from '@/lib/research/instrument-classification';
+import { formatResearchPrice } from '@/lib/research/price-format';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import styles from './v9-workspace.module.css';
 
-export function V9ResearchKeyMetrics({ snapshot }: { readonly snapshot: ResearchSnapshot }) {
+export function V9ResearchKeyMetrics({ snapshot, instrument }: { readonly snapshot: ResearchSnapshot; readonly instrument: ResearchInstrument }) {
+    if (instrument !== 'EQUITY') {
+        const { technicals, quote } = snapshot;
+        const marketMetrics = [
+            ['low52Week', '52-week closing low', formatResearchPrice(technicals.low52Week, quote.currency), 'Up to 252 available closes'],
+            ['high52Week', '52-week closing high', formatResearchPrice(technicals.high52Week, quote.currency), 'Up to 252 available closes'],
+            ['averageVolume20', '20-session average volume', technicals.averageVolume20?.toLocaleString() ?? 'Unavailable', 'Reported trading volume'],
+        ];
+        return <div className={styles.metricGrid}>
+            {marketMetrics.map(([id, label, value, context]) => <div className={styles.metricTile} key={id} data-metric={id}>
+                <small>{label}</small><strong>{value}</strong><span>{context}</span>
+            </div>)}
+        </div>;
+    }
     const { fundamentals, valuation } = snapshot;
     const tiles = [
         { id: 'priceEarnings', label: 'P/E Ratio', glossary: { metric: 'pe' }, value: valuation.priceEarnings, precision: 1, unit: '×', context: valuation.reportingPeriod ?? 'Reported' },
