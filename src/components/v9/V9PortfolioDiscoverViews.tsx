@@ -138,6 +138,7 @@ export function V9PortfolioView({
                 <ResearchHoldingsV8
                     records={records}
                     readiness={readiness}
+                    unpricedOnly={searchParams.get('holdingsFilter') === 'unpriced'}
                     quotes={quoteBatch.quotes}
                     quoteStatus={quoteBatch.status}
                     onRetryQuotes={quoteBatch.retry}

@@ -61,11 +61,19 @@ export function V9WatchlistView({
     readonly isUnsaved: (record: ResearchRecord) => boolean;
 }) {
     const href = useContext(V9Navigation)!;
-    const health = watchlistInsight(useSearchParams().get('health'));
+    const searchParams = useSearchParams();
+    const health = watchlistInsight(searchParams.get('health'));
     const [query, setQuery] = useState('');
     const [market, setMarket] = useState('All');
     const [sort, setSort] = useState<WatchlistSort>('saved');
-    const [view, setView] = useState<'all' | 'due'>('all');
+    const view = searchParams.get('reviewFilter') === 'due' ? 'due' : 'all';
+    const setView = (next: 'all' | 'due') => {
+        if (view === next) return;
+        const url = new URL(window.location.href);
+        if (next === 'due') url.searchParams.set('reviewFilter', 'due');
+        else url.searchParams.delete('reviewFilter');
+        window.history.pushState(null, '', url);
+    };
     const [triggeredOnly, setTriggeredOnly] = useState(false);
     const [heldOnly, setHeldOnly] = useState(false);
     const [comparisonKeys, setComparisonKeys] = useState<readonly string[]>([]);

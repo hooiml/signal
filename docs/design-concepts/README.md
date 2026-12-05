@@ -18,3 +18,21 @@ tracks the prioritized V9 enhancements and refinements. The HTML prototypes belo
 
 1. **Phase 1 (Merged in PR #68):** Archived `v9.0` + `v9.0.1` specs; upgraded V8 tokens to `v9.0.1` Calm Monochrome + WCAG AA/AAA contrast; added `⌘K` Quick Jump palette; upgraded Market Hero with luminous semi-circle arc gauge, ambient posture lighting, 3-column Latest Market Brief grid, segmented coverage bar, hover-scrubbing score chart, and local What-If VIX Stress Test.
 2. **Phase 2 (`feat/v9-main-workspace`):** Live-data V9.0.1 Flagship Workspace at `/v9` (set as the default route for `/`), featuring the collapsible desktop sidebar, mobile icon-over-text bottom navigation, Morning Briefing Home hub (live US/MY pulse cards, Daily Brief, Today’s Focus, Watchlist Pulse, saved portfolio summary), Market Pulse, Portfolio, Discover, and Stock Research (interactive hover-scrub SVG price chart, key metrics, Target Entry Guardrail, inline guest notes, and annual financials). Classic `/main-v8` and `/research-v8` remain intact alongside `/v9`.
+
+### Quick jump actions
+
+Open Quick jump with Ctrl+K or Cmd+K in V9. Enter `compare AAPL MSFT` to open
+Research Compare. Saved and recently visited listings supply market matches.
+If several pairs match, choose the intended pair with the arrow keys and Enter,
+or specify markets directly (for example, `compare US:DUAL MY:DUAL`). For an
+unrecognized listing, four-digit codes and .KL symbols default to MY, and
+other symbols default to US. Incomplete commands still use ordinary search.
+
+`due` opens the Watchlist due-this-week filter. Guest bookmarks have no review
+schedule. `unpriced` shows only holdings without a usable market value, with
+the existing quote evidence per position. `stress` opens the factor stress
+test in What-if & Scenarios. These routes survive reload and browser history.
+Commands navigate without changing saved research, holdings or scenarios.
+
+Run `node scripts/v9-pr7-qa.mjs palette-owner palette-guest` against a local
+server with `SIGNAL_QA_URL` for the owner and guest browser fixture matrix.

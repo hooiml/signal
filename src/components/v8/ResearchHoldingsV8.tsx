@@ -72,12 +72,14 @@ export function ResearchHoldingsV8({
     quoteStatus,
     onRetryQuotes,
     readiness,
+    unpricedOnly = false,
 }: {
     readonly records: readonly ResearchRecord[] | null;
     readonly onOpen: (symbol: string, market: ResearchMarket) => void;
     readonly quotes?: ReadonlyMap<string, ResearchSnapshot['quote']>;
     readonly quoteStatus?: V9QuoteBatchStatus;
     readonly onRetryQuotes?: () => void;
+    readonly unpricedOnly?: boolean;
     readonly readiness?: HoldingsResearchReadinessContext;
 }) {
     const v9Href = useContext(V9Navigation);
@@ -103,6 +105,7 @@ export function ResearchHoldingsV8({
     const reconciled = useMemo(() => snapshot
         ? reconcilePortfolioHoldings(snapshot, records ?? [], quotes)
         : [], [quotes, records, snapshot]);
+    const visibleRows = unpricedOnly ? reconciled.filter(row => row.marketValue === null) : reconciled;
     const summaries = useMemo(() => snapshot
         ? buildPortfolioActualSummary(snapshot, reconciled)
         : [], [reconciled, snapshot]);
@@ -141,7 +144,8 @@ export function ResearchHoldingsV8({
     return <section className={styles.root} aria-labelledby="research-holdings-title">
         <header className={styles.header}>
             <div>
-                <h2 id="research-holdings-title">Holdings</h2>
+                <h2 id="research-holdings-title">{unpricedOnly ? 'Unpriced holdings' : 'Holdings'}</h2>
+                {v9Href && unpricedOnly && <Link className={styles.action} href={v9Href('portfolio')}>Show all holdings</Link>}
                 {snapshot && <p>Snapshot updated {formatDate(snapshot.updatedAt)}{sharedSource ? ` · ${sharedSource}` : ''} · Saved on this device{showPricing ? '' : ' · Prices not loaded'}</p>}
                 {showPricing && snapshot && snapshot.holdings.length > 0 && <>
                     <p role="status">{pricingStatus}</p>
@@ -153,12 +157,13 @@ export function ResearchHoldingsV8({
         {state.status === 'loading' ? <p role="status" className={styles.state}>Loading saved holdings…</p> : null}
         {state.status === 'empty' ? <V8EmptyState className={styles.state} message="No holdings have been imported in this browser." action={importLink} /> : null}
         {state.status === 'invalid' || state.status === 'unavailable' ? <p className={styles.state} role="alert">{state.message} {importLink}</p> : null}
-        {readiness && (snapshot || state.status === 'empty') && <V9HoldingsResearchReadiness
+        {!unpricedOnly && readiness && (snapshot || state.status === 'empty') && <V9HoldingsResearchReadiness
             rows={reconciled} quoteStatus={quoteStatus} {...readiness} />}
         {snapshot ? <>
-            {!snapshot.holdings.length && !snapshot.cashBalances.length ? <V8EmptyState className={styles.state} message="The saved snapshot contains no holdings or cash balances." action={importLink} /> : null}
+            {unpricedOnly && !visibleRows.length && <p role="status">No unpriced positions in this snapshot.</p>}
+            {!unpricedOnly && !snapshot.holdings.length && !snapshot.cashBalances.length ? <V8EmptyState className={styles.state} message="The saved snapshot contains no holdings or cash balances." action={importLink} /> : null}
             {records === null ? <p className={styles.note}>Research matches are unavailable until the watchlist is loaded.</p> : null}
-            {summaries.length > 0 ? <div className={styles.summaries} aria-label="Totals by currency">
+            {!unpricedOnly && summaries.length > 0 ? <div className={styles.summaries} aria-label="Totals by currency">
                 {summaries.map(summary => {
                     const pricedRows = showPricing
                         ? reconciled.filter(row => row.holding.currency === summary.currency && row.marketValue !== null)
@@ -188,19 +193,19 @@ export function ResearchHoldingsV8({
                     </section>;
                 })}
             </div> : null}
-            {v9Href && snapshot.holdings.length > 0 && <V9HoldingsEarnings
+            {!unpricedOnly && v9Href && snapshot.holdings.length > 0 && <V9HoldingsEarnings
                 records={records} rows={reconciled} summaries={summaries} href={v9Href} />}
-            {v9Href && snapshot.holdings.length > 0 && <fieldset className={styles.groupBy}>
+            {v9Href && visibleRows.length > 0 && <fieldset className={styles.groupBy}>
                 <legend>Group holdings</legend>
                 <label><input type="radio" name="group-holdings" checked={groupBy === 'account'} onChange={() => setGroupBy('account')} /> By account</label>
                 <label><input type="radio" name="group-holdings" checked={groupBy === 'stock'} onChange={() => setGroupBy('stock')} /> By stock</label>
             </fieldset>}
-            {v9Href && groupBy === 'stock' && snapshot.holdings.length > 0 ? <HoldingsByStock rows={reconciled} recordsAvailable={records !== null} quoteStatus={quoteStatus} /> :
-            snapshot.holdings.length ? <div className={styles.tableWrap} role="region" aria-label="Imported holdings table" tabIndex={0}>
+            {v9Href && groupBy === 'stock' && visibleRows.length > 0 ? <HoldingsByStock rows={visibleRows} recordsAvailable={records !== null} quoteStatus={quoteStatus} /> :
+            visibleRows.length ? <div className={styles.tableWrap} role="region" aria-label="Imported holdings table" tabIndex={0}>
                 <table>
-                    <caption className={styles.visuallyHidden}>{showPricing && hasAnyPriced ? 'Imported holdings with priced values' : 'Imported holdings at cost'}</caption>
+                    <caption className={styles.visuallyHidden}>{unpricedOnly ? 'Unpriced holdings by account' : showPricing && hasAnyPriced ? 'Imported holdings with priced values' : 'Imported holdings at cost'}</caption>
                     <thead><tr><th>Account</th><th>Stock</th><th className={styles.num}>Quantity</th><th className={styles.num}>Average cost</th><th className={styles.num}>Cost basis</th>{showPricing ? <><th className={styles.num}>Price</th><th className={styles.num}>Market value</th><th className={styles.num}>Weight</th><th>Quote observation</th></> : null}{perRowSource ? <th>Source</th> : null}</tr></thead>
-                    <tbody>{reconciled.map(row => {
+                    <tbody>{visibleRows.map(row => {
                         const summary = summaryByCurrency.get(row.holding.currency);
                         const weight = showPricing && summary ? portfolioActualWeightPercent(row, summary) : null;
                         return <tr key={`${row.holding.accountLabel}:${row.holding.market}:${row.holding.symbol}`}>
@@ -223,7 +228,7 @@ export function ResearchHoldingsV8({
                     })}</tbody>
                 </table>
             </div> : null}
-            {showCashAccounts ? <div className={styles.cashList}>
+            {!unpricedOnly && showCashAccounts ? <div className={styles.cashList}>
                 <h3>Cash by account</h3>
                 <ul>{snapshot.cashBalances.map((cash, index) => <li key={`${cash.accountLabel}:${cash.currency}:${index}`}>
                     <span>{cash.accountLabel} · {cash.currency}</span><b>{formatMoney(cash.balance, cash.currency)}</b>
