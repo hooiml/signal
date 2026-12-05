@@ -67,6 +67,13 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
         dialog.current?.showModal();
         setOpen(true);
     }
+    function close() {
+        dialog.current?.close();
+        setOpen(false);
+        setShowBackup(false);
+        trigger.current?.focus({ preventScroll: true });
+    }
+
     function saveDefaults() {
         try {
             writeSignalConfig(config); setPreferenceError('');
@@ -108,14 +115,16 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
                     event.preventDefault(); first.focus();
                 }
             }}
-            onCancel={event => { if (busy || restoring || importing) event.preventDefault(); }}
-            onClose={() => { setOpen(false); setShowBackup(false); trigger.current?.focus({ preventScroll: true }); }}>
-            <div className={styles.heading}><h2 id={title}>Settings</h2><button type="button" aria-label="Close settings" disabled={busy || restoring || importing} onClick={() => dialog.current?.close()}>Close</button></div>
+            onCancel={event => {
+                event.preventDefault();
+                if (!busy && !restoring && !importing) close();
+            }}>
+            <div className={styles.heading}><h2 id={title}>Settings</h2><button type="button" aria-label="Close settings" disabled={busy || restoring || importing} onClick={close}>Close</button></div>
             <section className={styles.section} aria-label="Appearance">
                 <h3>Appearance</h3><p>Auto follows your device.</p>
                 <V8ThemeControl />
             </section>
-            {workspacePreferences}
+            {open && workspacePreferences}
             <section className={styles.section} aria-label="Market defaults">
                 <h3>Market defaults</h3><p>Used when Market opens in this browser. A market in the link takes priority.</p>
                 <div className={styles.fields}>
