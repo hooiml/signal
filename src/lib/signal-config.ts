@@ -7,6 +7,7 @@ export interface SignalConfig {
 }
 
 export const SIGNAL_CONFIG_KEY = 'signal-dashboard-config';
+export const SIGNAL_CONFIG_CHANGE_EVENT = 'signal:signal-config-change';
 export const DEFAULT_SIGNAL_CONFIG: SignalConfig = { mode: 'standard', market: 'US', enableSocial: true };
 
 export const isSignalConfig = (value: unknown): value is SignalConfig => {
@@ -36,4 +37,10 @@ export function writeSignalConfig(config: SignalConfig): void {
     try {
         window.localStorage.setItem(SIGNAL_CONFIG_KEY, JSON.stringify({ mode: config.mode, market: config.market, enableSocial: config.enableSocial }));
     } catch { throw new Error('Could not save defaults. Browser storage may be blocked or full. Your previous defaults were kept; try again.'); }
+    window.dispatchEvent(new Event(SIGNAL_CONFIG_CHANGE_EVENT));
+}
+
+export function clearSignalConfig(): void {
+    window.localStorage.removeItem(SIGNAL_CONFIG_KEY);
+    window.dispatchEvent(new Event(SIGNAL_CONFIG_CHANGE_EVENT));
 }

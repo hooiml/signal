@@ -3,6 +3,24 @@
 import { parsePickerRuns, pickerRunDueAt, type PickerRun } from './picker';
 
 export const PICKER_RUNS_STORAGE_KEY = 'signal-picker-runs-v1';
+const pickerRunsClearedEvent = 'signal:picker-runs-cleared';
+
+export function clearPickerRuns(): void {
+    window.localStorage.removeItem(PICKER_RUNS_STORAGE_KEY);
+    window.dispatchEvent(new Event(pickerRunsClearedEvent));
+}
+
+export function onPickerRunsCleared(clearRuns: () => void): () => void {
+    const storageChanged = (event: StorageEvent) => {
+        if (event.key === null || (event.key === PICKER_RUNS_STORAGE_KEY && event.newValue === null)) clearRuns();
+    };
+    window.addEventListener(pickerRunsClearedEvent, clearRuns);
+    window.addEventListener('storage', storageChanged);
+    return () => {
+        window.removeEventListener(pickerRunsClearedEvent, clearRuns);
+        window.removeEventListener('storage', storageChanged);
+    };
+}
 
 export const loadPickerRuns = (): readonly PickerRun[] => {
     try {

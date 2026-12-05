@@ -5,15 +5,20 @@ import ts from 'typescript';
 const compiled = { exports: {} };
 const source = readFileSync('src/lib/signal-config.ts', 'utf8');
 new Function('module', 'exports', ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(compiled, compiled.exports);
-const { readSignalConfig, writeSignalConfig, DEFAULT_SIGNAL_CONFIG, SIGNAL_CONFIG_KEY } = compiled.exports;
+const { clearSignalConfig, readSignalConfig, writeSignalConfig, DEFAULT_SIGNAL_CONFIG, SIGNAL_CONFIG_CHANGE_EVENT, SIGNAL_CONFIG_KEY } = compiled.exports;
 const values = new Map();
 let writes = 0;
 let blockRead = false;
 let blockWrite = false;
-globalThis.window = { localStorage: {
+let blockRemove = false;
+globalThis.window = new EventTarget();
+window.localStorage = {
     getItem: key => { if (blockRead) throw new Error('blocked'); return values.get(key) ?? null; },
     setItem: (key, value) => { if (blockWrite) throw new Error('quota'); writes++; values.set(key, value); },
-} };
+    removeItem: key => { if (blockRemove) throw new Error('blocked'); values.delete(key); },
+};
+const changes = [];
+window.addEventListener(SIGNAL_CONFIG_CHANGE_EVENT, () => changes.push(readSignalConfig().config));
 assert.deepEqual(readSignalConfig(), { config: DEFAULT_SIGNAL_CONFIG, error: '' });
 assert.equal(writes, 0);
 for (const raw of ['', '{bad', 'null', '[]', '{"market":"GB","mode":"standard","enableSocial":true}', '{"market":"MY","mode":"contrarian","enableSocial":"false"}', '{"market":"MY","mode":"contrarian","enableSocial":false,"extra":1}']) {
@@ -36,4 +41,15 @@ assert.deepEqual(readSignalConfig().config, saved, 'failed save preserves prior 
 blockWrite = false;
 assert.throws(() => writeSignalConfig({ ...saved, market: 'GB' }), /valid market/);
 assert.equal(writes, 1);
-console.log('V8 settings regression passed: validated explicit writes, legacy format, corrupt and blocked storage preservation');
+assert.deepEqual(changes, [saved], 'only successful saves notify observers');
+values.set('unrelated', 'fixture');
+blockRemove = true;
+assert.throws(clearSignalConfig, /blocked/);
+assert.deepEqual(readSignalConfig().config, saved, 'failed clear preserves prior defaults');
+assert.deepEqual(changes, [saved]);
+blockRemove = false;
+clearSignalConfig();
+assert.equal(values.has(SIGNAL_CONFIG_KEY), false);
+assert.equal(values.get('unrelated'), 'fixture');
+assert.deepEqual(changes, [saved, DEFAULT_SIGNAL_CONFIG], 'successful clear notifies observers after removing defaults');
+console.log('V8 settings regression passed: validated writes, legacy format, isolated clear, change notifications, corrupt and blocked storage preservation');

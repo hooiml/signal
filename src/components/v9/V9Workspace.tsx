@@ -304,7 +304,14 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                 openStock={openStock}
                 settings={
                     <V8Settings hasUnsavedGuestNotes={guestDrafts.hasUnsaved} ownerBackup={workspace === 'owner' && loadedRecords && !refreshingWatchlist
-                        ? { records: loadedRecords, theme: isDark ? 'dark' : 'light', onRestored: applyRestoredRecords } : undefined} />
+                        ? {
+                            records: loadedRecords, theme: isDark ? 'dark' : 'light', onRestored: applyRestoredRecords,
+                            onImported: mergeSavedOwner,
+                            onAccessLost: () => {
+                                setWatchlist({ workspace: 'checking', records: null });
+                                setGuestTick(tick => tick + 1);
+                            },
+                        } : undefined} />
                 }
             >
                 {workspaceError && !showingWatchlist && <div className={styles.card} role="alert">

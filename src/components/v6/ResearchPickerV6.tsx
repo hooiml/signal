@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
     addPickerRun,
     createPickerRun,
@@ -14,7 +14,7 @@ import {
     type PickerRun,
     type PickerStrategySnapshot,
 } from '@/lib/research/picker';
-import { loadPickerRuns, savePickerRuns } from '@/lib/research/picker-client';
+import { loadPickerRuns, onPickerRunsCleared, savePickerRuns } from '@/lib/research/picker-client';
 import {
     DISCOVERY_UNIVERSES_STORAGE_KEY,
     parseSavedDiscoveryUniverses,
@@ -71,6 +71,7 @@ export const ResearchPickerV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
     const [status, setStatus] = useState<'setup' | 'loading' | 'ready' | 'error'>('setup');
     const [error, setError] = useState('');
     const [savedMessage, setSavedMessage] = useState('');
+    const basketClearRevision = useRef(0);
 
     useEffect(() => {
         const timer = window.setTimeout(() => {
@@ -82,7 +83,17 @@ export const ResearchPickerV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
                 setSavedStrategies([]);
             }
         }, 0);
-        return () => window.clearTimeout(timer);
+        const unsubscribe = onPickerRunsCleared(() => {
+            basketClearRevision.current += 1;
+            setRuns(loadPickerRuns());
+            setBasketPrices(new Map());
+            setBasketQuoteState('idle');
+            setSavedMessage('');
+        });
+        return () => {
+            window.clearTimeout(timer);
+            unsubscribe();
+        };
     }, []);
 
     const activeStrategy = useMemo(
@@ -124,6 +135,7 @@ export const ResearchPickerV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
             return;
         }
         const controller = new AbortController();
+        const revision = basketClearRevision.current;
         setBasketQuoteState('loading');
         const load = async () => {
             const results = await Promise.allSettled(symbols.map(async (symbol) => {
@@ -134,7 +146,7 @@ export const ResearchPickerV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
                 if (quote.price === null || quote.price <= 0) throw new Error(`Quote unavailable for ${symbol}.`);
                 return { symbol, price: quote.price };
             }));
-            if (controller.signal.aborted) return;
+            if (controller.signal.aborted || revision !== basketClearRevision.current) return;
             const observedAt = new Date().toISOString();
             const prices = new Map<string, number>();
             for (const result of results) {
@@ -143,6 +155,7 @@ export const ResearchPickerV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
             setBasketPrices(prices);
             setBasketQuoteState(prices.size === symbols.length ? 'ready' : 'partial');
             setRuns((current) => {
+                if (revision !== basketClearRevision.current) return current;
                 const resolved = resolvePickerRuns(current, prices, observedAt);
                 if (JSON.stringify(resolved) === JSON.stringify(current)) return current;
                 savePickerRuns(resolved);
@@ -170,6 +183,7 @@ export const ResearchPickerV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
 
     const startBasket = async () => {
         if (!data || picks.length === 0) return;
+        const revision = basketClearRevision.current;
         setStartingBasket(true);
         let benchmarkEntryPrice: number | null = null;
         try {
@@ -179,6 +193,8 @@ export const ResearchPickerV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
         } catch {
             benchmarkEntryPrice = null;
         }
+        setStartingBasket(false);
+        if (revision !== basketClearRevision.current) return;
         const createdAt = new Date().toISOString();
         const strategy: PickerStrategySnapshot | null = activeStrategy ? {
             id: activeStrategy.id,
@@ -195,7 +211,6 @@ export const ResearchPickerV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
         setSavedMessage(persisted
             ? `Paper basket started with ${picks.length} candidate${picks.length === 1 ? '' : 's'}${benchmarkEntryPrice === null ? '; VOO entry was unavailable.' : ' and a VOO observation.'}`
             : 'Paper basket is available for this session, but browser storage is unavailable.');
-        setStartingBasket(false);
     };
 
     return (

@@ -269,7 +269,7 @@ export type ResearchRecord = {
     readonly revision: number;
 };
 
-export type ResearchCreateInput = Pick<ResearchRecord, 'symbol' | 'market' | 'companyName'> & { readonly saveOnly?: boolean };
+export type ResearchCreateInput = Pick<ResearchRecord, 'symbol' | 'market' | 'companyName'> & { readonly saveOnly?: boolean; readonly notes?: string };
 export type ResearchUpdateInput = Partial<Omit<ResearchRecord, 'symbol' | 'market' | 'companyName' | 'lastReviewedAt' | 'updatedAt' | 'revision' | 'checklist' | 'reviewHistory'>> & {
     readonly companyName?: string;
     readonly checklist?: Partial<InvestmentChecklist>;

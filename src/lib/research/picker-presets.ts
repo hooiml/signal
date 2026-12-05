@@ -8,6 +8,7 @@ import {
 } from './picker';
 
 export const PICKER_PRESETS_STORAGE_KEY = 'signal-picker-presets-v1';
+export const PICKER_PRESETS_CLEARED_EVENT = 'signal:picker-presets-cleared';
 export const PICKER_PRESET_LIMIT = 12;
 
 export type PickerPreset = {
@@ -155,4 +156,9 @@ export function savePickerPresets(presets: readonly PickerPreset[]): { readonly 
             error: 'Browser storage is unavailable or full; preset changes were kept for this session only.',
         };
     }
+}
+
+export function clearPickerPresets(): void {
+    window.localStorage.removeItem(PICKER_PRESETS_STORAGE_KEY);
+    window.dispatchEvent(new Event(PICKER_PRESETS_CLEARED_EVENT));
 }
