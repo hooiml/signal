@@ -355,6 +355,23 @@ export type PositionPlanPriceContext = {
     };
 };
 
+export function entryGuardrailDistances(
+    target: number | null,
+    quote: number | null,
+    entry: number | null,
+    invalidation: number | null,
+    cost: number | null,
+) {
+    const distance = (value: number | null, reference: number | null) =>
+        value !== null && reference !== null ? (value - reference) / reference * 100 : null;
+    return {
+        quoteToTargetPercent: distance(quote, target),
+        targetToEntryPercent: distance(target, entry),
+        invalidationBufferPercent: target !== null && invalidation !== null ? (target - invalidation) / target * 100 : null,
+        targetToCostPercent: distance(target, cost),
+    };
+}
+
 const validCurrency = (value: unknown): string | null =>
     typeof value === 'string' && /^[A-Za-z]{3}$/.test(value.trim()) ? value.trim() : null;
 

@@ -578,7 +578,7 @@ The first seven workstreams landed by [`2bd6282`](https://github.com/hooiml/sign
 | PR-44 · Chart provenance | P1 / Small–Medium | V9-E71 | Carry provider and session metadata through to Research chart consumers. | Standard | On main |
 | PR-45 · Factor stress and What-if | P1 / Medium | V9-E72, V9-E73 | Model both shock directions and extend the existing policy and factor preview. | Standard | On main |
 | PR-46 · Portfolio research readiness | P2 / Small–Medium | V9-E74 | Weight review status by priced market value within each currency. Count excluded listings separately. | Standard | On main |
-| PR-47 · Decision Packet and monitoring rule draft | P2 / Small–Medium | V9-E75, V9-E76 | Enrich the frozen packet, copy Markdown, compare exports and draft a currency-checked rule. | Standard | Packet in progress |
+| PR-47 · Decision Packet and monitoring rule draft | P2 / Small–Medium | V9-E75, V9-E76 | Enrich the frozen packet, copy Markdown, compare exports and draft a currency-checked rule. | Standard | Packet export on main. Monitoring rule handoff planned |
 | PR-48 · Watchlist holdings filter and Compare | P2 / Small–Medium | V9-E77 | Add Held to existing filters and open two selected listings in Compare. | Standard | On main |
 | PR-49 · Calendar, Alerts and Picker | P2 / Medium | V9-E78, V9-E79 | Filter checked listings locally, explain Picker rules and export a paper basket. | Standard | On main |
 | PR-50 · Keyboard navigation | P3 / Small | V9-E80 | Add module shortcuts, a help sheet and a Settings switch to disable character shortcuts. | Standard | Planned |

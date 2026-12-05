@@ -6,7 +6,8 @@ import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { loadPortfolioHoldingsSnapshot, PORTFOLIO_HOLDINGS_CHANGE_EVENT, type PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
-import { GUEST_WORKSPACE_CLEARED_EVENT, readGuestRecords } from '@/lib/research/guest-workspace';
+import { GUEST_WORKSPACE_CLEARED_EVENT, GUEST_WORKSPACE_CLEAR_STORAGE_KEY, readGuestRecords } from '@/lib/research/guest-workspace';
+import type { DecisionPacket } from '@/lib/research/decision-packet';
 import { writeRecentTicker } from '@/lib/research/command-search';
 import { createTodayMarketContinuation } from '@/lib/research/since-last-visit';
 import { writeTodayContinuation } from '@/lib/research/since-last-visit-client';
@@ -83,6 +84,10 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
         workspace: 'checking' | 'guest' | 'owner';
     }>({ records: null, workspace: 'checking' });
     const [guestTick, setGuestTick] = useState(0);
+    const [packetHistory] = useState(() => ({
+        guest: new Map<string, DecisionPacket>(),
+        owner: new Map<string, DecisionPacket>(),
+    }));
     const [stagedInsightEvidence, setStagedInsightEvidence] = useState<{
         symbol: string; market: ResearchMarket; evidence: AcceptedResearchEvidence;
     } | null>(null);
@@ -154,18 +159,25 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
 
     useEffect(() => {
         const onHoldings = () => setPortfolioHoldings(loadPortfolioHoldingsSnapshot());
-        const onGuestClear = () => setGuestTick(v => v + 1);
+        const onGuestClear = () => {
+            packetHistory.guest.clear();
+            setGuestTick(v => v + 1);
+        };
+        const onStorage = (event: StorageEvent) => {
+            onHoldings();
+            if (event.key === null || event.key === GUEST_WORKSPACE_CLEAR_STORAGE_KEY) packetHistory.guest.clear();
+        };
         const timer = window.setTimeout(onHoldings, 0);
-        window.addEventListener('storage', onHoldings);
+        window.addEventListener('storage', onStorage);
         window.addEventListener(PORTFOLIO_HOLDINGS_CHANGE_EVENT, onHoldings);
         window.addEventListener(GUEST_WORKSPACE_CLEARED_EVENT, onGuestClear);
         return () => {
             window.clearTimeout(timer);
-            window.removeEventListener('storage', onHoldings);
+            window.removeEventListener('storage', onStorage);
             window.removeEventListener(PORTFOLIO_HOLDINGS_CHANGE_EVENT, onHoldings);
             window.removeEventListener(GUEST_WORKSPACE_CLEARED_EVENT, onGuestClear);
         };
-    }, []);
+    }, [packetHistory]);
 
     const portfolioCount = portfolioHoldings?.snapshot?.holdings.length ?? 0;
 
@@ -545,6 +557,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                             guestDrafts={guestDrafts}
                             marketMode={mode}
                             enableSocial={social}
+                            packetHistory={packetHistory}
                             stagedEvidence={workspace === 'owner' && stagedInsightEvidence?.symbol === ticker && stagedInsightEvidence.market === tickerMarket ? stagedInsightEvidence.evidence : null}
                             onClearStagedEvidence={() => setStagedInsightEvidence(null)}
                             theme={isDark ? 'dark' : 'light'}

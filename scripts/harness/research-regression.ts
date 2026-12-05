@@ -167,7 +167,8 @@ import { isResearchNotificationQuietHour, parseResearchNotificationSettings } fr
 import { buildPeerBenchmark } from '../../src/lib/research/peer-benchmark';
 import { summarizeSourceHealth, type SourceHealthEntry } from '../../src/lib/types/source-health';
 import { compareMarketReplaySnapshots, parseMarketReplayIndex, parseMarketReplaySnapshot, type MarketReplaySnapshot } from '../../src/lib/types/market-replay';
-import { buildResearchDecisionPacket } from '../../src/lib/research/decision-packet';
+import { buildResearchDecisionPacket, changedDecisionPacketSections } from '../../src/lib/research/decision-packet';
+import { createResearchValuationPlan } from '../../src/lib/research/research-valuation-plan';
 import {
     appendProductAnalyticsEvent,
     buildProductAnalyticsSummary,
@@ -3168,6 +3169,46 @@ const runMarketReplayTests = () => {
     assertEqual(packet.markdown.includes('- Next review: 2026-08-25'), true, 'decision packet includes the next review date');
     assertEqual(packet.markdown.includes('[SEC EDGAR](https://www.sec.gov/edgar)'), true, 'decision packet preserves accepted evidence provenance');
     assertEqual(packet.markdown.includes('This packet freezes saved research state'), true, 'decision packet states its point-in-time limitation');
+
+    const planUpdated = '2026-07-24T21:00:00.000Z';
+    const valuationPlan = {
+        ...createResearchValuationPlan('MSFT', new Date(planUpdated)), currentEps: 5, assumptionsStatus: 'authored' as const,
+        epsProvenance: { source: '2025 audited report', basis: 'annual' as const, period: 'FY 2025', currency: 'USD', capturedAt: '2026-07-23T21:00:00.000Z' },
+    };
+    const packetSnapshot = {
+        market: 'US' as const, symbol: 'MSFT', fetchedAt: '2026-07-25T04:00:00.000Z', sources: ['Yahoo Finance'],
+        quote: { price: 200, currency: 'USD', observedAt: '2026-07-24T20:00:00.000Z', name: null, dailyChangePercent: null },
+    };
+    const input = {
+        record: { ...packetRecord, positionPlan: { ...baseRecord.positionPlan, plannedEntryPrice: 160, averageCost: 180, invalidationPrice: 120, currency: 'USD' } },
+        valuationPlan, snapshot: packetSnapshot, generatedAt: '2026-07-25T05:00:00.000Z', marketContext: current,
+    };
+    const enriched = buildResearchDecisionPacket(input);
+    assertEqual(enriched.markdown.includes('| 10% | 115.00 | 125.00 | 135.00 |'), true, 'packet uses the base case sensitivity formula in all three P/E columns');
+    assertEqual(enriched.markdown.includes('- EPS source: 2025 audited report\n- EPS reporting basis: annual\n- EPS reporting period: FY 2025\n- EPS currency: USD\n- EPS captured: 2026-07-23T21:00:00.000Z'), true, 'packet freezes all five EPS provenance fields');
+    assertEqual(enriched.markdown.includes(`- Valuation plan updated: ${planUpdated}`), true, 'plan date is distinct from EPS capture');
+    assertEqual(enriched.markdown.includes('- Quote observed: 2026-07-24T20:00:00.000Z'), true, 'quote observation is distinct from retrieval');
+    assertEqual(enriched.markdown.includes('- Planned entry vs. quote (% of quote): -20.00%'), true, 'plan distance uses the quote denominator');
+    assertEqual(enriched.markdown.includes('- Quote vs. saved entry target (% of entry): +25.00%'), true, 'guardrail gap uses the target denominator');
+    assertEqual(enriched.markdown.includes('- Saved entry target to invalidation (% of entry): +25.00%'), true, 'guardrail freezes the saved target buffer');
+    const crossMarket = buildResearchDecisionPacket({ ...input, snapshot: { ...packetSnapshot, market: 'MY' } });
+    assertEqual(crossMarket.markdown.includes('Quote distances unavailable.'), true, 'same-symbol quote from another market is withheld');
+    const mismatchedUnit = buildResearchDecisionPacket({ ...input, snapshot: { ...packetSnapshot, quote: { ...packetSnapshot.quote, currency: 'MYR' } } });
+    assertEqual(mismatchedUnit.markdown.includes('Quote distances unavailable.'), true, 'quote with a different currency is withheld');
+    assertEqual(mismatchedUnit.markdown.includes('Saved entry target to invalidation (% of entry): +25.00%'), true, 'saved levels in a common plan currency still give their own distances');
+    const missingEps = buildResearchDecisionPacket({ ...input, valuationPlan: { ...valuationPlan, currentEps: null } });
+    assertEqual(missingEps.markdown.includes('Valuation sensitivity unavailable.'), true, 'missing EPS never produces a sensitivity table');
+    const noSavedPlan = buildResearchDecisionPacket({ ...input, valuationPlan: createResearchValuationPlan('MSFT') });
+    assertEqual(noSavedPlan.markdown.includes('No saved valuation assumptions for this listing.'), true, 'example defaults are not reported as a saved plan');
+    const failedRead = buildResearchDecisionPacket({ ...input, valuationPlan: 'read-failed' });
+    assertEqual(failedRead.markdown.includes('Saved valuation assumptions could not be loaded'), true, 'a failed read is distinct from an absent plan');
+    const legacyEps = buildResearchDecisionPacket({ ...input, valuationPlan: { ...valuationPlan, epsProvenance: createResearchValuationPlan('MSFT').epsProvenance } });
+    assertEqual(legacyEps.markdown.includes('Present value per share (currency not recorded).'), true, 'legacy EPS never borrows the quote currency');
+    const nextInput = { ...input, generatedAt: '2026-07-25T06:00:00.000Z' };
+    assertEqual(changedDecisionPacketSections(enriched, buildResearchDecisionPacket(nextInput)).length, 0, 'generation timestamps alone do not produce a diff');
+    const updated = buildResearchDecisionPacket({ ...nextInput, valuationPlan: { ...valuationPlan, currentEps: 6 } });
+    assertEqual(changedDecisionPacketSections(enriched, updated).map(change => change.title).join(), 'Base valuation sensitivity', 'comparison reports the changed frozen section');
+    assertEqual(enriched.markdown.includes('- Starting EPS: 5 USD per share'), true, 'another export cannot change the previous frozen packet');
 };
 
 const runProductAnalyticsTests = () => {

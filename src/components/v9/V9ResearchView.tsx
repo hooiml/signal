@@ -16,6 +16,7 @@ import type { SignalConfig } from '@/lib/signal-config';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { verifiedResearchInstrument } from '@/lib/research/instrument-classification';
 import { GuestWorkspaceConflictError } from '@/lib/research/guest-workspace';
+import type { DecisionPacket } from '@/lib/research/decision-packet';
 import { dueReviewReasons } from '@/lib/research/due-review';
 import { researchOverlaySymbols } from '@/lib/research/peer-suggestions';
 import { isSecAccessionNumber } from '@/lib/research/sec-filing-selection';
@@ -84,6 +85,7 @@ export function V9ResearchView({
     theme,
     marketMode,
     enableSocial,
+    packetHistory,
     stagedEvidence,
     onClearStagedEvidence,
     onSelectStock,
@@ -98,6 +100,7 @@ export function V9ResearchView({
     readonly theme: ResearchThemeV6;
     readonly marketMode: SignalConfig['mode'];
     readonly enableSocial: boolean;
+    readonly packetHistory: Readonly<Record<'guest' | 'owner', Map<string, DecisionPacket>>>;
     readonly stagedEvidence: AcceptedResearchEvidence | null;
     readonly onClearStagedEvidence: () => void;
     readonly onSelectStock: (symbol: string, market: ResearchMarket) => void;
@@ -318,6 +321,7 @@ export function V9ResearchView({
                 marketHref={v9Href('market', { market, tour: '1' })} researchHref={panelHref('overview')} />}
             {workspace === 'guest' && <V9GuestResearchRecovery drafts={guestDrafts} onOpen={onSelectStock} />}
             {savedRecord && workspace !== 'checking' && <V9DecisionPacketExport key={`${workspace}:${marketMode}:${enableSocial}`} record={savedRecord}
+                snapshot={snapshot} history={packetHistory[workspace]}
                 guest={workspace === 'guest'} hasGuestDraft={dirtyNote} mode={marketMode} enableSocial={enableSocial} />}
             {workspace === 'guest' && panel === 'overview' && <details className={styles.card}>
                 <summary>Preview owner research tools</summary>

@@ -13,6 +13,7 @@ import {
     cashDebtDisplay,
     compactFinancialAmount,
     compactShareCount,
+    entryGuardrailDistances,
     financialPercentage,
     positionPlanPriceContext,
 } from '@/lib/research/financial-display';
@@ -441,12 +442,9 @@ export function V9EntryGuardrailCard({
         ? Math.max(sliderMin, Math.min(sliderMax, currentSelection.value))
         : currentSelection?.kind === 'example' ? exampleTarget : savedEntry;
 
-    const gapPct = activeTarget !== null ? ((livePrice - activeTarget) / activeTarget) * 100 : null;
-    const vsEntryPct = activeTarget !== null && savedEntry !== null ? ((activeTarget - savedEntry) / savedEntry) * 100 : null;
-    const stopBufferPct = activeTarget !== null && savedInvalidation !== null
-        ? ((activeTarget - savedInvalidation) / activeTarget) * 100
-        : null;
-    const vsCostPct = activeTarget !== null && savedCost !== null ? ((activeTarget - savedCost) / savedCost) * 100 : null;
+    const { quoteToTargetPercent: gapPct, targetToEntryPercent: vsEntryPct,
+        invalidationBufferPercent: stopBufferPct, targetToCostPercent: vsCostPct } =
+        entryGuardrailDistances(activeTarget, livePrice, savedEntry, savedInvalidation, savedCost);
 
     const pinSpan = sliderMax - sliderMin || 1;
     const trackPins = planContext
