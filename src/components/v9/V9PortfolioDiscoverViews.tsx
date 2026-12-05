@@ -20,6 +20,7 @@ import { sectorForSymbol } from '@/lib/research/discovery-sectors';
 import { normalizeExposureSector } from '@/lib/research/market-exposure';
 import { ResearchHoldingsV8 } from '@/components/v8/ResearchHoldingsV8';
 import { ResearchDiscoverV8 } from '@/components/v8/ResearchDiscoverV8';
+import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
 import { parseDiscoverView } from '@/components/v8/discover-view';
 import { V9Navigation } from './v9-navigation';
 import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadiness';
@@ -149,12 +150,14 @@ export function V9PortfolioView({
 
 export function V9DiscoverView({
     records,
+    portfolioHoldings,
     workspace,
     onSavedOwner,
     onSavedGuest,
     onOpenStock,
 }: {
     readonly records: readonly ResearchRecord[] | null;
+    readonly portfolioHoldings: PortfolioHoldingsLoadResult | null;
     readonly workspace: 'checking' | 'guest' | 'owner';
     readonly onSavedOwner: (record: ResearchRecord) => void;
     readonly onSavedGuest: () => void;
@@ -223,6 +226,7 @@ export function V9DiscoverView({
                 onViewChange={next => { if (next !== view) router.push(v9Href('discover', { discover: next }), { scroll: false }); }}
                 calendarTarget={calendarTarget}
                 records={records}
+                portfolioHoldings={portfolioHoldings}
                 workspace={workspace}
                 onSelect={onOpenStock}
                 onSaveToWatchlist={saveToWatchlist}

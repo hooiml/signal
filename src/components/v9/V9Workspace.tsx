@@ -5,7 +5,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@/lib/types/research';
-import { loadPortfolioHoldingsSnapshot, PORTFOLIO_HOLDINGS_CHANGE_EVENT } from '@/lib/portfolio/holdings-client';
+import { loadPortfolioHoldingsSnapshot, PORTFOLIO_HOLDINGS_CHANGE_EVENT, type PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
 import { GUEST_WORKSPACE_CLEARED_EVENT, readGuestRecords } from '@/lib/research/guest-workspace';
 import { writeRecentTicker } from '@/lib/research/command-search';
 import { createTodayMarketContinuation } from '@/lib/research/since-last-visit';
@@ -91,7 +91,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
     const records = workspace === 'guest' && !workspaceError ? guestDrafts.records ?? loadedRecords : loadedRecords;
     const [refreshingWatchlist, setRefreshingWatchlist] = useState(false);
     const [restoredRevisions, setRestoredRevisions] = useState<Record<string, number>>({});
-    const [holdingsTick, setHoldingsTick] = useState(0);
+    const [portfolioHoldings, setPortfolioHoldings] = useState<PortfolioHoldingsLoadResult | null>(null);
 
     // Sync initial user defaults & Today continuation
     useEffect(() => {
@@ -153,24 +153,21 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
     }, [guestTick]);
 
     useEffect(() => {
-        const onHoldings = () => setHoldingsTick(v => v + 1);
+        const onHoldings = () => setPortfolioHoldings(loadPortfolioHoldingsSnapshot());
         const onGuestClear = () => setGuestTick(v => v + 1);
+        const timer = window.setTimeout(onHoldings, 0);
         window.addEventListener('storage', onHoldings);
         window.addEventListener(PORTFOLIO_HOLDINGS_CHANGE_EVENT, onHoldings);
         window.addEventListener(GUEST_WORKSPACE_CLEARED_EVENT, onGuestClear);
         return () => {
+            window.clearTimeout(timer);
             window.removeEventListener('storage', onHoldings);
             window.removeEventListener(PORTFOLIO_HOLDINGS_CHANGE_EVENT, onHoldings);
             window.removeEventListener(GUEST_WORKSPACE_CLEARED_EVENT, onGuestClear);
         };
     }, []);
 
-    const portfolioCount = useMemo(() => {
-        void holdingsTick;
-        if (!defaults) return 0;
-        const loaded = loadPortfolioHoldingsSnapshot();
-        return loaded.status === 'ready' ? loaded.snapshot.holdings.length : 0;
-    }, [holdingsTick, defaults]);
+    const portfolioCount = portfolioHoldings?.snapshot?.holdings.length ?? 0;
 
     const quoteBatch = useV9QuoteBatch(records, view === 'portfolio' || showingWatchlist);
     const alertsScan = useV9AlertsScan(records);
@@ -503,6 +500,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                     {view === 'discover' && (
                         <V9DiscoverView
                             records={records}
+                            portfolioHoldings={portfolioHoldings}
                             workspace={workspace}
                             onSavedOwner={mergeSavedOwner}
                             onSavedGuest={() => setGuestTick(v => v + 1)}
