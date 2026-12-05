@@ -697,3 +697,11 @@ Both suites passed locally. A peer-tab clear invalidated an open note preview, a
 - Each implementation PR must extend the owning deterministic fixtures for the specific failure or invariant above and run the affected checks in [TESTING.md](TESTING.md). Use the complete affected browser matrix for shared or responsive changes, including loading, partial, unavailable, retry, keyboard and focus states. Passing a synthetic fixture establishes that case, not live-provider coverage.
 - Presentation bundles must preserve their stated numeric outputs. Changes to ranking meaning need versioned scan comparability; financial calculations need per-input dates/units; saved-plan changes need legacy and rollback verification. Record any expanded API or persistence scope before implementation.
 - Keep the existing E4/E5 prospective-validation, Malaysia source-parity and corporate-action gates. Do not introduce providers, enrollment, background jobs or persisted user workflows through a wording/navigation PR. The scoped data and product gates above remain open until their evidence exists.
+
+## Work after PR-56
+
+### PR-57 · New SEC filings since the last completed review
+
+In V9 Research → Filings, compare the owner’s latest completed review with the recent SEC reports already displayed. Count distinct 10-K, 10-Q and 8-K filings dated after the review. Keep the accession-specific citation action on each filing.
+
+EDGAR supplies filing dates. Show same-day filings separately because their order relative to the review is unknown. The reader returns up to ten reports across all supported forms. When that window cannot establish a complete count, show the known count as a lower bound or explain the gap. Reserve a confirmed zero for a successful comparison with sufficient coverage.
