@@ -35,6 +35,16 @@ returns at all three widths. The comparison uses stock and benchmark closing
 prices on both UTC dates (VOO for US listings and FBM KLCI for MY). Missing
 history, a missing close and a decision awaiting review have explicit gaps.
 
+For PR-41, run the same `insights` scenario at all three widths. Check the four
+decision and assessment counts, switch from exact UTC dates to prior completed
+sessions by keyboard, and check the actual dates, shifts and both returns.
+Switching conventions reuses the loaded charts. Exercise a failed chart read,
+retry, and an incomplete pair. In blind replay, check the comparison control,
+results and chart requests stay absent through answer entry and appear on reveal.
+The research harness covers repeated assessments, broken links, market-local
+midnight, a weekend and a holiday, differing series, unconfirmed closes and
+the four-calendar-day limit. See the [PR-41 conventions](V9_ENHANCEMENT_ROADMAP.md#pr-41--decision-outcome-interpretation).
+
 For V9-E68, enter **Decision Outcomes** and open **Blind replay** with the keyboard.
 Check the page accessibility tree and markup before opening replay, after selecting an
 original, and after closing. The ordinary timeline and analytics appear only after

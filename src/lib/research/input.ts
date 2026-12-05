@@ -205,11 +205,17 @@ const nullableCurrencyValue = (value: unknown, label: string): string | null => 
 
 const researchActions = ['Not recorded', 'Ready', 'DCA', 'Wait for price', 'Watch', 'Avoid'] as const;
 
-const parseDecisionJournal = (value: unknown, label: string): ResearchDecisionJournal => {
+const unrecordedReviewDecision: ResearchDecisionJournal = {
+    ...emptyDecisionJournal,
+    decision: 'Not recorded',
+    confidence: 'unrecorded',
+};
+
+const parseDecisionJournal = (value: unknown, label: string, defaults = emptyDecisionJournal): ResearchDecisionJournal => {
     const journal = objectValue(value, label);
     return {
-        decision: journal.decision === undefined ? emptyDecisionJournal.decision : optionValue(journal.decision, researchActions, `${label}.decision`),
-        confidence: journal.confidence === undefined ? emptyDecisionJournal.confidence : optionValue(journal.confidence, researchDecisionConfidences, `${label}.confidence`),
+        decision: journal.decision === undefined ? defaults.decision : optionValue(journal.decision, researchActions, `${label}.decision`),
+        confidence: journal.confidence === undefined ? defaults.confidence : optionValue(journal.confidence, researchDecisionConfidences, `${label}.confidence`),
         observedPrice: journal.observedPrice === undefined ? null : nullableNumberValue(journal.observedPrice, `${label}.observedPrice`, 0, 1_000_000_000),
         ...(journal.observedCurrency === undefined ? {} : { observedCurrency: researchPriceCurrency(journal.observedCurrency) }),
         benchmarkLabel: journal.benchmarkLabel === undefined ? null : nullableStringValue(journal.benchmarkLabel, `${label}.benchmarkLabel`, 120),
@@ -308,7 +314,8 @@ const parseReviewHistory = (value: unknown): readonly ResearchReviewSnapshot[] =
             factorAssumptions: migrateResearchFactorAssumptionSet(
                 review.factorAssumptions,
             ),
-            decisionJournal: review.decisionJournal === undefined ? { ...emptyDecisionJournal } : parseDecisionJournal(review.decisionJournal, `${label}.decisionJournal`),
+            decisionJournal: review.decisionJournal === undefined ? { ...unrecordedReviewDecision }
+                : parseDecisionJournal(review.decisionJournal, `${label}.decisionJournal`, unrecordedReviewDecision),
             positionPlan: review.positionPlan === undefined ? { ...emptyPositionPlan } : parsePositionPlan(review.positionPlan, `${label}.positionPlan`),
         };
     });

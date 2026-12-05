@@ -498,6 +498,17 @@ The combinations above follow shared components, data contracts or one user flow
 
 **Acceptance:** one original decision with three reassessments remains one original decision / three assessment records unless a later record itself contains a new decision; entries with `Not recorded` do not become authored decisions. Distinguish missing original snapshots/broken review links from a decision awaiting review. Test same symbols in different markets, multiple decisions, no review, missing prices, weekends, exchange holidays, different stock/benchmark sessions and intraday cutoffs. Both instruments use the same disclosed comparison convention with two valid, distinct endpoints. Keep the result unavailable when the required price/session evidence is absent. Any persistence/backfill proposal is a separate scope decision; the initial change should calculate and explain from retained records.
 
+**Comparison convention.** Exact UTC dates remain the default retrospective comparison. Closing prices can postdate intraday entries. Both instruments must have valid closes on two distinct, ordered dates. Display the decision and review timestamps, actual priced dates and shifts. All returns use price only and exclude dividends.
+
+- **Prior completed session** uses the latest common observed weekday strictly before each saved timestamp’s market-local date, up to four calendar days earlier. The timestamp must specify a time and UTC offset. The cutoff is the following local midnight, including after early closes, in `America/New_York` for US and `Asia/Kuala_Lumpur` for MY.
+- Both daily series must contain a single positive close for that date and a later dated trading bar showing that the provider has advanced past the session. Later bars supply no endpoint price. Withhold the comparison if the newest common date has invalid or ambiguous prices, completion is unconfirmed, or both endpoints resolve to one date. A gap alone does not establish an exchange closure.
+
+**Counting convention.** Count each retained authored snapshot once by market, symbol and original review ID. A missing historical decision remains unrecorded. A review can also author a new decision.
+
+- A decision is reviewed when a later assessment links to that original in the same listing, including an unresolved judgment. Other authored decisions are pending. Review coverage uses all authored decisions as its denominator.
+- Count assessment records separately, including broken links. Disclose the number without a valid original, including judgments or assessment notes without an original ID.
+- For decision-level judgments, checklist and schedule summaries, use the latest linked resolved assessment per original, breaking timestamp ties by descending assessment ID. An unresolved record remains in history and does not replace a resolved judgment. Recent assessments compare saved user-observed prices only when both specify the same currency.
+
 **Owning files:** [outcome-analytics](../src/lib/research/outcome-analytics.ts), [ResearchOutcomeAnalyticsV6](../src/components/v6/ResearchOutcomeAnalyticsV6.tsx), [DecisionTimelineDetails](../src/components/v9/DecisionTimelineDetails.tsx).
 
 ### PR-42 · Blind replay entry

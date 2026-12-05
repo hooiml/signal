@@ -8,6 +8,7 @@ import type {
 } from '../types/research';
 import type { ResearchChartPoint } from '../types/research-snapshot';
 import { researchListingKey } from './listing-identity';
+import { normalizeCurrencyCode } from './price-format';
 
 const checklistSize = 9;
 const dayMs = 24 * 60 * 60 * 1000;
@@ -38,10 +39,13 @@ export type ResearchOutcomeGroup = {
 };
 
 export type ResearchOutcomeAnalytics = {
-    readonly historicalDecisions: number;
-    readonly linkedDecisions: number;
+    readonly recordedDecisions: number;
+    readonly reviewedDecisions: number;
+    readonly pendingDecisions: number;
     readonly assessedDecisions: number;
     readonly unresolvedDecisions: number;
+    readonly assessmentRecords: number;
+    readonly unlinkedAssessmentRecords: number;
     readonly correct: number;
     readonly mixed: number;
     readonly incorrect: number;
@@ -74,62 +78,131 @@ const priceChange = (from: number | null, to: number | null): number | null => {
     return Number((((to - from) / from) * 100).toFixed(2));
 };
 
+type AuthoredDecision = ResearchReviewSnapshot & {
+    readonly decisionJournal: ResearchReviewSnapshot['decisionJournal'] & { readonly decision: ResearchAction };
+};
+
+const isAuthoredDecision = (review: ResearchReviewSnapshot): review is AuthoredDecision =>
+    review.decisionJournal.decision !== 'Not recorded';
+
 export type SavedDecisionTimeline = {
     readonly key: string;
     readonly symbol: string;
     readonly market: ResearchMarket;
-    readonly original: ResearchReviewSnapshot | null;
-    readonly review: ResearchReviewSnapshot | null;
-};
+} & (
+    | { readonly status: 'pending'; readonly original: AuthoredDecision; readonly review: null }
+    | { readonly status: 'reviewed'; readonly original: AuthoredDecision; readonly review: ResearchReviewSnapshot }
+    | { readonly status: 'missing-original' | 'invalid-link'; readonly original: null; readonly review: ResearchReviewSnapshot }
+);
 
-/** Join only within a listing. The history limit can leave a valid review without its original. */
+/** Keep each assessment, including links whose original is missing or ineligible. */
 export function savedDecisionTimelines(records: readonly ResearchRecord[]): SavedDecisionTimeline[] {
-    const timelines: SavedDecisionTimeline[] = [];
+    const listings = new Map<string, Pick<ResearchRecord, 'symbol' | 'market'> & {
+        reviews: Map<string, ResearchReviewSnapshot>;
+    }>();
     for (const { symbol, market, reviewHistory } of records) {
         const listing = researchListingKey(market, symbol);
-        const byId = new Map(reviewHistory.map(review => [review.id, review]));
+        const entry = listings.get(listing) ?? { symbol, market, reviews: new Map<string, ResearchReviewSnapshot>() };
+        for (const review of reviewHistory) entry.reviews.set(review.id, review);
+        listings.set(listing, entry);
+    }
+
+    const timelines: SavedDecisionTimeline[] = [];
+    for (const [listing, { symbol, market, reviews }] of listings) {
         const linked = new Set<string>();
-        for (const review of reviewHistory) {
-            const priorId = review.decisionJournal.priorReviewId;
-            if (!priorId) continue;
-            const original = byId.get(priorId);
-            if (original && (original.decisionJournal.decision === 'Not recorded'
-                || Date.parse(original.reviewedAt) >= Date.parse(review.reviewedAt))) continue;
-            timelines.push({ key: `${listing}:review:${review.id}`, symbol, market, original: original ?? null, review });
-            linked.add(priorId);
+        for (const review of reviews.values()) {
+            const { priorReviewId, priorOutcome, outcomeNote } = review.decisionJournal;
+            if (!priorReviewId && priorOutcome === 'unresolved' && !outcomeNote.trim()) continue;
+            const original = priorReviewId ? reviews.get(priorReviewId) : undefined;
+            const key = `${listing}:review:${review.id}`;
+            if (original && isAuthoredDecision(original) && Date.parse(original.reviewedAt) < Date.parse(review.reviewedAt)) {
+                timelines.push({ key, symbol, market, status: 'reviewed', original, review });
+                linked.add(original.id);
+            } else {
+                timelines.push({ key, symbol, market, status: original ? 'invalid-link' : 'missing-original', original: null, review });
+            }
         }
-        for (const original of reviewHistory) {
-            if (linked.has(original.id) || original.decisionJournal.decision === 'Not recorded') continue;
-            timelines.push({ key: `${listing}:pending:${original.id}`, symbol, market, original, review: null });
+        for (const original of reviews.values()) {
+            if (linked.has(original.id) || !isAuthoredDecision(original)) continue;
+            timelines.push({ key: `${listing}:pending:${original.id}`, symbol, market, status: 'pending', original, review: null });
         }
     }
-    const latest = (item: SavedDecisionTimeline) => Date.parse((item.review ?? item.original)!.reviewedAt);
-    return timelines.sort((a, b) => latest(b) - latest(a) || Number(!!b.review) - Number(!!a.review) || a.key.localeCompare(b.key));
+    const latest = (item: SavedDecisionTimeline) => Date.parse((item.review ?? item.original).reviewedAt);
+    return timelines.sort((a, b) => {
+        const byTime = latest(b) - latest(a) || Number(!!b.review) - Number(!!a.review);
+        if (byTime) return byTime;
+        if (a.review && b.review && a.review.id !== b.review.id) return a.review.id < b.review.id ? 1 : -1;
+        return a.key.localeCompare(b.key);
+    });
 }
 
 export const reviewUtcDate = (timestamp: string) => new Date(timestamp).toISOString().slice(0, 10);
 
-/** Both series must supply positive closes for the same two distinct UTC dates. */
+export type DecisionPriceConvention = 'exact-utc' | 'prior-session';
+export const decisionMarketZone = { US: 'America/New_York', MY: 'Asia/Kuala_Lumpur' } as const;
+export const maxSessionShiftDays = 4;
+type CloseSeries = readonly Pick<ResearchChartPoint, 'time' | 'close'>[];
+
+function indexCloses(series: CloseSeries) {
+    const closes = new Map<string, number | null>();
+    let latestSession = '';
+    for (const { time, close } of series) {
+        const day = Date.parse(time);
+        if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== time) continue;
+        closes.set(time, !closes.has(time) && Number.isFinite(close) && close > 0 ? close : null);
+    }
+    for (const [date, close] of closes) {
+        const weekday = new Date(date).getUTCDay();
+        if (close !== null && weekday > 0 && weekday < 6 && date > latestSession) latestSession = date;
+    }
+    return { closes, latestSession };
+}
+
+/** A later bar confirms that a dated daily candle is no longer the developing bar. */
 export function decisionPeriodReturns(
     originalAt: string, reviewedAt: string,
-    stock: readonly Pick<ResearchChartPoint, 'time' | 'close'>[],
-    benchmark: readonly Pick<ResearchChartPoint, 'time' | 'close'>[],
+    stock: CloseSeries, benchmark: CloseSeries,
+    policy?: { convention: DecisionPriceConvention; market: ResearchMarket },
 ) {
-    const start = reviewUtcDate(originalAt);
-    const end = reviewUtcDate(reviewedAt);
-    const forSeries = (series: typeof stock) => {
-        const close = (date: string) => {
-            const value = series.find(point => point.time === date)?.close;
-            return value !== undefined && Number.isFinite(value) && value > 0 ? value : null;
-        };
-        const from = close(start);
-        const to = close(end);
-        return {
-            change: start < end ? priceChange(from, to) : null,
-            missing: [from === null ? start : null, to === null ? end : null].filter(date => date !== null),
-        };
+    const security = indexCloses(stock);
+    const index = indexCloses(benchmark);
+    const localDate = policy?.convention === 'prior-session'
+        ? new Intl.DateTimeFormat('sv-SE', { timeZone: decisionMarketZone[policy.market],
+            year: 'numeric', month: '2-digit', day: '2-digit' }) : null;
+    const endpoint = (at: string) => {
+        const time = parseTime(at);
+        if (time === null) return { date: null, shift: null, issue: 'Invalid saved timestamp.' };
+        if (!localDate) return { date: reviewUtcDate(at), shift: 0, issue: null };
+        // A legacy date or unzoned wall time cannot establish the market-local cutoff.
+        if (!/T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(at))
+            return { date: null, shift: null, issue: 'The saved timestamp needs a time and UTC offset.' };
+        const localDay = Date.parse(localDate.format(time));
+        for (let shift = 1; shift <= maxSessionShiftDays; shift++) {
+            const day = new Date(localDay - shift * dayMs);
+            if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
+            const date = day.toISOString().slice(0, 10);
+            if (!security.closes.has(date) || !index.closes.has(date)) continue;
+            if (security.closes.get(date) === null || index.closes.get(date) === null)
+                return { date: null, shift: null, issue: `Invalid or ambiguous close on ${date}.` };
+            if (security.latestSession <= date || index.latestSession <= date)
+                return { date: null, shift: null, issue: `Session completion unconfirmed for ${date}.` };
+            return { date, shift, issue: null };
+        }
+        return { date: null, shift: null, issue: `No common session in the prior ${maxSessionShiftDays} calendar days.` };
     };
-    return { stock: forSeries(stock), benchmark: forSeries(benchmark) };
+    const start = endpoint(originalAt);
+    const end = endpoint(reviewedAt);
+    const dates = [start.date, end.date].filter(date => date !== null);
+    const missing = (series: typeof security) => [...new Set(dates.filter(date => series.closes.get(date) == null))];
+    const stockMissing = missing(security);
+    const benchmarkMissing = missing(index);
+    const distinct = start.date !== null && end.date !== null && start.date < end.date;
+    const change = (series: typeof security) => {
+        if (!start.date || !end.date || !distinct || stockMissing.length || benchmarkMissing.length) return null;
+        return priceChange(series.closes.get(start.date) ?? null, series.closes.get(end.date) ?? null);
+    };
+    return { start, end, distinct, stock: { change: change(security), missing: stockMissing },
+        benchmark: { change: change(index), missing: benchmarkMissing } };
 }
 
 const groupAssessments = (
@@ -151,80 +224,90 @@ export const buildResearchOutcomeAnalytics = (
     records: readonly ResearchRecord[],
 ): ResearchOutcomeAnalytics => {
     const assessments: ResearchOutcomeAssessment[] = [];
-    let linkedDecisions = 0;
-    let unresolvedDecisions = 0;
+    const reviewed = new Set<string>();
+    const latestResolved = new Map<string, ResearchOutcomeAssessment>();
+    let pendingDecisions = 0;
+    let assessmentRecords = 0;
+    let unlinkedAssessmentRecords = 0;
 
-    for (const record of records) {
-        const reviews = new Map(record.reviewHistory.map((review) => [review.id, review]));
-        for (const assessmentReview of record.reviewHistory) {
-            const assessedReviewId = assessmentReview.decisionJournal.priorReviewId;
-            if (!assessedReviewId) continue;
-            const assessedReview = reviews.get(assessedReviewId);
-            if (!assessedReview || assessedReview.decisionJournal.decision === 'Not recorded') continue;
-            linkedDecisions += 1;
-            const outcome = assessmentReview.decisionJournal.priorOutcome;
-            if (outcome === 'unresolved') {
-                unresolvedDecisions += 1;
-                continue;
-            }
-            const scheduledReviewAt = assessedReview.decisionJournal.nextReviewAt;
-            const scheduledTime = scheduledReviewAt ? parseTime(scheduledReviewAt + 'T23:59:59.999Z') : null;
-            const assessedTime = parseTime(assessmentReview.reviewedAt);
-            assessments.push({
-                symbol: record.symbol,
-                market: record.market,
-                assessedReviewId,
-                assessmentReviewId: assessmentReview.id,
-                decision: assessedReview.decisionJournal.decision,
-                confidence: assessedReview.decisionJournal.confidence,
-                outcome,
-                reviewedAt: assessedReview.reviewedAt,
-                assessedAt: assessmentReview.reviewedAt,
-                daysToAssessment: daysBetween(assessedReview.reviewedAt, assessmentReview.reviewedAt),
-                priceChangePercent: priceChange(
-                    assessedReview.decisionJournal.observedPrice,
-                    assessmentReview.decisionJournal.observedPrice,
-                ),
-                checklistCompletionPercent: checklistCompletion(assessedReview),
-                scheduledReviewAt,
-                assessedOnTime: scheduledTime === null || assessedTime === null ? null : assessedTime <= scheduledTime,
-            });
+    // The timeline orders newest first, with assessment IDs descending at equal timestamps.
+    for (const { status, symbol, market, original, review } of savedDecisionTimelines(records)) {
+        if (status === 'pending') {
+            pendingDecisions += 1;
+            continue;
         }
+        assessmentRecords += 1;
+        if (status !== 'reviewed') {
+            unlinkedAssessmentRecords += 1;
+            continue;
+        }
+        const decisionKey = `${researchListingKey(market, symbol)}:${original.id}`;
+        reviewed.add(decisionKey);
+        const outcome = review.decisionJournal.priorOutcome;
+        if (outcome === 'unresolved') continue;
+
+        const scheduledReviewAt = original.decisionJournal.nextReviewAt;
+        const scheduledTime = scheduledReviewAt ? parseTime(scheduledReviewAt + 'T23:59:59.999Z') : null;
+        const assessedTime = parseTime(review.reviewedAt);
+        const originalCurrency = normalizeCurrencyCode(original.decisionJournal.observedCurrency ?? '');
+        const reviewCurrency = normalizeCurrencyCode(review.decisionJournal.observedCurrency ?? '');
+        const assessment: ResearchOutcomeAssessment = {
+            symbol,
+            market,
+            assessedReviewId: original.id,
+            assessmentReviewId: review.id,
+            decision: original.decisionJournal.decision,
+            confidence: original.decisionJournal.confidence,
+            outcome,
+            reviewedAt: original.reviewedAt,
+            assessedAt: review.reviewedAt,
+            daysToAssessment: daysBetween(original.reviewedAt, review.reviewedAt),
+            priceChangePercent: originalCurrency !== null && originalCurrency === reviewCurrency
+                ? priceChange(original.decisionJournal.observedPrice, review.decisionJournal.observedPrice) : null,
+            checklistCompletionPercent: checklistCompletion(original),
+            scheduledReviewAt,
+            assessedOnTime: scheduledTime === null || assessedTime === null ? null : assessedTime <= scheduledTime,
+        };
+        assessments.push(assessment);
+        if (!latestResolved.has(decisionKey)) latestResolved.set(decisionKey, assessment);
     }
 
-    assessments.sort((left, right) => right.assessedAt.localeCompare(left.assessedAt));
-    const correct = assessments.filter((assessment) => assessment.outcome === 'correct').length;
-    const mixed = assessments.filter((assessment) => assessment.outcome === 'mixed').length;
-    const incorrect = assessments.filter((assessment) => assessment.outcome === 'incorrect').length;
-    const scheduled = assessments.filter((assessment) => assessment.assessedOnTime !== null);
-    const checklistTotal = assessments.reduce((sum, assessment) => sum + assessment.checklistCompletionPercent, 0);
+    const decisions = [...latestResolved.values()];
+    const correct = decisions.filter((assessment) => assessment.outcome === 'correct').length;
+    const mixed = decisions.filter((assessment) => assessment.outcome === 'mixed').length;
+    const incorrect = decisions.filter((assessment) => assessment.outcome === 'incorrect').length;
+    const scheduled = decisions.filter((assessment) => assessment.assessedOnTime !== null);
+    const checklistTotal = decisions.reduce((sum, assessment) => sum + assessment.checklistCompletionPercent, 0);
 
     return {
-        historicalDecisions: records.reduce((sum, record) => sum + record.reviewHistory.length, 0),
-        linkedDecisions,
-        assessedDecisions: assessments.length,
-        unresolvedDecisions,
+        recordedDecisions: reviewed.size + pendingDecisions,
+        reviewedDecisions: reviewed.size,
+        pendingDecisions,
+        assessedDecisions: decisions.length,
+        unresolvedDecisions: reviewed.size - decisions.length,
+        assessmentRecords,
+        unlinkedAssessmentRecords,
         correct,
         mixed,
         incorrect,
         scheduledAssessments: scheduled.length,
         onTimeAssessments: scheduled.filter((assessment) => assessment.assessedOnTime).length,
-        averageChecklistCompletionPercent: assessments.length === 0
+        averageChecklistCompletionPercent: decisions.length === 0
             ? null
-            : Math.round(checklistTotal / assessments.length),
+            : Math.round(checklistTotal / decisions.length),
         assessments,
         byDecision: groupAssessments(
-            assessments,
+            decisions,
             ['Ready', 'DCA', 'Wait for price', 'Watch', 'Avoid'],
             (assessment) => assessment.decision,
         ),
         byConfidence: groupAssessments(
-            assessments,
-            ['high', 'medium', 'low'],
+            decisions,
+            ['high', 'medium', 'low', 'unrecorded'],
             (assessment) => assessment.confidence,
         ),
         byMarket: groupAssessments(
-            assessments,
+            decisions,
             ['US', 'MY'],
             (assessment) => assessment.market,
         ),
