@@ -22,6 +22,7 @@ import { ResearchHoldingsV8 } from '@/components/v8/ResearchHoldingsV8';
 import { ResearchDiscoverV8 } from '@/components/v8/ResearchDiscoverV8';
 import { parseDiscoverView } from '@/components/v8/discover-view';
 import { V9Navigation } from './v9-navigation';
+import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadiness';
 import { useV9OwnerResearch } from './useV9OwnerResearch';
 import type { V9QuoteBatchState } from './useV9QuoteBatch';
 import { V9FactorExposureView } from './V9FactorExposureView';
@@ -81,6 +82,7 @@ function PortfolioManagement({ records, items, workspace, theme, quoteBatch, onO
 
 export function V9PortfolioView({
     records,
+    readiness,
     workspace,
     theme,
     quoteBatch,
@@ -88,6 +90,7 @@ export function V9PortfolioView({
     onSavedOwner,
 }: {
     readonly records: readonly ResearchRecord[] | null;
+    readonly readiness: HoldingsResearchReadinessContext;
     readonly workspace: 'checking' | 'guest' | 'owner';
     readonly theme: ResearchThemeV6;
     readonly quoteBatch: V9QuoteBatchState;
@@ -133,6 +136,7 @@ export function V9PortfolioView({
             {activeTab === 'holdings' && <div className={styles.card}>
                 <ResearchHoldingsV8
                     records={records}
+                    readiness={readiness}
                     quotes={quoteBatch.quotes}
                     quoteStatus={quoteBatch.status}
                     onRetryQuotes={quoteBatch.retry}

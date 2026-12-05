@@ -150,6 +150,16 @@ quantities and priced values by listing and currency. The same suite checks
 missing earnings coverage beside each currency's share, including a listing
 held in two accounts, a pending Calendar request and a failed batch.
 
+For PR-46, run `node scripts/v9-pr46-readiness-qa.mjs` on the local production
+server at `SIGNAL_QA_URL`. In **Research readiness**, verify that USD 600 and
+USD 300 in the same current listing give 90% current against the USD 100 due
+listing. The fixture covers both due reasons, a scheduled first review,
+history-only review evidence, separate MYR values, and deduplicated excluded
+listing counts. At desktop, tablet and phone widths, switch to By stock and
+check that the rollup and existing quote and Calendar request counts stay the
+same. The suite also covers guest notes, delayed and unavailable saved research,
+pending quotes, an empty saved list, zero market value and cash-only holdings.
+
 For PR-8 Market Pulse history, run the full harness, lint, production build and
 post-build typecheck. Run `node scripts/v9-pr8-history-qa.mjs`,
 `node scripts/v9-workspace-qa.mjs` and `node scripts/v9-enhancements-qa.mjs`

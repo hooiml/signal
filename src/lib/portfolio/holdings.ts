@@ -465,6 +465,18 @@ export const reconcilePortfolioHoldings = (
     });
 };
 
+export function groupPortfolioHoldingsByStock(rows: readonly PortfolioReconciledHolding[]) {
+    const groups = new Map<string, PortfolioReconciledHolding[]>();
+    for (const row of rows) {
+        const { market, symbol, currency } = row.holding;
+        const key = `${market}:${symbol} · ${currency}`;
+        const group = groups.get(key);
+        if (group) group.push(row);
+        else groups.set(key, [row]);
+    }
+    return groups;
+}
+
 export const buildPortfolioActualSummary = (
     snapshot: PortfolioHoldingsSnapshot,
     holdings: readonly PortfolioReconciledHolding[],
