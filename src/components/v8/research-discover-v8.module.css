@@ -312,6 +312,10 @@
 .sessionPill[data-weekend="true"] { border-color: var(--caution-line); background: var(--caution-soft); color: var(--caution); }
 .calendarToolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 10px 16px 0; }
 .calendarToolbar .filterBar { margin: 0; }
+.calendarDownload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 16px; }
+.calendarDownload p { flex: 1 1 22rem; margin: 0; }
+.calendarDownload .secondary { margin: 0; }
+.calendarDownload .secondary:disabled { cursor: default; opacity: .65; }
 .weekday[data-weekend="true"] { background: color-mix(in srgb, var(--surface-muted) 80%, var(--surface)); }
 .monthGrid .dayCell[data-weekend="true"] { background: color-mix(in srgb, var(--surface-subtle) 65%, var(--surface)); }
 .monthGrid .dayCell[data-in-range="false"][data-weekend="true"] { background: var(--surface-muted); }

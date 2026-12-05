@@ -3,6 +3,7 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { discoveryEarningsUnavailable } from '@/components/v9/discovery-evidence-text';
 import { V9Navigation } from '@/components/v9/v9-navigation';
+import { V9CalendarDownload } from '@/components/v9/V9CalendarDownload';
 import { getHomeSessionContext } from '@/lib/home-schedule';
 import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
 import {
@@ -106,8 +107,8 @@ export function ResearchCalendarV8({ records, trending, trendingPending, target,
     // Watchlist events, trending earnings not already on the watchlist, macro releases, and optional local dividend dates, in date order.
     const allItems: Item[] = [];
     const watchlistEvents = current?.data?.events ?? [];
-    for (const event of watchlistEvents) {
-        if (showScope && !listingScope.listingKeys.has(researchListingKey(event.market, event.symbol))) continue;
+    const scopedEvents = showScope ? watchlistEvents.filter(event => listingScope.listingKeys.has(researchListingKey(event.market, event.symbol))) : watchlistEvents;
+    for (const event of scopedEvents) {
         allItems.push({ id: event.id, date: event.displayDate, kind: event.type, symbol: event.symbol, market: event.market, title: event.title, detail: target && event.type === 'earnings' ? `${earningsTimingLabel(event.earningsTiming)} · Date unconfirmed` : event.detail, source: event.freshness === 'overdue' ? `${event.source} · due ${event.sourceDate}` : event.source, action: event.urgency === 'action' });
     }
     const scheduledEarnings = new Set(watchlistEvents.filter(event => event.type === 'earnings').map(event => researchListingKey(event.market, event.symbol)));
@@ -151,6 +152,7 @@ export function ResearchCalendarV8({ records, trending, trendingPending, target,
     }
 
     const listings = new Set((records ?? []).map(record => researchListingKey(record.market, record.symbol)));
+    const savedListingCount = listings.size;
     for (const { symbol, market } of allItems) {
         if (symbol && market) listings.add(researchListingKey(market, symbol));
     }
@@ -204,6 +206,13 @@ export function ResearchCalendarV8({ records, trending, trendingPending, target,
             {!target && <div className={styles.segment} aria-label="Calendar range">{([30, 90] as const).map(value => <button key={value} aria-pressed={range === value} onClick={() => setRange(value)}>{value} days</button>)}</div>}
         </div>
         {showScope && <SavedListingScope {...listingScope} holdings={portfolioHoldings} calendar />}
+        {isV9 && (target || listingScope.scope === 'all' || listingScope.available) &&
+            (current?.data?.rangeDays === range || (!target && records?.length === 0)) && (
+            <V9CalendarDownload events={scopedEvents} generatedAt={current?.data?.generatedAt ?? today}
+                warnings={current?.data?.warnings ?? []} today={today} end={end} range={range}
+                target={target} scopeLabel={listingScope.scopeLabel} checkedCount={checkedRecords.length}
+                savedCount={savedListingCount} scopedRecords={listingScope.scopedRecords} />
+        )}
         {showScope && records && listingScope.scope !== 'all' && listingScope.available && listingScope.scopedRecords.length === 0
             && <p className={styles.meta}>No saved listings in this scope.</p>}
         {isV9 && !target && (

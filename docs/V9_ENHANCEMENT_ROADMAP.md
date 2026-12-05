@@ -705,3 +705,9 @@ Both suites passed locally. A peer-tab clear invalidated an open note preview, a
 In V9 Research → Filings, compare the owner’s latest completed review with the recent SEC reports already displayed. Count distinct 10-K, 10-Q and 8-K filings dated after the review. Keep the accession-specific citation action on each filing.
 
 EDGAR supplies filing dates. Show same-day filings separately because their order relative to the review is unknown. The reader returns up to ten reports across all supported forms. When that window cannot establish a complete count, show the known count as a lower bound or explain the gap. Reserve a confirmed zero for a successful comparison with sufficient coverage.
+
+### PR-58 · Discover Calendar download
+
+Download scheduled reviews and upcoming earnings as all-day iCalendar events for the selected 30- or 90-day window and listing scope. An overdue review retains its original due date. A Nasdaq earnings estimate carries tentative status and its source.
+
+The download uses the Calendar data already loaded. Show the checked listing coverage and unavailable earnings alongside the download and carry that context into the file. Keep event identifiers stable across repeated downloads of the same dated events.

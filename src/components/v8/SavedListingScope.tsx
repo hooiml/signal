@@ -22,7 +22,7 @@ export function useSavedListingScope(records: readonly ResearchRecord[], holding
         : [];
 
     return {
-        scope, setScope, available, scopedRecords,
+        scope, setScope, available, scopedRecords, scopeLabel: scopes.find(option => option.id === scope)!.label,
         listingKeys: new Set(scopedRecords.map(({ market, symbol }) => researchListingKey(market, symbol))),
     };
 }
