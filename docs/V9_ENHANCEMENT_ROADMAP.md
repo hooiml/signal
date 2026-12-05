@@ -535,6 +535,8 @@ The combinations above follow shared components, data contracts or one user flow
 
 ### PR-22 · Verified post-earnings price context (existing V9-E31)
 
+**Feasibility result, 2026-12-05.** The existing chart adapter reproduced both horizons for a verified after-close Apple release and a before-open ExxonMobil release against VOO. Hold general Research implementation until actual release timing and comparable completed closes can be verified per event. [Evidence, prices and eligibility rules](PR22_EARNINGS_SOURCE_FEASIBILITY.md)
+
 **Finding 29 reuses the existing item. Status: discovery / source feasibility, not ready for implementation until the event and price contract is established.** The useful first slice is a read-only view of what the stock and its benchmark did after a verified earnings release. Saved questions, reminders and written follow-up assessments remain demand-gated.
 
 **Proposed acceptance:** show the actual release date/time and certainty, an official release/filing link when available, the first eligible post-release session and a five-session price comparison for the stock and benchmark. Define the common reference close and each endpoint, including before-open/after-close releases, market timezone, weekends and holidays; display all actual price dates. Use an eligible comparable benchmark and disclose price-only returns. Distinguish not-yet-mature horizons from missing data. An estimated Calendar date is not evidence that results were published. If timing or price coverage cannot support attribution to the event window, withhold the comparison and explain what is missing. Describe price movement after the event without claiming that earnings caused it, and do not invent beat/miss labels without verified consensus evidence.
