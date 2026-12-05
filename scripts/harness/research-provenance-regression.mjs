@@ -713,16 +713,38 @@ const undated = { ...researchSnapshotFixture.data, quote: { ...overview.quote, o
 assert.deepEqual(overviewMetricGap(undated, 'operatingMarginPercent'), {
     status: 'unavailable', reason: 'The reason is unavailable in this response.', context: '',
 });
-const fund = { ...undated, quote: { ...overview.quote, instrumentType: 'ETF' } };
-const renderMetrics = snapshot => renderToStaticMarkup(React.createElement(V9ResearchKeyMetrics, { snapshot }));
-assert.equal(renderMetrics(fund).match(/<strong>Not applicable<\/strong>/g)?.length, 4);
-assert.match(renderMetrics(fund), /Company financials do not apply to this fund\./);
+const { verifiedResearchInstrument } = load('src/lib/research/instrument-classification.ts');
+const classifiedAt = '2026-08-02T00:00:00Z';
+const classification = { source: 'Yahoo Finance', instrumentType: 'EQUITY', retrievedAt: classifiedAt, sector: null, industry: null };
+const renderMetrics = snapshot => renderToStaticMarkup(React.createElement(V9ResearchKeyMetrics, {
+    snapshot, instrument: verifiedResearchInstrument(snapshot.quote, Date.parse(classifiedAt)),
+}));
 const reported = {
     ...overview,
+    quote: { ...overview.quote, classification },
     fundamentals: { ...overview.fundamentals, operatingMarginPercent: -2, revenueGrowthPercent: 0 },
     valuation: { ...overview.valuation, priceEarnings: 23, freeCashFlowYieldPercent: 0 },
 };
 assert.deepEqual([...renderMetrics(reported).matchAll(/<strong>([^<]+)<\/strong>/g)].map(([, value]) => value), ['23.0×', '0.00%', '-2.0%', '+0.0%']);
 assert.match(renderMetrics({ ...reported, valuation: { ...reported.valuation, freeCashFlowYieldPercent: -2.5 } }), /<strong>-2\.50%<\/strong>/);
+
+const fundQuote = { ...reported.quote, instrumentType: 'ETF', classification: { ...classification, instrumentType: 'ETF' } };
+assert.equal(verifiedResearchInstrument(fundQuote, Date.parse(classifiedAt)), 'ETF');
+for (const quote of [fundQuote, { ...fundQuote, classification: null }, { ...fundQuote, classification }]) {
+    const metrics = renderMetrics({ ...reported, quote, technicals: { ...reported.technicals, low52Week: null, averageVolume20: 0 } });
+    assert.match(metrics, /52-week closing low<\/small><strong>Unavailable/);
+    assert.match(metrics, /20-session average volume<\/small><strong>0/);
+    assert.doesNotMatch(metrics, /P\/E Ratio|Operating Margin|23\.0×/);
+}
+for (const quote of [{ ...fundQuote, instrumentType: null }, { ...fundQuote, classification: null }, { ...fundQuote, classification }]) {
+    assert.equal(verifiedResearchInstrument(quote, Date.parse(classifiedAt)), 'unknown');
+}
+assert.equal(verifiedResearchInstrument(fundQuote, Date.parse('2026-08-05')), 'unknown');
+assert.equal(verifiedResearchInstrument(fundQuote, Date.parse('2026-08-01')), 'unknown');
+const malformedQuote = { ...fundQuote, instrumentType: 'INDEX', classification: { ...fundQuote.classification, instrumentType: 'INDEX' } };
+const parsed = parseResearchSnapshotResponse({ success: true, data: { ...researchSnapshotFixture.data, quote: malformedQuote } });
+assert.equal(parsed.quote.classification, null);
+assert.equal(parsed.quote.price, fundQuote.price);
+assert.deepEqual(parsed.chart, researchSnapshotFixture.data.chart);
 
 console.log('Research provenance regression passed: Overview metric gaps, balance periods, quote provenance, authored reviews, nullable route boundaries, and cross-market Alerts and Inbox evaluation.');
