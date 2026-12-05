@@ -9,6 +9,7 @@ import { checkPeers } from './qa/v9-pr7-peers.mjs';
 import { checkPins } from './qa/v9-pr54-pins.mjs';
 import { checkWatchlistCompare } from './qa/v9-pr48-watchlist.mjs';
 import { checkOwnerPacket } from './qa/v9-pr47-packet.mjs';
+import { checkMonitoringHandoff } from './qa/v9-pr47-monitoring.mjs';
 import { checkGuestPacket, checkInsights } from './qa/v9-pr7-insights.mjs';
 import { checkBackup, checkGuestPreview } from './qa/v9-pr7-continuity.mjs';
 
@@ -126,6 +127,7 @@ const checks = [
     ['watchlist-owner', true, checkWatchlistCompare], ['watchlist-guest', false, checkWatchlistCompare],
     ['backup', true, checkBackup], ['owner-preview', false, checkGuestPreview], ['guest-export', false, checkGuestPacket],
     ['owner-export', true, checkOwnerPacket],
+    ['monitoring-owner', true, checkMonitoringHandoff], ['monitoring-guest', false, checkMonitoringHandoff],
 ];
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
 const results = [];

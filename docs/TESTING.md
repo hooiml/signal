@@ -59,6 +59,14 @@ saved Base valuation sensitivity, EPS provenance and saved entry target.
 Check the same symbol in both markets, mismatched plan and quote currencies,
 unassigned and failed valuation reads, and the switch from owner to guest records.
 
+Run `node scripts/v9-pr7-qa.mjs monitoring-owner monitoring-guest` against the
+local production build for the PR-47 rule handoff. Open a saved listing in
+Research and select **Monitoring rules**. Check that **Draft monitoring rule**
+prefills the saved invalidation price only when its currency matches the quote.
+Check listing switches, missing currencies, Cancel, and guest access. Verify that
+only **Save structured rules** sends a settings update with the listing's revision,
+preserves existing rules, and surfaces a conflict when that revision is stale.
+
 PR-13 extends the `insights` scenario with a saved decision timeline. Select a
 dated decision and check its original reasoning, linked review edits and price
 returns at all three widths. The comparison uses stock and benchmark closing

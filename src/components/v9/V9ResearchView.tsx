@@ -20,6 +20,7 @@ import type { DecisionPacket } from '@/lib/research/decision-packet';
 import { dueReviewReasons } from '@/lib/research/due-review';
 import { researchOverlaySymbols } from '@/lib/research/peer-suggestions';
 import { isSecAccessionNumber } from '@/lib/research/sec-filing-selection';
+import { planInvalidationRuleDraft } from '@/lib/research/structured-triggers';
 import { toYahooSymbol } from '@/lib/research/yahoo-research';
 import { useReviewDay } from '@/lib/research/use-review-day';
 import { readResearchChart } from '@/components/v8/read-research-chart';
@@ -379,6 +380,7 @@ export function V9ResearchView({
             {ownerRecord && panel === 'monitoring' && <div className={styles.card}>
                 <h2>Monitoring rules for {symbol} · {market}</h2>
                 <StructuredTriggerEditor value={ownerRecord.monitoringRules.structuredTriggers}
+                    planDraft={planInvalidationRuleDraft(ownerRecord.positionPlan, snapshot?.quote.currency)}
                     saving={writer.saving} saveError={writer.error} theme={theme}
                     onSave={structuredTriggers => writer.save({ ...ownerRecord, monitoringRules: { ...ownerRecord.monitoringRules, structuredTriggers } }, 'settings')} />
                 {writer.accessIssue && <OwnerAccessNotice issue={writer.accessIssue} resource="Monitoring rules" preserveDraft />}

@@ -46,13 +46,14 @@ const unitLabel = (metric: ResearchStructuredTriggerMetric) => {
 
 type Props = {
     readonly value: ResearchStructuredTriggerSet;
+    readonly planDraft?: { readonly currency: string; readonly threshold: number } | null;
     readonly saving: boolean;
     readonly saveError: string | null;
     readonly theme: Parameters<typeof getThemeV6>[0];
     readonly onSave: (value: ResearchStructuredTriggerSet) => Promise<boolean>;
 };
 
-export const StructuredTriggerEditorV6 = ({ value, saving, saveError, theme, onSave }: Props) => {
+export const StructuredTriggerEditorV6 = ({ value, planDraft, saving, saveError, theme, onSave }: Props) => {
     const [rules, setRules] = useState<readonly ResearchStructuredTriggerRule[]>(value.rules);
     const [feedback, setFeedback] = useState<string | null>(null);
     const styles = getThemeV6(theme);
@@ -85,16 +86,17 @@ export const StructuredTriggerEditorV6 = ({ value, saving, saveError, theme, onS
         });
     };
 
-    const addRule = () => {
+    const addRule = (threshold: number) => {
         if (rules.length >= researchStructuredTriggerLimit) return;
         setFeedback(null);
+        const id = crypto.randomUUID();
         setRules((current) => [...current, {
-            id: crypto.randomUUID(),
+            id,
             enabled: true,
             purpose: 'thesis-invalidation',
             metric: 'price',
             operator: 'below',
-            threshold: defaults.price,
+            threshold,
         }]);
     };
 
@@ -117,6 +119,14 @@ export const StructuredTriggerEditorV6 = ({ value, saving, saveError, theme, onS
 
             {value.migrationState === 'migrated-empty' ? <p role="status" className={'mt-3 text-xs ' + styles.textMuted}>This older record was migrated to an empty version-1 structured rule set.</p> : null}
             {value.migrationState === 'invalid-recovered' ? <p role="alert" className={'mt-3 text-xs font-semibold ' + styles.risk}>Malformed legacy structured rules were ignored to protect this record. Review and save a replacement rule set.</p> : null}
+
+            {planDraft && <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className={'text-xs ' + styles.textSecondary}>Position plan invalidation price · {planDraft.currency} {planDraft.threshold}</span>
+                <button type="button" className={'min-h-10 rounded border px-3 text-xs font-semibold disabled:opacity-50 ' + styles.row}
+                    disabled={saving || rules.length >= researchStructuredTriggerLimit || rules.some(rule =>
+                        rule.metric === 'price' && rule.operator === 'below' && rule.threshold === planDraft.threshold)}
+                    onClick={() => addRule(planDraft.threshold)}>Draft monitoring rule</button>
+            </div>}
 
             {rules.length === 0 ? <p className={'mt-3 text-sm ' + styles.textMuted}>No structured review prompts are configured.</p> : (
                 <ol className={'mt-3 divide-y border-y ' + styles.divider}>
@@ -162,7 +172,7 @@ export const StructuredTriggerEditorV6 = ({ value, saving, saveError, theme, onS
             )}
 
             <div className="mt-3 flex flex-wrap gap-2">
-                <button type="button" disabled={saving || rules.length >= researchStructuredTriggerLimit} onClick={addRule} className={'min-h-10 rounded border px-3 text-xs font-semibold disabled:opacity-50 ' + styles.row}>Add rule</button>
+                <button type="button" disabled={saving || rules.length >= researchStructuredTriggerLimit} onClick={() => addRule(defaults.price)} className={'min-h-10 rounded border px-3 text-xs font-semibold disabled:opacity-50 ' + styles.row}>Add rule</button>
                 <button type="button" disabled={saving || !validation.valid} onClick={() => void save()} className={'min-h-10 rounded px-4 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50 ' + styles.selectedRow}>{saving ? 'Saving…' : 'Save structured rules'}</button>
                 <button type="button" disabled={saving} onClick={() => { setRules(value.rules); setFeedback(null); }} className={'min-h-10 rounded px-3 text-xs font-semibold ' + styles.textSecondary}>Cancel changes</button>
             </div>

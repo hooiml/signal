@@ -20,7 +20,7 @@ import { discoveryScoreBreakdown, discoveryTechnicalRiskEvidence, scoreDiscovery
 import { evaluateResearchAlerts, parseBuyZone } from '../../src/lib/research/alerts';
 import { buildResearchAlertRequest } from '../../src/lib/research/alert-request';
 import { buildResearchCalendarRequest } from '../../src/lib/research/calendar-request';
-import { evaluateResearchStructuredTriggers, parseResearchStructuredTriggerSet } from '../../src/lib/research/structured-triggers';
+import { evaluateResearchStructuredTriggers, parseResearchStructuredTriggerSet, planInvalidationRuleDraft } from '../../src/lib/research/structured-triggers';
 import { evaluateMarketAlert, getMarketAlertRulesForBriefing, parseMarketAlertRules, type MarketAlertRule } from '../../src/lib/market-alerts';
 import { scoreDiscoveryQuality } from '../../src/lib/research/discovery-quality';
 import { getConfiguredSecHeaders, parseSecCompanyFacts, parseSecTickerMapping } from '../../src/lib/research/sec-edgar';
@@ -3590,6 +3590,16 @@ const runAlertTests = () => {
 };
 
 const runStructuredTriggerTests = () => {
+    const plan = { plannedAllocationPercent: null, averageCost: null, plannedEntryPrice: null, invalidationPrice: 0.0001, currency: 'GBp' };
+    assertEqual(planInvalidationRuleDraft(plan, 'GBp')?.threshold, plan.invalidationPrice, 'matching minor units preserve the minimum price threshold');
+    assertEqual(planInvalidationRuleDraft(plan, 'GBP'), null, 'minor and major price units cannot share a threshold');
+    for (const price of [null, 0, -1, 0.00001, 1_000_000_001, NaN, Infinity]) {
+        assertEqual(planInvalidationRuleDraft({ ...plan, invalidationPrice: price }, 'GBp'), null, 'invalid rule price ' + price);
+    }
+    for (const currency of [undefined, null, '', '?']) {
+        assertEqual(planInvalidationRuleDraft({ ...plan, currency }, currency), null, 'two unknown currencies cannot match');
+    }
+
     const rules = [
         { id: 'price', enabled: true, purpose: 'opportunity-review' as const, metric: 'price' as const, operator: 'above' as const, threshold: 100 },
         { id: 'rsi', enabled: true, purpose: 'thesis-invalidation' as const, metric: 'rsi14' as const, operator: 'above' as const, threshold: 55 },

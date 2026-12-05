@@ -2,6 +2,7 @@ import type { DiscoveryCatalyst } from '../types/research-discovery';
 import type {
     AcceptedResearchEvidence,
     ResearchMarket,
+    ResearchPositionPlan,
     ResearchRecord,
     ResearchStructuredTriggerMetric,
     ResearchStructuredTriggerOperator,
@@ -11,6 +12,7 @@ import type {
 } from '../types/research';
 import type { ResearchSnapshot } from '../types/research-snapshot';
 import { isResearchCalendarDate } from './calendar-input';
+import { researchPriceCurrency } from './price-format';
 import { personalReviewAgeDays, personalReviewDate } from './review-lifecycle';
 
 export const researchStructuredTriggerLimit = 10;
@@ -51,6 +53,15 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const definitionFor = (metric: ResearchStructuredTriggerMetric): ResearchStructuredTriggerDefinition =>
     researchStructuredTriggerDefinitions.find((definition) => definition.metric === metric)
     ?? researchStructuredTriggerDefinitions[0];
+
+export function planInvalidationRuleDraft(plan: ResearchPositionPlan, quoteCurrency: string | null | undefined) {
+    const currency = researchPriceCurrency(plan.currency);
+    const threshold = plan.invalidationPrice;
+    const { minimum, maximum } = definitionFor('price');
+    if (!currency || currency !== researchPriceCurrency(quoteCurrency) || threshold === null
+        || !Number.isFinite(threshold) || threshold < minimum || threshold > maximum) return null;
+    return { currency, threshold };
+}
 
 const purposeValue = (value: unknown, label: string): ResearchStructuredTriggerPurpose => {
     if (value === 'thesis-invalidation' || value === 'opportunity-review' || value === 'scheduled-evidence-review') return value;
