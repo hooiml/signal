@@ -110,7 +110,7 @@ const dividendEvent = {
     currency: 'USD', provider: 'Nasdaq dividends', sourceUrl: dividendUrl,
     fetchedAt: new Date().toISOString(),
 };
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
 const failures = [];
 async function check(name, fn) {
     try {
@@ -178,7 +178,63 @@ async function setup(owner, width, quoteCurrency = 'USD', blockPlanningWrites = 
     page.on('requestfailed', request => { if (!request.failure()?.errorText.includes('ERR_ABORTED')) errors.push(`request failed ${request.url()}`); });
     return { context, page, requests, errors };
 }
+async function verifyFreshCash(width) {
+    const guarded = { ...record, positionPlan: { ...record.positionPlan, plannedEntryPrice: 100 } };
+    const fixture = { holdings: previewHoldings, records: [guarded, ...factorRecords.filter(r => r.market !== 'US' || r.symbol !== 'MSFT')], quotes: factorQuotes };
+    const { page, context, requests, errors } = await setup(true, width, 'USD', false, fixture);
+    try {
+        await page.goto(`${base}/v9?view=portfolio&tab=what-if`, { waitUntil: 'domcontentloaded' });
+        const planner = page.locator('details').filter({ has: page.getByText('Fresh-cash deployment planner', { exact: true }) });
+        await planner.locator('summary').click();
+        await planner.getByLabel('Funding account').selectOption(holdingBase.accountLabel);
+        await planner.getByLabel('Hypothetical new cash').fill('1000');
+        const row = index => planner.getByRole('group', { name: `Allocation ${index}`, exact: true });
+        await row(1).getByLabel('Listing').selectOption('US:MSFT');
+        await row(1).getByLabel('Allocate (USD)').fill('600');
+        await row(1).getByLabel('Assumed price (USD)').fill('120');
+        await row(1).getByText(/20.0% above/).waitFor();
+        // Watchlist listing without an imported position, a quote price or a guardrail.
+        await row(2).getByLabel('Listing').selectOption('US:MISSING');
+        await row(2).getByLabel('Allocate (USD)').fill('300');
+        await planner.getByRole('status').getByText(/assumed price is required/i).waitFor();
+        await row(2).getByLabel('Assumed price (USD)').fill('60');
+        await row(2).getByText(/Quote unavailable.*No saved target entry/).waitFor();
+        await planner.getByText('Unallocated new cash: $100.00').waitFor();
+        await planner.getByText('Account cash: $5,000.00 → $5,100.00').waitFor();
+        await planner.getByRole('heading', { name: 'Policy concentration' }).waitFor();
+        await planner.getByRole('heading', { name: 'Consumer demand' }).waitFor();
+        const overflow = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth);
+        assert.ok(overflow <= 1, `Open deployment planner overflows viewport by ${overflow}px`);
+        await planner.getByRole('button', { name: 'Add third listing' }).click();
+        await row(3).getByLabel('Listing').selectOption('US:MSFT');
+        await row(3).getByLabel('Allocate (USD)').fill('50');
+        await row(3).getByLabel('Assumed price (USD)').fill('100');
+        await planner.getByText(/Duplicate or conflicting legs/).waitFor();
+        await row(3).getByLabel('Listing').selectOption('US:DOWN');
+        await row(3).getByLabel('Assumed price (USD)').fill('25');
+        await planner.getByText('Unallocated new cash: $50.00').waitFor();
+        await row(3).getByLabel('Allocate (USD)').fill('101');
+        await planner.getByText('Allocations exceed the hypothetical new cash.').waitFor();
+        assert.equal(await planner.getByText(/Account cash:/).count(), 0);
+        await row(3).getByLabel('Listing').selectOption('MY:MSFT');
+        await planner.getByText(/MYR is incompatible with USD/).waitFor();
+        await planner.getByRole('button', { name: 'Clear deployment' }).click();
+        assert.equal(await planner.getByLabel('Hypothetical new cash').inputValue(), '');
+        assert.equal(await row(1).getByLabel('Listing').inputValue(), '');
+        assert.equal(await row(3).count(), 0);
+        assert.equal(await page.evaluate(() => localStorage.getItem('signal-portfolio-holdings-v1')), JSON.stringify(previewHoldings));
+        assert.deepEqual(await page.evaluate(() => window.__qaProtectedWrites), []);
+        assert.ok(!requests.some(r => r.body.includes(holdingBase.accountLabel) || r.path === '/api/research/watchlist' && r.method !== 'GET'));
+        assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+}
 try {
+    for (const width of [1280, 768, 375]) await check(`fresh-cash planner ${width}px`, () => verifyFreshCash(width));
+    if (!process.argv.includes('--fresh-cash-only')) await verifyExistingPlanning();
+} finally { await browser.close(); }
+if (failures.length) { failures.forEach(f => console.error(f)); process.exitCode = 1; }
+
+async function verifyExistingPlanning() {
     for (const width of [1280, 768, 375]) {
         const test = await setup(true, width, 'USD', false, { holdings: factorHoldings, records: factorRecords, quotes: factorQuotes });
         await check(`factor scenario ${width}px`, async () => {
@@ -478,5 +534,4 @@ try {
         assert.deepEqual(unavailable.errors, []);
     });
     await unavailable.context.close();
-} finally { await browser.close(); }
-if (failures.length) { failures.forEach(f => console.error(f)); process.exitCode = 1; }
+}

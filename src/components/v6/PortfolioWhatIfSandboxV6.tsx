@@ -24,6 +24,7 @@ import {
 } from '@/lib/research/investment-policy-client';
 import { defaultInvestmentPolicy, type InvestmentPolicy } from '@/lib/research/investment-policy';
 import type { ResearchRecord } from '@/lib/types/research';
+import { FreshCashPlanner } from './FreshCashPlanner';
 import { PortfolioWhatIfPreviewV6 } from './PortfolioWhatIfPreviewV6';
 import { getThemeV6, type ResearchThemeV6 } from './research-v6';
 
@@ -190,6 +191,8 @@ export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, ite
                 </div>
             ) : (
                 <>
+                    {holdingsState !== undefined && <FreshCashPlanner snapshot={snapshot} accounts={accounts} research={researchInputs}
+                        recordsAvailable={recordsAvailable} policy={policy} theme={theme} />}
                     <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
                         <label className={'w-full max-w-sm text-xs font-semibold ' + styles.textMuted}>Scenario label (optional, export only)
                             <input
