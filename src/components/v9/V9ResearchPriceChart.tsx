@@ -52,6 +52,9 @@ export function V9ResearchPriceChart({
     } = plot;
 
     const latestReturn = rebased?.subject.at(-1);
+    const reviewReturn = latestReturn && anchor?.reviewClose && anchor.reviewClose !== anchor.baseline
+        ? (latestReturn.close - anchor.reviewClose.close) / anchor.reviewClose.close * 100
+        : null;
     const showRebased = !!anchor?.baseline || (overlayActive && !anchor?.reason);
     const togglePeerOverlay = (peer: string) => {
         onOverlayChange(selectedPeers.includes(peer)
@@ -192,7 +195,8 @@ export function V9ResearchPriceChart({
                     </label>
                     {anchor && <span role="status">
                         Review {anchor.reviewDay} · {anchor.baseline ? <>
-                            {anchor.reviewClose !== anchor.baseline && <>First trading close {anchor.reviewClose.time.slice(0, 10)} · {fmtPrice(anchor.reviewClose.close, currency)}. </>}
+                            {anchor.reviewClose !== anchor.baseline && <>First trading close {anchor.reviewClose.time.slice(0, 10)} · {fmtPrice(anchor.reviewClose.close, currency)}.
+                                {reviewReturn !== null && latestReturn && <> {symbol} through {latestReturn.date}: {reviewReturn.toFixed(2)}%.</>}{' '}</>}
                             {anchor.reviewClose !== anchor.baseline ? 'Shared baseline' : 'Baseline'} {anchor.baseline.time.slice(0, 10)} · {fmtPrice(anchor.baseline.close, currency)}.
                             {latestReturn && <> Through {latestReturn.date}: {latestReturn.pct.toFixed(2)}%.</>}
                         </> : <>Comparison unavailable. {anchor.reason}</>}
