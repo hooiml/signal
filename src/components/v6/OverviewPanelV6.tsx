@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
 import type { AcceptedResearchEvidence, ResearchRecord } from '@/lib/types/research';
 import type { ResearchWorkflowTemplateId } from '@/lib/research/workflow-queue';
@@ -45,6 +46,7 @@ const SnapshotMetric = ({ label, value, themeClasses }: {
 
 export const OverviewPanelV6 = ({ ticker, action, theme, record, benchmark, observedCurrency, startReview, showEarningsReviewPreset, stagedEvidence, workflowTemplateId, saving, saveError, saveLabel, saveAccessIssue = null, onSave, onReviewChange }: OverviewPanelV6Props) => {
     const themeClasses = getThemeV6(theme);
+    const [reviewSaved, setReviewSaved] = useState(false);
 
     return (
         <div className="space-y-3">
@@ -83,7 +85,22 @@ export const OverviewPanelV6 = ({ ticker, action, theme, record, benchmark, obse
                 </dl>
             </details>
             </> : null}
-            <ResearchEditorV6 key={(record.reviewHistory[0]?.id ?? record.lastReviewedAt) + record.symbol + String(startReview) + (stagedEvidence?.id ?? '') + (workflowTemplateId ?? '')} initial={record} theme={theme} startEditing={startReview} showEarningsReviewPreset={showEarningsReviewPreset} stagedEvidence={stagedEvidence} workflowTemplateId={workflowTemplateId} saving={saving} error={saveError} saveLabel={saveLabel} saveAccessIssue={saveAccessIssue} onSave={onSave} onEditingChange={onReviewChange} decision={action} observedPrice={ticker.price ?? null} observedCurrency={observedCurrency} benchmark={benchmark} />
+            <div>
+                <div role="status" className={'text-sm font-semibold ' + themeClasses.positive}>
+                    {reviewSaved && !startReview && <p className="mb-2">Review saved</p>}
+                </div>
+                <ResearchEditorV6
+                    key={(record.reviewHistory[0]?.id ?? record.lastReviewedAt) + record.symbol + String(startReview) + (stagedEvidence?.id ?? '') + (workflowTemplateId ?? '')}
+                    initial={record} theme={theme} startEditing={startReview} showEarningsReviewPreset={showEarningsReviewPreset}
+                    stagedEvidence={stagedEvidence} workflowTemplateId={workflowTemplateId} saving={saving} error={saveError}
+                    saveLabel={saveLabel} saveAccessIssue={saveAccessIssue} onSave={onSave} decision={action}
+                    observedPrice={ticker.price ?? null} observedCurrency={observedCurrency} benchmark={benchmark}
+                    onReviewChange={change => {
+                        setReviewSaved(change === 'saved');
+                        onReviewChange(change === 'editing');
+                    }}
+                />
+            </div>
             {!startReview ? <details className={'rounded-lg border p-4 ' + themeClasses.panelUtility}>
                 <summary className={'min-h-8 cursor-pointer text-sm font-semibold ' + themeClasses.textSecondary}>Review history · {record.reviewHistory.length} saved</summary>
                 <ResearchHistoryV6 record={record} theme={theme} />

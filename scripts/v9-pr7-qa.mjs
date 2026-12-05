@@ -12,6 +12,8 @@ import { checkOwnerPacket } from './qa/v9-pr47-packet.mjs';
 import { checkMonitoringHandoff } from './qa/v9-pr47-monitoring.mjs';
 import { checkGuestPacket, checkInsights } from './qa/v9-pr7-insights.mjs';
 import { checkBackup, checkGuestPreview } from './qa/v9-pr7-continuity.mjs';
+import { isolatedSnapshot } from './harness/research-improvements-regression.mjs';
+import { checkReviewConfirmation } from './qa/v9-review-confirmation.mjs';
 
 const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000';
 assert.ok(['127.0.0.1', 'localhost'].includes(new URL(base).hostname));
@@ -20,6 +22,7 @@ await mkdir(output, { recursive: true });
 const research = researchReadFixture();
 const [template] = research.parseWatchlist(await (await research.route.GET()).json());
 const market = marketRequestFixture();
+const { appendResearchReview } = isolatedSnapshot().load('src/lib/research/records.ts');
 const chart = { interval: '1d', points: Array.from({ length: 100 }, (_, i) => ({
     time: new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10),
     open: 100 + i, high: 103 + i, low: 98 + i, close: 101 + i, volume: 10000,
@@ -28,13 +31,15 @@ const chart = { interval: '1d', points: Array.from({ length: 100 }, (_, i) => ({
     anchoredVwap: null, adx14: null, plusDi14: null, minusDi14: null, supertrend: null, supertrendDirection: null,
 })) };
 
-async function setup(browser, width, owner) {
+async function setup(browser, width, owner, scenario) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: width === 768 ? 'dark' : 'light', serviceWorkers: 'block' });
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
     const records = ['AAPL', 'NVDA', 'MSFT', '1155'].map(symbol => ({
         ...structuredClone(template), symbol, market: symbol === '1155' ? 'MY' : 'US', companyName: 'Fixture ' + symbol,
     }));
+    if (scenario === 'review-confirmation') records.push({ ...structuredClone(template), symbol: 'AAPL', market: 'MY', companyName: 'Fixture MY AAPL' });
+    const reviewFixture = { fail: false, attempts: [] };
     const errors = [], requests = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => { if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) errors.push(message.text()); });
@@ -49,6 +54,17 @@ async function setup(browser, width, owner) {
         const ok = data => route.fulfill({ json: { success: true, data } });
         if (path === '/api/owner/session') return ok({ configured: true, unlocked: owner });
         if (path === '/api/research/watchlist' && req.method() === 'GET' && owner) return ok(records);
+        if (scenario === 'review-confirmation' && path.startsWith('/api/research/watchlist/') && req.method() === 'PATCH' && owner) {
+            const draft = req.postDataJSON();
+            assert.equal(draft.mode, 'review');
+            reviewFixture.attempts.push(draft);
+            if (reviewFixture.fail) return route.fulfill({ status: 503, json: { success: false, error: 'Fixture save failed' } });
+            const saved = appendResearchReview({ ...draft, revision: draft.revision + 1 }, '2026-10-21T10:15:00.000Z');
+            const index = records.findIndex(record => record.symbol === saved.symbol && record.market === saved.market);
+            assert.notEqual(index, -1);
+            records[index] = saved;
+            return ok(saved);
+        }
         if (path === '/api/signals/v2') return route.fulfill({ json: await (await market.route.GET(market.request(url.search.slice(1)))).json() });
         const symbol = decodeURIComponent(path.split('/').at(-1));
         const listingMarket = url.searchParams.get('market') || 'US';
@@ -71,7 +87,7 @@ async function setup(browser, width, owner) {
         errors.push('Unexpected fixture request ' + req.method() + ' ' + path);
         return route.fulfill({ status: 404, json: { success: false, error: 'Outside fixture' } });
     });
-    return { page, base, context, records, owner, errors, requests, output, width };
+    return { page, base, context, records, owner, errors, requests, output, width, reviewFixture };
 }
 
 async function checkChartProvenance({ page, base }) {
@@ -120,6 +136,7 @@ async function checkChartProvenance({ page, base }) {
 }
 
 const checks = [
+    ['review-confirmation', true, checkReviewConfirmation],
     ['citation-owner', true, checkCitation], ['citation-guest', false, checkCitation],
     ['peers', true, checkPeers], ['insights', true, checkInsights],
     ['chart-provenance', true, checkChartProvenance],
@@ -135,7 +152,7 @@ try {
     for (const width of [1280, 768, 375]) {
         for (const [name, owner, check] of checks) {
             if (process.argv[2] && !process.argv.slice(2).includes(name)) continue;
-            const fixture = await setup(browser, width, owner);
+            const fixture = await setup(browser, width, owner, name);
             try {
                 await check(fixture);
                 assert.deepEqual(fixture.errors, []);
