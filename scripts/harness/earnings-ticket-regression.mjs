@@ -29,6 +29,7 @@ const { buildResearchCalendar, getResearchCalendar } = load('src/lib/research/ca
 const { parseResearchCalendarInputs, parseResearchCalendarQuery } = load('src/lib/research/calendar-input.ts');
 const { parseResearchCalendarResponse } = load('src/lib/research/calendar-response.ts');
 const { buildResearchCalendarRequest } = load('src/lib/research/calendar-request.ts');
+const { calendarDownloadEvents, serializeResearchCalendar } = load('src/lib/research/calendar-export.ts');
 const { createResearchRecord } = load('src/lib/research/records.ts');
 const { fetchUpcomingCatalysts } = load('src/lib/research/catalysts.ts');
 const { POST } = load('src/app/api/research/calendar/route.ts');
@@ -95,6 +96,41 @@ const joined = buildResearchCalendar({
     macroEvents: [], now, rangeDays: 30,
 });
 assert.deepEqual(joined.events.map(event => [event.symbol, event.market]), [['AAPL', 'US']], 'A same-symbol MY row cannot acquire US earnings.');
+
+// Exercise the same source-date projection used by the download with a real Calendar result.
+const exportResult = buildResearchCalendar({
+    inputs: ['MY', 'US'].map(market => ({
+        ...identity('DUAL', market), nextReviewAt: '2026-10-25', lastReviewedAt: '2026-09-01', reviewAgeDays: 30,
+    })),
+    catalysts: [{ symbol: 'DUAL', ...catalyst('2026-12-15') }], macroEvents: [], now, rangeDays: 90,
+});
+const downloadEvents = calendarDownloadEvents(exportResult.events, '2026-10-28', '2027-01-26');
+assert.deepEqual(downloadEvents.map(({ market, type }) => [market, type]), [['MY', 'review'], ['US', 'review'], ['US', 'earnings']]);
+assert.equal(calendarDownloadEvents(exportResult.events, '2026-10-28', '2026-11-27').length, 2);
+const detail = 'Before market open, fiscal; ' + '東京📅'.repeat(20) + '\\\r\nSTATUS:CONFIRMED\u0000';
+const file = serializeResearchCalendar(downloadEvents.map(event => event.type === 'earnings' ? { ...event, detail } : event),
+    'Partial, saved listings', now.toISOString());
+assert.ok(file.endsWith('END:VCALENDAR\r\n'));
+assert.doesNotMatch(file.replaceAll('\r\n', ''), /[\r\n]/);
+for (const line of file.split('\r\n')) {
+    assert.ok(Buffer.byteLength(line, 'utf8') <= 75);
+    assert.equal(Buffer.from(line, 'utf8').toString('utf8'), line, 'A fold must not split a Unicode character.');
+}
+const unfolded = file.replaceAll('\r\n ', '');
+const properties = unfolded.split('\r\n');
+assert.ok(properties.includes('X-SIGNAL-COVERAGE:Partial\\, saved listings'));
+assert.equal(properties.filter(line => line === 'DTSTART;VALUE=DATE:20261025').length, 2);
+assert.equal(properties.filter(line => line === 'DURATION:P1D').length, 3);
+assert.equal(properties.filter(line => line === 'DTSTAMP:20261028T120000Z').length, 3);
+assert.ok(properties.includes('DTSTART;VALUE=DATE:20261215'));
+assert.equal(properties.filter(line => line === 'STATUS:TENTATIVE').length, 1);
+assert.ok(!properties.includes('STATUS:CONFIRMED') && !file.includes('\u0000'));
+assert.ok(properties.includes('DESCRIPTION:Nasdaq earnings calendar\\nEstimated date\\, unconfirmed by issuer.\\nBefore market open\\, fiscal\\; ' +
+    '東京📅'.repeat(20) + '\\\\\\nSTATUS:CONFIRMED'));
+const uids = properties.filter(line => line.startsWith('UID:'));
+assert.equal(new Set(uids).size, downloadEvents.length);
+const later = serializeResearchCalendar(downloadEvents, '', '2026-11-01T23:59:59.000Z');
+assert.deepEqual(later.split('\r\n').filter(line => line.startsWith('UID:')), uids);
 
 const response = data => ({ success: true, data });
 for (const timing of ['pre-market', 'after-hours', 'time-not-supplied']) {

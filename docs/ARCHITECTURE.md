@@ -97,6 +97,15 @@ view reads the single public identity without requiring a saved stock or trend s
 Dates remain UTC calendar dates; before-open/after-close are provider labels, not
 converted clock times. Neither ticket nor handoff saves or changes research.
 
+In V9 Discover Calendar, **Download calendar (.ics)** saves scheduled personal reviews and upcoming
+Nasdaq earnings from the loaded 30- or 90-day window. The file follows the selected saved-listing
+scope across the whole window, including weeks beyond the visible grid. The single-listing earnings
+handoff exports only its loaded public earnings date. An overdue review keeps its original deadline.
+Each date is an all-day event with a stable listing, event-kind and source-date identifier. Earnings
+carry the Nasdaq source, an unconfirmed estimate label and tentative status. Coverage beside the
+button and in the file identifies the checked scope and earnings gaps. Grid filters control the
+on-screen agenda. Downloading creates a local file and uses the current workspace's loaded data.
+
 Connected V8 Market and Research mount a separate first-visit orientation. The guarded
 `src/lib/v8-first-visit.ts` store keeps only version, fixed stage and concurrency revision
 in `signal-v8-first-visit-v1`. Web Locks and compare-and-set prevent stale completion after
