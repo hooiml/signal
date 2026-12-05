@@ -1,5 +1,6 @@
 import { useMemo, type Dispatch, type SetStateAction } from 'react';
 import { buildRebasedPeerOverlay } from '@/lib/research/peer-overlay';
+import { resolveReviewChartAnchor, type ReviewAnchorChoice } from '@/lib/research/review-chart-anchor';
 import { largestClosingDecline } from '@/lib/research/reading-display';
 import type { ResearchChartPoint } from '@/lib/types/research-snapshot';
 import type { ResearchReviewSnapshot } from '@/lib/types/research';
@@ -16,13 +17,24 @@ export function useV9PriceChartPlot(
     reviewHistory: readonly ResearchReviewSnapshot[] | undefined,
     selectedPeers: readonly string[],
     peerCharts: PeerCharts,
+    choice: ReviewAnchorChoice | null,
 ) {
-    const sliced = useMemo(() => {
+    const windowPoints = useMemo(() => {
         if (!points.length) return [];
         const counts: Record<ChartRange, number> = { '1M': 22, '3M': 66, '1Y': 252, '5Y': 1260 };
         return points.slice(-counts[range]);
     }, [points, range]);
 
+    const overlayActive = selectedPeers.length > 0;
+    const loadedPeerInputs = useMemo(() => selectedPeers.flatMap(peer => {
+        const entry = peerCharts[peer];
+        return Array.isArray(entry) ? [{ symbol: peer, points: entry }] : [];
+    }), [peerCharts, selectedPeers]);
+    const anchor = useMemo(() => resolveReviewChartAnchor(choice, reviewHistory, windowPoints, loadedPeerInputs),
+        [choice, reviewHistory, windowPoints, loadedPeerInputs]);
+    const baselineDay = anchor?.baseline?.time.slice(0, 10);
+    const sliced = useMemo(() => baselineDay ? windowPoints.filter(point => Number.isFinite(point.close) && point.close > 0)
+        : windowPoints, [baselineDay, windowPoints]);
     const drawdown = useMemo(() => largestClosingDecline(sliced), [sliced]);
     const milestones = drawdown?.kind === 'decline' ? [
         { label: 'Peak', index: drawdown.peak, glyph: '▲', path: 'M 0 -5 L 5 4 H -5 Z' },
@@ -30,14 +42,9 @@ export function useV9PriceChartPlot(
         { label: 'Recovery', index: drawdown.recovery, glyph: '■', path: 'M -4 -4 H 4 V 4 H -4 Z' },
     ].flatMap(mark => mark.index === null ? [] : [{ ...mark, point: sliced[mark.index], index: mark.index }]) : [];
 
-    const overlayActive = selectedPeers.length > 0;
-    const loadedPeerInputs = useMemo(() => selectedPeers.flatMap(peer => {
-        const entry = peerCharts[peer];
-        return Array.isArray(entry) ? [{ symbol: peer, points: entry }] : [];
-    }), [peerCharts, selectedPeers]);
     const rebased = useMemo(
-        () => (overlayActive ? buildRebasedPeerOverlay(sliced, loadedPeerInputs) : null),
-        [loadedPeerInputs, overlayActive, sliced],
+        () => (!anchor?.reason && (overlayActive || baselineDay) ? buildRebasedPeerOverlay(sliced, loadedPeerInputs, baselineDay) : null),
+        [anchor?.reason, baselineDay, loadedPeerInputs, overlayActive, sliced],
     );
 
     const bounds = useMemo(() => {
@@ -77,7 +84,7 @@ export function useV9PriceChartPlot(
     const h = hasPins ? 210 : 196;
     const padTop = hasPins ? 30 : 14;
     const padBottom = 14;
-    const plotRight = overlayActive ? w - 58 : w;
+    const plotRight = overlayActive || baselineDay ? w - 58 : w;
 
     const coords = useMemo(() => {
         if (!sliced.length) return [];
@@ -130,7 +137,7 @@ export function useV9PriceChartPlot(
     const areaPath = !overlayActive && coords.length > 1 ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${h} L ${coords[0].x.toFixed(1)} ${h} Z` : '';
 
     return {
-        sliced, drawdown, milestones, rebased, reviewPins, hasPins, overlayActive,
+        sliced, drawdown, milestones, rebased, reviewPins, hasPins, overlayActive, anchor,
         w, h, padTop, plotRight, coords, rebasedPeerPaths, zeroBaselineY, linePath, areaPath,
     };
 }
