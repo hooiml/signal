@@ -93,6 +93,31 @@ Before upgrading again, reconcile those rows with any writes made after rollback
 both market plans when a ticker has two. Provisioning refuses to run while the rollback
 archive occupies that name. Retain a verified copy of each data set during reconciliation.
 
+### Valuation EPS provenance
+
+PR-36 adds `epsProvenance` to the existing listing-scoped `payload` JSONB. It stores a
+source or reference (`source`, up to 500 characters), reporting `basis` (`annual`, `trailing`,
+`forward`, or `normalized`), fiscal period or forecast horizon (`period`, up to 120 characters),
+three-letter `currency`, and UTC `capturedAt`. Each field can be `null`. The editor records
+capture time when the owner edits EPS or its provenance. The plan `updatedAt`, quote observation
+date, and quote retrieval time each retain their own meaning. Quote comparisons require a
+recorded basis and period, matching EPS and quote currency units, and a positive quote.
+
+Existing plans load with unknown provenance and authored assumptions. A new unsaved plan
+starts with example assumptions. An explicit save persists `assumptionsStatus` as `authored`.
+Assignment of a pending legacy plan keeps the original payload intact. Review the additive
+JSONB contract before rollout. Existing listing tables need no schema migration or backfill.
+
+During rollout, direct valuation writes to the PR-36 server. The handler accepts older client
+payloads for plans without recorded provenance. When a plan already has provenance, a save
+with omitted or null `epsProvenance` returns HTTP 409 and asks the client to reload. Send an
+explicit `epsProvenance` object to update it or clear its fields.
+
+For an application rollback, keep the listing-scoped tables and pause valuation saves while a
+pre-PR-36 server handles requests. The older server ignores the added fields on read and would
+replace the entire payload on save. Restore a provenance-aware handler before resuming writes.
+Reserve the database rollback procedure above for reverting the market-specific migration.
+
 ## Commit Messages
 
 Every commit subject must use a scoped Conventional Commit:
