@@ -14,6 +14,7 @@ import { retrievedAt } from './research-v8-connected-data';
 import styles from './research-discover-v8.module.css';
 import type { EarningsCalendarTarget } from '@/lib/research/earnings-ticket';
 import type { ScanParams } from '@/components/v9/discover-scan-navigation';
+import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
 
 const labels: Record<DiscoverView, string> = { trending: 'Trending', early: 'Early trends', picker: 'Stock Picker', calendar: 'Calendar', alerts: 'Alerts' };
 
@@ -94,7 +95,7 @@ function RankedRefreshPreview({ scan, view }: { scan: DiscoveryResponse; view: '
     </section>;
 }
 
-export function ResearchDiscoverV8({ initialView, activeView, scanParams, onViewChange, calendarTarget, defaultOpen, embedded = false, progressive = false, records, workspace, onSelect, onSaveToWatchlist }: { initialView?: DiscoverView; activeView?: DiscoverView; scanParams?: ScanParams; onViewChange?: (view: DiscoverView) => void; calendarTarget?: EarningsCalendarTarget; defaultOpen: boolean; embedded?: boolean; progressive?: boolean; records: readonly ResearchRecord[] | null; workspace: 'checking' | 'guest' | 'owner'; onSelect: (symbol: string, market: ResearchMarket) => void; onSaveToWatchlist?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }> }) {
+export function ResearchDiscoverV8({ initialView, activeView, scanParams, onViewChange, calendarTarget, defaultOpen, embedded = false, progressive = false, records, portfolioHoldings, workspace, onSelect, onSaveToWatchlist }: { initialView?: DiscoverView; activeView?: DiscoverView; scanParams?: ScanParams; onViewChange?: (view: DiscoverView) => void; calendarTarget?: EarningsCalendarTarget; defaultOpen: boolean; embedded?: boolean; progressive?: boolean; records: readonly ResearchRecord[] | null; portfolioHoldings?: PortfolioHoldingsLoadResult | null; workspace: 'checking' | 'guest' | 'owner'; onSelect: (symbol: string, market: ResearchMarket) => void; onSaveToWatchlist?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }> }) {
     const [expanded, setOpen] = useState(defaultOpen || !!initialView);
     // On the Research home, Discover is a tab beside the watchlist and is always open.
     const open = embedded || expanded;
@@ -147,8 +148,8 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
             {view === 'early' && <ResearchEarlyTrendsV8 key={listKey} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'picker' && <ResearchPickerV8 scan={scan} savedSymbols={records === null ? undefined : savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'calendar' && <ResearchCalendarV8 key={calendarTarget ? `${calendarTarget.market}:${calendarTarget.symbol}:${calendarTarget.date}` : 'watchlist'} target={calendarTarget} records={records} trending={completed}
-                trendingPending={progressive && scanEnabled && !completed && !scan.error} onSelect={select} />}
-            {view === 'alerts' && <ResearchAlertsV8 records={records} workspace={workspace} onSelect={select} />}
+                trendingPending={progressive && scanEnabled && !completed && !scan.error} portfolioHoldings={portfolioHoldings} onSelect={select} />}
+            {view === 'alerts' && <ResearchAlertsV8 records={records} portfolioHoldings={portfolioHoldings} workspace={workspace} onSelect={select} />}
         </div>
     </>;
     if (embedded) return <div id="discover" className={`${styles.discover} ${styles.embedded}`} data-testid="research-discover">{content}</div>;

@@ -6,7 +6,7 @@ import {
     type ResearchCalendarQuery,
     type ResearchCalendarRange,
 } from '../types/research-calendar';
-import { normalizeResearchListingSymbol, researchListingKey } from './listing-identity';
+import { normalizeResearchListingSymbol, researchListingKey, researchSavedListingLimit } from './listing-identity';
 
 export class ResearchCalendarInputError extends Error {
     constructor(message: string) {
@@ -53,7 +53,7 @@ const parseCalendarInput = (value: unknown): ResearchCalendarInput => {
 };
 
 export const parseResearchCalendarInputs = (value: unknown): readonly ResearchCalendarInput[] => {
-    if (!Array.isArray(value) || value.length > 50) throw new ResearchCalendarInputError('Provide up to 50 research calendar records.');
+    if (!Array.isArray(value) || value.length > researchSavedListingLimit) throw new ResearchCalendarInputError(`Provide up to ${researchSavedListingLimit} research calendar records.`);
     const parsed = value.map(parseCalendarInput);
     if (new Set(parsed.map(({ market, symbol }) => researchListingKey(market, symbol))).size !== parsed.length) throw new ResearchCalendarInputError('Research calendar listings must be unique.');
     return parsed;

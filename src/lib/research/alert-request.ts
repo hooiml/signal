@@ -3,14 +3,10 @@ import { defaultResearchMonitoringRules, type ResearchRecord } from '../types/re
 import { normalizeResearchListingSymbol, researchListingKey } from './listing-identity';
 import { personalReviewDate, reviewMonitoringRules } from './review-lifecycle';
 
+export { checkedSavedListings as monitoredAlertRecords, researchSavedListingLimit as researchAlertLimit } from './listing-identity';
+
 type ResearchAlertRequestItem = Pick<AlertTickerInput, 'symbol' | 'market' | 'targetBuyZone' | 'lastReviewedAt'>;
 type ResearchAlertRequestRecord = Pick<ResearchRecord, 'symbol' | 'market' | 'lastReviewedAt' | 'acceptedEvidence' | 'monitoringRules' | 'decisionJournal' | 'reviewHistory'>;
-
-export const researchAlertLimit = 50;
-
-export const monitoredAlertRecords = (records: readonly ResearchRecord[]): ResearchRecord[] =>
-    [...new Map(records.map((record) => [researchListingKey(record.market, record.symbol), record])).values()]
-        .slice(0, researchAlertLimit);
 
 export const buildResearchAlertRequest = (
     items: readonly ResearchAlertRequestItem[],
