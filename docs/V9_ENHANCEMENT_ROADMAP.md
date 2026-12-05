@@ -700,6 +700,11 @@ Both suites passed locally. A peer-tab clear invalidated an open note preview, a
 
 ## Work after PR-56
 
+| Roadmap item | Delivery to `main` | GitHub Actions |
+| --- | --- | --- |
+| PR-57 · New SEC filings since the last completed review | [`586092e`](https://github.com/hooiml/signal/commit/586092ed0a522e1ce68a24754c32738a2ae06956) | [Passed](https://github.com/hooiml/signal/actions/runs/47551662372) |
+| PR-58 · Discover Calendar download | [`f6e04f2`](https://github.com/hooiml/signal/commit/f6e04f2edd59c1c51b7f929773b1171c3ce3acdd) | [Passed](https://github.com/hooiml/signal/actions/runs/47552085554) |
+
 ### PR-57 · New SEC filings since the last completed review
 
 In V9 Research → Filings, compare the owner’s latest completed review with the recent SEC reports already displayed. Count distinct 10-K, 10-Q and 8-K filings dated after the review. Keep the accession-specific citation action on each filing.
