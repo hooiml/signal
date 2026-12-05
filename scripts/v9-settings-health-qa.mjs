@@ -54,7 +54,7 @@ try {
             return route.fulfill({ status: 404, json: { success: false, error: 'Outside Settings fixture' } });
         });
 
-        await page.goto(new URL('/v9?view=watchlist', base).href, { waitUntil: 'networkidle' });
+        await page.goto(new URL('/v9?view=research&tab=watchlist', base).href, { waitUntil: 'networkidle' });
         const storage = () => page.evaluate(() => ({ ...localStorage }));
         const before = await storage();
         const initialMutations = mutations.slice();
