@@ -97,6 +97,8 @@ const { parseDiscoveryResponseV6 } = load('src/components/v6/research-discovery-
 const { defaultDiscoveryFilterState, discoveryCandidateRankHistory } = load('src/lib/research/discover-v9.ts');
 const first = await getTrendDiscovery();
 assert.equal(first.scanComparison, null);
+assert.deepEqual(first.scanCoverage.universe, load('src/lib/research/discovery-universe.ts').discoveryUniverse);
+assert.deepEqual(first.scanCoverage.checkedSymbols, first.scanCoverage.universe, 'the first scan supplies coverage without a history comparison');
 assert.deepEqual(first.rankHistory, []);
 assert.equal(first.candidates[0].symbol, 'AAPL');
 
@@ -108,6 +110,7 @@ assert.equal([...partial.candidates, ...partial.contenders].some(({ symbol }) =>
 assert.equal(partial.scanComparison.previousGeneratedAt, first.generatedAt);
 assert.deepEqual(partial.scanComparison.candidates[0], { symbol: 'AAPL', rank: 1, sector: 'Technology', risk: 'low' });
 assert.equal(partial.scanComparison.partialCoverage, true);
+assert.deepEqual(partial.scanCoverage.checkedSymbols, partial.scanComparison.currentScannedSymbols, 'coverage uses evidence for this scan, even when every price was scanned');
 assert.equal(partial.scanComparison.previousScannedSymbols.length, first.universeSize);
 for (const symbol of ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'META']) {
     assert.equal(partial.scanComparison.currentScannedSymbols.includes(symbol), false, `${symbol} has no absence evidence`);
@@ -156,6 +159,15 @@ riskGaps = false;
 
 const parse = (data) => parseDiscoveryResponseV6({ success: true, data });
 const parsed = parse(restored);
+assert.deepEqual(parse(partial).scanCoverage, partial.scanCoverage);
+assert.equal(parse({ ...restored, scannedCount: 1, scanCoverage: { ...restored.scanCoverage, checkedSymbols: [] } }).scanCoverage,
+    undefined, 'ranked symbols alone cannot exceed the number scanned');
+for (const scanCoverage of [undefined, { ...restored.scanCoverage, universe: [] },
+    { ...restored.scanCoverage, checkedSymbols: ['OUTSIDE'] }, { ...restored.scanCoverage, checkedSymbols: ['AAPL', 'AAPL'] }]) {
+    const result = parse({ ...restored, scanCoverage });
+    assert.equal(result.scanCoverage, undefined, 'missing or inconsistent metadata cannot establish ticker coverage');
+    assert.deepEqual(result.candidates, restored.candidates, 'the ranked list remains readable');
+}
 assert.deepEqual(parsed.rankHistory, restored.rankHistory, 'the response validator preserves stored evidence for both lists');
 assert.deepEqual(parse({ ...restored, rankHistory: undefined }).rankHistory, [], 'legacy response without rank history remains readable');
 const technologyOnly = { ...defaultDiscoveryFilterState, sector: 'Technology', lowRiskOnly: true };

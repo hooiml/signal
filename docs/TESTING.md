@@ -13,6 +13,8 @@ For PR-38, run `node scripts/v9-pr4-discover-qa.mjs --refresh-only` against the 
 
 Run `node scripts/v9-pr4-discover-qa.mjs --contenders-only` against the local production server for the E63 Trending filter regression. Its partial scan covers hidden matches, original ranks, comparison after reveal, and a ranked shortlist with zero matches.
 
+For PR-37, run the full Discover suite (`node scripts/v9-pr4-discover-qa.mjs`) on the same production build. Check both directions in Scan changes, including the previous and current ranks and scan dates. In **Scan universe and coverage**, check a ranked ticker, a checked but unranked ticker, an in-universe ticker with missing ranking inputs, and an outside ticker. Lookup uses the full scan even when filters hide a row. In Early trends, check that a lower-scoring Emerging candidate appears ahead of a higher-scoring Confirmed candidate. The research harness also checks current coverage on a first scan and partial scan, legacy responses, and ranking-version boundaries.
+
 For the combined V9 Research deep-dive and continuity workflows (PR-7a and PR-7b),
 run `node scripts/v9-pr7-qa.mjs` with `SIGNAL_QA_URL` pointing to the local
 production server. The Chromium suite uses synthetic owner and guest workspaces at
@@ -30,6 +32,13 @@ dated decision and check its original reasoning, linked review edits and price
 returns at all three widths. The comparison uses stock and benchmark closing
 prices on both UTC dates (VOO for US listings and FBM KLCI for MY). Missing
 history, a missing close and a decision awaiting review have explicit gaps.
+
+For V9-E68, enter **Decision Outcomes** and open **Blind replay** with the keyboard.
+Check the page accessibility tree and markup before opening replay, after selecting an
+original, and after closing. The ordinary timeline and analytics appear only after
+**View timeline and outcomes**. Verify original-only choice ordering across multiple
+assessments, focus on reveal and return, and zero comparison requests before reveal.
+Switching and reopening clear the answer. Browser storage and saved records stay intact.
 
 The same `insights` scenario checks V9-E34. Open **Replay decision**, read the
 reasoning and evidence captured by the original decision date, and enter an
@@ -85,6 +94,13 @@ decline against each currency's priced beneficiaries, duplicate positions across
 accounts, same-symbol listings in different markets, missing quotes, and empty
 factor coverage. Changing the factor or decline must leave the imported snapshot
 and saved research assumptions intact.
+
+For PR-40, run the Portfolio planning and quote suites above. In the factor
+breakdown, reconcile USD 3,000 included against USD 10,000 priced, then check
+the USD 300 loss at a 10% decline. Cover mixed and opposite directions,
+unassessed positions, missing quotes, all-excluded priced positions and a
+zero denominator. In Holdings, compare the observation date with the
+retrieval date and check pricing gaps in both account and stock views.
 
 For PR-14, run `node scripts/v9-pr14-earnings-qa.mjs` on the local production server
 using `SIGNAL_QA_URL`. The Holdings fixtures exercise the seven-day UTC window,
@@ -145,6 +161,9 @@ daily score with the selected rolling average and CNN’s separate US reading.
 Switch to daily scores with the keyboard and reload to check the saved preference. Verify the
 assessment, chart, indicators and external context appear in that order on
 phones and fit at 1280, 768, 390 and 375 pixels in both themes.
+The Market controls precede the score and chart on desktop. At 960px and below,
+the score and chart precede the controls. The assessment suite checks both visual
+and DOM order and exercises the phone’s Market settings link with the keyboard.
 
 Run the PR-8 history suite for the sample-size wording on both horizons and in
 the linked calibration view. The 20-period fixture includes five observed and
@@ -208,6 +227,14 @@ present values, exact agreement with each scenario, missing inputs and model lim
 Run `node scripts/v9-enhancements-qa.mjs` against the local production server
 via `SIGNAL_QA_URL` for case selection, responsive table layout and read-only exploration.
 
+For PR-34, run `node scripts/v9-pr2-overview-qa.mjs` with `SIGNAL_QA_URL` pointing
+to a local production server. At 1280, 768 and 375 pixels, check the saved owner's
+entry markers and reset, then explore a clamped example as an unsaved owner and
+guest. Follow the evidence to Financials and reconcile the annual loss and missing
+cash flow with the dated Overview tiles. Inspect the request log and guest storage
+before and after explicit Save. Reload to check which fields were saved. The suite
+also covers zero earnings, a different-currency plan and an ineligible fund.
+
 For V9-E35, run `node scripts/harness/valuation-plan-storage.mjs` with PostgreSQL's
 bin directory on PATH or in `SIGNAL_TEST_PG_BIN`. This creates a disposable cluster
 and calls the owner valuation route against its migrated tables. Check independent US
@@ -217,6 +244,19 @@ Run `node scripts/v9-enhancements-qa.mjs --valuation-scope-only` and
 `node scripts/research-owner-panels-qa.mjs` against the owned server via
 `SIGNAL_QA_URL`. Check save and reopen, the read-only legacy preview, the assignment
 request and guest exploration. See [valuation plan rollout and rollback](WORKFLOWS.md#market-specific-research-valuation-plans).
+
+For PR-36, the valuation domain checks in `scripts/research-memory-phase9-check.mjs`
+cover the four EPS reporting bases, missing periods and currencies, differing
+quote units (including GBP and GBp), and each sensitivity table's centre cell.
+The disposable PostgreSQL suite above verifies saved provenance after reload,
+legacy assignment without backfill and conflicts with older writers. In the
+browser, run `node scripts/research-valuation-v9-qa.mjs` and both
+`--valuation-scope-only` and `--valuation-visual-only` modes of
+`scripts/v9-enhancements-qa.mjs` against the local production server.
+Enter and edit a source, check the distinct capture,
+quote observation, retrieval and plan-edit times, and reopen the listing.
+Check standalone scenario values and the absence of market comparisons when
+the EPS basis or currency is unknown or the currencies differ.
 
 For V9 workspace changes, run `node scripts/v9-workspace-qa.mjs` against the local
 production server at `SIGNAL_QA_URL` (default `http://127.0.0.1:3000`). It exercises

@@ -408,6 +408,22 @@ async function runAssessment() {
                 const evidence = page.getByRole('region', { name: 'Explore indicators' });
                 const external = page.getByRole('region', { name: 'CNN Fear & Greed' });
                 await Promise.all([hero.waitFor(), chart.waitFor(), evidence.waitFor(), external.waitFor()]);
+                const toolbar = page.locator('#market-settings');
+                await Promise.all([
+                    toolbar.getByRole('button', { name: 'US Market', exact: true }).waitFor(),
+                    toolbar.getByRole('button', { name: 'Momentum', exact: true }).waitFor(),
+                    toolbar.getByRole('checkbox', { name: 'Include social in score' }).waitFor(),
+                ]);
+                const stage = page.getByTestId('v9-top-stage');
+                const [settingsBox, stageBox] = await Promise.all([toolbar.boundingBox(), stage.boundingBox()]);
+                assert.ok(settingsBox && stageBox, 'market settings and score stage are visible');
+                const settingsFirst = width > 960;
+                assert.ok(settingsFirst
+                    ? settingsBox.y + settingsBox.height <= stageBox.y
+                    : stageBox.y + stageBox.height <= settingsBox.y, `market controls and score are in the expected visual order at ${width}px`);
+                const settingsBeforeStage = await stage.evaluate(node =>
+                    Boolean(node.compareDocumentPosition(document.getElementById('market-settings')) & Node.DOCUMENT_POSITION_PRECEDING));
+                assert.equal(settingsBeforeStage, settingsFirst, 'DOM order matches visual order');
                 await external.getByText(/External US sentiment context/).waitFor();
                 assert.ok(await external.locator('time').count(), 'external source has its own date');
                 if (width <= 390) {

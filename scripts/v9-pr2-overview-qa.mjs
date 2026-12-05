@@ -55,6 +55,13 @@ function buildSnapshot({ symbol, market, name, price, currency, low52, high52, e
     snap.fundamentals.source = 'Yahoo Finance';
     snap.fundamentals.cash = emptyHistory ? null : 65_000_000_000;
     snap.fundamentals.debt = emptyHistory ? null : 42_000_000_000;
+    if (!emptyHistory) {
+        const balancePeriod = { reportingPeriods: [snap.fundamentals.reportingPeriod], currency };
+        snap.fundamentals.metricProvenance = {
+            cash: balancePeriod, debt: balancePeriod,
+            shares: { reportingPeriods: [], currency: null }, shareChange: { reportingPeriods: [], currency: null },
+        };
+    }
     snap.fundamentals.history = emptyHistory
         ? []
         : [
@@ -123,6 +130,17 @@ function buildSnapshot({ symbol, market, name, price, currency, low52, high52, e
                 shareChangePercent: -2.39,
             },
         ];
+    snap.fetchedAt = new Date().toISOString();
+    snap.quote.instrumentType = 'EQUITY';
+    snap.quote.classification = { source: 'Yahoo Finance', instrumentType: 'EQUITY', sector: 'Technology', industry: 'Hardware', retrievedAt: snap.fetchedAt };
+    snap.valuation.reportingPeriod = snap.fundamentals.reportingPeriod;
+    snap.warnings = [];
+    const latest = snap.fundamentals.history.at(-1);
+    if (latest) {
+        for (const field of ['annualRevenue', 'annualNetIncome', 'freeCashFlow', 'revenueGrowthPercent']) {
+            snap.fundamentals[field] = latest[field];
+        }
+    }
     snap.chart.points = Array.from({ length: 45 }, (_, i) => {
         const dt = new Date(Date.UTC(2026, 7, 1 + i));
         const close = Number((price * 0.92 + i * (price * 0.002)).toFixed(2));
@@ -160,6 +178,19 @@ const aaplSnapshot = buildSnapshot({ symbol: 'AAPL', market: 'US', name: 'Apple 
 const msftSnapshot = buildSnapshot({ symbol: 'MSFT', market: 'US', name: 'Microsoft Corp.', price: 425, currency: 'USD', low52: 360, high52: 468 });
 const nvdaSnapshot = buildSnapshot({ symbol: 'NVDA', market: 'US', name: 'NVIDIA Corp.', price: 132, currency: 'USD', low52: 90, high52: 148, emptyHistory: true });
 const mySnapshot = buildSnapshot({ symbol: '5347', market: 'MY', name: 'Tenaga Nasional Bhd', price: 14.2, currency: 'MYR', low52: 11.4, high52: 15.1 });
+
+// Keep the detailed annual rows on the same basis as the Overview figures.
+for (const period of [msftSnapshot.fundamentals, msftSnapshot.fundamentals.history.at(-1)]) {
+    Object.assign(period, { annualNetIncome: -50, freeCashFlow: null, operatingMarginPercent: 0, revenueGrowthPercent: null });
+}
+Object.assign(msftSnapshot.valuation, { priceEarnings: null, freeCashFlowYieldPercent: null });
+msftSnapshot.technicals.low52Week = 400; // 10% below 425 would fall outside the range.
+Object.assign(nvdaSnapshot.fundamentals, { annualNetIncome: 0, freeCashFlow: 0, revenueGrowthPercent: 0 });
+Object.assign(nvdaSnapshot.valuation, { priceEarnings: null, freeCashFlowYieldPercent: 0 });
+const fundSnapshot = { ...structuredClone(researchSnapshotFixture.data), symbol: 'FUND', fetchedAt: aaplSnapshot.fetchedAt };
+Object.assign(fundSnapshot.quote, { name: 'Example fund', instrumentType: 'ETF' });
+const missingSnapshot = { ...structuredClone(researchSnapshotFixture.data), symbol: 'EMPTY', fetchedAt: aaplSnapshot.fetchedAt,
+    quote: { ...aaplSnapshot.quote, name: 'Example company' } };
 
 const baseAapl = createResearchRecord({ symbol: 'AAPL', market: 'US', companyName: 'Apple Inc.' });
 const ownerAapl = {
@@ -245,6 +276,11 @@ async function createPage(width, theme, owner = true) {
     page.setDefaultTimeout(12000);
     let allowExpected503 = false;
     page.on('pageerror', e => report.errors.push(e.message));
+    page.on('requestfailed', request => {
+        if (new URL(request.url()).origin === new URL(base).origin && !request.failure()?.errorText.includes('ABORTED')) {
+            report.errors.push(`Failed request ${request.url()}: ${request.failure()?.errorText}`);
+        }
+    });
     page.on('console', m => {
         if (m.type() === 'error') {
             if (allowExpected503 && /503/.test(m.text())) return;
@@ -253,17 +289,25 @@ async function createPage(width, theme, owner = true) {
     });
 
     const stats = { calendarPosts: [], mutations: [], msftCalendarAttempts: 0 };
+    const savedRecords = owner ? [ownerAapl, ownerNvdaMismatch] : [];
     await context.route('**/*', async route => {
         const req = route.request();
         const url = new URL(req.url());
         if (url.origin !== new URL(base).origin) return route.abort();
         if (!url.pathname.startsWith('/api/')) return route.continue();
-        if (['PATCH', 'PUT', 'DELETE'].includes(req.method())) {
+        if (url.pathname === '/api/research/watchlist' && req.method() === 'POST' && owner) {
+            stats.mutations.push({ method: req.method(), path: url.pathname, input: req.postDataJSON() });
+            const record = createResearchRecord(req.postDataJSON());
+            savedRecords.push(record);
+            return route.fulfill({ json: { success: true, data: record } });
+        }
+        const readOnlyPost = req.method() === 'POST' && ['/api/research/calendar', '/api/research/quotes', '/api/research/alerts'].includes(url.pathname);
+        if (!['GET', 'HEAD'].includes(req.method()) && !readOnlyPost) {
             stats.mutations.push(`${req.method()} ${url.pathname}`);
             return route.fulfill({ status: 405, json: { error: 'Mutation blocked in read-only QA' } });
         }
         if (url.pathname === '/api/owner/session') return route.fulfill({ json: { success: true, data: { configured: owner, unlocked: owner } } });
-        if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: owner ? [ownerAapl, ownerNvdaMismatch] : [], archivedSymbols: [] } });
+        if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: savedRecords, archivedSymbols: [] } });
         if (url.pathname === '/api/signals/v2') {
             const mkt = url.searchParams.get('market');
             return route.fulfill({ json: mkt === 'MY' ? mySignal : usSignal });
@@ -314,7 +358,7 @@ async function createPage(width, theme, owner = true) {
         }
         if (url.pathname.startsWith('/api/research/symbol/')) {
             const sym = decodeURIComponent(url.pathname.split('/').at(-1) || 'AAPL').toUpperCase();
-            const data = sym === 'MSFT' ? msftSnapshot : sym === 'NVDA' ? nvdaSnapshot : sym === '5347' ? mySnapshot : aaplSnapshot;
+            const data = { MSFT: msftSnapshot, NVDA: nvdaSnapshot, '5347': mySnapshot, FUND: fundSnapshot, EMPTY: missingSnapshot, AAPL: aaplSnapshot }[sym];
             return route.fulfill({ json: { success: true, data } });
         }
         if (url.pathname.startsWith('/api/research/valuation-history/')) {
@@ -323,6 +367,84 @@ async function createPage(width, theme, owner = true) {
         return route.fulfill({ json: { success: true, data: {} } });
     });
     return { context, page, stats, setAllow503: value => { allowExpected503 = value; } };
+}
+
+async function checkUnsavedOverview(width, owner) {
+    const { context, page, stats, setAllow503 } = await createPage(width, 'light', owner);
+    try {
+        setAllow503(true); // MSFT calendar has an intentional first-read failure.
+        await page.goto(`${base}/v9?view=research&ticker=MSFT&market=US`);
+        const note = page.getByRole('region', { name: 'Thesis and note' });
+        const save = note.getByRole('button', { name: owner ? 'Save stock' : 'Save to watchlist', exact: true });
+        await save.waitFor();
+        const guestRecords = () => page.evaluate(() => localStorage.getItem('signal.guest-research.v1'));
+        const before = await guestRecords();
+        assert.equal(before, null, 'opening Overview must leave a fresh guest workspace unsaved');
+        const evidence = page.getByTestId('v9-research-evidence');
+        const guardrail = page.getByTestId('v9-entry-guardrail');
+        const slider = guardrail.getByRole('slider');
+        await guardrail.getByText('No target selected', { exact: true }).waitFor();
+        assert.equal(await slider.count(), 0);
+        await guardrail.getByRole('button', { name: 'Show example' }).click();
+        await guardrail.getByText('Example entry target', { exact: true }).waitFor();
+        assert.match(await guardrail.innerText(), /10% below.*52-week range/);
+        assert.equal(await slider.inputValue(), '400');
+        await slider.fill('411');
+        await guardrail.getByText('Temporary entry target', { exact: true }).waitFor();
+        await guardrail.getByRole('button', { name: 'Clear target' }).click();
+        await guardrail.getByText('No target selected', { exact: true }).waitFor();
+        const summary = await evidence.innerText();
+        assert.match(summary, /net loss/i);
+        assert.match(summary, /free cash flow.*unavailable/i);
+        assert.match(summary, /2025-09-30/);
+        assert.ok(await evidence.evaluate(el => Boolean(el.compareDocumentPosition(document.querySelector('[aria-label="Thesis and note"]')) & Node.DOCUMENT_POSITION_FOLLOWING)));
+        const pe = page.locator('[data-metric="priceEarnings"]');
+        assert.match(await pe.innerText(), /net income was negative/i);
+        assert.match(await pe.innerText(), /2025-09-30/);
+        assert.match(await page.locator('[data-metric="operatingMarginPercent"] strong').innerText(), /^0\.0%$/);
+        await pe.getByRole('button').first().click();
+        await page.keyboard.press('Escape');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+        if (owner) {
+            const clipped = await page.locator('[aria-label="Security price and key metrics"] [data-metric], [data-testid="v9-research-evidence"] dd')
+                .evaluateAll(nodes => nodes.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.textContent));
+            assert.deepEqual(clipped, []);
+            await evidence.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+            await evidence.screenshot({ path: `${output}/partial-evidence-${width}.png` });
+            await pe.locator('..').screenshot({ path: `${output}/metric-explanations-${width}.png` });
+        }
+        await evidence.locator('a[href*="tab=financials"]').first().click();
+        const row = page.getByRole('row').filter({ hasText: '2025-09-30' }).filter({ hasText: '-50' });
+        await row.first().waitFor();
+        assert.match(await row.first().innerText(), /Unavailable/);
+        await page.getByRole('navigation', { name: 'Financials and valuation views' })
+            .getByRole('link', { name: 'Valuation', exact: true }).click();
+        await page.getByText(/Annual net income is zero or negative/).first().waitFor();
+        await page.goBack();
+        await page.goBack();
+        await guardrail.getByText('No target selected', { exact: true }).waitFor();
+        assert.deepEqual(stats.mutations, []);
+        assert.equal(await guestRecords(), before);
+        // Leave a temporary value on screen during Save to prove it is never copied into a record.
+        await guardrail.getByRole('button', { name: 'Show example' }).click();
+        await slider.fill('412');
+        if (!owner) await note.getByRole('textbox').fill('Review the annual loss.');
+        await save.click();
+        await note.getByText('Saved', { exact: true }).waitFor();
+        if (owner) {
+            assert.deepEqual(stats.mutations, [{ method: 'POST', path: '/api/research/watchlist',
+                input: { symbol: 'MSFT', market: 'US', companyName: 'Microsoft Corp.', saveOnly: true } }]);
+        } else {
+            assert.deepEqual(stats.mutations, []);
+            const records = JSON.parse(await guestRecords()).records;
+            assert.deepEqual(records, [{ symbol: 'MSFT', market: 'US', companyName: 'Microsoft Corp.', notes: 'Review the annual loss.' }]);
+        }
+        await page.reload();
+        await note.getByText('Saved', { exact: true }).waitFor();
+        await guardrail.getByText('No target selected', { exact: true }).waitFor();
+    } finally {
+        await context.close();
+    }
 }
 
 try {
@@ -346,9 +468,12 @@ try {
 
             // V9-E3: Guardrail initialized to owner plannedEntryPrice (215), pins & distances visible, drag -> Reset
             const guardrail = page.getByTestId('v9-entry-guardrail');
+            const evidence = page.getByTestId('v9-research-evidence');
+            assert.match(await evidence.innerText(), /grew 6\.4% year over year/i);
             await guardrail.waitFor();
             const slider = guardrail.getByRole('slider', { name: 'Target entry price' });
             assert.equal(await slider.inputValue(), '215');
+            await guardrail.getByText('Saved entry target', { exact: true }).waitFor();
             await guardrail.getByTestId('v9-guardrail-pins').waitFor();
             assert.ok(await guardrail.locator('[data-pin="invalidation"]').count() === 1);
             assert.ok(await guardrail.locator('[data-pin="entry"]').count() === 1);
@@ -361,6 +486,7 @@ try {
 
             await slider.fill('200');
             await guardrail.getByText('Exploring · not saved').waitFor();
+            await guardrail.getByText('Temporary entry target', { exact: true }).waitFor();
             const resetBtn = guardrail.getByRole('button', { name: 'Reset to saved plan' });
             await resetBtn.waitFor();
             await resetBtn.click();
@@ -408,6 +534,9 @@ try {
         });
 
         await context.close();
+        for (const owner of [true, false]) {
+            await runCheck(`PR-34 ${owner ? 'unsaved owner' : 'guest'} evidence, exploration and explicit Save (${width})`, () => checkUnsavedOverview(width, owner));
+        }
     }
 
     // Boundary checks at 1280px light: MSFT retry, MY coverage note (zero calendar calls), NVDA currency mismatch & empty financials, V9MarketInternals glossary
@@ -429,12 +558,28 @@ try {
         await page.goto(`${base}/v9?view=research&ticker=NVDA&market=US`, { waitUntil: 'domcontentloaded' });
         await page.getByTestId('v9-guardrail-currency-mismatch').waitFor();
         assert.equal(await page.getByTestId('v9-guardrail-pins').count(), 0, 'mismatched currency must hide position plan pins');
+        const mismatch = page.getByTestId('v9-entry-guardrail');
+        await mismatch.getByText('No target selected').waitFor();
+        await mismatch.getByRole('button', { name: 'Show example' }).click();
+        assert.equal(await mismatch.getByRole('slider').inputValue(), '118.8');
+        await mismatch.getByText('Starts 10% below the current quote.', { exact: true }).waitFor();
+        assert.match(await page.locator('[data-metric="priceEarnings"]').innerText(), /net income was zero/i);
+        assert.equal(await page.locator('[data-metric="freeCashFlowYieldPercent"] strong').innerText(), '0.00%');
         const finCard = page.getByTestId('v9-annual-financials');
         await finCard.getByRole('button', { name: 'Margins %' }).click();
         await finCard.getByText('Latest Gross Margin').waitFor();
         await finCard.getByRole('button', { name: 'Cushion & Shares' }).click();
-        await finCard.getByText(/Cash and debt figures in a single confirmed currency were not supplied/).waitFor();
+        await finCard.getByText(/Compatible balance-sheet inputs are unavailable/).waitFor();
         await finCard.getByText(/Comparable multi-year share counts were not supplied/).waitFor();
+        await page.goto(`${base}/v9?view=research&ticker=FUND&market=US`);
+        const fund = page.getByTestId('v9-research-evidence');
+        await page.locator('[data-testid="v9-research-evidence"][data-status="unsupported"]').waitFor();
+        assert.doesNotMatch(await fund.innerText(), /net profit|revenue grew/i);
+        assert.deepEqual(await page.locator('[data-metric] strong').allTextContents(), Array(4).fill('Not applicable'));
+        await page.goto(`${base}/v9?view=research&ticker=EMPTY&market=US`);
+        await page.locator('[data-testid="v9-research-evidence"][data-status="insufficient"]').waitFor();
+        assert.match(await page.locator('[data-metric="operatingMarginPercent"]').innerText(), /reason is unavailable/i);
+        assert.deepEqual(stats.mutations, []);
     });
 
     await runCheck('PR-2 V9MarketInternals MetricGlossary popovers', async () => {

@@ -450,7 +450,7 @@ async function runCheck(name, fn) {
     }
 }
 
-async function setupContext({ width, height = 900, theme, owner = false, seedGuest = true, seedDividends = true, blockPickerPresetWrite = false, corruptPickerPresets = false, dual = false, noScanBaseline = false, partialScan = false, unknownMembership = false, incompleteList = false, sparseHistory = false, partialEvidence = false, qualityCases = false, screenCases = false, ownerSaveFailsOnce = false, discoveryHandler, delayedDiscoveryJsonAt }) {
+async function setupContext({ width, height = 900, theme, owner = false, seedGuest = true, seedDividends = true, blockPickerPresetWrite = false, corruptPickerPresets = false, dual = false, noScanBaseline = false, partialScan = false, unknownMembership = false, incompleteList = false, sparseHistory = false, partialEvidence = false, qualityCases = false, screenCases = false, rankUniverseCases = false, ownerSaveFailsOnce = false, discoveryHandler, delayedDiscoveryJsonAt }) {
     const context = await browser.newContext({
         viewport: { width, height },
         colorScheme: theme,
@@ -587,6 +587,20 @@ async function setupContext({ width, height = 900, theme, owner = false, seedGue
                 fixture.data.candidates = rows;
                 fixture.data.emergingCandidates = structuredClone(rows);
                 fixture.data.contenders = [];
+            }
+            if (rankUniverseCases) {
+                const nvda = fixture.data.candidates.splice(2, 1)[0];
+                fixture.data.candidates.push(...['IBM', 'ORCL', 'ADBE', 'CRM'].map(symbol => makeDiscoveryRow({ symbol, name: symbol })), nvda);
+                fixture.data.candidates.find(row => row.symbol === 'LLY').risk = 'moderate';
+                fixture.data.emergingCandidates[0].discoveryScore = 60;
+                fixture.data.emergingCandidates[1].discoveryScore = 95;
+                fixture.data.universeSize = 11;
+                fixture.data.scannedCount = 10;
+                fixture.data.scanCoverage = {
+                    universe: ['AAPL', 'LLY', 'NVDA', 'CAT', 'IBM', 'ORCL', 'ADBE', 'CRM', 'COST', 'CHECKED', 'UNAVAILABLE'],
+                    checkedSymbols: ['AAPL', 'LLY', 'NVDA', 'CAT', 'IBM', 'ORCL', 'ADBE', 'CRM', 'COST', 'CHECKED'],
+                };
+                fixture.data.scanComparison.currentScannedSymbols = fixture.data.scanCoverage.checkedSymbols;
             }
             if (sparseHistory) fixture.data.rankHistory = [];
             if (partialEvidence) {
@@ -947,11 +961,62 @@ try {
             await dialog.getByRole('button', { name: 'Return to scan' }).click();
             await sector.selectOption('Technology');
             await page.getByText('No candidates in this ranked shortlist match the active filters.').waitFor();
-            await page.getByText(/6 of 7 stocks scanned/).waitFor();
+            await page.getByText(/Price and trend data for 6 of 7 stocks/).waitFor();
             await page.getByRole('button', { name: 'Reset filters' }).click();
             assert.equal(await list.locator('li[data-group]').count(), 5);
         } finally { await ctx.context.close(); }
     });
+    if (!process.argv.includes('--contenders-only')) for (const width of [1280, 768, 375]) {
+        await runCheck(`PR-37 rank, universe and stage ordering at ${width}px`, async () => {
+            const ctx = await setupContext({ width, theme: 'light', rankUniverseCases: true });
+            try {
+                const { page } = ctx;
+                await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+                const changes = page.getByTestId('discovery-scan-changes');
+                await changes.locator('summary').click();
+                const falling = changes.getByRole('row').filter({ hasText: 'NVDA' });
+                await falling.getByText('Moved down', { exact: true }).waitFor();
+                assert.match(await falling.innerText(), /#2\s+#8/);
+
+                const coverage = page.locator('details').filter({ has: page.getByText('Scan universe and coverage', { exact: true }) });
+                await coverage.locator('summary').click();
+                const ticker = coverage.getByRole('textbox', { name: 'Check a ticker' });
+                for (const [symbol, expected] of [
+                    ['AAPL', /AAPL is ranked #1/i],
+                    ['CHECKED', /CHECKED was checked/i],
+                    ['UNAVAILABLE', /Ranking data unavailable for UNAVAILABLE/i],
+                    ['OUTSIDE', /OUTSIDE is outside this scan.s universe/i],
+                ]) {
+                    await ticker.fill(symbol);
+                    assert.match(await coverage.getByRole('status').innerText(), expected);
+                }
+                const filters = page.getByTestId('discover-filter-bar');
+                await filters.getByLabel('Filter by sector').selectOption('Consumer Defensive');
+                await page.getByText(/0 matching leaders?\s*·\s*1 matching contenders?/i).waitFor();
+                await ticker.fill('COST');
+                assert.match(await coverage.getByRole('status').innerText(), /COST is ranked #9/i);
+                assert.equal(await page.getByRole('button', { name: /Read COST/ }).count(), 0);
+                await page.getByRole('button', { name: 'Show 1 matching contender', exact: true }).click();
+                await page.getByRole('button', { name: /Read COST/ }).waitFor();
+                await filters.getByLabel('Filter by sector').selectOption('Healthcare');
+                await page.getByText(/1 matching leaders?\s*·\s*0 matching contenders?/i).waitFor();
+                await filters.getByRole('button', { name: 'No technical flags' }).click();
+                await page.getByText(/0 matching leaders?\s*·\s*0 matching contenders?/i).waitFor();
+                await page.getByText('No candidates in this ranked shortlist match the active filters.').waitFor();
+                await assertNoOverflow(page, `pr37-trending-${width}`);
+                await page.screenshot({ path: `${output}/pr37-trending-${width}.png` });
+
+                await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
+                await page.getByText('Emerging first, then Confirmed. Within each stage, highest score first.').waitFor();
+                const early = page.getByTestId('research-early-trends');
+                const symbols = await early.locator('li[data-stage]').evaluateAll(rows => rows.map(row => row.querySelector('[data-testid^="discover-peek-"]')?.getAttribute('data-testid')));
+                assert.deepEqual(symbols, ['discover-peek-LLY', 'discover-peek-NVDA']);
+                assert.match(await early.innerText(), /60[\s\S]*95/);
+                await assertNoOverflow(page, `pr37-early-${width}`);
+                await page.screenshot({ path: `${output}/pr37-early-${width}.png` });
+            } finally { await ctx.context.close(); }
+        });
+    }
     if (process.argv.includes('--contenders-only')) {
         assert.deepEqual(report.failures, []);
         assert.deepEqual(report.errors, []);
@@ -1082,6 +1147,8 @@ try {
             const row = symbol => changes.getByRole('row').filter({ hasText: symbol });
             await row('AAPL').getByText('Moved up', { exact: true }).waitFor();
             assert.match(await row('AAPL').innerText(), /#3\s+#1/);
+            await row('NVDA').getByText('Moved down', { exact: true }).waitFor();
+            assert.match(await row('NVDA').innerText(), /#2\s+#3/);
             await row('LLY').getByText('Entered', { exact: true }).waitFor();
             await row('OLD').getByText('Left', { exact: true }).waitFor();
             assert.match(await row('OLD').innerText(), /#1/);
@@ -1140,7 +1207,7 @@ try {
             const changes = ctx.page.getByTestId('discovery-scan-changes');
             await changes.locator('summary').click();
             await changes.getByText('No previous comparable scan is available for this list.').waitFor();
-            assert.equal(await changes.getByRole('row').filter({ hasText: /Entered|Moved up|Left/ }).count(), 0);
+            assert.equal(await changes.getByRole('row').filter({ hasText: /Entered|Moved up|Moved down|Left/ }).count(), 0);
         } finally { await ctx.context.close(); }
     });
 

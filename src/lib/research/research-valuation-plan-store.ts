@@ -41,7 +41,9 @@ export const getStoredResearchValuationPlan = async (ticker: string, market?: Re
     (await findStoredResearchValuationPlan(ticker, market)) ?? createResearchValuationPlan(ticker);
 
 export const saveStoredResearchValuationPlan = async (input: unknown, market?: ResearchMarket): Promise<ResearchValuationPlan> => {
-    const plan = validateInput(() => parseResearchValuationPlan(input));
+    const plan = { ...validateInput(() => parseResearchValuationPlan(input)), assumptionsStatus: 'authored' as const };
+    // An explicit object can clear provenance. Keep this check on the conflicting row so old writes cannot race a provenance save.
+    const includesProvenance = typeof input === 'object' && input !== null && 'epsProvenance' in input && input.epsProvenance != null;
     const [row] = await sql`
         WITH target AS (SELECT COALESCE(${market ?? null}::text, (
             SELECT market_type FROM research_valuation_single_listings WHERE user_id = 'default' AND ticker = ${plan.ticker}
@@ -53,12 +55,16 @@ export const saveStoredResearchValuationPlan = async (input: unknown, market?: R
             SELECT 'default', market, ${plan.ticker}, ${JSON.stringify(plan)}::jsonb FROM target
             WHERE market IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pending)
             ON CONFLICT (user_id, ticker, market_type) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()
+            WHERE ${includesProvenance} OR COALESCE(
+                jsonb_strip_nulls(research_listing_valuation_plans.payload->'epsProvenance') IN ('{}'::jsonb, 'null'::jsonb),
+                TRUE
+            )
             RETURNING payload
         )
         SELECT market, (SELECT payload FROM pending) AS pending, (SELECT payload FROM saved) AS payload FROM target
     `;
     const saved = resolvedPlan(row);
-    if (!saved) throw new Error('Valuation plan was not saved.');
+    if (!saved) throw new ValuationConflictError('This plan has recorded EPS provenance. Reload the listing before saving.');
     return saved;
 };
 

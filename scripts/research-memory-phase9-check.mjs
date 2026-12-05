@@ -6,6 +6,7 @@ const draft = createResearchValuationPlan('msft', new Date('2026-08-29T00:00:00.
 const plan = parseResearchValuationPlan({
     ...draft,
     currentEps: 12,
+    epsProvenance: { basis: 'annual', period: 'FY 2025', currency: 'usd', source: 'Annual report, p. 42', capturedAt: '2026-08-01T00:00:00Z' },
     years: 5,
     annualDiscountRatePct: 10,
     scenarios: [
@@ -14,11 +15,38 @@ const plan = parseResearchValuationPlan({
         { ...draft.scenarios[2], epsCagrPct: 16, terminalPe: 30 },
     ],
 });
-const result = evaluateResearchValuationPlan(plan, 420);
+const result = evaluateResearchValuationPlan(plan, 420, 'USD');
+assert.equal(result.comparableMarketPrice, 420);
+assert.equal(plan.epsProvenance.currency, 'USD');
+assert.equal(plan.epsProvenance.capturedAt, '2026-08-01T00:00:00.000Z');
+assert.deepEqual(parseResearchValuationPlan(JSON.parse(JSON.stringify(plan))), plan);
 assert.equal(result.scenarioResults.length, 3);
 assert.ok(result.scenarioResults[0].presentValue < result.scenarioResults[1].presentValue);
 assert.ok(result.scenarioResults[1].presentValue < result.scenarioResults[2].presentValue);
 assert.ok(Number.isFinite(result.impliedEpsCagrPct));
+for (const [basis, period, epsCurrency, quoteCurrency, price] of [
+    [null, 'FY 2025', 'USD', 'USD', 420],
+    ['annual', null, 'USD', 'USD', 420],
+    ['annual', 'FY 2025', null, 'USD', 420],
+    ['forward', 'FY 2027', 'MYR', 'USD', 420],
+    ['trailing', 'TTM Sep 2026', 'GBp', 'GBP', 420],
+    ['normalized', '2023–2025 average', 'USD', null, 420],
+    ['annual', 'FY 2025', 'USD', 'USD', Infinity],
+]) {
+    const edited = { ...plan, epsProvenance: { ...plan.epsProvenance, basis, period, currency: epsCurrency } };
+    const incomparable = evaluateResearchValuationPlan(edited, price, quoteCurrency);
+    assert.equal(incomparable.comparableMarketPrice, null);
+    assert.equal(incomparable.impliedEpsCagrPct, null);
+    assert.ok(incomparable.scenarioResults.every(scenario => scenario.gapPct === null));
+    assert.equal(researchValuationSensitivity(incomparable, 'base').rows[1].values[1], result.scenarioResults[1].presentValue);
+}
+for (const basis of ['annual', 'trailing', 'forward', 'normalized']) {
+    const edited = { ...plan, epsProvenance: { ...plan.epsProvenance, basis, currency: 'GBp' } };
+    assert.equal(evaluateResearchValuationPlan(edited, 420, 'GBp').impliedEpsCagrPct, result.impliedEpsCagrPct);
+}
+for (const invalid of [{ capturedAt: '2026-02-30T00:00:00Z' }, { capturedAt: '2026-01-01' }, { source: 3 }, { period: 'x'.repeat(121) }, []]) {
+    assert.throws(() => parseResearchValuationPlan({ ...plan, epsProvenance: invalid }), /EPS/);
+}
 assert.equal(evaluateResearchValuationPlan({ ...plan, currentEps: null }, 420).scenarioResults.length, 0);
 assert.throws(() => parseResearchValuationPlan({ ...plan, annualDiscountRatePct: 60 }), /Discount rate/);
 

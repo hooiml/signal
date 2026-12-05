@@ -14,6 +14,7 @@ const output = '.tmp/v9-enhancements';
 const accessibilityOnly = process.argv.includes('--accessibility');
 const socialOnly = process.argv.includes('--social-only');
 const valuationScopeOnly = process.argv.includes('--valuation-scope-only');
+const valuationVisualOnly = process.argv.includes('--valuation-visual-only');
 await mkdir(output, { recursive: true });
 
 const cache = new Map();
@@ -240,6 +241,8 @@ const ownerRecord = {
 const valuationPlan = {
     ticker: 'AAPL',
     currentEps: 6.75,
+    epsProvenance: { source: 'Annual report', basis: 'annual', period: 'FY 2025', currency: 'USD', capturedAt: '2026-09-01T00:00:00.000Z' },
+    assumptionsStatus: 'authored',
     years: 5,
     annualDiscountRatePct: 10,
     scenarios: [
@@ -259,6 +262,7 @@ const report = { checks: [], failures: [], errors: [] };
 const browser = accessibilityOnly ? null : await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
 
 async function runCheck(name, fn) {
+    if (valuationVisualOnly && !name.startsWith('valuation reasoning V9') && !name.startsWith('guest valuation')) return;
     try {
         await fn();
         report.checks.push(name);
@@ -317,7 +321,7 @@ async function createPage(width, theme, owner = false, existingContext, options 
             generatedAt: '2026-09-12T00:00:00Z', universeSize: 1, scannedCount: 1, candidates: [discoveryRow],
             contenders: [], emergingCandidates: [], performance: [], historySnapshotCount: 0, warnings: [],
         } } });
-        if (url.pathname.startsWith('/api/research/symbol/')) return options.snapshotUnavailable
+        if (url.pathname.startsWith('/api/research/symbol/')) return (typeof options.snapshotUnavailable === 'function' ? options.snapshotUnavailable() : options.snapshotUnavailable)
             ? route.fulfill({ status: 503, json: { success: false, error: 'Fixture snapshot unavailable.' } })
             : route.fulfill({ json: { success: true, data: aaplSnapshot } });
         if (url.pathname.startsWith('/api/research/chart/')) {
@@ -338,17 +342,18 @@ try {
         const plans = new Map();
         const requests = [];
         let ambiguous = false;
+        const legacyPlan = { ...valuationPlan, epsProvenance: null };
         const planRoute = async (route, url) => {
             const request = route.request();
             const market = url.searchParams.get('market');
             const body = request.method() === 'POST' ? request.postDataJSON() : null;
             requests.push({ market, method: request.method(), body });
             assert.ok(['US', 'MY'].includes(market), `Market missing from ${request.url()}`);
-            if (ambiguous && !(body && body.assignLegacy === true)) return route.fulfill({ status: 409, json: { success: false, code: 'VALUATION_ASSIGNMENT_REQUIRED', error: 'Assignment required', data: valuationPlan } });
+            if (ambiguous && !(body && body.assignLegacy === true)) return route.fulfill({ status: 409, json: { success: false, code: 'VALUATION_ASSIGNMENT_REQUIRED', error: 'Assignment required', data: legacyPlan } });
             if (body?.assignLegacy === true) {
                 assert.deepEqual(body, { assignLegacy: true });
                 ambiguous = false;
-                plans.set(market, structuredClone(valuationPlan));
+                plans.set(market, structuredClone(legacyPlan));
             } else if (body) plans.set(market, body);
             return route.fulfill({ json: { success: true, data: plans.get(market) ?? valuationPlan } });
         };
@@ -364,13 +369,27 @@ try {
             for (const [market, value] of [['US', '11.11'], ['MY', '22.22']]) {
                 const panel = await open(market);
                 await panel.getByLabel('Current EPS').fill(value);
+                await panel.getByLabel('EPS source or reference').fill(`${market} report`);
+                await panel.getByLabel('EPS reporting basis').selectOption('trailing');
+                await panel.getByLabel('EPS period or forecast horizon').fill('Trailing twelve months');
+                await panel.getByLabel('EPS currency').fill(market === 'US' ? 'USD' : 'MYR');
                 await panel.getByRole('button', { name: 'Save assumptions' }).click();
                 await panel.getByText('Valuation assumptions saved.').waitFor();
+                const sent = requests.at(-1).body;
+                assert.equal(sent.epsProvenance.source, `${market} report`);
+                assert.equal(sent.epsProvenance.basis, 'trailing');
+                assert.equal(sent.epsProvenance.period, 'Trailing twelve months');
+                assert.equal(sent.epsProvenance.currency, market === 'US' ? 'USD' : 'MYR');
+                assert.ok(!Number.isNaN(Date.parse(sent.epsProvenance.capturedAt)), 'capture time is recorded');
             }
             for (const [market, value] of [['US', '11.11'], ['MY', '22.22']]) {
                 const panel = await open(market);
                 await panel.getByLabel('Current EPS').waitFor();
                 assert.equal(await panel.getByLabel('Current EPS').inputValue(), value);
+                assert.equal(await panel.getByLabel('EPS source or reference').inputValue(), `${market} report`);
+                assert.equal(await panel.getByLabel('EPS reporting basis').inputValue(), 'trailing');
+                assert.equal(await panel.getByLabel('EPS period or forecast horizon').inputValue(), 'Trailing twelve months');
+                assert.equal(await panel.getByLabel('EPS currency').inputValue(), market === 'US' ? 'USD' : 'MYR');
             }
             assert.deepEqual(requests.filter(item => item.method === 'POST').map(item => item.market), ['US', 'MY']);
         });
@@ -383,11 +402,14 @@ try {
             await panel.getByRole('button', { name: 'Assign to AAPL (US)' }).click();
             await panel.getByText('Valuation assumptions assigned.').waitFor();
             assert.equal(await panel.getByLabel('Current EPS').inputValue(), '6.75');
+            await panel.getByText('Source not recorded').first().waitFor();
             assert.deepEqual(requests.at(-1), { market: 'US', method: 'POST', body: { assignLegacy: true } });
         });
         await fixture.context.close();
         ambiguous = true;
-        const unavailable = await createPage(1280, 'light', true, undefined, { planRoute, snapshotUnavailable: true });
+        let snapshotUnavailable = true;
+        const unavailable = await createPage(1280, 'light', true, undefined, { planRoute, snapshotUnavailable: () => snapshotUnavailable });
+        await unavailable.page.clock.install({ time: new Date('2026-09-10T12:00:00Z') });
         await runCheck('owner can assign legacy plan when snapshot is unavailable', async () => {
             await unavailable.page.goto(`${base}/v9?view=research&ticker=AAPL&market=US&tab=valuation`, { waitUntil: 'domcontentloaded' });
             const panel = unavailable.page.getByTestId('valuation-reasoning-v9');
@@ -395,6 +417,30 @@ try {
             await panel.getByRole('button', { name: 'Assign to AAPL (US)' }).click();
             await panel.getByText('Valuation assumptions assigned.').waitFor();
             assert.deepEqual(requests.at(-1), { market: 'US', method: 'POST', body: { assignLegacy: true } });
+        });
+        await runCheck('retrying provider data preserves unsaved valuation provenance and assumptions', async () => {
+            const panel = unavailable.page.getByTestId('valuation-reasoning-v9');
+            await panel.getByLabel('Current EPS').fill('8.25');
+            await panel.getByLabel('EPS source or reference').fill('Draft filing');
+            await panel.getByLabel('EPS reporting basis').selectOption('annual');
+            await panel.getByLabel('EPS period or forecast horizon').fill('FY 2025');
+            await panel.getByLabel('EPS currency').fill('USD');
+            await panel.getByLabel('Base EPS CAGR percent').fill('13');
+            const captured = await panel.locator('p').filter({ hasText: 'EPS captured' }).innerText();
+            const planRequests = requests.length;
+            await unavailable.page.clock.fastForward('01:00:00');
+            snapshotUnavailable = false;
+            await unavailable.page.getByRole('button', { name: 'Retry provider data' }).click();
+            await panel.getByText('228.50 USD', { exact: true }).waitFor();
+            await panel.getByText(/Quote observed · 11 Sept 2026/).waitFor();
+            assert.equal(await panel.getByLabel('Current EPS').inputValue(), '8.25');
+            assert.equal(await panel.getByLabel('EPS source or reference').inputValue(), 'Draft filing');
+            assert.equal(await panel.getByLabel('EPS reporting basis').inputValue(), 'annual');
+            assert.equal(await panel.getByLabel('EPS period or forecast horizon').inputValue(), 'FY 2025');
+            assert.equal(await panel.getByLabel('EPS currency').inputValue(), 'USD');
+            assert.equal(await panel.getByLabel('Base EPS CAGR percent').inputValue(), '13');
+            assert.equal(await panel.locator('p').filter({ hasText: 'EPS captured' }).innerText(), captured);
+            assert.equal(requests.length, planRequests, 'provider retry does not read or write the valuation plan');
         });
         await unavailable.context.close();
         const guest = await createPage(1280, 'light', false);
@@ -691,6 +737,9 @@ try {
         const panel = guest.page.getByTestId('valuation-reasoning-v9');
         await panel.waitFor();
         await panel.getByLabel('Current EPS').fill('6.75');
+        await panel.getByLabel('EPS reporting basis').selectOption('annual');
+        await panel.getByLabel('EPS period or forecast horizon').fill('FY 2025');
+        await panel.getByLabel('EPS currency').fill('USD');
         await panel.getByText(/Scenario present-value range vs\. market price/).waitFor();
         await panel.getByText('Exploring · not saved').waitFor();
         await panel.getByRole('table', { name: 'Base valuation sensitivity' }).waitFor();

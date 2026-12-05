@@ -5,10 +5,22 @@ import {
     type ResearchMemoryValuationScenario,
 } from './research-memory-valuation.ts';
 import { normalizeResearchMemoryTicker } from './research-memory.ts';
+import { normalizeCurrencyCode } from './price-format.ts';
+
+export const epsReportingBases = ['annual', 'trailing', 'forward', 'normalized'] as const;
+export type EpsProvenance = {
+    readonly source: string | null;
+    readonly basis: typeof epsReportingBases[number] | null;
+    readonly period: string | null;
+    readonly currency: string | null;
+    readonly capturedAt: string | null;
+};
 
 export type ResearchValuationPlan = {
     readonly ticker: string;
     readonly currentEps: number | null;
+    readonly epsProvenance: EpsProvenance;
+    readonly assumptionsStatus: 'example' | 'authored';
     readonly years: number;
     readonly annualDiscountRatePct: number;
     readonly scenarios: readonly ResearchMemoryValuationScenario[];
@@ -27,6 +39,8 @@ export type ResearchValuationPlanResult = {
         readonly gapPct: number | null;
     })[];
     readonly impliedEpsCagrPct: number | null;
+    readonly comparableMarketPrice: number | null;
+    readonly comparisonIssue: string | null;
 };
 
 const growthLimits = { min: -50, max: 100 };
@@ -43,14 +57,39 @@ const nullablePositive = (value: unknown, label: string) => {
     return finiteRange(value, label, 0.000001, 1000000);
 };
 
-const timestamp = (value: unknown) => {
-    if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw new Error('Invalid valuation updatedAt.');
+const timestamp = (value: unknown, label: string) => {
+    if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw new Error(`Invalid valuation ${label}.`);
     return new Date(value).toISOString();
+};
+
+const optionalText = (value: unknown, label: string, limit: number): string | null => {
+    if (value == null) return null;
+    if (typeof value !== 'string' || value.trim().length > limit) throw new Error(`${label} must be text of at most ${limit} characters.`);
+    return value.trim() || null;
+};
+
+const parseEpsProvenance = (input: unknown): EpsProvenance => {
+    if (input != null && (typeof input !== 'object' || Array.isArray(input))) throw new Error('Invalid EPS provenance.');
+    const raw = (input ?? {}) as Record<string, unknown>;
+    const basis = epsReportingBases.find(value => value === raw.basis) ?? null;
+    if (raw.basis != null && !basis) throw new Error('Choose a valid EPS reporting basis.');
+    const code = optionalText(raw.currency, 'EPS currency', 3);
+    const currency = code && normalizeCurrencyCode(code);
+    if (code && !currency) throw new Error('Enter a three-letter EPS currency.');
+    let capturedAt = null;
+    if (raw.capturedAt != null) {
+        if (typeof raw.capturedAt !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(raw.capturedAt)) throw new Error('Invalid EPS capture time. Use a UTC timestamp.');
+        capturedAt = timestamp(raw.capturedAt, 'EPS capture time');
+        if (capturedAt.slice(0, 19) !== raw.capturedAt.slice(0, 19)) throw new Error('Invalid EPS capture time.');
+    }
+    return { source: optionalText(raw.source, 'EPS source', 500), period: optionalText(raw.period, 'EPS period', 120), basis, currency, capturedAt };
 };
 
 export const createResearchValuationPlan = (ticker: string, now = new Date()): ResearchValuationPlan => ({
     ticker: normalizeResearchMemoryTicker(ticker),
     currentEps: null,
+    epsProvenance: parseEpsProvenance(null),
+    assumptionsStatus: 'example',
     years: 5,
     annualDiscountRatePct: 10,
     scenarios: [
@@ -84,7 +123,10 @@ export const parseResearchValuationPlan = (input: unknown): ResearchValuationPla
             annualDiscountRatePct,
         };
     });
-    return { ticker, currentEps, years, annualDiscountRatePct, scenarios, updatedAt: timestamp(raw.updatedAt) };
+    const epsProvenance = parseEpsProvenance(raw.epsProvenance);
+    const assumptionsStatus = raw.assumptionsStatus === undefined ? 'authored' : raw.assumptionsStatus;
+    if (assumptionsStatus !== 'example' && assumptionsStatus !== 'authored') throw new Error('Invalid valuation assumptions status.');
+    return { ticker, currentEps, epsProvenance, assumptionsStatus, years, annualDiscountRatePct, scenarios, updatedAt: timestamp(raw.updatedAt, 'updatedAt') };
 };
 
 export const researchValuationSensitivity = (result: ResearchValuationPlanResult | null, caseId: string) => {
@@ -104,9 +146,20 @@ export const researchValuationSensitivity = (result: ResearchValuationPlanResult
     return { label: scenario.label, terminalPes, rows };
 };
 
-export const evaluateResearchValuationPlan = (planInput: ResearchValuationPlan, marketPrice: number | null): ResearchValuationPlanResult => {
+const marketComparisonIssue = (eps: EpsProvenance, price: number | null, quoteCurrency: string | null) => {
+    if (!eps.basis || !eps.period) return 'Enter the EPS reporting basis and period to compare with the market price.';
+    if (!eps.currency) return 'Enter the EPS currency to compare with the market price.';
+    if (!quoteCurrency || !normalizeCurrencyCode(quoteCurrency)) return 'Market comparison unavailable because the quote currency is unknown.';
+    if (eps.currency !== normalizeCurrencyCode(quoteCurrency)) return `Market comparison unavailable because EPS is in ${eps.currency} and the quote is in ${quoteCurrency}.`;
+    if (price === null || !Number.isFinite(price) || price <= 0) return 'Market comparison requires a positive market price.';
+    return null;
+};
+
+export const evaluateResearchValuationPlan = (planInput: ResearchValuationPlan, quotePrice: number | null, quoteCurrency: string | null = null): ResearchValuationPlanResult => {
     const plan = parseResearchValuationPlan(planInput);
-    if (plan.currentEps === null) return { plan, scenarioResults: [], impliedEpsCagrPct: null };
+    if (plan.currentEps === null) return { plan, scenarioResults: [], impliedEpsCagrPct: null, comparableMarketPrice: null, comparisonIssue: null };
+    const comparisonIssue = marketComparisonIssue(plan.epsProvenance, quotePrice, quoteCurrency);
+    const marketPrice = comparisonIssue === null ? quotePrice : null;
     const scenarioResults = plan.scenarios.map((scenario) => {
         const result = calculateResearchMemoryValuation(scenario);
         const gapPct = marketPrice && marketPrice > 0 ? calculateResearchMemoryValuationGap(marketPrice, result.presentValue).pctOfMarketPrice : null;
@@ -130,5 +183,5 @@ export const evaluateResearchValuationPlan = (planInput: ResearchValuationPlan, 
             annualDiscountRatePct: plan.annualDiscountRatePct,
         }).impliedEpsCagrPct
         : null;
-    return { plan, scenarioResults, impliedEpsCagrPct };
+    return { plan, scenarioResults, impliedEpsCagrPct, comparableMarketPrice: marketPrice, comparisonIssue };
 };

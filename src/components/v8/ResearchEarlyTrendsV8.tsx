@@ -76,6 +76,7 @@ export function ResearchEarlyTrendsV8({
 
     return <>
         <p className={styles.meta}>Trends that are starting, before the move is extended</p>
+        {isV9 && <p className={styles.meta}>Emerging first, then Confirmed. Within each stage, highest score first.</p>}
         <details className={styles.method}>
             <summary>How early trends are found</summary>
             <p>Same liquid US universe and risk rules as Trending. <b>Emerging</b>: price above its 200-day average, a positive six-month trend, at least 5% over three months, and between 2% below and 6% above its 50-day average. <b>Confirmed</b>: up to 12% above the 50-day average with at least 8% over three months. Moves above 35% in three months or more than 12% above the 50-day average are extended and left out. A research shortlist, not a buy recommendation or a forecast.</p>

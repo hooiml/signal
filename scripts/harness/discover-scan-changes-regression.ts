@@ -17,16 +17,20 @@ const changes = (comparison: DiscoveryResponse['scanComparison'], filters = defa
     discoveryRankChanges(comparison, 'candidates', current, filters, saved);
 const up = { symbol: 'UP', change: 'Moved up', previousRank: 3, currentRank: 1 };
 const entered = { symbol: 'NEW', change: 'Entered', previousRank: null, currentRank: 2 };
+const down = { symbol: 'HOLD', change: 'Moved down', previousRank: 2, currentRank: 3 };
 const left = { symbol: 'EXIT', change: 'Left', previousRank: 1, currentRank: null };
 
-assert.deepEqual(changes(baseline), [up, entered, left]);
-assert.deepEqual(changes({ ...baseline, partialCoverage: true }), [up, entered]);
-assert.deepEqual(changes({ ...baseline, currentScannedSymbols: [] }), [up, entered]);
-assert.deepEqual(changes({ ...baseline, previousScannedSymbols: [] }), [up, left]);
+assert.deepEqual(changes(baseline), [up, entered, down, left]);
+assert.deepEqual(changes({ ...baseline, partialCoverage: true }), [up, entered, down]);
+assert.deepEqual(changes({ ...baseline, currentScannedSymbols: [] }), [up, entered, down]);
+assert.deepEqual(changes({ ...baseline, previousScannedSymbols: [] }), [up, down, left]);
 assert.equal(changes(null), null);
 assert.equal(changes({ ...baseline, candidates: null }), null);
-assert.deepEqual(changes(baseline, { sector: 'Technology', lowRiskOnly: true, hideSaved: true }, new Set(['NEW'])), [up, left]);
+assert.deepEqual(changes(baseline, { sector: 'Technology', lowRiskOnly: true, hideSaved: true }, new Set(['NEW'])), [up, down, left]);
+assert.deepEqual(changes(baseline, { ...defaultDiscoveryFilterState, hideSaved: true }, new Set(['UP', 'NEW', 'EXIT'])), [down]);
 assert.deepEqual(changes(baseline, { ...defaultDiscoveryFilterState, sector: 'Energy' }), []);
 assert.deepEqual(discoveryRankChanges(baseline, 'earlyCandidates', [row('UP', 1)], defaultDiscoveryFilterState, new Set()), []);
+assert.deepEqual(discoveryRankChanges({ ...baseline, earlyCandidates: [row('HOLD', 2)] }, 'earlyCandidates',
+    [row('HOLD', 8)], defaultDiscoveryFilterState, new Set()), [{ ...down, currentRank: 8 }]);
 assert.deepEqual(discoveryRankChanges(baseline, 'candidates', [], defaultDiscoveryFilterState, new Set()),
     prior.map(({ symbol, rank }) => ({ symbol, change: 'Left', previousRank: rank, currentRank: null })));

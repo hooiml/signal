@@ -57,7 +57,7 @@ const factorRecord = (symbol, market, assumptions) => ({
 });
 const factorRecords = [
     factorRecord('MSFT', 'US', [['consumer-demand', 'benefits-when-rises'], ['interest-rates', 'harmed-when-rises']]),
-    factorRecord('MSFT', 'MY', [['consumer-demand', 'benefits-when-rises']]),
+    factorRecord('MSFT', 'MY', [['consumer-demand', 'benefits-when-rises'], ['interest-rates', 'mixed']]),
     factorRecord('DOWN', 'US', [['consumer-demand', 'harmed-when-rises'], ['interest-rates', 'benefits-when-rises']]),
     factorRecord('MIXED', 'US', [['consumer-demand', 'mixed']]),
     factorRecord('MISSING', 'US', [['consumer-demand', 'benefits-when-rises']]),
@@ -68,7 +68,7 @@ const factorHoldings = { ...holdings, holdings: [
     { ...holdingBase, symbol: 'MSFT', quantity: 10, averageCost: 100 },
     { ...holdingBase, accountLabel: 'Second account', symbol: 'MSFT', quantity: 5, averageCost: 100 },
     { ...holdingBase, market: 'MY', currency: 'MYR', symbol: 'MSFT', quantity: 20, averageCost: 2 },
-    ...['DOWN', 'MIXED', 'MISSING', 'WRONG', 'UNTAGGED'].map(symbol => ({ ...holdingBase, symbol, quantity: 2, averageCost: 50 })),
+    ...['DOWN', 'MIXED', 'MISSING', 'WRONG', 'UNTAGGED', 'UNMATCHED'].map(symbol => ({ ...holdingBase, symbol, quantity: 2, averageCost: 50 })),
 ] };
 const fixtureQuote = (symbol, market, currency, price) => ({ success: true, data: {
     symbol, market, providerSymbol: symbol, fetchedAt: '2026-11-01T00:00:00Z',
@@ -76,6 +76,10 @@ const fixtureQuote = (symbol, market, currency, price) => ({ success: true, data
 } });
 const factorQuotes = {
     'MY:MSFT': fixtureQuote('MSFT', 'MY', 'MYR', 5),
+    'US:MSFT': fixtureQuote('MSFT', 'US', 'USD', 200),
+    'US:DOWN': fixtureQuote('DOWN', 'US', 'USD', 1500),
+    'US:MIXED': fixtureQuote('MIXED', 'US', 'USD', 500),
+    'US:UNTAGGED': fixtureQuote('UNTAGGED', 'US', 'USD', 1500),
     'US:MISSING': fixtureQuote('MISSING', 'US', 'USD', null),
     'US:WRONG': fixtureQuote('WRONG', 'US', 'MYR', 120),
 };
@@ -169,40 +173,49 @@ try {
             const usd = stress.getByRole('region', { name: 'USD factor scenario' });
             const myr = stress.getByRole('region', { name: 'MYR factor scenario' });
             const field = (region, label) => region.locator('dt').filter({ hasText: new RegExp(`^${label}$`) }).locator('+ dd');
+            await field(usd, 'Priced holdings').filter({ hasText: /^\$10,000\.00$/ }).waitFor();
+            await usd.getByText('Holdings breakdown', { exact: true }).click();
+            await myr.getByText('Holdings breakdown', { exact: true }).click();
             await usd.getByText('US · MSFT', { exact: true }).waitFor();
             await myr.getByText('MY · MSFT', { exact: true }).waitFor();
             assert.equal(await usd.getByText('US · MSFT', { exact: true }).count(), 1, 'duplicate listing was not aggregated');
-            assert.match(await field(usd, 'Included value').innerText(), /1,800\.00/);
-            assert.match(await field(usd, 'Illustrated loss').innerText(), /180\.00/);
-            assert.match(await field(myr, 'Included value').innerText(), /100\.00/);
-            assert.match(await field(myr, 'Illustrated loss').innerText(), /10\.00/);
-            assert.match(await usd.innerText(), /US · MISSING/);
-            assert.match(await usd.innerText(), /US · WRONG/);
-            assert.match(await usd.innerText(), /US · UNTAGGED/);
+            assert.equal(await field(usd, 'Priced holdings').innerText(), '$10,000.00');
+            assert.equal(await field(usd, 'Included value').innerText(), '$3,000.00\n30% of priced holdings');
+            assert.equal(await field(usd, 'Illustrated loss').innerText(), '$300.00\n3% of priced holdings');
+            assert.match(await field(myr, 'Included value').innerText(), /100\.00\s+100% of priced holdings/);
+            assert.match(await field(myr, 'Illustrated loss').innerText(), /10\.00\s+10% of priced holdings/);
+            assert.match(await field(usd, 'Missing prices').innerText(), /US · MISSING[\s\S]*US · UNMATCHED · Unpriced[\s\S]*US · WRONG/);
+            assert.match(await field(usd, 'Unassessed holdings').innerText(), /US · UNMATCHED · Unpriced\s+US · UNTAGGED · \$3,000\.00/);
+            const exclusions = await field(usd, 'Excluded by direction').innerText();
+            assert.match(exclusions, /US · DOWN · \$3,000\.00\s+Harmed when factor rises/);
+            assert.match(exclusions, /US · MIXED · \$1,000\.00\s+Mixed/);
             const included = usd.locator('dt').filter({ hasText: /^Included listings$/ }).locator('+ dd');
             assert.doesNotMatch(await included.innerText(), /DOWN|MIXED|MISSING|WRONG/);
+            assert.match(await included.innerText(), /Benefits when factor rises · high materiality · evidence 2026-08-20/);
             await page.screenshot({ path: `.tmp/v9-portfolio-qa/factor-${width}.png`, fullPage: true });
             await decline.fill('25');
-            assert.match(await field(usd, 'Illustrated loss').innerText(), /450\.00/);
+            assert.match(await field(usd, 'Illustrated loss').innerText(), /750\.00\s+7\.5% of priced holdings/);
             assert.match(await field(myr, 'Illustrated loss').innerText(), /25\.00/);
             await factor.selectOption('interest-rates');
             await usd.getByText('US · DOWN', { exact: true }).waitFor();
-            assert.match(await field(usd, 'Illustrated loss').innerText(), /60\.00/);
-            assert.equal(await field(myr, 'Illustrated loss').innerText(), 'Unavailable');
+            assert.match(await field(usd, 'Illustrated loss').innerText(), /750\.00/);
+            assert.match(await field(myr, 'Illustrated loss').innerText(), /0\.00\s+0% of priced holdings/);
+            assert.equal(await field(myr, 'Included listings').innerText(), 'None');
+            assert.match(await field(myr, 'Excluded by direction').innerText(), /MY · MSFT/);
             assert.doesNotMatch(await included.innerText(), /MSFT|MIXED/);
             await decline.fill('0');
             assert.match(await field(usd, 'Illustrated loss').innerText(), /0\.00/);
             await decline.fill('100');
-            assert.match(await field(usd, 'Illustrated loss').innerText(), /240\.00/);
+            assert.match(await field(usd, 'Illustrated loss').innerText(), /3,000\.00\s+30% of priced holdings/);
             await decline.fill('101');
             await stress.getByText('Enter a decline from 0% to 100%.').waitFor();
             assert.equal(await decline.getAttribute('aria-invalid'), 'true');
             assert.equal(await field(usd, 'Illustrated loss').innerText(), 'Unavailable');
             await decline.fill('10');
             await factor.selectOption('consumer-demand');
-            assert.equal(await included.innerText(), 'US · MSFT');
-            assert.match(await field(usd, 'Illustrated loss').innerText(), /180\.00/);
-            assert.equal(await field(myr, 'Included listings').innerText(), 'MY · MSFT');
+            assert.match(await included.innerText(), /US · MSFT · \$3,000\.00/);
+            assert.match(await field(usd, 'Illustrated loss').innerText(), /300\.00/);
+            assert.match(await field(myr, 'Included listings').innerText(), /MY · MSFT/);
             assert.match(await field(myr, 'Illustrated loss').innerText(), /10\.00/);
             assert.equal(await page.evaluate(() => localStorage.getItem('signal-portfolio-holdings-v1')), JSON.stringify(factorHoldings));
             assert.deepEqual(await page.evaluate(() => window.__qaProtectedWrites), [], 'simulation wrote holdings or guest research');
@@ -317,16 +330,34 @@ try {
         });
         await context.close();
     }
-    const mismatch = await setup(true, 1280, 'MYR');
+    const mismatch = await setup(true, 1280, 'MYR', false, { records: [factorRecords[0]] });
     await check('mismatched quote currency remains unpriced', async () => {
         const quoteResponse = mismatch.page.waitForResponse(response => response.url().includes('/api/research/quotes') && response.status() === 200);
         await mismatch.page.goto(`${base}/v9?view=portfolio&tab=what-if`, { waitUntil: 'domcontentloaded' });
         await quoteResponse;
         await mismatch.page.getByTestId('v9-portfolio-stress').getByText('0 of 2 holdings priced').waitFor();
+        const usd = mismatch.page.getByRole('region', { name: 'USD factor scenario' });
+        await usd.getByText('Share unavailable').waitFor();
+        assert.equal(await usd.locator('dt').filter({ hasText: /^Illustrated loss$/ }).locator('+ dd').innerText(), 'Unavailable');
         assert.ok(!JSON.stringify(mismatch.requests).includes('UNMATCHED'));
         assert.deepEqual(mismatch.errors, []);
     });
     await mismatch.context.close();
+    const zero = await setup(true, 375, 'USD', false, { records: [factorRecords[0]], quotes: {
+        'US:MSFT': fixtureQuote('MSFT', 'US', 'USD', 0),
+    } });
+    await check('priced holdings worth zero have an amount and no percentage', async () => {
+        await zero.page.goto(`${base}/v9?view=portfolio&tab=what-if`, { waitUntil: 'domcontentloaded' });
+        const region = zero.page.getByRole('region', { name: 'USD factor scenario' });
+        await region.getByText('1 of 2 positions priced · cash excluded').waitFor();
+        await zero.page.getByLabel('Declared factor').selectOption('consumer-demand');
+        for (const label of ['Included value', 'Illustrated loss']) {
+            const amount = region.locator('dt').filter({ hasText: label }).locator('+ dd');
+            assert.equal(await amount.innerText(), '$0.00\nShare unavailable');
+        }
+        assert.deepEqual(zero.errors, []);
+    });
+    await zero.context.close();
     const unavailable = await setup(true, 1280, 'USD', true);
     await check('planning write failures are visible', async () => {
         await unavailable.page.goto(`${base}/v9?view=portfolio&tab=manage&planning=fx`, { waitUntil: 'domcontentloaded' });
