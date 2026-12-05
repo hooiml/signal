@@ -6,6 +6,7 @@ import { chartProvenanceFixture } from './harness/research-improvements-regressi
 import { emptyEarningsCalendarFixture, researchReadFixture, researchSnapshotFixture } from './harness/research-read-fixture.mjs';
 import { checkCitation } from './qa/v9-pr7-citation.mjs';
 import { checkPeers } from './qa/v9-pr7-peers.mjs';
+import { checkPins } from './qa/v9-pr54-pins.mjs';
 import { checkGuestPacket, checkInsights } from './qa/v9-pr7-insights.mjs';
 import { checkBackup, checkGuestPreview } from './qa/v9-pr7-continuity.mjs';
 
@@ -116,6 +117,7 @@ const checks = [
     ['citation-owner', true, checkCitation], ['citation-guest', false, checkCitation],
     ['peers', true, checkPeers], ['insights', true, checkInsights],
     ['chart-provenance', true, checkChartProvenance],
+    ['pins-owner', true, checkPins], ['pins-guest', false, checkPins],
     ['backup', true, checkBackup], ['owner-preview', false, checkGuestPreview], ['guest-export', false, checkGuestPacket],
 ];
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });

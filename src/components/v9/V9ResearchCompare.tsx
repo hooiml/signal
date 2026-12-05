@@ -3,14 +3,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { readResearchSnapshot } from '@/components/v8/read-research-snapshot';
+import { comparisonListingKey as providerListingKey } from '@/lib/research/comparison-pins';
 import { annualMarginChangeAt, balanceGapDetail, balanceSheetCushion, compactFinancialAmount, financialPercentage } from '@/lib/research/financial-display';
 import { companyResearchScope, verifiedResearchInstrument, type ResearchInstrument } from '@/lib/research/instrument-classification';
-import { normalizeResearchListingSymbol, researchListingKey } from '@/lib/research/listing-identity';
+import { researchListingKey } from '@/lib/research/listing-identity';
 import { annualReportingDates, financialPeriodLabel, formatResearchTimestamp, researchMetricPeriodLabel } from '@/lib/research/metric-provenance';
 import { researchPriceCurrency } from '@/lib/research/price-format';
-import { toYahooSymbol } from '@/lib/research/yahoo-research';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
+import { V9ComparisonPins } from './V9ComparisonPins';
 import styles from './v9-research-compare.module.css';
 
 type Listing = Pick<ResearchRecord, 'symbol' | 'market'>;
@@ -25,8 +26,6 @@ type SelectionParam = 'compareFirst' | 'comparePeer';
 type MetricScope = 'quote' | 'company';
 
 const listingKey = ({ market, symbol }: Listing) => researchListingKey(market, symbol);
-const providerListingKey = ({ market, symbol }: Listing) =>
-    researchListingKey(market, toYahooSymbol(normalizeResearchListingSymbol(symbol), market));
 
 function changeSelection(param: SelectionParam, value: string) {
     const url = new URL(window.location.href);
@@ -213,6 +212,7 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
         </div>
         {!secondListing && <p className={styles.meta}>Choose a second stock from your saved stocks or the suggested listings.</p>}
         {records && !savedNames.has(subjectIdentity) && <p className={styles.meta}><Link href={overviewHref}>Save {subject.symbol} from Overview</Link></p>}
+        <V9ComparisonPins pair={secondListing ? [firstListing, secondListing] : undefined} />
         {secondListing && <div className={styles.tableScroll} role="region" aria-label="Stock comparison table" tabIndex={0}>
             <table aria-label="Stock comparison">
                 <thead><tr><th scope="col">Metric</th><th scope="col">{firstListing.symbol} ({firstListing.market})</th><th scope="col">{secondListing.symbol} ({secondListing.market})</th></tr></thead>
