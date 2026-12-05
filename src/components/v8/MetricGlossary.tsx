@@ -9,16 +9,17 @@ import styles from './metric-glossary.module.css';
 type Props = {
     metric?: LearnMetric;
     term?: GlossaryTermId;
+    researchReading?: { market: string; ticker: string; reading: string; reported?: string; observed?: string };
     children?: ReactNode;
     /** Preserve an existing metric selection button, without nesting another control. */
     buttonProps?: ButtonHTMLAttributes<HTMLButtonElement> & { 'data-indicator'?: string; 'data-overflow'?: boolean; 'data-available'?: boolean | string };
     onInspect?: (trigger: HTMLButtonElement) => void;
 };
 
-export function MetricGlossary({ metric, term, children, buttonProps, onInspect }: Props) {
+export function MetricGlossary({ metric, term, children, buttonProps, onInspect, researchReading }: Props) {
     const entry = findGlossaryTerm(metric ?? term);
     if (!entry) return buttonProps ? <button type="button" {...buttonProps} onClick={onInspect ? event => onInspect(event.currentTarget) : buttonProps.onClick}>{children}</button> : <>{children}</>;
-    return <GlossaryPopover metric={metric} entry={entry} buttonProps={buttonProps} onInspect={onInspect}>{children}</GlossaryPopover>;
+    return <GlossaryPopover metric={metric} entry={entry} buttonProps={buttonProps} onInspect={onInspect} researchReading={researchReading}>{children}</GlossaryPopover>;
 }
 
 function GlossaryPopover({
@@ -27,10 +28,11 @@ function GlossaryPopover({
     children,
     buttonProps,
     onInspect,
+    researchReading,
 }: Omit<Props, 'term'> & { entry: GlossaryTerm }) {
     const v9 = useContext(V9Navigation);
     const learnParams: Record<string, string> = metric ? { concept: metric } : { term: entry.id };
-    const learnHref = v9?.('learn', learnParams)
+    const learnHref = v9?.('learn', { ...learnParams, ...researchReading })
         ?? (metric ? metricLessonHref(metric) : `/v9?view=learn&term=${entry.id}`);
     const id = useId();
     const trigger = useRef<HTMLButtonElement>(null);

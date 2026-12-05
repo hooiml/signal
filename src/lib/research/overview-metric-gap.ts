@@ -9,6 +9,7 @@ type MetricGap = {
     readonly status: 'unavailable' | 'not-applicable';
     readonly reason: string;
     readonly context: string;
+    readonly reportingPeriod: string | null;
 };
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
@@ -27,13 +28,13 @@ export function overviewMetricGap(snapshot: ResearchSnapshot, metric: OverviewMe
     const observation = formatResearchTimestamp(quote.observedAt);
     const quoteContext = observation === 'Unavailable' ? '' : `Quote observed ${observation}`;
     const unavailable = (reason: string, date = fiscalPeriod, extra = ''): MetricGap => ({
-        status: 'unavailable', reason,
+        status: 'unavailable', reason, reportingPeriod: date,
         context: [date ? `Fiscal year ended ${date}` : '', extra, ratio ? quoteContext : ''].filter(Boolean).join(' · '),
     });
 
     const type = (quote.instrumentType || quote.classification?.instrumentType)?.toUpperCase();
     if (type && (funds.has(type) || otherInstruments.has(type))) {
-        return { status: 'not-applicable', reason: `Company financials do not apply to this ${funds.has(type) ? 'fund' : 'instrument'}.`, context: quoteContext };
+        return { status: 'not-applicable', reason: `Company financials do not apply to this ${funds.has(type) ? 'fund' : 'instrument'}.`, context: quoteContext, reportingPeriod: null };
     }
 
     if (ratio) {
