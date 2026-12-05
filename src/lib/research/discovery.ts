@@ -1,4 +1,5 @@
 import type { DiscoveryCandidate, DiscoveryCatalyst, DiscoveryContender, DiscoveryResponse, DiscoveryResult, DiscoveryTechnicalRiskKey, QualityDiscoveryResult } from '../types/research-discovery';
+import { DISCOVERY_EARNINGS_UNAVAILABLE_WARNING } from '../types/research-discovery';
 import { scoreDiscoveryQuality } from './discovery-quality';
 import { discoveryScoreBreakdown, scoreDiscoveryCandidate } from './discovery-score';
 import { calculateCohortPerformance, calculateHistorySignals, DISCOVERY_RANKING_VERSION, selectDiscoveryRankHistory, selectDiscoveryScanComparison, snapshotForPeriod, type DiscoveryScanMetadata } from './discovery-history';
@@ -185,7 +186,7 @@ const enrichCandidate = async (candidate: DiscoveryResult, scanned: readonly Dis
     }
 };
 
-export const getTrendDiscovery = async (): Promise<DiscoveryResponse> => {
+export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) => void): Promise<DiscoveryResponse> => {
     const results: (ScanObservation | null)[] = [];
     for (let index = 0; index < discoveryUniverse.length; index += 6) {
         results.push(...await scanBatch(discoveryUniverse.slice(index, index + 6)));
@@ -213,47 +214,24 @@ export const getTrendDiscovery = async (): Promise<DiscoveryResponse> => {
     const leaderSymbols = new Set(shortlist.map((candidate) => candidate.symbol));
     const ranked = rankDiscoveryTiers(enriched.filter((candidate) => leaderSymbols.has(candidate.symbol)));
     const generatedAt = new Date().toISOString();
-    let historyWarning: string | null = null;
-    let history = await listDiscoverySnapshots().catch((error): readonly [] => {
+    const historyWarning = 'Discovery history storage is unavailable; current rankings are still live.';
+    let historyUnavailable = false;
+    const history = await listDiscoverySnapshots().catch((error): readonly [] => {
         if (!(error instanceof Error)) throw error;
-        historyWarning = 'Discovery history storage is unavailable; current rankings are still live.';
+        historyUnavailable = true;
         return [];
     });
-    const catalystSymbols = [...new Set([...ranked.leaders, ...ranked.contenders, ...earlyShortlist].map((candidate) => candidate.symbol))];
-    const ownershipResults = new Map<string, QualityDiscoveryResult['ownership']>();
-    let ownershipUnavailableCount = 0;
-    const ownershipCandidates = catalystSymbols.slice(0, 28);
-    const ownershipBatch = await Promise.all(ownershipCandidates.map(async (symbol) => {
-            try {
-                return { symbol, ownership: await fetchInstitutionalOwnership(symbol) };
-            } catch (error) {
-                if (!(error instanceof Error)) throw error;
-                return { symbol, ownership: null };
-            }
-    }));
-    for (const result of ownershipBatch) {
-        ownershipResults.set(result.symbol, result.ownership);
-        if (result.ownership === null) ownershipUnavailableCount += 1;
-    }
-    let catalysts: ReadonlyMap<string, DiscoveryCatalyst> = new Map<string, DiscoveryCatalyst>();
-    let catalystWarning: string | null = null;
-    try {
-        catalysts = new Map(await fetchUpcomingCatalysts(catalystSymbols));
-    } catch (error) {
-        if (!(error instanceof Error)) throw error;
-        catalystWarning = 'Upcoming earnings coverage is temporarily unavailable.';
-    }
     const candidates: QualityDiscoveryResult[] = ranked.leaders.map((candidate, index) => ({
         ...candidate,
         ...calculateHistorySignals(candidate.symbol, candidate.discoveryScore, index + 1, generatedAt, discoveryScanScope, history),
-        catalyst: catalysts.get(candidate.symbol) ?? null,
-        ownership: ownershipResults.get(candidate.symbol) ?? null,
+        catalyst: null,
+        ownership: null,
     }));
     const contenders: DiscoveryContender[] = ranked.contenders.map((candidate, index) => ({
         ...candidate,
         ...calculateHistorySignals(candidate.symbol, candidate.discoveryScore, candidates.length + index + 1, generatedAt, discoveryScanScope, history),
-        catalyst: catalysts.get(candidate.symbol) ?? null,
-        ownership: ownershipResults.get(candidate.symbol) ?? null,
+        catalyst: null,
+        ownership: null,
         contenderReason: describeContender(candidate),
     }));
     const emergingCandidates: QualityDiscoveryResult[] = enriched
@@ -265,8 +243,8 @@ export const getTrendDiscovery = async (): Promise<DiscoveryResponse> => {
         .map((candidate, index) => ({
             ...candidate,
             ...calculateHistorySignals(candidate.symbol, candidate.discoveryScore, index + 1, generatedAt, discoveryScanScope, history, 'earlyCandidates'),
-            catalyst: catalysts.get(candidate.symbol) ?? null,
-            ownership: ownershipResults.get(candidate.symbol) ?? null,
+            catalyst: null,
+            ownership: null,
         }));
     const currentPrices = new Map(scanned.map((candidate) => [candidate.symbol, candidate.price]));
     const performance = [
@@ -286,14 +264,11 @@ export const getTrendDiscovery = async (): Promise<DiscoveryResponse> => {
     };
     const scanComparison = selectDiscoveryScanComparison(generatedAt, scan, history);
     const rankHistory = selectDiscoveryRankHistory(generatedAt, scan, history);
-    try {
-        await saveDiscoverySnapshot(generatedAt, [...candidates, ...contenders], emergingCandidates, scannedSymbols, scan);
-    } catch (error) {
-        if (!(error instanceof Error)) throw error;
-        historyWarning = 'Discovery history storage is unavailable; current rankings are still live.';
-        history = [];
-    }
-    return {
+    const rankingWarnings = [
+        scanned.length < discoveryUniverse.length ? `${discoveryUniverse.length - scanned.length} symbols were unavailable and excluded.` : null,
+        unconfirmedCount > 0 ? `${unconfirmedCount} shortlisted symbols could not be confirmed with SEC fundamentals.` : null,
+    ].filter((warning): warning is string => warning !== null);
+    const rankedResponse: DiscoveryResponse = {
         generatedAt,
         rankingVersion: discoveryScanScope.rankingVersion,
         universeSize: discoveryUniverse.length,
@@ -306,12 +281,57 @@ export const getTrendDiscovery = async (): Promise<DiscoveryResponse> => {
         historySnapshotCount: history.length,
         scanComparison,
         rankHistory,
-        warnings: [
-            scanned.length < discoveryUniverse.length ? `${discoveryUniverse.length - scanned.length} symbols were unavailable and excluded.` : null,
-            unconfirmedCount > 0 ? `${unconfirmedCount} shortlisted symbols could not be confirmed with SEC fundamentals.` : null,
-            historyWarning,
-            catalystWarning,
-            ownershipUnavailableCount > 0 ? `${ownershipUnavailableCount} candidates have no current institutional-ownership coverage.` : null,
-        ].filter((warning): warning is string => warning !== null),
+        warnings: historyUnavailable ? [...rankingWarnings, historyWarning] : rankingWarnings,
+    };
+    onRanked?.(rankedResponse);
+
+    const catalystSymbols = [...new Set([...ranked.leaders, ...ranked.contenders, ...earlyShortlist].map((candidate) => candidate.symbol))];
+    const ownershipCandidates = catalystSymbols.slice(0, 28);
+    const ownershipBatch = await Promise.all(ownershipCandidates.map(async (symbol) => {
+        try {
+            return { symbol, ownership: await fetchInstitutionalOwnership(symbol) };
+        } catch (error) {
+            if (!(error instanceof Error)) throw error;
+            return { symbol, ownership: null };
+        }
+    }));
+    const ownershipResults = new Map(ownershipBatch.map(({ symbol, ownership }) => [symbol, ownership]));
+    const ownershipUnavailableCount = ownershipBatch.filter(({ ownership }) => ownership === null).length;
+    let catalysts: ReadonlyMap<string, DiscoveryCatalyst> = new Map();
+    let catalystWarning: string | null = null;
+    try {
+        catalysts = new Map(await fetchUpcomingCatalysts(catalystSymbols));
+    } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        catalystWarning = DISCOVERY_EARNINGS_UNAVAILABLE_WARNING;
+    }
+    const withEnrichment = <T extends QualityDiscoveryResult>(candidate: T): T => ({
+        ...candidate,
+        catalyst: catalysts.get(candidate.symbol) ?? null,
+        ownership: ownershipResults.get(candidate.symbol) ?? null,
+    });
+    const completedCandidates = candidates.map(withEnrichment);
+    const completedContenders = contenders.map(withEnrichment);
+    const completedEarly = emergingCandidates.map(withEnrichment);
+    let historySnapshotCount = history.length;
+    try {
+        await saveDiscoverySnapshot(generatedAt, [...completedCandidates, ...completedContenders], completedEarly, scannedSymbols, scan);
+    } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        historyUnavailable = true;
+        historySnapshotCount = 0;
+    }
+    const enrichmentWarnings = [
+        historyUnavailable ? historyWarning : null,
+        catalystWarning,
+        ownershipUnavailableCount > 0 ? `${ownershipUnavailableCount} candidates have no current institutional-ownership coverage.` : null,
+    ].filter((warning): warning is string => warning !== null);
+    return {
+        ...rankedResponse,
+        candidates: completedCandidates,
+        contenders: completedContenders,
+        emergingCandidates: completedEarly,
+        historySnapshotCount,
+        warnings: [...rankingWarnings, ...enrichmentWarnings],
     };
 };

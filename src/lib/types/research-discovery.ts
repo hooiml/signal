@@ -181,3 +181,10 @@ export type DiscoveryResponse = {
     readonly rankHistory?: readonly DiscoveryRankHistoryScan[];
     readonly warnings: readonly string[];
 };
+
+export const DISCOVERY_NDJSON_TYPE = 'application/x-ndjson';
+export const DISCOVERY_EARNINGS_UNAVAILABLE_WARNING = 'Upcoming earnings coverage is temporarily unavailable.';
+
+export type DiscoveryStreamEvent =
+    | { readonly phase: 'ranked' | 'complete'; readonly data: DiscoveryResponse }
+    | { readonly phase: 'error'; readonly error: string };

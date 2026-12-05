@@ -7,16 +7,15 @@ import { ScoreContributions, TechnicalRiskEvidence, ValuationEvidence, valuation
 import type { DiscoveryRankedList, DiscoveryRankHistoryEntry, DiscoveryResponse, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { DiscoveryRankHistory } from './DiscoveryRankHistory';
 import { QualityCoverage } from './DiscoveryQualityCoverage';
-import { discoveryTrendText, earningsTimingText } from './discovery-evidence-text';
+import { discoveryEarningsUnavailable, discoveryTrendText, earningsTimingText } from './discovery-evidence-text';
 import styles from './discovery-comparison.module.css';
 
 type Candidate = QualityDiscoveryResult & { rank: number };
 type Option = Candidate & { history: readonly DiscoveryRankHistoryEntry[] };
 type SaveCandidate = (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }>;
+type ComparisonSnapshot = { generatedAt: string; options: readonly Option[]; earningsUnavailable: boolean };
 
-function CompareDialog({ options, generatedAt, list, savedSymbols, onSave, onClose }: {
-    options: readonly Option[];
-    generatedAt: string;
+function CompareDialog({ options, generatedAt, earningsUnavailable, list, savedSymbols, onSave, onClose }: ComparisonSnapshot & {
     list: DiscoveryRankedList;
     savedSymbols: ReadonlySet<string>;
     onSave?: SaveCandidate;
@@ -96,7 +95,7 @@ function CompareDialog({ options, generatedAt, list, savedSymbols, onSave, onClo
                 {evidence(<>Valuation screen<small>{valuationScreenScope}</small></>, row => <ValuationEvidence valuation={row.valuation} />)}
                 {evidence('Catalyst', ({ catalyst }) => catalyst
                     ? <>Earnings · {catalyst.date}<small>{earningsTimingText(catalyst.timing)} · Unconfirmed · {catalyst.source}</small></>
-                    : 'No upcoming earnings date supplied.')}
+                    : earningsUnavailable ? 'Earnings coverage unavailable' : 'No upcoming earnings date supplied.')}
                 {onSave && evidence('Watchlist', row => <button type="button" className={styles.save}
                     disabled={savedSymbols.has(row.symbol) || saving !== null} onClick={() => void save(row)}>
                     {savedSymbols.has(row.symbol) ? `${row.symbol} saved` : saving === row.symbol ? 'Saving…' : `Save ${row.symbol}`}
@@ -117,11 +116,12 @@ export function DiscoveryCandidateComparison({ rows, data, list, filters, savedS
     savedSymbols: ReadonlySet<string>;
     onSave?: SaveCandidate;
 }) {
-    const [snapshot, setSnapshot] = useState<{ generatedAt: string; options: readonly Option[] } | null>(null);
+    const [snapshot, setSnapshot] = useState<ComparisonSnapshot | null>(null);
     function open() {
         if (rows.length < 2) return;
         setSnapshot({
             generatedAt: data.generatedAt,
+            earningsUnavailable: discoveryEarningsUnavailable(data),
             options: rows.map(row => ({ ...row,
                 history: discoveryCandidateRankHistory(data.rankHistory, list, row.symbol, filters, savedSymbols),
             })),

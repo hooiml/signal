@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { NextResponse } from 'next/server.js';
 import ts from 'typescript';
 
 let now = '2026-11-29T08:00:00.000Z';
@@ -8,6 +9,10 @@ let gap = false;
 let shortHistory = false;
 let riskGaps = false;
 let qualityFixtures;
+let quoteReads = 0;
+let snapshotWrites = 0;
+let ownershipFixture = async () => null;
+let catalystFixture = async () => [];
 class ScanDate extends Date {
     constructor(...args) { super(...(args.length ? args : [now])); }
 }
@@ -19,6 +24,7 @@ const sql = async (parts, ...values) => {
     if (query.startsWith('SELECT generated_at, candidates FROM discovery_snapshots ')) return structuredClone([...stored.values()]);
     if (query.startsWith('INSERT INTO discovery_snapshots ')) {
         const [hour, generated_at, candidates] = values;
+        snapshotWrites += 1;
         stored.set(hour, { generated_at, candidates: JSON.parse(candidates) });
         return [];
     }
@@ -31,6 +37,7 @@ const balanceDate = '2026-09-30';
 const instant = (val, end = balanceDate) => ({ val, end, fp: 'Q3', filed: '2026-11-01', form: '10-Q', accn: '0000000001-26-000010' });
 const quote = async (symbol, market) => {
     assert.equal(market, 'US');
+    quoteReads += 1;
     if (qualityFixtures && !qualityFixtures.has(symbol)) throw new Error('Outside the fixture scan');
     const availableCloses = shortHistory && symbol === 'AAPL'
         ? Array.from({ length: 126 }, (_, index) => 60 + index)
@@ -63,13 +70,35 @@ const fundamentals = async (symbol) => {
     };
 };
 
+let cacheValue;
+let cacheStale = false;
+let cacheReads = 0;
+const revalidations = [];
+const unstableCache = (load, keyParts, options) => {
+    assert.deepEqual(keyParts, ['quality-trend-discovery-ranked-history', '3']);
+    assert.deepEqual(options, { revalidate: 3600 });
+    const cacheResult = async () => {
+        const result = await load();
+        cacheValue = structuredClone(result);
+        cacheStale = false;
+        return result;
+    };
+    return async () => {
+        cacheReads += 1;
+        if (!cacheValue) return cacheResult();
+        const previous = structuredClone(cacheValue);
+        if (cacheStale) revalidations.push(cacheResult().catch(() => previous));
+        return previous;
+    };
+};
 const stubs = {
     '@/lib/db': { sql },
     './yahoo-research': { fetchYahooResearch: quote },
     './sec-edgar': { fetchSecFundamentals: fundamentals },
     'next/cache': { unstable_cache: fn => fn },
-    './catalysts': { fetchUpcomingCatalysts: async () => [] },
-    './institutional-ownership': { fetchInstitutionalOwnership: async () => null },
+    'next/server': { NextResponse },
+    './catalysts': { fetchUpcomingCatalysts: (...args) => catalystFixture(...args) },
+    './institutional-ownership': { fetchInstitutionalOwnership: (...args) => ownershipFixture(...args) },
 };
 const modules = new Map();
 function load(file) {
@@ -78,6 +107,7 @@ function load(file) {
     const compiled = { exports: {} };
     modules.set(absolute, compiled);
     const resolve = (id) => {
+        if (id === 'next/cache' && absolute === path.resolve('src/app/api/research/discovery/route.ts')) return { unstable_cache: unstableCache };
         if (Object.hasOwn(stubs, id)) return stubs[id];
         if (id.startsWith('@/')) return load(`${path.resolve('src', id.slice(2))}.ts`);
         assert.ok(id.startsWith('.'), `Unexpected Discover fixture dependency: ${id}`);
@@ -277,3 +307,146 @@ assert.throws(() => parse({ ...coverageScan, candidates: [{ ...current, qualityC
 assert.equal(parse({ ...coverageScan, candidates: [{ ...current, qualityCoverage: undefined }] }).candidates[0].qualityCoverage,
     undefined, 'older responses remain readable without fabricating coverage');
 console.log('Discover quality and scan history roundtrip passed through the service and isolated SQL boundary.');
+
+const { GET } = load('src/app/api/research/discovery/route.ts');
+const { DISCOVERY_NDJSON_TYPE } = load('src/lib/types/research-discovery.ts');
+const deferred = () => {
+    let resolve, reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+};
+const request = (accept = '*/*', signal) => GET(new Request('http://localhost/api/research/discovery', { headers: { Accept: accept }, signal }));
+const stream = async (signal) => {
+    const response = await request(DISCOVERY_NDJSON_TYPE, signal);
+    assert.equal(response.headers.get('content-type'), `${DISCOVERY_NDJSON_TYPE}; charset=utf-8`);
+    assert.equal(response.headers.get('vary'), 'Accept');
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    return response.body.getReader();
+};
+const nextEvent = async (reader) => {
+    const { value, done } = await reader.read();
+    if (done) return null;
+    const line = new TextDecoder().decode(value);
+    assert.ok(line.endsWith('\n'));
+    return JSON.parse(line);
+};
+const allRows = (scan) => [...scan.candidates, ...scan.contenders, ...scan.emergingCandidates];
+const withoutEnrichment = (scan) => ({
+    ...scan,
+    warnings: [],
+    candidates: scan.candidates.map((row) => ({ ...row, ownership: null, catalyst: null })),
+    contenders: scan.contenders.map((row) => ({ ...row, ownership: null, catalyst: null })),
+    emergingCandidates: scan.emergingCandidates.map((row) => ({ ...row, ownership: null, catalyst: null })),
+});
+
+qualityFixtures = undefined;
+now = '2027-01-02T10:00:00.000Z';
+const ownershipGate = deferred();
+const ownership = {
+    activity: 'mixed', institutionalOwnershipPercent: 20, increasedShares: null, decreasedShares: null, reportPeriod: null,
+    buyers: [], source: 'Nasdaq institutional holdings', sourceUrl: 'https://www.nasdaq.com/market-activity/stocks/aapl/institutional-holdings',
+};
+const catalyst = { type: 'earnings', date: '2027-01-10', timing: 'pre-market', fiscalQuarterEnding: null, epsForecast: null, source: 'Nasdaq earnings calendar' };
+ownershipFixture = async (symbol) => {
+    await ownershipGate.promise;
+    if (symbol === 'MSFT') throw new Error('Fixture ownership outage');
+    return ownership;
+};
+let catalystReads = 0;
+catalystFixture = async () => {
+    catalystReads += 1;
+    return [['AAPL', catalyst]];
+};
+
+const priorWrites = snapshotWrites;
+const priorQuotes = quoteReads;
+const aborted = new AbortController();
+const [reader, canceledReader, abortedReader] = await Promise.all([stream(), stream(), stream(aborted.signal)]);
+const legacy = request();
+const ranked = await nextEvent(reader);
+assert.equal(ranked.phase, 'ranked');
+assert.equal(ranked.data.generatedAt, now);
+for (const list of [ranked.data.candidates, ranked.data.contenders, ranked.data.emergingCandidates]) assert.ok(list.length > 0);
+assert.ok(allRows(ranked.data).every(({ ownership, catalyst }) => ownership === null && catalyst === null));
+assert.equal(catalystReads, 0);
+assert.equal(snapshotWrites, priorWrites, 'ranked phase never writes an interim history snapshot');
+assert.equal(cacheValue, undefined, 'ranked phase never enters the completed cache');
+assert.equal(cacheReads, 1, 'mixed Accept requests share a pending cache lookup');
+assert.deepEqual(await nextEvent(canceledReader), ranked);
+assert.deepEqual(await nextEvent(abortedReader), ranked);
+await canceledReader.cancel();
+aborted.abort();
+assert.equal(await nextEvent(abortedReader), null);
+const lateReader = await stream();
+assert.deepEqual(await nextEvent(lateReader), ranked, 'a joining stream receives the ranks of the same in-flight scan');
+ownershipGate.resolve();
+
+const complete = await nextEvent(reader);
+assert.equal(complete.phase, 'complete');
+assert.deepEqual(withoutEnrichment(complete.data), withoutEnrichment(ranked.data), 'lead, contender and Early rows preserve all ranking, history and identity fields');
+assert.deepEqual(candidate(complete.data, 'AAPL').ownership, ownership);
+assert.deepEqual(candidate(complete.data, 'AAPL').catalyst, catalyst);
+assert.equal(candidate(complete.data, 'MSFT').ownership, null);
+assert.ok(complete.data.warnings.includes('1 candidates have no current institutional-ownership coverage.'));
+assert.deepEqual(await nextEvent(lateReader), complete);
+assert.equal(await nextEvent(reader), null);
+assert.equal(await nextEvent(lateReader), null);
+const json = await legacy;
+assert.match(json.headers.get('content-type'), /application\/json/);
+assert.deepEqual(await json.json(), { success: true, data: complete.data });
+assert.equal(snapshotWrites, priorWrites + 1);
+assert.equal(quoteReads, priorQuotes + ranked.data.universeSize);
+assert.equal(catalystReads, 1);
+assert.equal(stored.get(now).generated_at, ranked.data.generatedAt);
+const warmReader = await stream();
+assert.deepEqual(await nextEvent(warmReader), complete, 'a completed cache hit emits no pending phase');
+assert.equal(await nextEvent(warmReader), null);
+assert.deepEqual(await (await request(`${DISCOVERY_NDJSON_TYPE};q=0`)).json(), { success: true, data: complete.data });
+assert.equal(snapshotWrites, priorWrites + 1);
+
+now = '2027-01-02T11:00:00.000Z';
+cacheStale = true;
+const staleGate = deferred();
+ownershipFixture = async () => staleGate.promise;
+catalystFixture = async () => { throw new Error('Fixture calendar outage'); };
+for (let index = 0; index < 2; index++) {
+    const staleReader = await stream();
+    assert.deepEqual(await nextEvent(staleReader), complete, 'serve only the stale completed scan during background refresh');
+    assert.equal(await nextEvent(staleReader), null);
+}
+assert.equal(snapshotWrites, priorWrites + 1);
+staleGate.resolve(ownership);
+await Promise.all(revalidations);
+const refreshed = await nextEvent(await stream());
+assert.equal(refreshed.phase, 'complete');
+assert.equal(refreshed.data.generatedAt, now);
+assert.ok(refreshed.data.warnings.includes('Upcoming earnings coverage is temporarily unavailable.'));
+assert.ok(allRows(refreshed.data).every(({ catalyst }) => catalyst === null));
+assert.equal(snapshotWrites, priorWrites + 2, 'overlapping stale callbacks coalesce the refresh scan and its history write');
+
+now = '2027-01-02T12:00:00.000Z';
+cacheValue = undefined;
+const failedGate = deferred();
+ownershipFixture = async () => failedGate.promise;
+const [failingReader, failingLegacyReader] = await Promise.all([stream(), stream()]);
+const failingLegacy = request();
+assert.equal((await nextEvent(failingReader)).phase, 'ranked');
+assert.equal((await nextEvent(failingLegacyReader)).phase, 'ranked');
+failedGate.reject('Fixture unexpected failure');
+const terminalError = { phase: 'error', error: 'Trend discovery is temporarily unavailable.' };
+assert.deepEqual(await nextEvent(failingReader), terminalError);
+assert.deepEqual(await nextEvent(failingLegacyReader), terminalError);
+assert.equal(await nextEvent(failingReader), null);
+assert.equal(await nextEvent(failingLegacyReader), null);
+const legacyError = await failingLegacy;
+assert.equal(legacyError.status, 502);
+assert.deepEqual(await legacyError.json(), { success: false, error: terminalError.error });
+assert.equal(snapshotWrites, priorWrites + 2);
+assert.equal(cacheValue, undefined);
+ownershipFixture = async () => ownership;
+const recoveredReader = await stream();
+assert.equal((await nextEvent(recoveredReader)).phase, 'ranked');
+assert.equal((await nextEvent(recoveredReader)).phase, 'complete');
+assert.equal(await nextEvent(recoveredReader), null);
+assert.equal(snapshotWrites, priorWrites + 3, 'a retry can commit its single completed snapshot after an unsuccessful stream');
+console.log('Discover progressive route passed rank, completion, cache, history, abort and error scenarios.');

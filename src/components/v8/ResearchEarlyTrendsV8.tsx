@@ -4,7 +4,7 @@ import { useCallback, useContext, useId, useMemo, useState } from 'react';
 import { V9DiscoverQuickPeekDrawer } from '@/components/v9/V9DiscoverQuickPeekDrawer';
 import { QualityCoverage } from '@/components/v9/DiscoveryQualityCoverage';
 import { DiscoveryCandidateComparison } from '@/components/v9/DiscoveryCandidateComparison';
-import { hasDiscoveryTrend, valuationScreenText } from '@/components/v9/discovery-evidence-text';
+import { discoveryEarningsUnavailable, hasDiscoveryTrend, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { V9Navigation } from '@/components/v9/v9-navigation';
@@ -40,10 +40,10 @@ export function ResearchEarlyTrendsV8({
 }) {
     const isV9 = Boolean(useContext(V9Navigation));
     const listId = useId();
-    const [peek, setPeek] = useState<{ row: QualityDiscoveryResult; history: readonly DiscoveryRankHistoryEntry[] } | null>(null);
+    const [peek, setPeek] = useState<{ row: QualityDiscoveryResult; generatedAt: string; history: readonly DiscoveryRankHistoryEntry[]; earningsUnavailable: boolean } | null>(null);
     const [savingSymbol, setSavingSymbol] = useState<string | null>(null);
     const [saveError, setSaveError] = useState('');
-    const { data } = scan;
+    const { data, enrichmentPending } = scan;
 
     const savedSet = useMemo(
         () => new Set(savedSymbols.map(symbol => symbol.trim().toUpperCase())),
@@ -77,7 +77,11 @@ export function ResearchEarlyTrendsV8({
     const top20 = new Set([...data.candidates.slice(0, 10), ...data.contenders.slice(0, 10)].map(row => row.symbol));
     const filteredRows = isV9 ? filterDiscoveryRows(rows, filters, savedSet) : rows;
     const filtersActive = filters.sector !== 'all' || filters.lowRiskOnly || filters.hideSaved;
-    const peekRow = peek?.row ?? null;
+    const currentPeek = peek?.generatedAt === data.generatedAt ? rows.find(row => row.symbol === peek.row.symbol) : undefined;
+    const peekRow = currentPeek ?? peek?.row ?? null;
+    const earningsUnavailable = discoveryEarningsUnavailable(data);
+    const peekHistory = currentPeek && !enrichmentPending
+        ? discoveryCandidateRankHistory(data.rankHistory, 'earlyCandidates', currentPeek.symbol, filters, savedSet) : peek?.history ?? [];
 
     return <>
         <p className={styles.meta}>Trends that are starting, before the move is extended</p>
@@ -124,11 +128,11 @@ export function ResearchEarlyTrendsV8({
                         Reset
                     </button>
                 )}
-                <DiscoveryCandidateComparison rows={filteredRows} data={data}
-                    list="earlyCandidates" filters={filters} savedSymbols={savedSet} onSave={onSaveToWatchlist} />
+                {!enrichmentPending && <DiscoveryCandidateComparison rows={filteredRows} data={data}
+                    list="earlyCandidates" filters={filters} savedSymbols={savedSet} onSave={onSaveToWatchlist} />}
             </div>
         )}
-        {isV9 && <DiscoveryScanChanges data={data} list="earlyCandidates" rows={rows} filters={filters} savedSymbols={savedSet} />}
+        {isV9 && !enrichmentPending && <DiscoveryScanChanges data={data} list="earlyCandidates" rows={rows} filters={filters} savedSymbols={savedSet} />}
         {filteredRows.length === 0 ? (
             <p className={styles.meta}>
                 {rows.length === 0
@@ -186,7 +190,8 @@ export function ResearchEarlyTrendsV8({
                             aria-label={`Quick peek ${row.symbol}`}
                             onClick={() => {
                                 setSaveError('');
-                                setPeek({ row, history: discoveryCandidateRankHistory(data.rankHistory, 'earlyCandidates', row.symbol, filters, savedSet) });
+                                setPeek({ row, generatedAt: data.generatedAt, earningsUnavailable,
+                                    history: discoveryCandidateRankHistory(data.rankHistory, 'earlyCandidates', row.symbol, filters, savedSet) });
                             }}
                         >
                             Peek
@@ -198,7 +203,9 @@ export function ResearchEarlyTrendsV8({
         {isV9 && (
             <V9DiscoverQuickPeekDrawer
                 row={peekRow}
-                history={peek?.history ?? []}
+                history={peekHistory}
+                enrichmentPending={enrichmentPending}
+                earningsUnavailable={currentPeek ? earningsUnavailable : peek?.earningsUnavailable ?? false}
                 isSaved={peekRow ? savedSet.has(peekRow.symbol.trim().toUpperCase()) : false}
                 saving={peekRow ? savingSymbol === peekRow.symbol : false}
                 saveError={saveError}

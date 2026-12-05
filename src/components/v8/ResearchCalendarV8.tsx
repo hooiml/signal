@@ -1,6 +1,7 @@
 'use client';
 
 import { useContext, useEffect, useMemo, useState } from 'react';
+import { discoveryEarningsUnavailable } from '@/components/v9/discovery-evidence-text';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import { getHomeSessionContext } from '@/lib/home-schedule';
 import {
@@ -43,7 +44,7 @@ const formatAmountPerShare = (amount: number | null, currency: string) =>
     amount === null ? null : `${currency} ${amount.toFixed(4).replace(/\.?0+$/, '')}/sh`;
 
 // Watchlist earnings and review dates, earnings already known for the trending list, and macro releases, on a week grid that starts this week.
-export function ResearchCalendarV8({ records, trending, target, onSelect }: { records: readonly ResearchRecord[] | null; trending: DiscoveryResponse | null; target?: EarningsCalendarTarget; onSelect: (symbol: string, market: ResearchMarket) => void }) {
+export function ResearchCalendarV8({ records, trending, trendingPending, target, onSelect }: { records: readonly ResearchRecord[] | null; trending: DiscoveryResponse | null; trendingPending?: boolean; target?: EarningsCalendarTarget; onSelect: (symbol: string, market: ResearchMarket) => void }) {
     const isV9 = Boolean(useContext(V9Navigation));
     const [range, setRange] = useState<ResearchCalendarRange>(30);
     const [now] = useState(() => Date.now());
@@ -154,6 +155,8 @@ export function ResearchCalendarV8({ records, trending, target, onSelect }: { re
 
     allItems.sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
     const effectiveFilter: KindFilter = (!showDividends && kindFilter === 'dividend') ? 'all' : kindFilter;
+    const showsTrending = effectiveFilter === 'all' || effectiveFilter === 'trending';
+    const trendingUnavailable = !target && discoveryEarningsUnavailable(trending);
     const items = (isV9 && !target && effectiveFilter !== 'all')
         ? allItems.filter(item => {
             if (effectiveFilter === 'reviews') return item.kind === 'review' || item.kind === 'stale';
@@ -230,15 +233,20 @@ export function ResearchCalendarV8({ records, trending, target, onSelect }: { re
         )}
         {target && !targetInRange && <p className={styles.meta}>The linked date is outside the current 30-day window. Showing current dates.</p>}
         {target?.market === 'MY' && <p className={styles.meta}>Malaysia earnings coverage is unavailable.</p>}
-        {!target && !hasRecords && records && <p className={styles.meta}>Add stocks to your watchlist to see their earnings and review dates here. Trending earnings are shown meanwhile.</p>}
+        {!target && !hasRecords && records && <p className={styles.meta}>Add stocks to your watchlist to see their earnings and review dates here.{trending && !trendingUnavailable && ' Trending earnings are shown meanwhile.'}</p>}
+        {showsTrending && trendingPending && <p role="status" className={styles.meta}>Loading Trending earnings…</p>}
+        {showsTrending && trendingUnavailable && <p className={styles.meta}>Trending earnings coverage unavailable for this scan.</p>}
         {status && <p role={current?.error ? 'alert' : 'status'} className={styles.meta}>{status}{current?.error && <> <button className={styles.link} onClick={() => setAttempt(value => value + 1)}>Retry calendar</button></>}</p>}
         {shownKinds.length > 0 && <ul className={styles.calendarLegend} aria-label="Calendar legend">{shownKinds.map(kind => <li key={kind} data-kind={kind}><i aria-hidden="true" />{kindLabel[kind]}</li>)}</ul>}
-        {!target && !status && items.length === 0 && !showEmptyGrid ? (
+        {!target && !status && !(showsTrending && trendingPending) && items.length === 0 && !showEmptyGrid ? (
             <section className={styles.agenda} aria-label="Empty calendar">
                 <p className={styles.meta}>
-                    {allItems.length > 0 && effectiveFilter !== 'all'
-                        ? <>No matching events in this filter for the next {range} days. <button type="button" className={styles.link} onClick={() => setKindFilter('all')}>Show all events</button></>
-                        : `No earnings, reviews, or macro releases are scheduled in the next ${range} days.`}
+                    {effectiveFilter === 'trending'
+                        ? <>{!trendingUnavailable && trending && `No earnings dates supplied for Trending in the next ${range} days. `}<button type="button" className={styles.link} onClick={() => setKindFilter('all')}>Show all events</button></>
+                        : allItems.length > 0 && effectiveFilter !== 'all'
+                            ? <>No matching events in this filter for the next {range} days. <button type="button" className={styles.link} onClick={() => setKindFilter('all')}>Show all events</button></>
+                            : showsTrending && trendingUnavailable ? `No events from available sources in the next ${range} days.`
+                                : `No earnings, reviews, or macro releases are scheduled in the next ${range} days.`}
                 </p>
                 {allItems.length === 0 && <button type="button" className={styles.link} onClick={() => setShowEmptyGrid(true)}>Show full calendar grid</button>}
             </section>
@@ -266,7 +274,8 @@ export function ResearchCalendarV8({ records, trending, target, onSelect }: { re
         </div>
         <section className={styles.agenda} aria-label="Selected day">
             <h3>{selectedDay === today ? `Today · ${dayLabel(selectedDay)}` : dayLabel(selectedDay)}</h3>
-            {selectedItems.length === 0 ? <p className={styles.meta}>Nothing scheduled. Pick a day with a marker.</p>
+            {selectedItems.length === 0 ? <p className={styles.meta}>{showsTrending && (trendingPending || trendingUnavailable)
+                ? 'No events from available sources on this day.' : 'Nothing scheduled. Pick a day with a marker.'}</p>
                 : <ul>{selectedItems.map(item => <li key={item.id} data-urgency={item.action ? 'action' : undefined}>
                     <span className={styles.badge} data-type={item.kind}>{kindLabel[item.kind]}</span>
                     {item.symbol && item.market ? <button className={styles.link} onClick={() => onSelect(item.symbol!, item.market!)}>{itemLabel(item)}</button> : <span />}

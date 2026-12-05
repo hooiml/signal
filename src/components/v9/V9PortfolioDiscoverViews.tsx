@@ -213,6 +213,7 @@ export function V9DiscoverView({
             <ResearchDiscoverV8
                 defaultOpen
                 embedded
+                progressive
                 activeView={view}
                 scanParams={searchParams}
                 onViewChange={next => { if (next !== view) router.push(v9Href('discover', { discover: next }), { scroll: false }); }}

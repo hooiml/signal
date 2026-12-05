@@ -4,7 +4,7 @@ import { useCallback, useContext, useId, useMemo, useState } from 'react';
 import { V9DiscoverQuickPeekDrawer } from '@/components/v9/V9DiscoverQuickPeekDrawer';
 import { QualityCoverage } from '@/components/v9/DiscoveryQualityCoverage';
 import { DiscoveryCandidateComparison } from '@/components/v9/DiscoveryCandidateComparison';
-import { hasDiscoveryTrend, signedPercent, valuationScreenText } from '@/components/v9/discovery-evidence-text';
+import { discoveryEarningsUnavailable, hasDiscoveryTrend, holderFilingsText, signedPercent, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { V9Navigation } from '@/components/v9/v9-navigation';
@@ -17,7 +17,7 @@ import {
     filterDiscoveryRows,
     formatDiscoveryBadges,
 } from '@/lib/research/discover-v9';
-import type { DiscoveryRankHistoryEntry, DiscoveryContender, DiscoveryResponse, InstitutionalOwnershipEvidence, QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import type { DiscoveryRankHistoryEntry, DiscoveryContender, DiscoveryResponse, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { DiscoveryScan } from './ResearchDiscoverV8';
 import styles from './research-discover-v8.module.css';
 
@@ -26,12 +26,9 @@ type Row = QualityDiscoveryResult | DiscoveryContender;
 export { signedPercent };
 export const direction = (value: number) => value > 0 ? 'up' : value < 0 ? 'down' : 'flat';
 
-// Quarterly holder filings: a delayed disclosure balance, never described as current buying.
-const holderLabel = (ownership: InstitutionalOwnershipEvidence | null) => ownership === null ? 'Holder filings unavailable'
-    : `Holder filings: ${ownership.activity === 'increases-led' ? 'increases led' : ownership.activity === 'decreases-led' ? 'decreases led' : 'mixed'}${ownership.institutionalOwnershipPercent === null ? '' : ` · ${ownership.institutionalOwnershipPercent.toFixed(0)}% institutional`}`;
-
 export function ScanStatus({ scan }: { scan: DiscoveryScan }) {
     if (scan.error) return <p role="alert"><strong>No completed scan is available.</strong> {scan.error} <button className={styles.secondary} onClick={scan.retry}>Retry scan</button></p>;
+    if (scan.enrichmentPending) return <p role="status">Waiting for the scan to complete…</p>;
     return <p role="status">Scanning liquid US trend candidates… The first scan of the hour can take up to a minute.</p>;
 }
 
@@ -78,10 +75,10 @@ export function ResearchTrendingV8({
 }) {
     const isV9 = Boolean(useContext(V9Navigation));
     const listId = useId();
-    const [peek, setPeek] = useState<{ row: Row; history: readonly DiscoveryRankHistoryEntry[] } | null>(null);
+    const [peek, setPeek] = useState<{ row: Row; generatedAt: string; history: readonly DiscoveryRankHistoryEntry[]; earningsUnavailable: boolean } | null>(null);
     const [savingSymbol, setSavingSymbol] = useState<string | null>(null);
     const [saveError, setSaveError] = useState('');
-    const { data } = scan;
+    const { data, enrichmentPending } = scan;
 
     const savedSet = useMemo(
         () => new Set(savedSymbols.map(symbol => symbol.trim().toUpperCase())),
@@ -132,7 +129,11 @@ export function ResearchTrendingV8({
     const revealLabel = filtersActive
         ? `Show ${contenderCount} matching contender${contenderCount === 1 ? '' : 's'}`
         : `Show ${contenderCount} contenders`;
-    const peekRow = peek?.row ?? null;
+    const currentPeek = peek?.generatedAt === data.generatedAt ? allRows.find(({ row }) => row.symbol === peek.row.symbol)?.row : undefined;
+    const peekRow = currentPeek ?? peek?.row ?? null;
+    const earningsUnavailable = discoveryEarningsUnavailable(data);
+    const peekHistory = currentPeek && !enrichmentPending
+        ? discoveryCandidateRankHistory(data.rankHistory, 'candidates', currentPeek.symbol, filters, savedSet) : peek?.history ?? [];
 
     return <>
         <p className={styles.meta}>Price and trend data for {data.scannedCount} of {data.universeSize} stocks</p>
@@ -179,12 +180,12 @@ export function ResearchTrendingV8({
                         Reset
                     </button>
                 )}
-                <DiscoveryCandidateComparison rows={filteredPool.map(({ row, rank }) => ({ ...row, rank }))} data={data}
-                    list="candidates" filters={filters} savedSymbols={savedSet} onSave={onSaveToWatchlist} />
+                {!enrichmentPending && <DiscoveryCandidateComparison rows={filteredPool.map(({ row, rank }) => ({ ...row, rank }))} data={data}
+                    list="candidates" filters={filters} savedSymbols={savedSet} onSave={onSaveToWatchlist} />}
             </div>
         )}
         {filtersActive && <p className={styles.meta} role="status">{leaderCount} matching leader{leaderCount === 1 ? '' : 's'} · {contenderCount} matching contender{contenderCount === 1 ? '' : 's'}</p>}
-        {isV9 && <DiscoveryScanChanges data={data} list="candidates"
+        {isV9 && !enrichmentPending && <DiscoveryScanChanges data={data} list="candidates"
             rows={allRows.map(({ row, rank }) => ({ ...row, rank }))} filters={filters} savedSymbols={savedSet} />}
         {filteredPool.length === 0 ? (
             <p className={styles.meta}>
@@ -201,7 +202,11 @@ export function ResearchTrendingV8({
                 const badges = isV9 ? formatDiscoveryBadges(row) : [];
                 const riskSummary = discoveryTechnicalRiskEvidence(row).summary;
                 const valuationSummary = isV9 ? valuationScreenText(row.valuation) : '';
-                const description = [...badges.map(badge => badge.label), `Technical screen · ${riskSummary}`, valuationSummary].filter(Boolean).join('. ');
+                const ownership = holderFilingsText(row.ownership, enrichmentPending);
+                const earnings = enrichmentPending ? 'Earnings loading…' : row.catalyst ? `Earnings ${row.catalyst.date}`
+                    : earningsUnavailable ? 'Earnings coverage unavailable' : 'No earnings date supplied';
+                const description = [...badges.map(badge => badge.label), `Technical screen · ${riskSummary}`, valuationSummary,
+                    ...(enrichmentPending ? [ownership, earnings] : [])].filter(Boolean).join('. ');
                 const descriptionId = `${listId}-${rank}`;
                 const rowButton = (
                     <button type="button" onClick={() => onSelect(row.symbol)} aria-label={`Read ${row.symbol}, ${row.name}, rank ${rank}`} aria-describedby={descriptionId}>
@@ -226,7 +231,11 @@ export function ResearchTrendingV8({
                         <span className={styles.risk} data-risk={row.risk}>
                             <small>Technical screen</small>{riskSummary}
                         </span>
-                        <span className={styles.category}>{row.category}<small>{'contenderReason' in row ? `Contender · ${row.contenderReason}` : row.catalyst ? `Earnings ${row.catalyst.date}` : ''}</small><small className={styles.holders} data-activity={row.ownership?.activity ?? 'unavailable'} title={row.ownership?.reportPeriod ? `Latest listed holder report ${row.ownership.reportPeriod}` : undefined}>{holderLabel(row.ownership)}</small></span>
+                        <span className={styles.category}>{row.category}
+                            {'contenderReason' in row && <small>Contender · {row.contenderReason}</small>}
+                            {isV9 ? <small className={styles.holders}>{earnings}</small> : !('contenderReason' in row) && row.catalyst && <small>{earnings}</small>}
+                            <small className={styles.holders} data-activity={enrichmentPending ? 'pending' : row.ownership?.activity ?? 'unavailable'} title={row.ownership?.reportPeriod ? `Latest listed holder report ${row.ownership.reportPeriod}` : undefined}>{ownership}</small>
+                        </span>
                     </button>
                 );
 
@@ -245,7 +254,8 @@ export function ResearchTrendingV8({
                             aria-label={`Quick peek ${row.symbol}`}
                             onClick={() => {
                                 setSaveError('');
-                                setPeek({ row, history: discoveryCandidateRankHistory(data.rankHistory, 'candidates', row.symbol, filters, savedSet) });
+                                setPeek({ row, generatedAt: data.generatedAt, earningsUnavailable,
+                                    history: discoveryCandidateRankHistory(data.rankHistory, 'candidates', row.symbol, filters, savedSet) });
                             }}
                         >
                             Peek
@@ -259,7 +269,9 @@ export function ResearchTrendingV8({
         {isV9 && (
             <V9DiscoverQuickPeekDrawer
                 row={peekRow}
-                history={peek?.history ?? []}
+                history={peekHistory}
+                enrichmentPending={enrichmentPending}
+                earningsUnavailable={currentPeek ? earningsUnavailable : peek?.earningsUnavailable ?? false}
                 isSaved={peekRow ? savedSet.has(peekRow.symbol.trim().toUpperCase()) : false}
                 saving={peekRow ? savingSymbol === peekRow.symbol : false}
                 saveError={saveError}
