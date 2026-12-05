@@ -16,7 +16,7 @@ import {
     formatDiscoveryBadges,
     type DiscoveryFilterState,
 } from '@/lib/research/discover-v9';
-import type { DiscoveryRankHistoryEntry, DiscoveryContender, InstitutionalOwnershipEvidence, QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import type { DiscoveryRankHistoryEntry, DiscoveryContender, DiscoveryResponse, InstitutionalOwnershipEvidence, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { DiscoveryScan } from './ResearchDiscoverV8';
 import { retrievedAt } from './research-v8-connected-data';
 import styles from './research-discover-v8.module.css';
@@ -33,6 +33,33 @@ const holderLabel = (ownership: InstitutionalOwnershipEvidence | null) => owners
 export function ScanStatus({ scan }: { scan: DiscoveryScan }) {
     if (scan.error) return <p role="alert">{scan.error} <button className={styles.secondary} onClick={scan.retry}>Retry scan</button></p>;
     return <p role="status">Scanning liquid US trend candidates… The first scan of the hour can take up to a minute.</p>;
+}
+
+function ScanUniverse({ coverage, rows }: {
+    coverage: DiscoveryResponse['scanCoverage'];
+    rows: readonly { row: Row; rank: number; group: 'Leader' | 'Contender' }[];
+}) {
+    const [query, setQuery] = useState('');
+    const symbol = query.trim().toUpperCase();
+    const ranked = rows.find(({ row }) => row.symbol === symbol);
+    function lookup() {
+        if (!symbol) return '';
+        if (ranked) return `${symbol} is ranked #${ranked.rank} in Trending (${ranked.group.toLowerCase()}).`;
+        if (!coverage) return 'Ticker coverage is unavailable for this scan.';
+        if (!coverage.universe.includes(symbol)) return `${symbol} is outside this scan’s universe.`;
+        if (coverage.checkedSymbols.includes(symbol)) return `${symbol} was checked and is unranked in Trending.`;
+        return `Ranking data unavailable for ${symbol} in this scan.`;
+    }
+    return <details className={styles.method}>
+        <summary>Scan universe and coverage</summary>
+        {coverage
+            ? <p>Curated US universe ({coverage.universe.length} stocks) · {coverage.universe.join(', ')}</p>
+            : <p>The universe list is unavailable for this scan.</p>}
+        <label className={styles.tickerLookup}>Check a ticker
+            <input value={query} onChange={event => setQuery(event.target.value)} autoCapitalize="characters" spellCheck={false} />
+        </label>
+        <p role="status">{lookup()}</p>
+    </details>;
 }
 
 // Top 20 of the existing Trend Discovery scan: 10 Leaders, with the 10 Contenders one click away.
@@ -98,13 +125,15 @@ export function ResearchTrendingV8({
         : allRows;
     const filteredPool = showContenders ? matchingPool : matchingPool.filter(({ group }) => group === 'Leader');
     const contenderCount = matchingPool.filter(({ group }) => group === 'Contender').length;
+    const leaderCount = matchingPool.length - contenderCount;
     const revealLabel = filtersActive
         ? `Show ${contenderCount} matching contender${contenderCount === 1 ? '' : 's'}`
         : `Show ${contenderCount} contenders`;
     const peekRow = peek?.row ?? null;
 
     return <>
-        <p className={styles.meta}>{data.scannedCount} of {data.universeSize} stocks scanned · {retrievedAt(data.generatedAt)}</p>
+        <p className={styles.meta}>Price and trend data for {data.scannedCount} of {data.universeSize} stocks · {retrievedAt(data.generatedAt)}</p>
+        {isV9 && <ScanUniverse coverage={data.scanCoverage} rows={allRows} />}
         <details className={styles.method}>
             <summary>How this list is built</summary>
             <p>Ranked by sustained 3- and 6-month momentum and SEC-confirmed business quality. A research shortlist, not a buy recommendation or a forecast. Stocks with a high technical risk score or a fundamentally unsupported classification are excluded. Holder filings are delayed quarterly 13F disclosures, not evidence of current buying.</p>
@@ -151,12 +180,13 @@ export function ResearchTrendingV8({
                     list="candidates" filters={filters} savedSymbols={savedSet} onSave={onSaveToWatchlist} />
             </div>
         )}
+        {filtersActive && <p className={styles.meta} role="status">{leaderCount} matching leader{leaderCount === 1 ? '' : 's'} · {contenderCount} matching contender{contenderCount === 1 ? '' : 's'}</p>}
         {isV9 && <DiscoveryScanChanges data={data} list="candidates"
             rows={allRows.map(({ row, rank }) => ({ ...row, rank }))} filters={filters} savedSymbols={savedSet} />}
         {filteredPool.length === 0 ? (
             <p className={styles.meta}>
                 {allRows.length === 0
-                    ? 'No candidates passed the current eligibility checks.'
+                    ? 'This scan returned no ranked Trending candidates.'
                     : matchingPool.length > 0
                         ? 'No leaders match the current view.'
                         : <>No candidates in this ranked shortlist match the active filters. <button type="button" className={styles.link} onClick={() => setFilters(defaultDiscoveryFilterState)}>Reset filters</button></>}

@@ -167,6 +167,11 @@ export type DiscoveryResponse = {
     readonly rankingVersion?: string;
     readonly universeSize: number;
     readonly scannedCount: number;
+    /** Current scan scope and evidence sufficient to confirm absence from a ranked list. */
+    readonly scanCoverage?: {
+        readonly universe: readonly string[];
+        readonly checkedSymbols: readonly string[];
+    };
     readonly candidates: readonly QualityDiscoveryResult[];
     readonly contenders: readonly DiscoveryContender[];
     readonly emergingCandidates: readonly QualityDiscoveryResult[];

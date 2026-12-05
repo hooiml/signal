@@ -116,7 +116,7 @@ export function discoveryCandidateRankHistory(
 
 type RankChange = {
     symbol: string;
-    change: 'Entered' | 'Moved up' | 'Left';
+    change: 'Entered' | 'Moved up' | 'Moved down' | 'Left';
     previousRank: number | null;
     currentRank: number | null;
 };
@@ -140,8 +140,8 @@ export function discoveryRankChanges(
         const previousRank = previousRanks.get(symbol);
         if (previousRank === undefined && comparison.previousScannedSymbols.includes(symbol)) {
             changes.push({ symbol, change: 'Entered', previousRank: null, currentRank: rank });
-        } else if (previousRank !== undefined && previousMatches.has(symbol) && rank < previousRank) {
-            changes.push({ symbol, change: 'Moved up', previousRank, currentRank: rank });
+        } else if (previousRank !== undefined && previousMatches.has(symbol) && rank !== previousRank) {
+            changes.push({ symbol, change: rank < previousRank ? 'Moved up' : 'Moved down', previousRank, currentRank: rank });
         }
     }
     if (!comparison.partialCoverage) {
