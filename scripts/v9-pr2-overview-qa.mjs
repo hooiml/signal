@@ -546,6 +546,48 @@ async function checkUnknownOwnerPlan(width) {
     }
 }
 
+async function checkInstrumentCompare(width) {
+    const { context, page, stats } = await createPage(width, 'light', false);
+    try {
+        for (const [subject, peer, firstExpected, secondExpected] of [
+            ['FUND', 'AAPL', 'Not applicable', '31.2%'],
+            ['UNKNOWN', 'AAPL', 'Classification unverified', '31.2%'],
+            ['AAPL', 'FUND', '31.2%', 'Not applicable'],
+            ['AAPL', 'UNKNOWN', '31.2%', 'Classification unverified'],
+        ]) {
+            await page.goto(`${base}/v9?view=research&ticker=${subject}&market=US&tab=compare&comparePeer=US%3A${peer}`);
+            const compare = page.getByRole('region', { name: 'Compare stocks' });
+            const table = compare.getByRole('table', { name: 'Stock comparison' });
+            assert.equal(await compare.getByLabel('First stock').inputValue(), `US:${subject}`);
+            assert.equal(await compare.getByLabel('Second stock').inputValue(), `US:${peer}`);
+            const margin = table.getByRole('row', { name: /^Operating margin/ }).getByRole('cell');
+            await margin.nth(0).getByText(firstExpected, { exact: true }).waitFor();
+            await margin.nth(1).getByText(secondExpected, { exact: true }).waitFor();
+            const valuation = table.getByRole('row', { name: /^Price \/ earnings/ }).getByRole('cell');
+            assert.equal(await valuation.nth(0).innerText(), firstExpected === '31.2%' ? '27.40×' : firstExpected);
+            assert.equal(await valuation.nth(1).innerText(), secondExpected === '31.2%' ? '27.40×' : secondExpected);
+            const cash = table.getByRole('row', { name: /^Cash / }).getByRole('cell');
+            assert.match(await cash.nth(0).innerText(), firstExpected === '31.2%' ? /65.*b/i : new RegExp(firstExpected));
+            assert.match(await cash.nth(1).innerText(), secondExpected === '31.2%' ? /65.*b/i : new RegExp(secondExpected));
+            const price = table.getByRole('row', { name: /^Price / }).getByRole('cell');
+            assert.match(await price.nth(0).innerText(), /^USD /);
+            assert.match(await price.nth(1).innerText(), /^USD /);
+            const annual = table.getByRole('row', { name: /Year ended in 2025/ }).getByRole('cell');
+            assert.match(await annual.nth(0).innerText(), firstExpected === '31.2%' ? /31\.2%/ : new RegExp(firstExpected));
+            assert.match(await annual.nth(1).innerText(), secondExpected === '31.2%' ? /31\.2%/ : new RegExp(secondExpected));
+        }
+        await page.goto(`${base}/v9?view=research&ticker=FUND&market=US&tab=compare&comparePeer=US%3AUNKNOWN`);
+        const table = page.getByRole('table', { name: 'Stock comparison' });
+        await table.getByRole('row', { name: /^Operating margin/ }).getByText('Classification unverified').waitFor();
+        assert.equal(await table.getByRole('row', { name: /Year ended in/ }).count(), 0, 'Unverified annual years must not create rows');
+        assert.equal(await page.evaluate(() => localStorage.getItem('signal.guest-research.v1')), null);
+        assert.deepEqual(stats.mutations, []);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    } finally {
+        await context.close();
+    }
+}
+
 try {
     for (const [width, theme] of [[1280, 'light'], [768, 'dark'], [375, 'dark']]) {
         const { context, page, stats } = await createPage(width, theme, true);
@@ -634,6 +676,7 @@ try {
 
         await context.close();
         await runCheck(`PR-43 instrument identity, detail, chart and explicit save (${width})`, () => checkInstrumentOverview(width));
+        await runCheck(`PR-43 Compare instrument scope by column (${width})`, () => checkInstrumentCompare(width));
         await runCheck(`PR-43 unknown owner valuation assumptions (${width})`, () => checkUnknownOwnerPlan(width));
         for (const owner of [true, false]) {
             await runCheck(`PR-34 ${owner ? 'unsaved owner' : 'guest'} evidence, exploration and explicit Save (${width})`, () => checkUnsavedOverview(width, owner));

@@ -823,6 +823,47 @@ async function checkResearchContinuity() {
             } finally { await ctx.context.close(); }
         });
     }
+    await runCheck('PR-39 ETF exploration preserves scope and scan context', async () => {
+        const ctx = await setupContext({ width: 1280, theme: 'light', partialScan: true });
+        try {
+            const { page, requests } = ctx;
+            await page.route('**/api/research/symbol/**', route => {
+                const url = new URL(route.request().url());
+                const symbol = decodeURIComponent(url.pathname.split('/').at(-1));
+                const payload = structuredClone(researchSnapshotFixture);
+                Object.assign(payload.data, { symbol, market: 'US' });
+                const instrumentType = symbol === 'COST' ? 'ETF' : 'EQUITY';
+                Object.assign(payload.data.quote, { instrumentType, classification: {
+                    instrumentType, sector: 'Technology', industry: 'Devices', source: 'Yahoo Finance', retrievedAt: fixtureTime.toISOString(),
+                } });
+                payload.data.fundamentals.operatingMarginPercent = 42;
+                return route.fulfill({ json: payload });
+            });
+            await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+            const stored = await page.evaluate(() => localStorage.getItem('signal.guest-research.v1'));
+            const before = requests.length;
+            await page.getByLabel('Filter by sector').selectOption('Consumer Defensive');
+            await page.getByRole('button', { name: 'Show 1 matching contender' }).click();
+            const cost = page.getByTestId('discover-peek-COST');
+            await cost.click();
+            await page.getByTestId('discover-quick-peek-drawer').getByRole('button', { name: /Open full research/ }).click();
+            await page.getByText('Exchange-traded fund (ETF)', { exact: true }).first().waitFor();
+            await page.getByRole('navigation', { name: 'Security research' }).getByRole('link', { name: 'Compare', exact: true }).click();
+            const compare = page.getByRole('region', { name: 'Compare stocks' });
+            assert.equal(await compare.getByLabel('First stock').inputValue(), 'US:COST');
+            await compare.getByLabel('Second stock').selectOption('US:AAPL');
+            const cells = compare.getByRole('row', { name: /^Operating margin/ }).getByRole('cell');
+            await cells.nth(0).getByText('Not applicable', { exact: true }).waitFor();
+            await cells.nth(1).getByText('42%', { exact: true }).waitFor();
+            await page.goBack();
+            await page.goBack();
+            await cost.waitFor();
+            assert.equal(await page.getByLabel('Filter by sector').inputValue(), 'Consumer Defensive');
+            assert.equal(await cost.evaluate(element => document.activeElement === element), true);
+            assert.equal(await page.evaluate(() => localStorage.getItem('signal.guest-research.v1')), stored);
+            assert.deepEqual(requests.slice(before).filter(request => request.method !== 'GET' && request.path !== '/api/research/quotes'), []);
+        } finally { await ctx.context.close(); }
+    });
     await runCheck('PR-39 Early trends, direct entry and stale origin', async () => {
         const ctx = await setupContext({ width: 1280, theme: 'light' });
         try {

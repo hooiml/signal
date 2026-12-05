@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { readResearchSnapshot } from '@/components/v8/read-research-snapshot';
 import { annualMarginChangeAt, balanceGapDetail, balanceSheetCushion, compactFinancialAmount, financialPercentage } from '@/lib/research/financial-display';
+import { companyResearchScope, verifiedResearchInstrument, type ResearchInstrument } from '@/lib/research/instrument-classification';
 import { normalizeResearchListingSymbol, researchListingKey } from '@/lib/research/listing-identity';
 import { annualReportingDates, financialPeriodLabel, formatResearchTimestamp, researchMetricPeriodLabel } from '@/lib/research/metric-provenance';
 import { researchPriceCurrency } from '@/lib/research/price-format';
@@ -15,11 +16,13 @@ import styles from './v9-research-compare.module.css';
 type Listing = Pick<ResearchRecord, 'symbol' | 'market'>;
 type Reading = {
     readonly snapshot: ResearchSnapshot | null;
+    readonly instrument: ResearchInstrument;
     readonly loading: boolean;
     readonly error: string;
     readonly onRetry: () => void;
 };
 type SelectionParam = 'compareFirst' | 'comparePeer';
+type MetricScope = 'quote' | 'company';
 
 const listingKey = ({ market, symbol }: Listing) => researchListingKey(market, symbol);
 const providerListingKey = ({ market, symbol }: Listing) =>
@@ -38,22 +41,37 @@ function useCompareReading(listing: Listing | undefined, subject: Listing & Read
     const [attempt, setAttempt] = useState(0);
     const isSubject = listing && providerListingKey(listing) === providerListingKey(subject);
     const key = symbol && market && !isSubject ? `${researchListingKey(market, symbol)}:${attempt}` : '';
-    const [result, setResult] = useState<{ key: string; snapshot: ResearchSnapshot | null; error: string } | null>(null);
+    const [result, setResult] = useState<(Pick<Reading, 'snapshot' | 'instrument' | 'error'> & { key: string }) | null>(null);
 
     useEffect(() => {
         if (!key || !symbol || !market) return;
         const controller = new AbortController();
         readResearchSnapshot(symbol, market, controller.signal).then(snapshot => {
-            if (!controller.signal.aborted) setResult({ key, snapshot, error: '' });
+            if (!controller.signal.aborted) setResult({ key, snapshot, instrument: verifiedResearchInstrument(snapshot.quote, Date.now()), error: '' });
         }).catch(() => {
-            if (!controller.signal.aborted) setResult({ key, snapshot: null, error: `Reading unavailable for ${symbol} (${market}).` });
+            if (!controller.signal.aborted) setResult({ key, snapshot: null, instrument: 'unknown', error: `Reading unavailable for ${symbol} (${market}).` });
         });
         return () => controller.abort();
     }, [key, market, symbol]);
 
     if (isSubject) return subject;
     const current = result?.key === key ? result : null;
-    return { snapshot: current?.snapshot ?? null, error: current?.error ?? '', loading: Boolean(key && !current), onRetry: () => setAttempt(value => value + 1) };
+    return {
+        snapshot: current?.snapshot ?? null,
+        instrument: current?.instrument ?? 'unknown',
+        error: current?.error ?? '',
+        loading: Boolean(key && !current),
+        onRetry: () => setAttempt(value => value + 1),
+    };
+}
+
+function readingValue(reading: Reading, scope: MetricScope, format: (snapshot: ResearchSnapshot) => ReactNode): ReactNode {
+    if (reading.loading) return 'Loading…';
+    if (!reading.snapshot || reading.error) return 'Unavailable';
+    if (scope === 'company' && reading.instrument !== 'EQUITY') {
+        return reading.instrument === 'ETF' ? 'Not applicable' : 'Classification unverified';
+    }
+    return format(reading.snapshot);
 }
 
 const price = (snapshot: ResearchSnapshot) => {
@@ -74,18 +92,18 @@ const balanceAmount = (snapshot: ResearchSnapshot, metric: 'cash' | 'debt') => {
     return currency && fundamentals[metric] !== null
         ? `${compactFinancialAmount(fundamentals[metric], currency)} · ${researchMetricPeriodLabel(fundamentals, metric)}` : 'Unavailable';
 };
-const groups: readonly { readonly title: string; readonly metrics: readonly (readonly [string, (value: ResearchSnapshot) => string])[] }[] = [
-    { title: 'Price context', metrics: [
+const groups: readonly { readonly title: string; readonly scope: MetricScope; readonly metrics: readonly (readonly [string, (value: ResearchSnapshot) => string])[] }[] = [
+    { title: 'Price context', scope: 'quote', metrics: [
         ['Price', price],
         ['Daily change', snapshot => financialPercentage(snapshot.quote.dailyChangePercent)],
         ['Observed', snapshot => formatResearchTimestamp(snapshot.quote.observedAt)],
     ] },
-    { title: 'Margins', metrics: [
+    { title: 'Margins', scope: 'company', metrics: [
         ['Gross margin', snapshot => financialPercentage(snapshot.fundamentals.grossMarginPercent)],
         ['Operating margin', snapshot => financialPercentage(snapshot.fundamentals.operatingMarginPercent)],
         ['Annual period', snapshot => financialPeriodLabel(snapshot.fundamentals.reportingPeriod)],
     ] },
-    { title: 'Balance-sheet cushion', metrics: [
+    { title: 'Balance-sheet cushion', scope: 'company', metrics: [
         ['Cash', snapshot => balanceAmount(snapshot, 'cash')],
         ['Debt', snapshot => balanceAmount(snapshot, 'debt')],
         ['Net cash / (debt)', snapshot => {
@@ -94,7 +112,7 @@ const groups: readonly { readonly title: string; readonly metrics: readonly (rea
                 : `Unavailable. ${balanceGapDetail(snapshot.fundamentals)}`;
         }],
     ] },
-    { title: 'Valuation multiples', metrics: [
+    { title: 'Valuation multiples', scope: 'company', metrics: [
         ['Price / earnings', snapshot => multiple(snapshot, snapshot.valuation.priceEarnings)],
         ['Price / sales', snapshot => multiple(snapshot, snapshot.valuation.priceSales)],
         ['Shares used for valuation', ({ valuation }) => valuation.shareCount != null && valuation.shareBasis
@@ -104,7 +122,8 @@ const groups: readonly { readonly title: string; readonly metrics: readonly (rea
 ];
 
 function AnnualOperatingMarginRows({ readings }: { readonly readings: readonly Reading[] }) {
-    const datesByListing = readings.map(({ snapshot }) => annualReportingDates(snapshot?.fundamentals));
+    const datesByListing = readings.map(({ snapshot, instrument, loading, error }) =>
+        instrument === 'EQUITY' && !loading && !error ? annualReportingDates(snapshot?.fundamentals) : []);
     const latestYear = Math.max(...datesByListing.flat().map(date => Number(date.slice(0, 4))));
     const years = Number.isFinite(latestYear) ? [latestYear - 2, latestYear - 1, latestYear] : [];
 
@@ -114,14 +133,12 @@ function AnnualOperatingMarginRows({ readings }: { readonly readings: readonly R
         </th></tr>
         {years.map(year => <tr key={year}>
             <th scope="row">Year ended in {year}</th>
-            {datesByListing.map((dates, index) => {
-                const reading = readings[index];
-                if (reading.loading) return <td key={index}>Loading…</td>;
-                if (reading.error || (!dates.length && !reading.snapshot?.fundamentals.source)) return <td key={index}>Unavailable</td>;
+            {datesByListing.map((dates, index) => <td key={index}>{readingValue(readings[index], 'company', ({ fundamentals }) => {
+                if (!dates.length && !fundamentals.source) return 'Unavailable';
                 const periods = dates.filter(date => Number(date.slice(0, 4)) === year);
-                if (!periods.length) return <td key={index}>No annual record</td>;
-                const history = (reading.snapshot?.fundamentals.history ?? []).filter(row => dates.includes(row.reportingPeriod));
-                return <td key={index}>{periods.map(date => {
+                if (!periods.length) return 'No annual record';
+                const history = fundamentals.history.filter(row => dates.includes(row.reportingPeriod));
+                return periods.map(date => {
                     const margin = history.find(row => row.reportingPeriod === date)?.operatingMarginPercent;
                     const change = annualMarginChangeAt(history, date, 'operatingMarginPercent');
                     return <div key={date}>
@@ -129,10 +146,12 @@ function AnnualOperatingMarginRows({ readings }: { readonly readings: readonly R
                         <time className={styles.periodDetail} dateTime={date}>{date}</time>
                         {change && <span className={styles.periodDetail}>{change.deltaPercentagePoints.toLocaleString('en-US', { signDisplay: 'exceptZero' })} pp</span>}
                     </div>;
-                })}</td>;
-            })}
+                });
+            })}</td>)}
         </tr>)}
-        {!years.length && <tr><td colSpan={3}>{readings.some(reading => reading.loading) ? 'Loading annual history…' : 'Annual history unavailable.'}</td></tr>}
+        {!years.length && <tr><th scope="row">Annual history</th>
+            {readings.map((reading, index) => <td key={index}>{readingValue(reading, 'company', () => 'Unavailable')}</td>)}
+        </tr>}
     </tbody>;
 }
 
@@ -189,6 +208,7 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
                 </select></label>
                 {reading.loading && <p className={styles.meta} role="status">Loading {listing?.symbol}…</p>}
                 {reading.error && <p className={styles.meta} role="status">{reading.error} <button type="button" onClick={reading.onRetry}>Retry</button></p>}
+                {reading.snapshot && !reading.loading && !reading.error && reading.instrument !== 'EQUITY' && <p className={styles.meta}>{companyResearchScope[reading.instrument]}</p>}
             </div>)}
         </div>
         {!secondListing && <p className={styles.meta}>Choose a second stock from your saved stocks or the suggested listings.</p>}
@@ -197,12 +217,12 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
             <table aria-label="Stock comparison">
                 <thead><tr><th scope="col">Metric</th><th scope="col">{firstListing.symbol} ({firstListing.market})</th><th scope="col">{secondListing.symbol} ({secondListing.market})</th></tr></thead>
                 <AnnualOperatingMarginRows readings={[first, second]} />
-                {groups.map(({ title, metrics }) => <tbody key={title}>
+                {groups.map(({ title, scope, metrics }) => <tbody key={title}>
                     <tr><th scope="rowgroup" colSpan={3}>{title}</th></tr>
                     {metrics.map(([label, read]) => <tr key={label}>
                         <th scope="row">{label}</th>
                         {columns.map(({ label, reading }) => <td key={label}>
-                            {reading.loading ? 'Loading…' : reading.snapshot ? read(reading.snapshot) : 'Unavailable'}
+                            {readingValue(reading, scope, read)}
                         </td>)}
                     </tr>)}
                 </tbody>)}

@@ -953,7 +953,7 @@ export function V9ResearchView({
                 suggestions={peers.suggested} defaultPeers={peers.pending || !snapshot ? [] : peers.saved} classificationCoverage={peers.coverage} matches={peers.matches}
                 overlaidPeers={selectedPeers} overlayHref={peerOverlayHref} onOpen={onSelectStock} /></div>}
             {panel === 'compare' && <div className={styles.card}>
-                <ResearchCompare records={noteRecords} subject={{ symbol, market, snapshot, loading, error, onRetry: retryReading }}
+                <ResearchCompare records={noteRecords} subject={{ symbol, market, snapshot, instrument, loading, error, onRetry: retryReading }}
                     suggestions={peers.suggested} firstChoice={compareFirst} peerChoice={comparePeer} overviewHref={panelHref('overview')} />
             </div>}
             {detail && <ResearchDetails key={detail} detail={detail} symbol={symbol} market={market} snapshot={snapshot} instrument={instrument} ownerRecord={ownerRecord}
