@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
@@ -16,6 +16,7 @@ import {
     financialPercentage,
     positionPlanPriceContext,
 } from '@/lib/research/financial-display';
+import { overviewMetricGap } from '@/lib/research/overview-metric-gap';
 import { V9SegmentedPill } from './V9Primitives';
 import styles from './v9-workspace.module.css';
 
@@ -243,14 +244,17 @@ export function V9AnnualFinancialsCard({
                     </>
                 ) : hasLatestMargins ? (
                     <div className={styles.finFallbackGrid}>
-                        <div className={styles.finFallbackTile}>
-                            <small>Latest Gross Margin</small>
-                            <strong>{financialPercentage(fundamentals.grossMarginPercent)}</strong>
-                        </div>
-                        <div className={styles.finFallbackTile}>
-                            <small>Latest Operating Margin</small>
-                            <strong>{financialPercentage(fundamentals.operatingMarginPercent)}</strong>
-                        </div>
+                        {([
+                            ['grossMarginPercent', 'Latest Gross Margin'],
+                            ['operatingMarginPercent', 'Latest Operating Margin'],
+                        ] as const).map(([metric, label]) => {
+                            const gap = overviewMetricGap(snapshot, metric);
+                            return <div className={styles.finFallbackTile} key={metric}>
+                                <small>{label}</small>
+                                <strong>{gap?.status === 'not-applicable' ? 'Not applicable' : financialPercentage(fundamentals[metric])}</strong>
+                                {gap && <small>{gap.reason}{gap.context && ` ${gap.context}`}</small>}
+                            </div>;
+                        })}
                         <p className={styles.finNote}>
                             Comparable multi-year margin history was not supplied for this listing.
                         </p>
@@ -370,6 +374,10 @@ const PIN_TONE: Record<'invalidation' | 'entry' | 'cost' | 'current', string> = 
     current: 'ink',
 };
 
+type EntrySelection =
+    | { readonly key: string; readonly kind: 'example' }
+    | { readonly key: string; readonly kind: 'temporary'; readonly value: number };
+
 export function V9EntryGuardrailCard({
     snapshot,
     ownerRecord,
@@ -392,7 +400,8 @@ export function V9EntryGuardrailCard({
 
     const has52Range = isPositive(low52) && isPositive(high52) && (high52 ?? 0) > (low52 ?? 0);
     const selectionKey = `${snapshot.market}:${snapshot.symbol}`;
-    const [overrideTarget, setOverrideTarget] = useState<{ readonly key: string; readonly value: number } | null>(null);
+    const [selection, setSelection] = useState<EntrySelection | null>(null);
+    const sliderRef = useRef<HTMLInputElement>(null);
 
     if (!isPositive(livePrice) || (!has52Range && !planContext)) {
         return null;
@@ -423,20 +432,21 @@ export function V9EntryGuardrailCard({
         ? ownerRecord!.positionPlan.averageCost!
         : null;
 
-    const defaultTarget = savedEntry !== null
-        ? Math.max(sliderMin, Math.min(sliderMax, savedEntry))
-        : Math.max(sliderMin, Math.min(sliderMax, Number((livePrice * 0.9).toFixed(2))));
+    const currentSelection = selection?.key === selectionKey ? selection : null;
+    const exampleBase = Number((livePrice * 0.9).toFixed(2));
+    const exampleMin = has52Range ? Math.max(sliderMin, low52) : sliderMin;
+    const exampleMax = has52Range ? Math.max(exampleMin, high52) : sliderMax;
+    const exampleTarget = Math.max(exampleMin, Math.min(exampleMax, exampleBase));
+    const activeTarget = currentSelection?.kind === 'temporary'
+        ? Math.max(sliderMin, Math.min(sliderMax, currentSelection.value))
+        : currentSelection?.kind === 'example' ? exampleTarget : savedEntry;
 
-    const activeTarget = overrideTarget?.key === selectionKey ? overrideTarget.value : defaultTarget;
-    const hasSavedDrift = savedEntry !== null && Math.abs(activeTarget - savedEntry) > 0.005;
-    const isExploring = savedEntry !== null ? hasSavedDrift : overrideTarget?.key === selectionKey;
-
-    const gapPct = activeTarget > 0 ? ((livePrice - activeTarget) / activeTarget) * 100 : null;
-    const vsEntryPct = savedEntry !== null ? ((activeTarget - savedEntry) / savedEntry) * 100 : null;
-    const stopBufferPct = savedInvalidation !== null && activeTarget > 0
+    const gapPct = activeTarget !== null ? ((livePrice - activeTarget) / activeTarget) * 100 : null;
+    const vsEntryPct = activeTarget !== null && savedEntry !== null ? ((activeTarget - savedEntry) / savedEntry) * 100 : null;
+    const stopBufferPct = activeTarget !== null && savedInvalidation !== null
         ? ((activeTarget - savedInvalidation) / activeTarget) * 100
         : null;
-    const vsCostPct = savedCost !== null ? ((activeTarget - savedCost) / savedCost) * 100 : null;
+    const vsCostPct = activeTarget !== null && savedCost !== null ? ((activeTarget - savedCost) / savedCost) * 100 : null;
 
     const pinSpan = sliderMax - sliderMin || 1;
     const trackPins = planContext
@@ -450,11 +460,21 @@ export function V9EntryGuardrailCard({
             }))
         : [];
 
-    const subtitle = isExploring
-        ? 'Exploring · not saved'
-        : savedEntry !== null
-            ? 'Anchored to saved position plan · drags are temporary'
-            : 'Local planning slider · saves nothing';
+    let targetLabel = 'No target selected';
+    let subtitle = null;
+    if (currentSelection?.kind === 'temporary') {
+        targetLabel = 'Temporary entry target';
+        subtitle = 'Exploring · not saved';
+    } else if (currentSelection?.kind === 'example') {
+        targetLabel = 'Example entry target';
+        subtitle = 'Starts 10% below the current quote.';
+        if (exampleTarget !== exampleBase) {
+            subtitle = `Starts 10% below the current quote, limited to the ${has52Range ? '52-week' : 'slider'} range.`;
+        }
+    } else if (savedEntry !== null) {
+        targetLabel = 'Saved entry target';
+        subtitle = 'From your saved position plan. Slider changes are temporary.';
+    }
 
     const targetZone = ownerRecord?.targetBuyZone?.trim() || null;
 
@@ -463,7 +483,7 @@ export function V9EntryGuardrailCard({
             <div className={styles.sectionHead}>
                 <div>
                     <h2>Target Entry Guardrail</h2>
-                    <p>{subtitle}</p>
+                    {subtitle && <p>{subtitle}</p>}
                 </div>
                 {gapPct !== null && (
                     <span className={styles.toneBadge} data-tone={gapPct <= 0 ? 'up' : 'neutral'}>
@@ -473,9 +493,21 @@ export function V9EntryGuardrailCard({
             </div>
 
             <div className={styles.guardrailTargetRow}>
-                <span>{savedEntry !== null && !hasSavedDrift ? 'Saved Entry Target' : 'Your Calm Entry Target'}</span>
-                <strong>{fmtPrice(activeTarget, snapshot.quote.currency)}</strong>
+                <span>{targetLabel}</span>
+                {activeTarget !== null && <strong>{fmtPrice(activeTarget, snapshot.quote.currency)}</strong>}
             </div>
+
+            {savedEntry === null && (
+                <div className={styles.guardrailActions}>
+                    <button
+                        type="button"
+                        className={styles.ghostBtn}
+                        onClick={() => setSelection(currentSelection ? null : { key: selectionKey, kind: 'example' })}
+                    >
+                        {currentSelection ? 'Clear target' : 'Show example'}
+                    </button>
+                </div>
+            )}
 
             {trackPins.length > 0 && (
                 <div className={styles.guardrailPins} data-testid="v9-guardrail-pins" aria-label="Saved position plan markers">
@@ -492,16 +524,20 @@ export function V9EntryGuardrailCard({
                 </div>
             )}
 
-            <input
-                type="range"
-                className={styles.guardrailSlider}
-                min={sliderMin}
-                max={sliderMax}
-                step={sliderStep}
-                value={Math.max(sliderMin, Math.min(sliderMax, activeTarget))}
-                onChange={event => setOverrideTarget({ key: selectionKey, value: Number(event.target.value) })}
-                aria-label="Target entry price"
-            />
+            {activeTarget !== null && (
+                <input
+                    ref={sliderRef}
+                    type="range"
+                    className={styles.guardrailSlider}
+                    min={sliderMin}
+                    max={sliderMax}
+                    step={sliderStep}
+                    value={Math.max(sliderMin, Math.min(sliderMax, activeTarget))}
+                    onChange={event => setSelection({ key: selectionKey, kind: 'temporary', value: Number(event.target.value) })}
+                    aria-label="Target entry price"
+                    aria-valuetext={`${targetLabel}, ${fmtPrice(activeTarget, snapshot.quote.currency)}`}
+                />
+            )}
 
             <div className={styles.guardrailRange}>
                 <span>{has52Range ? `52W Low ${fmtPrice(low52, snapshot.quote.currency)}` : `Min ${fmtPrice(sliderMin, snapshot.quote.currency)}`}</span>
@@ -552,20 +588,21 @@ export function V9EntryGuardrailCard({
                 </p>
             )}
 
-            {(hasSavedDrift || ownerRecord) && (
+            {ownerRecord && (
                 <div className={styles.guardrailActions}>
-                    {hasSavedDrift && (
+                    {savedEntry !== null && currentSelection && (
                         <button
                             type="button"
                             className={styles.ghostBtn}
-                            onClick={() => setOverrideTarget(null)}
+                            onClick={() => {
+                                setSelection(null);
+                                sliderRef.current?.focus();
+                            }}
                         >
                             Reset to saved plan
                         </button>
                     )}
-                    {ownerRecord && (
-                        <Link className={styles.textLink} href={reviewHref}>Edit plan →</Link>
-                    )}
+                    <Link className={styles.textLink} href={reviewHref}>Edit plan →</Link>
                 </div>
             )}
         </section>
