@@ -31,16 +31,21 @@ export function V9ResearchKeyMetrics({ snapshot, instrument }: { readonly snapsh
         {tiles.map(({ id, label, glossary, value, precision, unit, context }) => {
             const gap = overviewMetricGap(snapshot, id);
             const display = typeof value === 'number' ? `${id === 'revenueGrowthPercent' && value >= 0 ? '+' : ''}${value.toFixed(precision)}${unit}` : '';
+            const reading = gap ? (gap.status === 'not-applicable' ? 'Not applicable' : 'Unavailable') : display;
+            const isValuation = id === 'priceEarnings' || id === 'freeCashFlowYieldPercent';
+            const period = gap ? gap.reportingPeriod : isValuation ? valuation.reportingPeriod : fundamentals.reportingPeriod;
+            const researchReading = id === 'revenueGrowthPercent' ? undefined : {
+                market: snapshot.market, ticker: snapshot.symbol, reading,
+                ...(period && { reported: period }),
+                ...(isValuation && snapshot.quote.observedAt && { observed: snapshot.quote.observedAt }),
+            };
             return <div className={styles.metricTile} key={id} data-metric={id}>
-                <small><MetricGlossary {...glossary}>{label}</MetricGlossary></small>
+                <small><MetricGlossary {...glossary} researchReading={researchReading}>{label}</MetricGlossary></small>
+                <strong>{reading}</strong>
                 {gap ? <>
-                    <strong>{gap.status === 'not-applicable' ? 'Not applicable' : 'Unavailable'}</strong>
                     <span>{gap.reason}</span>
                     {gap.context && <span>{gap.context}</span>}
-                </> : <>
-                    <strong>{display}</strong>
-                    <span>{context}</span>
-                </>}
+                </> : <span>{context}</span>}
             </div>;
         })}
     </div>;

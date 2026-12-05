@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { findGlossaryTerm, glossaryTerms, type GlossaryTerm } from '@/lib/learn/glossary';
 import { parseLearnMetric } from '@/lib/learn/metric-links';
+import { isResearchCalendarDate, isResearchCalendarSymbol } from '@/lib/research/calendar-input';
+import { financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import type { V9Href } from '@/components/v9/v9-navigation';
 import { LearnDashboardV1, learnTrackFor } from './LearnDashboardV1';
 import styles from './learn-v8.module.css';
@@ -12,6 +14,29 @@ import styles from './learn-v8.module.css';
 const categories = [...new Set(glossaryTerms.map(term => term.category))];
 const destinationNames = { market: 'Market Pulse', research: 'Stock Research', portfolio: 'Portfolio' } as const;
 const focusHeading = (element: HTMLHeadingElement | null) => element?.focus({ preventScroll: true });
+
+function researchReading(entry: GlossaryTerm | undefined, single: (key: string) => string | null, href: V9Href) {
+    if (!entry || !['pe', 'fcf-yield', 'operating-margin'].includes(entry.id)) return null;
+    const market = single('market'), ticker = single('ticker'), reading = single('reading');
+    if ((market !== 'US' && market !== 'MY') || !ticker || !isResearchCalendarSymbol(ticker) || !reading) return null;
+    const unit = entry.id === 'pe' ? '×' : '%';
+    const missing = reading === 'Unavailable' || reading === 'Not applicable';
+    if (!missing) {
+        const amount = reading.slice(0, -1);
+        if (!reading.endsWith(unit) || amount.length > 32 || !/^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/.test(amount) || !Number.isFinite(Number(amount))) return null;
+    }
+    const period = single('reported');
+    const observed = single('observed');
+    const quoteTime = observed && isResearchCalendarDate(observed.slice(0, 10)) ? formatResearchTimestamp(observed) : 'Unavailable';
+    return <section aria-label="Research reading" className={styles.researchReading}>
+        <p>{market} · {ticker} · {entry.label}{missing && ` (${unit})`} <strong>{reading}</strong></p>
+        <p>{financialPeriodLabel(period && isResearchCalendarDate(period) ? period : null)}
+            {entry.id !== 'operating-margin' && ` · ${quoteTime === 'Unavailable' ? 'Quote observation unavailable' : `Quote observed ${quoteTime}`}`}
+        </p>
+        {entry.id !== 'operating-margin' && <p>{entry.definition}</p>}
+        <Link href={href('research', { market, ticker })} prefetch={false}>Back to {ticker}</Link>
+    </section>;
+}
 
 export function LearnWorkspaceV9({ href }: { href: V9Href }) {
     const params = useSearchParams();
@@ -31,6 +56,7 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
         </Link>
     );
     const lesson = findGlossaryTerm(concept);
+    const reading = researchReading(glossary ? term : lesson, single, href);
     const needle = query.trim().toLowerCase();
     const matches = glossaryTerms.filter(entry => [entry.label, entry.category, entry.definition, entry.id].some(text => text.toLowerCase().includes(needle)));
 
@@ -45,10 +71,10 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
                 <p className={styles.category}>{term.category}</p>
                 <h1 key={term.id} id="glossary-term" tabIndex={-1} ref={focusHeading}>{term.label}</h1>
                 <p>{term.definition}</p>
-                <div className={styles.termLinks}>
+                {reading ?? <div className={styles.termLinks}>
                     {openScreen(term)}
                     {parseLearnMetric(term.id) && <Link href={learnHref({ concept: term.id })} prefetch={false}>Open lesson</Link>}
-                </div>
+                </div>}
             </section>
         ) : (
             <section className={styles.index} aria-labelledby="glossary-title">
@@ -72,7 +98,7 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
             </section>
         ) : (
             <>
-                {lesson && <div className={styles.lessonReturn}>{openScreen(lesson)}</div>}
+                {reading ?? (lesson && <div className={styles.lessonReturn}>{openScreen(lesson)}</div>)}
                 <LearnDashboardV1 key={concept ?? 'courses'} initialConcept={concept} embedded={{ href: learnHref, track }} />
             </>
         )}

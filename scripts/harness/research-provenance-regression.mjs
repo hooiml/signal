@@ -675,6 +675,7 @@ const overview = {
     valuation: { ...researchSnapshotFixture.data.valuation, marketCap: 1000, reportingPeriod: cashPeriods.reportingPeriod },
 };
 assert.deepEqual(overviewMetricGap(overview, 'freeCashFlowYieldPercent'), {
+    reportingPeriod: '2025-12-31',
     status: 'unavailable', reason: 'Fiscal periods differ. Operating cash flow starts 2025-01-01. Capital spending starts 2025-02-01.',
     context: 'Fiscal year ended 2025-12-31 · Quote observed 1 Aug 2026, 20:00 UTC',
 });
@@ -687,6 +688,11 @@ const cashCurrency = {
     },
 };
 assert.match(overviewMetricGap(cashCurrency, 'freeCashFlowYieldPercent').reason, /capital spending use different currencies \(CAD and USD\)/);
+const mismatchOnly = {
+    ...cashCurrency, valuation: { ...cashCurrency.valuation, reportingPeriod: null },
+    fundamentals: { ...cashCurrency.fundamentals, reportingPeriod: null, history: [] },
+};
+assert.equal(overviewMetricGap(mismatchOnly, 'freeCashFlowYieldPercent').reportingPeriod, '2025-12-31');
 assert.match(overviewMetricGap(cashCurrency, 'priceEarnings').reason, /did not supply annual net income/);
 for (const margin of ['grossMarginPercent', 'operatingMarginPercent']) {
     assert.match(overviewMetricGap(cashCurrency, margin).reason, /reason is unavailable/);
@@ -705,12 +711,14 @@ for (const [annualNetIncome, wording] of [[0, 'zero'], [-20, 'negative']]) {
 const comparison = { ...fundamentals.history[0], comparisonPeriod: '2023-12-31', comparableAnnual: false };
 const unaligned = { ...overview, fundamentals: { ...fundamentals, revenueGrowthPercent: null, history: [comparison] } };
 assert.deepEqual(overviewMetricGap(unaligned, 'revenueGrowthPercent'), {
+    reportingPeriod: '2025-12-31',
     status: 'unavailable', reason: 'The reporting dates do not form a comparable annual pair.', context: 'Fiscal year ended 2025-12-31 · Comparison year ended 2023-12-31',
 });
 const zeroBaseline = { ...unaligned, fundamentals: { ...unaligned.fundamentals, history: [{ ...comparison, comparableAnnual: true, comparisonRevenue: 0 }] } };
 assert.match(overviewMetricGap(zeroBaseline, 'revenueGrowthPercent').reason, /comparison year was zero/);
 const undated = { ...researchSnapshotFixture.data, quote: { ...overview.quote, observedAt: null } };
 assert.deepEqual(overviewMetricGap(undated, 'operatingMarginPercent'), {
+    reportingPeriod: null,
     status: 'unavailable', reason: 'The reason is unavailable in this response.', context: '',
 });
 const { verifiedResearchInstrument } = load('src/lib/research/instrument-classification.ts');

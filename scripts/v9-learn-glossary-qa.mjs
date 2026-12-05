@@ -21,7 +21,7 @@ async function scenario(name, run) {
     try { await run(); report.checks.push(name); console.log(`PASS ${name}`); }
     catch (error) { report.failures.push({ name, error: error.stack }); console.error(`FAIL ${name}: ${error.message}`); }
 }
-async function setup(width, theme) {
+async function setup(width, theme, configureSnapshot = () => {}, owner = false) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
     context.on('page', page => {
         page.setDefaultTimeout(12000);
@@ -34,6 +34,7 @@ async function setup(width, theme) {
         const req = route.request(), url = new URL(req.url());
         if (url.origin !== new URL(base).origin) return route.abort();
         if (!url.pathname.startsWith('/api/')) return route.continue();
+        if (req.method() !== 'GET' && url.pathname !== '/api/research/calendar' && url.pathname !== '/api/research/quotes') report.failures.push({ name: 'unexpected write', error: `${req.method()} ${url.pathname}` });
         const market = url.searchParams.get('market') === 'MY' ? 'MY' : 'US';
         if (url.pathname === '/api/signals/v2') return route.fulfill({ json: signals[market] });
         if (url.pathname === '/api/signals/internals') return route.fulfill({ json: {
@@ -49,19 +50,21 @@ async function setup(width, theme) {
                 })),
             },
         } });
-        if (url.pathname === '/api/owner/session') return route.fulfill({ json: { success: true, data: { configured: false, unlocked: false } } });
+        if (url.pathname === '/api/owner/session') return route.fulfill({ json: { success: true, data: { configured: owner, unlocked: owner } } });
         if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: [], archivedSymbols: [] } });
         if (url.pathname.startsWith('/api/research/symbol/')) {
             const data = structuredClone(researchSnapshotFixture.data);
             data.symbol = decodeURIComponent(url.pathname.split('/').at(-1)); data.market = market;
             data.fundamentals.operatingMarginPercent = 31.2; data.fundamentals.revenueGrowthPercent = 7.4;
+            data.fetchedAt = new Date().toISOString();
+            Object.assign(data.quote, { instrumentType: 'EQUITY', classification: { source: 'Yahoo Finance', instrumentType: 'EQUITY', sector: null, industry: null, retrievedAt: data.fetchedAt } });
+            configureSnapshot(data);
             return route.fulfill({ json: { success: true, data } });
         }
         if (url.pathname.startsWith('/api/research/chart/')) return route.fulfill({ json: { success: true, data: { symbol: decodeURIComponent(url.pathname.split('/').at(-1)), market, fetchedAt: '2026-09-12T00:00:00Z', chart: { interval: '1d', points } } } });
         if (url.pathname === '/api/signals/intraday') return route.fulfill({ json: { success: true, data: { market, mode: 'standard', enableSocial: false, day: '2026-09-12', entries: [], hasEarlierCaptures: false } } });
         if (url.pathname === '/api/signals/replay') return route.fulfill({ json: { success: true, data: { market, mode: 'standard', enableSocial: false, summaries: [] } } });
         if (url.pathname === '/api/signals/fear-greed') return route.fulfill({ json: { success: true, data: { available: false, history: [] } } });
-        if (req.method() !== 'GET' && url.pathname !== '/api/research/calendar' && url.pathname !== '/api/research/quotes') report.failures.push({ name: 'unexpected write', error: `${req.method()} ${url.pathname}` });
         return route.fulfill({ json: { success: false, error: 'Not in local fixture' } });
     });
     return { context, page };
@@ -79,7 +82,7 @@ async function checkPopover(page, id) {
     assert.equal(new URL(destination.url()).searchParams.get('term'), id);
     await destination.getByRole('heading', { name: await panel.locator('[id$="-title"]').innerText(), exact: true }).waitFor();
     const view = id.startsWith('internal-') ? 'market' : 'research';
-    const back = destination.getByRole('link', { name: view === 'market' ? 'Open in Market Pulse' : 'Open in Stock Research' });
+    const back = destination.getByRole('link', { name: view === 'market' ? 'Open in Market Pulse' : id === 'operating-margin' ? 'Back to MSFT' : 'Open in Stock Research' });
     await back.click(); await destination.waitForURL(url => (url.searchParams.get('view') || 'market') === view);
     if (view === 'market') {
         assert.equal(new URL(destination.url()).searchParams.get('tab'), 'context');
@@ -141,6 +144,66 @@ await scenario('V9 exact popover links for US and MY', async () => {
         }
         await page.goto(`${base}/v9?view=research&market=US&ticker=MSFT`, { waitUntil: 'domcontentloaded' });
         for (const id of ['operating-margin', 'revenue-growth']) await checkPopover(page, id);
+    } finally { await context.close(); }
+});
+for (const [width, state, owner] of [[1280, 'available', false], [1280, 'unavailable', false], [375, 'available', false], [375, 'unavailable', false], [1280, 'available', true]]) {
+    await scenario(`Research metric reading ${state} ${width} ${owner ? 'owner' : 'guest'}`, async () => {
+        const { context, page } = await setup(width, 'light', data => {
+            data.fetchedAt = new Date().toISOString();
+            Object.assign(data.quote, { observedAt: state === 'available' ? '2026-09-12T15:30:00Z' : null, instrumentType: 'EQUITY', classification: { source: 'Yahoo Finance', instrumentType: 'EQUITY', sector: null, industry: null, retrievedAt: data.fetchedAt } });
+            Object.assign(data.valuation, { priceEarnings: state === 'available' ? 13.24 : null, freeCashFlowYieldPercent: state === 'available' ? -1.204 : null, reportingPeriod: state === 'available' ? '2025-12-31' : null });
+            Object.assign(data.fundamentals, { operatingMarginPercent: state === 'available' ? 31.26 : null, reportingPeriod: state === 'available' ? '2024-09-30' : null });
+        }, owner);
+        try {
+            await page.goto(`${base}/v9?view=research&market=MY&ticker=MSFT`, { waitUntil: 'domcontentloaded' });
+            await page.evaluate(() => localStorage.setItem('signal.guest-research.v1', JSON.stringify({ version: 1, guestId: '309e7b4a-bf95-4e20-a5d3-28032526d295', records: [{ market: 'US', symbol: 'MSFT', companyName: 'Fixture MSFT', notes: 'Guest research fixture' }] })));
+            await page.reload();
+            const records = () => page.evaluate(() => localStorage.getItem('signal.guest-research.v1'));
+            const before = await records();
+            for (const [metric, id, value] of [['priceEarnings', 'pe', '13.2×'], ['freeCashFlowYieldPercent', 'fcf-yield', '-1.20%'], ['operatingMarginPercent', 'operating-margin', '31.3%']]) {
+                const tile = page.locator(`[data-metric="${metric}"]`);
+                const expected = state === 'available' ? value : 'Unavailable';
+                assert.equal((await tile.locator('strong').innerText()).trim(), expected);
+                await tile.locator(`button[data-glossary="${id}"]`).click();
+                const link = page.locator(`[data-glossary-panel="${id}"]:popover-open`).getByRole('link', { name: /Learn more/ });
+                const href = new URL(await link.getAttribute('href'), base);
+                assert.equal(href.searchParams.get('market'), 'MY'); assert.equal(href.searchParams.get('ticker'), 'MSFT');
+                assert.equal(href.searchParams.get(id === 'operating-margin' ? 'term' : 'concept'), id);
+                const [lesson] = await Promise.all([context.waitForEvent('page'), link.click()]);
+                const reading = lesson.getByLabel('Research reading');
+                await reading.waitFor();
+                let text = await reading.innerText();
+                assert.ok(text.includes('MSFT') && text.includes('MY') && text.includes(expected), text);
+                assert.ok(text.includes(state === 'available' ? `Year ended ${id === 'operating-margin' ? '2024-09-30' : '2025-12-31'}` : 'Annual reporting period unavailable'), text);
+                if (id !== 'operating-margin') assert.ok(text.includes(state === 'available' ? 'Quote observed 12 Sept 2026, 15:30 UTC' : 'Quote observation unavailable'), text);
+                await lesson.reload(); await reading.waitFor();
+                text = await reading.innerText(); assert.ok(text.includes(expected), text);
+                const back = lesson.getByRole('link', { name: 'Back to MSFT' });
+                const target = new URL(await back.getAttribute('href'), base);
+                assert.equal(target.searchParams.get('market'), 'MY'); assert.equal(target.searchParams.get('ticker'), 'MSFT');
+                await back.click(); await lesson.waitForURL(url => url.searchParams.get('view') === 'research' && url.searchParams.get('market') === 'MY' && url.searchParams.get('ticker') === 'MSFT');
+                assert.ok(await lesson.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+                await lesson.close(); await page.keyboard.press('Escape');
+                if (state === 'unavailable' && id === 'operating-margin') {
+                    href.searchParams.set('reading', 'Not applicable');
+                    await page.goto(href.toString());
+                    const copied = page.getByLabel('Research reading'); await copied.waitFor();
+                    assert.ok((await copied.innerText()).includes('Not applicable'));
+                    await page.goto(`${base}/v9?view=research&market=MY&ticker=MSFT`);
+                }
+            }
+            assert.equal(await records(), before, 'viewing must not save guest research');
+        } finally { await context.close(); }
+    });
+}
+await scenario('ETF Overview does not offer corporate metric links', async () => {
+    const { context, page } = await setup(1280, 'light', data => {
+        data.quote.instrumentType = 'ETF'; data.quote.classification.instrumentType = 'ETF';
+    });
+    try {
+        await page.goto(`${base}/v9?view=research&market=US&ticker=MSFT`, { waitUntil: 'domcontentloaded' });
+        await page.locator('[data-metric="low52Week"]').waitFor();
+        assert.equal(await page.locator('[data-metric="priceEarnings"], [data-metric="freeCashFlowYieldPercent"], [data-metric="operatingMarginPercent"]').count(), 0);
     } finally { await context.close(); }
 });
 await scenario('V9 Research lesson popovers preserve selected ticker', async () => {

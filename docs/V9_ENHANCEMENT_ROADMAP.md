@@ -585,7 +585,7 @@ The first seven workstreams landed by [`2bd6282`](https://github.com/hooiml/sign
 | PR-51 · Market Pulse layout and copy | P1 / Small–Medium | V9-E81, V9-E82, V9-E83 | Condense chart and outcome copy while preserving each market’s benchmark and baseline. | Standard | On main |
 | PR-52 · Market divergence and brief | P2 / Small–Medium | V9-E84, V9-E85 | Compare matched US observations and copy the displayed Market snapshot. | Standard | On main |
 | PR-53 · Weekly review | P2 / Small–Medium | V9-E86, V9-E87 | Track saves, skips and early finish in Watchlist and offer an earnings-date preset in the review draft. | Standard | Planned |
-| PR-54 · Pinned pairs and Learn | P2 / Small–Medium | V9-E88, V9-E89 | Pin comparison pairs on this device and carry metric context to lessons and glossary terms. | Standard | Pinned pairs on main. Learn links planned |
+| PR-54 · Pinned pairs and Learn | P2 / Small–Medium | V9-E88, V9-E89 | Pin comparison pairs on this device and carry metric context to lessons and glossary terms. | Standard | Pinned pairs on main. Research metric links implemented |
 | PR-55 · Guest notes and device storage | P2 / Medium | V9-E90, V9-E91 | Import saved guest notes with conflict protection and clear confirmed device-local categories. | High | Planned |
 | PR-56a · Worktree-local TypeScript compiler | P3 / Small | V9-E93 | Resolve the local compiler in the three Learn harness scripts. Can ship first. | LIGHT | On main |
 | PR-56b · V9 component extraction | P3 / Medium | V9-E92 | Extract each oversized component immediately before the feature that needs to change it. | Standard | Research View on main. Overview Cards and Workspace extractions planned |

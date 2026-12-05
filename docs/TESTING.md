@@ -840,7 +840,11 @@ The check covers the `1280px`, `768px`, and `375px` light/dark matrix; Market ra
 For embedded Learn and the Glossary, run `node scripts/v9-learn-glossary-qa.mjs`
 against the local production server at `SIGNAL_QA_URL`. Check ordinary Track
 selection, search and empty results, exact Research and US/MY Market Internals
-links, return destinations, and both Learn palettes. Inspect the light and dark
+links, return destinations, and both Learn palettes. From the Research overview,
+open the P/E and FCF Yield lessons and the Operating Margin definition. Check the
+displayed unit, fiscal period and applicable quote date after reload. Verify that
+missing readings retain their status and that returning to the same market and
+ticker leaves saved research untouched. Inspect the light and dark
 1280/768/375px captures under `.tmp/v9-learn-glossary/`. Run the V9 workspace,
 standalone Learn v0.1–v0.4 and metric-link suites against the same server.
 
