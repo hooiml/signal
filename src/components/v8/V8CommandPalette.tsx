@@ -4,6 +4,7 @@ import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } 
 import { V9Navigation, type V9Href } from '@/components/v9/v9-navigation';
 import { readRecentTickers, RECENT_TICKERS_STORAGE_KEY, searchLocalResearchRecords, type RecentTicker } from '@/lib/research/command-search';
 import type { ResearchRecord } from '@/lib/types/research';
+import { paletteComparePairs } from '@/lib/research/palette-actions';
 import styles from './v8-command-palette.module.css';
 
 type CommandItem = {
@@ -90,7 +91,10 @@ export function V8CommandPalette({
         closePalette();
         if (v9) {
             window.history.pushState(null, '', href);
-            window.scrollTo(0, 0);
+            const fragment = new URL(href, window.location.href).hash;
+            const target = fragment && document.getElementById(fragment.slice(1));
+            if (target) target.scrollIntoView({ block: 'start' });
+            else window.scrollTo(0, 0);
         } else {
             window.location.assign(href);
         }
@@ -174,12 +178,32 @@ export function V8CommandPalette({
             }
         }
 
+        const actions: CommandItem[] = [];
+        if (lower === 'due') actions.push({
+            id: 'action-due', title: 'Watchlist · Due this week', subtitle: guest ? 'Guest bookmarks have no review schedule' : 'Open the due-review filter',
+            tag: 'Action', href: v9('research', { tab: 'watchlist', reviewFilter: 'due' }),
+        });
+        if (lower === 'unpriced') actions.push({
+            id: 'action-unpriced', title: 'Holdings · Unpriced positions', subtitle: 'Show only positions without a usable price',
+            tag: 'Action', href: v9('portfolio', { holdingsFilter: 'unpriced' }),
+        });
+        if (lower === 'stress') actions.push({
+            id: 'action-stress', title: 'What-if · Factor stress test', subtitle: 'Open the factor stress test',
+            tag: 'Action', href: v9('portfolio', { tab: 'what-if', scenario: 'factor-stress' }) + '#factor-stress',
+        });
+        for (const pair of paletteComparePairs(trimmed, [...(records ?? []), ...recentTickers])) {
+            actions.push({
+                id: `compare:${pair.compareFirst}:${pair.comparePeer}`, title: `Compare ${pair.compareFirst} with ${pair.comparePeer}`,
+                subtitle: 'Open both listings in Research Compare', tag: 'Compare', href: v9('research', { tab: 'compare', ...pair }),
+            });
+        }
         return trimmed
-            ? [...localHits, ...directItems, ...recentItems, ...staticRoutes]
+            ? [...actions, ...localHits, ...directItems, ...recentItems, ...staticRoutes]
             : [...recentItems, ...staticRoutes];
     }, [guest, market, query, recentTickers, records, v9]);
 
-    const boundedIndex = items.length ? Math.min(activeIndex, items.length - 1) : 0;
+    const choosePair = items.filter(item => item.tag === 'Compare').length > 1;
+    const boundedIndex = activeIndex < 0 && !choosePair ? 0 : Math.min(activeIndex, items.length - 1);
 
     return <>
         <button
@@ -225,8 +249,8 @@ export function V8CommandPalette({
                     spellCheck={false}
                     className={styles.searchInput}
                     value={query}
-                    placeholder={v9 ? 'Jump to US, MY, Discover, thesis, filings, or AAPL / 1155…' : 'Jump to US, Malaysia, Discover, or type AAPL / 1155…'}
-                    onChange={event => { setQuery(event.target.value); setActiveIndex(0); }}
+                    placeholder={v9 ? 'Search or type compare AAPL MSFT, due, unpriced, or stress…' : 'Jump to US, Malaysia, Discover, or type AAPL / 1155…'}
+                    onChange={event => { setQuery(event.target.value); setActiveIndex(-1); }}
                     onKeyDown={event => {
                         if (event.key === 'Escape') {
                             event.preventDefault();
@@ -235,7 +259,7 @@ export function V8CommandPalette({
                             event.preventDefault();
                             if (!items.length) return;
                             const step = event.key === 'ArrowDown' ? 1 : -1;
-                            const next = (boundedIndex + step + items.length) % items.length;
+                            const next = boundedIndex < 0 && step < 0 ? items.length - 1 : (boundedIndex + step + items.length) % items.length;
                             setActiveIndex(next);
                             resultListRef.current?.children[next]?.scrollIntoView({ block: 'nearest' });
                         } else if (event.key === 'Enter' && items[boundedIndex]) {
@@ -247,8 +271,9 @@ export function V8CommandPalette({
                 <button type="button" className={styles.closeBtn} onClick={closePalette} aria-label="Close quick jump">Esc</button>
             </div>
             <div className={styles.visuallyHidden} role="status">
-                {open && (items[boundedIndex] ? `${items[boundedIndex].title}, ${boundedIndex + 1} of ${items.length}` : 'No matching destinations')}
+                {open && (items[boundedIndex] ? `${items[boundedIndex].title}, ${boundedIndex + 1} of ${items.length}` : choosePair ? 'Choose a market-qualified comparison with the arrow keys.' : 'No matching destinations')}
             </div>
+            {choosePair && <p className={styles.privacyNote}>Multiple listings match. Choose a market-qualified pair.</p>}
             <div ref={resultListRef} className={styles.list}>
                 {items.length > 0 ? items.map((item, index) => (
                     <a
