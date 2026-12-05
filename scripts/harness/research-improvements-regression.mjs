@@ -19,8 +19,96 @@ export function isolatedSnapshot(root = process.cwd(), delays = false) {
  function load(file,stubbed=false){const absolute=path.resolve(root,file),key=absolute+stubbed;if(cache.has(key))return cache.get(key).exports;const m={exports:{}};cache.set(key,m);const req=id=>{const full=id.startsWith('@/')?path.resolve(root,'src',id.slice(2)):path.resolve(path.dirname(absolute),id),name=path.basename(full);if(stubbed&&stubs[name])return stubs[name];if(id.startsWith('.')||id.startsWith('@/'))return load(path.relative(root,full)+'.ts',stubbed);return createRequire(absolute)(id);};new Function('require','module','exports',ts.transpileModule(readFileSync(absolute,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(req,m,m.exports);return m.exports;}
  return {load,calls,setOutstanding:value=>{outstanding=value;},setOrdinaryShares:value=>{ordinaryShares=value;},setSplitDates:value=>{splitDates=value;},setHistoryError:value=>{historyError=value;},snapshot:()=>load('src/lib/research/snapshot.ts',true)};
 }
+
+const chartDates = ['2026-08-25', '2026-08-26', '2026-08-27'];
+const epochSeconds = timestamp => Date.parse(timestamp) / 1000;
+
+export async function chartProvenanceFixture(symbol, throughClient = false) {
+    const { load } = isolatedSnapshot();
+    const { GET } = load('src/app/api/research/chart/[symbol]/route.ts');
+    const { readResearchChart } = load('src/components/v8/read-research-chart.ts');
+    const path = `/api/research/chart/${symbol}?market=US`;
+    const context = { params: Promise.resolve({ symbol }) };
+    const originalFetch = globalThis.fetch;
+    const timestamp = chartDates.map(date => epochSeconds(`${date}T13:30:00Z`));
+    const close = [100, 105, 110];
+    const ends = epochSeconds(`${chartDates.at(-1)}T20:00:00Z`);
+    const knownSplit = symbol === 'AAPL';
+    const unknownSplits = symbol === 'MSFT';
+    const meta = symbol === 'EMPTY' ? {} : {
+        currency: unknownSplits ? null : 'USD', exchangeTimezoneName: 'America/New_York',
+        regularMarketPrice: close.at(-1),
+        regularMarketTime: unknownSplits ? ends - 1 : ends,
+        currentTradingPeriod: { regular: { start: timestamp.at(-1), end: ends } },
+    };
+    const split = { [timestamp[1]]: { date: timestamp[1], splitRatio: '3:1' } };
+    const events = knownSplit ? { splits: split }
+        : unknownSplits ? { splits: { ...split, incomplete: { date: 'unknown' } } }
+        : symbol === 'NVDA' ? { splits: {} }
+        : symbol === 'EMPTY' ? null : symbol === 'NOSPLITMAP' ? { dividends: {} } : undefined;
+    globalThis.fetch = async input => {
+        const url = new URL(input, 'http://localhost');
+        if (url.origin === 'http://localhost') return GET(new Request(url), context);
+        assert.equal(url.href, `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=5y&events=splits`);
+        return Response.json({ chart: { result: [{ meta, timestamp, indicators: { quote: [{ open: close, high: close, low: close, close }] },
+            ...(events !== undefined && { events }) }] } });
+    };
+    try {
+        return throughClient ? await readResearchChart(symbol, 'US', new AbortController().signal)
+            : await GET(new Request(`http://localhost${path}`), context);
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+}
+
+async function checkChartProvenance(load) {
+    const split = await chartProvenanceFixture('AAPL', true);
+    const none = await chartProvenanceFixture('NVDA', true);
+    const unknown = await chartProvenanceFixture('MSFT', true);
+    const absent = await chartProvenanceFixture('EMPTY', true);
+    const absentEvents = await chartProvenanceFixture('NOEVENTS', true);
+    const absentSplitMap = await chartProvenanceFixture('NOSPLITMAP', true);
+    const coverage = { startDate: chartDates[0], endDate: chartDates.at(-1) };
+    assert.deepEqual(split.provenance.splits, { dates: [chartDates[1]], coverage });
+    assert.deepEqual(none.provenance.splits, { dates: [], coverage });
+    assert.deepEqual(unknown.provenance.splits, { dates: [chartDates[1]], coverage: null });
+    for (const chart of [absentEvents, absentSplitMap]) {
+        assert.deepEqual(chart.provenance.splits, { dates: [], coverage: null });
+    }
+    assert.deepEqual(absent.provenance, { source: 'Yahoo Finance', currency: null, exchangeTimezone: null, regularSession: null,
+        splits: { dates: [], coverage: null } });
+    assert.equal(split.provenance.currency, 'USD');
+    assert.equal(split.provenance.exchangeTimezone, 'America/New_York');
+    assert.equal(split.provenance.regularSession.confirmedAt, '2026-08-27T20:00:00.000Z');
+    assert.equal(unknown.provenance.regularSession.confirmedAt, null);
+    assert.equal(unknown.provenance.currency, null);
+    for (const chart of [split, none, unknown, absent, absentEvents, absentSplitMap]) {
+        assert.deepEqual(chart.points.map(({ time, close }) => [time, close]), chartDates.map((date, i) => [date, 100 + i * 5]));
+    }
+    const { parseResearchSnapshotResponse, parseResearchChartResponse } = load('src/lib/research/snapshot-input.ts');
+    const damaged = structuredClone(split);
+    Object.assign(damaged.provenance, { currency: 'bad currency', exchangeTimezone: 'Bad/Invalid' });
+    damaged.provenance.regularSession.confirmedAt = '2026-08-28T20:00:00.000Z';
+    damaged.provenance.splits.dates.push('2026-02-31');
+    const chart = parseResearchChartResponse({ success: true, data: { chart: damaged } });
+    assert.deepEqual(chart.provenance, { ...split.provenance, currency: null, exchangeTimezone: null,
+        regularSession: { ...split.provenance.regularSession, confirmedAt: null }, splits: { dates: [chartDates[1]], coverage: null } });
+    const snapshot = { ...researchSnapshotFixture, data: { ...researchSnapshotFixture.data, chart: damaged } };
+    assert.deepEqual(parseResearchSnapshotResponse(snapshot).chart, chart);
+    const legacy = { interval: split.interval, points: split.points };
+    assert.deepEqual(parseResearchChartResponse({ success: true, data: { chart: legacy } }), legacy);
+    const { decisionPeriodReturns } = load('src/lib/research/outcome-analytics.ts');
+    const compare = (stock, benchmark, reviewedAt = '2026-08-28T04:00:00Z') => decisionPeriodReturns(
+        '2026-08-26T04:00:00Z', reviewedAt, stock, benchmark, { convention: 'prior-session', market: 'US' });
+    assert.equal(compare(split, none).end.date, chartDates.at(-1));
+    assert.equal(compare(split, unknown).end.issue, 'Session completion unconfirmed for 2026-08-27.');
+    assert.equal(compare(split, legacy.points).end.issue, 'Session completion unconfirmed for 2026-08-27.');
+    assert.equal(compare(split, none, '2026-08-28T03:59:59Z').end.date, chartDates[1]);
+}
+
 if (process.argv[1]?.endsWith('research-improvements-regression.mjs')) {
  const f=isolatedSnapshot();const {parseYahooFundamentalTimeseries}=f.load('src/lib/research/yahoo-fundamentals.ts');
+ await checkChartProvenance(f.load);
  const parse=(payload,currency)=>parseYahooFundamentalTimeseries(payload,currency).history;
  const payload=(dates)=>({timeseries:{result:Object.entries({annualTotalRevenue:[121,100],annualNetIncome:[20,10],annualFreeCashFlow:[-5,2],annualDilutedAverageShares:[900,800]}).map(([key,values])=>({meta:{type:[key]},[key]:dates.map((asOfDate,i)=>({asOfDate,periodType:'12M',currencyCode:'MYR',reportedValue:{raw:values[i]}}))}))}});
  const missing=parse(payload(['2025-12-31','2023-12-31']),'MYR');assert.equal(missing[0].revenueGrowthPercent,null);assert.equal(missing[0].comparisonRevenue,100);assert.equal(missing[0].comparisonPeriod,'2023-12-31');assert.equal(missing[0].shareChangePercent,null);assert.equal(missing[0].shareBasis,'diluted average');

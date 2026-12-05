@@ -47,6 +47,29 @@ export type ResearchChartPoint = {
     readonly supertrendDirection: 1 | -1 | null;
 };
 
+export type ResearchChartProvenance = {
+    readonly source: 'Yahoo Finance';
+    readonly currency: string | null;
+    readonly exchangeTimezone: string | null;
+    // Evidence applies to this candle only. The dates of all chart points remain UTC dates.
+    readonly regularSession: {
+        readonly date: string;
+        readonly startsAt: string;
+        readonly endsAt: string;
+        readonly confirmedAt: string | null;
+    } | null;
+    readonly splits: {
+        readonly dates: readonly string[];
+        readonly coverage: { readonly startDate: string; readonly endDate: string } | null;
+    };
+};
+
+export type ResearchChart = {
+    readonly interval: '1d';
+    readonly points: readonly ResearchChartPoint[];
+    readonly provenance?: ResearchChartProvenance;
+};
+
 export type AnnualCurrencyMismatch = {
     readonly reportingPeriod: string;
     readonly field: 'annualNetIncome' | 'freeCashFlow';
@@ -207,10 +230,7 @@ export type ResearchSnapshot = {
         readonly support: number | null;
         readonly resistance: number | null;
     };
-    readonly chart: {
-        readonly interval: '1d';
-        readonly points: readonly ResearchChartPoint[];
-    };
+    readonly chart: ResearchChart;
     readonly sources: readonly string[];
     readonly warnings: readonly string[];
 };

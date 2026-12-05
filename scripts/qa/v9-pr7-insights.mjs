@@ -140,6 +140,7 @@ export async function checkInsights({ page, base, records, requests, output, wid
 
     const chartRequests = [];
     let failStockChart = false;
+    let providerClose = null;
     let releaseStockChart;
     const heldStockChart = new Promise(resolve => { releaseStockChart = resolve; });
     const point = (time, close) => ({ time, open: close, high: close, low: close, close, volume: 10000,
@@ -157,8 +158,15 @@ export async function checkInsights({ page, base, records, requests, output, wid
         }
         const end = symbol === 'KLCI' ? 106 : 112;
         const points = [point('2026-08-28', 100), point('2026-09-01', 100), point('2026-09-14', symbol === 'KLCI' ? 103 : 108)];
-        if (symbol !== 'AAPL') points.push(point('2026-09-15', end));
-        return route.fulfill({ json: { success: true, data: { symbol, market, fetchedAt: '2026-09-16T12:00:00.000Z', chart: { interval: '1d', points } } } });
+        const currentMySession = providerClose && market === 'MY';
+        if (symbol !== 'AAPL' && !currentMySession) points.push(point('2026-09-15', end));
+        const provenance = currentMySession ? {
+            source: 'Yahoo Finance', currency: 'MYR', exchangeTimezone: 'Asia/Kuala_Lumpur',
+            regularSession: { date: '2026-09-14', startsAt: '2026-09-14T01:00:00.000Z', endsAt: '2026-09-14T09:00:00.000Z',
+                confirmedAt: providerClose === 'confirmed' || symbol === 'KLCI' ? '2026-09-14T09:00:00.000Z' : null },
+            splits: { dates: [], coverage: null },
+        } : undefined;
+        return route.fulfill({ json: { success: true, data: { symbol, market, fetchedAt: '2026-09-16T12:00:00.000Z', chart: { interval: '1d', points, provenance } } } });
     });
 
     await page.addInitScript(({ ticker, at }) => {
@@ -391,6 +399,20 @@ export async function checkInsights({ page, base, records, requests, output, wid
     await dialog.getByRole('button', { name: 'Close replay' }).click();
     assert.ok(chartRequests.some(request => request.symbol === 'AAPL' && request.market === 'US'));
     assert.ok(chartRequests.some(request => request.symbol === 'VOO' && request.market === 'US'));
+    const malaysiaDecision = new RegExp(`${my.symbol}.*MY.*Watch.*2026-09-01.*2026-09-15`);
+    providerClose = 'confirmed';
+    await choose(malaysiaDecision);
+    await convention.selectOption('prior-session');
+    await timeline.getByText('Review close · 2026-09-14 (1 calendar day earlier)', { exact: true }).waitFor();
+    await timeline.getByText(`${my.symbol} +8.00%`, { exact: true }).waitFor();
+    const stockChartSource = timeline.getByText(`${my.symbol} chart data source`, { exact: true });
+    await stockChartSource.press('Enter');
+    await stockChartSource.locator('..').getByText(/Regular-session close for 2026-09-14 confirmed/).waitFor();
+    providerClose = 'unconfirmed';
+    await choose(/NVDA.*US.*Watch.*2026-09-01/);
+    await choose(malaysiaDecision);
+    await convention.selectOption('prior-session');
+    await timeline.getByText('Review close · Session completion unconfirmed for 2026-09-14.', { exact: true }).waitFor();
     const recent = page.getByRole('region', { name: 'Recent assessments' });
     await recent.getByText('+12.00%', { exact: true }).waitFor();
     assertV9StockLink(await recent.getByRole('link', { name: `${my.symbol} · MY` }).first().getAttribute('href'), base, my.symbol, 'MY', 'review');

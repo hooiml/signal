@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
+import { chartProvenanceFixture } from './harness/research-improvements-regression.mjs';
 import { emptyEarningsCalendarFixture, researchReadFixture, researchSnapshotFixture } from './harness/research-read-fixture.mjs';
 import { checkCitation } from './qa/v9-pr7-citation.mjs';
 import { checkPeers } from './qa/v9-pr7-peers.mjs';
@@ -66,9 +67,55 @@ async function setup(browser, width, owner) {
     return { page, base, context, records, owner, errors, requests, output, width };
 }
 
+async function checkChartProvenance({ page, base }) {
+    const reads = [];
+    const fixtures = [
+        { symbol: 'AAPL', source: 'Yahoo Finance · USD · America/New_York', coverage: /Reported splits · 2026-08-26/, close: /Regular-session close for 2026-08-27 confirmed/ },
+        { symbol: 'NVDA', source: 'Yahoo Finance · USD · America/New_York', coverage: /No splits reported in this interval/, close: /Regular-session close for 2026-08-27 confirmed/ },
+        { symbol: 'MSFT', source: 'Yahoo Finance · Currency unavailable · America/New_York', coverage: /Split coverage unknown/, close: /Regular-session close unconfirmed for 2026-08-27/ },
+        { symbol: 'EMPTY', source: 'Yahoo Finance · Currency unavailable · Exchange time zone unavailable', coverage: /Split coverage unknown/, close: /Regular-session close unconfirmed\./ },
+    ];
+    const responses = new Map();
+    for (const { symbol } of fixtures) {
+        const response = await chartProvenanceFixture(symbol);
+        assert.equal(response.status, 200);
+        responses.set(symbol, await response.json());
+    }
+    await page.route('**/api/research/chart/**', route => {
+        const url = new URL(route.request().url());
+        const symbol = url.pathname.split('/').at(-1);
+        reads.push({ symbol, market: url.searchParams.get('market') });
+        return route.fulfill({ json: responses.get(symbol) });
+    });
+    for (const { symbol, source, coverage, close } of fixtures) {
+        await page.goto(`${base}/v9?view=research&ticker=${symbol}&market=US&tab=overview`);
+        const panel = page.getByRole('region', { name: 'Security price and key metrics' });
+        const summary = panel.getByText('Chart data source', { exact: true });
+        const range = panel.getByRole('group', { name: 'Chart range' });
+        await range.waitFor();
+        assert.equal(await summary.count(), 0, 'Legacy chart displays prices without provenance');
+        await range.getByRole('button', { name: '5Y' }).press('Enter');
+        await summary.press('Enter');
+        const details = summary.locator('..');
+        await details.getByText(source, { exact: true }).waitFor();
+        await details.getByText(coverage).waitFor();
+        await details.getByText(close).waitFor();
+        const price = source.includes('Currency unavailable') ? '110.00' : 'USD 110.00';
+        await panel.locator('#research-price-chart').getByText(price, { exact: true }).first().waitFor();
+        assert.ok(await details.evaluate(element => element.scrollWidth <= element.clientWidth + 1), 'Chart provenance fits the panel');
+    }
+    await page.goto(`${base}/v9?view=research&ticker=AAPL&market=US&tab=technicals`);
+    const technicals = page.getByTestId('research-technicals');
+    await technicals.getByText('Chart data source', { exact: true }).press('Enter');
+    await technicals.getByText('Reported splits · 2026-08-26', { exact: true }).waitFor();
+    await technicals.getByText(/Price axis and open\/high\/low\/close values: USD/).waitFor();
+    assert.deepEqual(reads, [...fixtures.map(({ symbol }) => symbol), 'AAPL'].map(symbol => ({ symbol, market: 'US' })));
+}
+
 const checks = [
     ['citation-owner', true, checkCitation], ['citation-guest', false, checkCitation],
     ['peers', true, checkPeers], ['insights', true, checkInsights],
+    ['chart-provenance', true, checkChartProvenance],
     ['backup', true, checkBackup], ['owner-preview', false, checkGuestPreview], ['guest-export', false, checkGuestPacket],
 ];
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });

@@ -57,6 +57,13 @@ The research harness covers repeated assessments, broken links, market-local
 midnight, a weekend and a holiday, differing series, unconfirmed closes and
 the four-calendar-day limit. See the [PR-41 conventions](V9_ENHANCEMENT_ROADMAP.md#pr-41--decision-outcome-interpretation).
 
+For PR-44, run `node scripts/harness/research-improvements-regression.mjs`
+and `node scripts/v9-pr7-qa.mjs chart-provenance insights` against the local production build.
+Open **Chart data source** on Research Overview and check a reported split, a
+covered interval without a split, and unknown coverage with visible prices.
+Check that the prior-session comparison can use direct provider evidence of
+both latest closes while an unconfirmed close still withholds the result.
+
 For V9-E68, enter **Decision Outcomes** and open **Blind replay** with the keyboard.
 Check the page accessibility tree and markup before opening replay, after selecting an
 original, and after closing. The ordinary timeline and analytics appear only after

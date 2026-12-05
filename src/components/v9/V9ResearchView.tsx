@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { OwnerAccessNotice } from '@/components/OwnerAccessNotice';
+import { ChartProvenance } from '@/components/ResearchChartProvenance';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
 import { ResearchFilingsV8 } from '@/components/v8/ResearchFilingsV8';
 import { ResearchPeersV8 } from '@/components/v8/ResearchPeersV8';
@@ -728,7 +729,7 @@ export function V9ResearchView({
     const [assessmentTime, setAssessmentTime] = useState(0);
     const instrument = verifiedResearchInstrument(snapshot?.quote, assessmentTime);
     const equity = instrument === 'EQUITY';
-    const [extendedPoints, setExtendedPoints] = useState<readonly ResearchChartPoint[] | null>(null);
+    const [extendedChart, setExtendedChart] = useState<ResearchSnapshot['chart'] | null>(null);
     const [historyError, setHistoryError] = useState(false);
     const [historyAttempt, setHistoryAttempt] = useState(0);
     const [loading, setLoading] = useState(true);
@@ -772,13 +773,13 @@ export function V9ResearchView({
     }, [symbol, market, attempt]);
 
     useEffect(() => {
-        if (panel !== 'overview' || range !== '5Y' || extendedPoints !== null || !snapshot || loading) return;
+        if (panel !== 'overview' || range !== '5Y' || extendedChart !== null || !snapshot || loading) return;
         const controller = new AbortController();
         readResearchChart(symbol, market, controller.signal)
-            .then(chart => { if (!controller.signal.aborted) setExtendedPoints(chart.points); })
+            .then(chart => { if (!controller.signal.aborted) setExtendedChart(chart); })
             .catch(() => { if (!controller.signal.aborted) setHistoryError(true); });
         return () => controller.abort();
-    }, [extendedPoints, historyAttempt, loading, market, panel, range, snapshot, symbol]);
+    }, [extendedChart, historyAttempt, loading, market, panel, range, snapshot, symbol]);
 
     const pills = useMemo(() => {
         const seen = new Set<string>();
@@ -847,13 +848,14 @@ export function V9ResearchView({
     function retryReading() {
         setError('');
         setLoading(true);
-        setExtendedPoints(null);
+        setExtendedChart(null);
         setHistoryError(false);
         setAttempt(value => value + 1);
     }
 
     const peers = useV9PeerSuggestions(noteRecords, market, symbol, snapshot, !error && (panel === 'overview' || panel === 'peers'));
-    const chartPoints = range === '5Y' && extendedPoints ? extendedPoints : snapshot?.chart.points ?? [];
+    const displayedChart = range === '5Y' && extendedChart ? extendedChart : snapshot?.chart;
+    const chartPoints = displayedChart?.points ?? [];
     const peerCharts = useV9PeerCharts(market, selectedPeers, !error && panel === 'overview' && chartPoints.length > 1);
     const chartSuggestions = [...new Map([...peers.suggested.slice(0, 4), ...selectedPeers]
         .map(peer => [toYahooSymbol(peer, market), peer])).values()];
@@ -1044,7 +1046,7 @@ export function V9ResearchView({
                             <PriceChart
                                 symbol={snapshot.symbol}
                                 points={chartPoints}
-                                currency={snapshot.quote.currency}
+                                currency={displayedChart?.provenance ? displayedChart.provenance.currency : snapshot.quote.currency}
                                 range={range}
                                 reviewHistory={ownerRecord?.reviewHistory}
                                 peerSuggestions={chartSuggestions}
@@ -1054,7 +1056,8 @@ export function V9ResearchView({
                                 onOverlayChange={setChartOverlays}
                                 onRangeChange={next => { if (next !== range) setHistoryError(false); setRange(next); }}
                             />
-                            {range === '5Y' && extendedPoints === null && (historyError
+                            <ChartProvenance provenance={displayedChart?.provenance} />
+                            {range === '5Y' && extendedChart === null && (historyError
                                 ? <div role="alert"><p>Five-year history is unavailable.{snapshot.chart.points.length > 0 ? ' Showing the daily closes supplied with the snapshot.' : ''}</p>
                                     <button type="button" className={styles.ghostBtn} onClick={() => { setHistoryError(false); setHistoryAttempt(value => value + 1); }}>Retry chart history</button></div>
                                 : <p role="status">Loading five-year history…</p>)}

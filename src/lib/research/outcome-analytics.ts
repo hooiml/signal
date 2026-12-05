@@ -6,7 +6,7 @@ import type {
     ResearchRecord,
     ResearchReviewSnapshot,
 } from '../types/research';
-import type { ResearchChartPoint } from '../types/research-snapshot';
+import type { ResearchChart, ResearchChartPoint } from '../types/research-snapshot';
 import { researchListingKey } from './listing-identity';
 import { normalizeCurrencyCode } from './price-format';
 
@@ -142,8 +142,11 @@ export type DecisionPriceConvention = 'exact-utc' | 'prior-session';
 export const decisionMarketZone = { US: 'America/New_York', MY: 'Asia/Kuala_Lumpur' } as const;
 export const maxSessionShiftDays = 4;
 type CloseSeries = readonly Pick<ResearchChartPoint, 'time' | 'close'>[];
+type PriceHistory = CloseSeries | ResearchChart;
 
-function indexCloses(series: CloseSeries) {
+function indexCloses(history: PriceHistory) {
+    const series = 'points' in history ? history.points : history;
+    const regularSession = 'points' in history ? history.provenance?.regularSession : null;
     const closes = new Map<string, number | null>();
     let latestSession = '';
     for (const { time, close } of series) {
@@ -155,13 +158,18 @@ function indexCloses(series: CloseSeries) {
         const weekday = new Date(date).getUTCDay();
         if (close !== null && weekday > 0 && weekday < 6 && date > latestSession) latestSession = date;
     }
-    return { closes, latestSession };
+    return { closes, latestSession, regularSession };
 }
 
-/** A later bar confirms that a dated daily candle is no longer the developing bar. */
+function confirmsCompletion(series: ReturnType<typeof indexCloses>, date: string, cutoff: number) {
+    if (series.latestSession > date) return true;
+    const evidence = series.regularSession;
+    return evidence?.date === date && evidence.confirmedAt !== null && Date.parse(evidence.confirmedAt) <= cutoff;
+}
+
 export function decisionPeriodReturns(
     originalAt: string, reviewedAt: string,
-    stock: CloseSeries, benchmark: CloseSeries,
+    stock: PriceHistory, benchmark: PriceHistory,
     policy?: { convention: DecisionPriceConvention; market: ResearchMarket },
 ) {
     const security = indexCloses(stock);
@@ -184,7 +192,7 @@ export function decisionPeriodReturns(
             if (!security.closes.has(date) || !index.closes.has(date)) continue;
             if (security.closes.get(date) === null || index.closes.get(date) === null)
                 return { date: null, shift: null, issue: `Invalid or ambiguous close on ${date}.` };
-            if (security.latestSession <= date || index.latestSession <= date)
+            if (!confirmsCompletion(security, date, time) || !confirmsCompletion(index, date, time))
                 return { date: null, shift: null, issue: `Session completion unconfirmed for ${date}.` };
             return { date, shift, issue: null };
         }

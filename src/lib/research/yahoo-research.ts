@@ -1,5 +1,6 @@
 import type { ResearchMarket } from '../types/research';
-import type { ResearchChartPoint } from '../types/research-snapshot';
+import type { ResearchChart, ResearchChartPoint } from '../types/research-snapshot';
+import { readResearchChartProvenance } from './chart-provenance';
 import { calculateTechnicals, type TechnicalSnapshot } from './technicals';
 import { calculateTechnicalSeries } from './technical-series';
 
@@ -15,10 +16,7 @@ export type YahooResearchResult = {
     readonly dailyChangePercent: number | null;
     readonly fiftyTwoWeekHigh?: number | null;
     readonly technicals: TechnicalSnapshot;
-    readonly chart: {
-        readonly interval: '1d';
-        readonly points: readonly ResearchChartPoint[];
-    };
+    readonly chart: ResearchChart;
     readonly history: {
         readonly observations?: readonly { readonly date: string; readonly close: number | null; readonly adjustedClose: number | null }[];
         readonly closes: readonly number[];
@@ -36,6 +34,12 @@ const numberValue = (value: unknown): number | null => typeof value === 'number'
 const stringValue = (value: unknown): string | null => typeof value === 'string' && value.trim() ? value : null;
 const numericArray = (value: unknown): number[] => Array.isArray(value) ? value.filter((item): item is number => numberValue(item) !== null) : [];
 const rawArray = (value: unknown): readonly unknown[] => Array.isArray(value) ? value : [];
+const providerTimestamp = (value: unknown): string | null => {
+    const seconds = numberValue(value);
+    if (seconds === null) return null;
+    const date = new Date(seconds * 1_000);
+    return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+};
 
 const chartPoints = (result: Record<string, unknown>, quote: Record<string, unknown>): readonly ResearchChartPoint[] => {
     const timestamps = rawArray(result.timestamp);
@@ -45,14 +49,14 @@ const chartPoints = (result: Record<string, unknown>, quote: Record<string, unkn
     const closes = rawArray(quote.close);
     const volumes = rawArray(quote.volume);
     const rows = timestamps.flatMap((timestamp, index) => {
-        const seconds = numberValue(timestamp);
+        const time = providerTimestamp(timestamp);
         const open = numberValue(opens[index]);
         const high = numberValue(highs[index]);
         const low = numberValue(lows[index]);
         const close = numberValue(closes[index]);
-        if (seconds === null || open === null || high === null || low === null || close === null) return [];
+        if (time === null || open === null || high === null || low === null || close === null) return [];
         return [{
-            time: new Date(seconds * 1_000).toISOString().slice(0, 10),
+            time: time.slice(0, 10),
             open,
             high,
             low,
@@ -111,11 +115,8 @@ export const parseYahooResearchChart = (payload: unknown, splitEventsRequested =
     const splits = objectValue(events?.splits);
     const splitEntries = Object.values(splits ?? {});
     const splitDates = splitEntries.flatMap((event) => {
-        const split = objectValue(event);
-        const seconds = numberValue(split?.date);
-        return seconds !== null && Number.isFinite(new Date(seconds * 1_000).getTime())
-            ? [new Date(seconds * 1_000).toISOString().slice(0, 10)]
-            : [];
+        const time = providerTimestamp(objectValue(event)?.date);
+        return time === null ? [] : [time.slice(0, 10)];
     }).sort();
     const observations = rawArray(result.timestamp).flatMap((timestamp, index) => {
         const seconds = numberValue(timestamp);
@@ -130,6 +131,24 @@ export const parseYahooResearchChart = (payload: unknown, splitEventsRequested =
         : [];
     const startDate = coveredDates[0];
     const endDate = coveredDates.at(-1);
+    const splitCoverage = startDate && endDate ? { startDate, endDate } : undefined;
+    const regular = objectValue(objectValue(meta.currentTradingPeriod)?.regular);
+    const startsAt = providerTimestamp(regular?.start);
+    // For daily bars Yahoo publishes the opening timestamp. Match the actual bar
+    // before using the reported session end and the dated regular-market clock.
+    const regularSession = startsAt && startsAt === providerTimestamp(rawArray(result.timestamp).at(-1))
+        ? { date: startsAt.slice(0, 10), startsAt, endsAt: providerTimestamp(regular?.end),
+            confirmedAt: regularPrice !== null && regularPrice > 0 ? providerTimestamp(meta.regularMarketTime) : null }
+        : null;
+    const provenance = readResearchChartProvenance({
+        source: 'Yahoo Finance',
+        currency: meta.currency,
+        exchangeTimezone: meta.exchangeTimezoneName,
+        regularSession,
+        // A split-enabled request can still return no split map. Only an explicit
+        // map establishes coverage for the chart disclosure.
+        splits: { dates: splitDates, coverage: splits ? splitCoverage : null },
+    }, points);
     const raw52High = numberValue(meta.fiftyTwoWeekHigh);
     const fiftyTwoWeekHigh = raw52High !== null && raw52High > 0 ? raw52High : null;
     return {
@@ -137,7 +156,7 @@ export const parseYahooResearchChart = (payload: unknown, splitEventsRequested =
         sharesOutstanding: numberValue(meta.sharesOutstanding) !== null && Number(meta.sharesOutstanding) > 0 ? Number(meta.sharesOutstanding) : null,
         observedAt,
         splitDates,
-        ...(startDate && endDate && { splitCoverage: { startDate, endDate } }),
+        ...(splitCoverage && { splitCoverage }),
         name: stringValue(meta.longName) ?? stringValue(meta.shortName) ?? stringValue(meta.symbol),
         currency: stringValue(meta.currency),
         price,
@@ -153,7 +172,7 @@ export const parseYahooResearchChart = (payload: unknown, splitEventsRequested =
             rsi14: latest?.rsi14 ?? calculated.rsi14,
             macd: latest?.macd ?? calculated.macd,
         },
-        chart: { interval: '1d', points },
+        chart: { interval: '1d', points, provenance },
         history: { closes, adjustedCloses, volumes: numericArray(quote.volume), observations },
     };
 };
@@ -185,7 +204,8 @@ export const fetchYahooResearch = async (symbol: string, market: ResearchMarket)
 
 export const fetchYahooResearchChart = async (symbol: string, market: ResearchMarket, range: '1y' | '5y' | '10y') => {
     const providerSymbol = toYahooSymbol(symbol, market);
-    return parseYahooResearchChart(await fetchYahooChart(providerSymbol, range)).chart;
+    const splitEventsRequested = range === '5y';
+    return parseYahooResearchChart(await fetchYahooChartPayload(providerSymbol, range, splitEventsRequested), splitEventsRequested).chart;
 };
 
 export const fetchYahooQuote = async (symbol: string, market: ResearchMarket): Promise<YahooQuoteResult> => {
