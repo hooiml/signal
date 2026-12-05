@@ -47,7 +47,7 @@ export function V9WatchlistInsights({ active, records, owner, theme, onStageEvid
                 onStage={(symbol, evidence, market) => onStageEvidence(symbol, market, evidence)} />
                 : active === 'evidence' ? <Evidence records={records} theme={theme} onOpen={onOpenStock} evidenceHref={evidenceHref} />
                     : <DecisionOutcomesEntry records={records}>
-                        <Outcomes records={records} theme={theme} onOpen={onOpenStock} reviewHref={reviewHref}>
+                        <Outcomes showDecisionEvidence records={records} theme={theme} onOpen={onOpenStock} reviewHref={reviewHref}>
                             <V9SavedDecisionTimeline records={records} />
                         </Outcomes>
                     </DecisionOutcomesEntry>}

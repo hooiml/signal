@@ -231,6 +231,8 @@ export type ResearchReviewSnapshot = {
     readonly thesisBreak: string;
     readonly notes: string;
     readonly checklist: InvestmentChecklist;
+    /** Legacy snapshots can omit checklist answers before defaults are applied. */
+    readonly checklistEvidenceIncomplete?: true;
     readonly monitoringRules: ResearchMonitoringRules;
     readonly acceptedEvidence: readonly AcceptedResearchEvidence[];
     readonly documentEvidence: ResearchDocumentEvidenceSet;

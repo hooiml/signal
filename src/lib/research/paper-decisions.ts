@@ -5,6 +5,7 @@ import type {
 } from '../types/research';
 import type { ResearchChartPoint } from '../types/research-snapshot';
 
+export const minimumDecisionCohortSize = 5;
 export const paperDecisionLimit = 100;
 export const decisionReviewHorizons = ['1M', '3M', '6M', '1Y'] as const;
 
@@ -245,7 +246,7 @@ const average = (values: readonly number[]): number | null =>
 
 const decisionReviewEvidenceLevel = (sampleSize: number): DecisionReviewEvidenceLevel =>
     sampleSize === 0 ? 'unavailable'
-        : sampleSize < 5 ? 'insufficient'
+        : sampleSize < minimumDecisionCohortSize ? 'insufficient'
             : sampleSize < 20 ? 'preliminary'
                 : 'established';
 
@@ -273,7 +274,7 @@ const decisionReviewGroups = (
 ): readonly DecisionReviewGroup[] => labels.map((label) => {
     const entries = results.filter((result) => select(result) === label);
     const evidenceLevel = decisionReviewEvidenceLevel(entries.length);
-    const publishStatistics = entries.length >= 5;
+    const publishStatistics = entries.length >= minimumDecisionCohortSize;
     const relativeReturns = entries.flatMap((entry) =>
         entry.relativeReturnPercent === null ? [] : [entry.relativeReturnPercent]);
     return {
