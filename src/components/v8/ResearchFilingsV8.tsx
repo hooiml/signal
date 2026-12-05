@@ -3,6 +3,7 @@
 import { useContext, useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { readRecentSecFilings, type SecFilingDiscoveryResult } from '@/lib/research/sec-filing-selection';
+import { filingsSinceReview, type FilingReviewContext } from '@/lib/research/filings-since-review';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { date, researchHref } from './research-v8-connected-data';
 import styles from './research-v8-modules.module.css';
@@ -10,11 +11,12 @@ import { researchPanelCoverage } from '@/lib/research/reading-display';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 
 // Recent official filings for the open security, plus excerpts the owner has already cited from them.
-export function ResearchFilingsV8({ symbol, market, record, citationAction }: {
+export function ResearchFilingsV8({ symbol, market, record, citationAction, reviewContext }: {
     symbol: string;
     market: ResearchMarket;
     record?: ResearchRecord;
     citationAction?: (accessionNumber: string) => { href: string; label: string };
+    reviewContext?: FilingReviewContext;
 }) {
     const v9Href = useContext(V9Navigation);
     const rowId = useId();
@@ -35,6 +37,9 @@ export function ResearchFilingsV8({ symbol, market, record, citationAction }: {
         : <a href={researchHref(symbol, 'evidence', market)} target="_blank" rel="noopener noreferrer">{editLabel} (new tab) ↗</a>;
     return <section className={styles.module} aria-labelledby="filings-title" data-testid="research-filings">
         <div className={styles.heading}><div><span className={styles.eyebrow}>Primary documents</span><h2 id="filings-title">Filings and cited excerpts</h2></div>{market === 'US' && discovery.status === 'ready' && <span className={styles.tag}>{discovery.filings.length} recent filings</span>}</div>
+        {reviewContext && <p className={styles.meta} role="status" data-testid="filings-since-review">
+            {filingsSinceReview(market, reviewContext, record?.reviewHistory ?? [], discovery)}
+        </p>}
         {!researchPanelCoverage(market).secFilings ? <p className={styles.meta}>Read company announcements on <a href="https://www.bursamalaysia.com/market_information/announcements/company_announcement" target="_blank" rel="noopener noreferrer">Bursa Malaysia ↗</a>.</p>
             : discovery.status === 'loading' ? <p role="status">Loading recent SEC filings…</p>
                 : discovery.status === 'degraded' ? <p role="alert">{discovery.message} {discovery.retryable && <button className={styles.secondary} onClick={() => { setDiscovery({ status: 'loading' }); setAttempt(value => value + 1); }}>Retry</button>}</p>

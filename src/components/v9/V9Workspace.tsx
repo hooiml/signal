@@ -408,6 +408,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                         market={tickerMarket}
                         records={records}
                         workspace={workspace}
+                        workspaceUnavailable={!!workspaceError}
                         guestDrafts={guestDrafts}
                         marketMode={mode}
                         enableSocial={social}

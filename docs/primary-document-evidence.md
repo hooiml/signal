@@ -54,6 +54,10 @@ If the latest snapshot already equals the current set, the comparison uses the n
 
 Requests reject redirects, use an eight-second timeout, validate upstream structure, and run through a six-hour server cache. Browser-supplied upstream URLs are never accepted. The server does not fetch the filing document or follow its links.
 
+In V9 Research, **Filings** compares the newest completed review snapshot for the selected US listing with the filing dates already on screen. It counts distinct 10-K, 10-Q and 8-K accessions dated after the review’s Eastern calendar day. Reports on the review date are shown as uncertain because discovery supplies only a filing date. EDGAR uses Eastern time to assign that date. [SEC filing-date guidance](https://www.sec.gov/submit-filings/filer-support-resources/how-do-i-guides/determine-status-my-filing)
+
+All five supported forms share the ten-report limit. An exact count, including zero, requires a valid result that reaches before the review day and has no matching same-day filings. Even a result with fewer than ten reports can lack that history. With partial coverage, the panel reports a lower bound when it can confirm later filings, or an uncertain count when it cannot. Bookmarks, guest notes and citation edits do not start the review clock. Checking the count uses the existing discovery request and leaves citation selection and saving under the existing row actions.
+
 `SEC_USER_AGENT` must identify the operator and include a contact email or HTTP(S) contact URL. Missing or invalid configuration fails closed and returns a recoverable degraded state; no contact value is invented.
 
 ## Malaysia and manual capture

@@ -2,7 +2,7 @@ import { secFormToResearchDocumentSourceKind } from './document-evidence';
 import type { SecDiscoveryFiling } from './sec-filings';
 
 export type SecFilingDiscoveryResult =
-    | { readonly status: 'ready'; readonly issuer: string; readonly filings: readonly SecDiscoveryFiling[] }
+    | { readonly status: 'ready'; readonly issuer: string; readonly filings: readonly SecDiscoveryFiling[]; readonly hasInvalidRows: boolean }
     | { readonly status: 'degraded'; readonly message: string; readonly retryable: boolean };
 
 export const isSecAccessionNumber = (value: unknown): value is string =>
@@ -48,7 +48,8 @@ export async function readRecentSecFilings(symbol: string, signal: AbortSignal):
         }
         const cik = String(Number(data.cik));
         const filings = data.filings.map(value => parseFiling(value, cik)).filter((filing): filing is SecDiscoveryFiling => filing !== null);
-        return { status: 'ready', issuer: typeof data.issuer === 'string' ? data.issuer : '', filings };
+        return { status: 'ready', issuer: typeof data.issuer === 'string' ? data.issuer : '', filings,
+            hasInvalidRows: filings.length !== data.filings.length };
     } catch {
         return { status: 'degraded', message: fallback, retryable: true };
     }

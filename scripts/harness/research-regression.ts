@@ -220,6 +220,7 @@ import {
     fetchSecFilingDiscovery,
     parseSecSubmissions,
 } from '../../src/lib/research/sec-filings';
+import { filingsSinceReview } from '../../src/lib/research/filings-since-review';
 import type { ResearchDocumentCitation } from '../../src/lib/types/research';
 import { buildResearchRelationshipGraph, relationshipsForSymbol } from '../../src/lib/research/relationship-graph';
 import {
@@ -1802,6 +1803,24 @@ const runPrimaryDocumentEvidenceTests = async () => {
     }) as typeof fetch;
     const discovery = await fetchSecFilingDiscovery('MSFT', fetcher);
     assertEqual(discovery.filings.length, 1, 'SEC discovery validates and returns bounded metadata');
+    const filingWindow = { ...discovery, status: 'ready' as const, hasInvalidRows: false };
+    const context = { access: 'owner' as const, todayUtc: '2026-07-25' };
+    const history = [{ reviewedAt: '2026-07-19T10:00:00Z' }, { reviewedAt: '2026-07-21T02:00:00Z' }];
+    const filingCount = (window: typeof filingWindow, reviews = history) =>
+        filingsSinceReview('US', context, reviews, window);
+    assertEqual(filingCount(filingWindow).includes('1 filed on the review date'), true,
+        'Latest completed snapshot uses the Eastern filing day across UTC midnight');
+    const earlier = { ...discovery.filings[0], accessionNumber: '0000789019-26-000003', form: '6-K' as const, filingDate: '2026-07-18' };
+    const covered = { ...filingWindow, filings: [earlier] };
+    assertEqual(filingCount(covered).startsWith('0 new filings'), true, 'A foreign report establishes coverage without entering the count');
+    assertEqual(filingCount({ ...covered, hasInvalidRows: true }).includes('Partial coverage'), true,
+        'Rejected rows prevent a verified zero even with an older filing');
+    assertEqual(filingCount({ ...covered, filings: [] }).includes('Partial coverage'), true, 'An empty result has no historical boundary');
+    assertEqual(filingCount(filingWindow, []).includes('No completed saved review'), true, 'Bookmark dates cannot stand in for review snapshots');
+    assertEqual(filingCount(covered, [{ reviewedAt: '2027-01-01T00:00:00Z' }]).includes('unavailable'), true,
+        'A future review cannot establish zero new filings');
+    assertEqual(filingsSinceReview('US', { ...context, access: 'checking' }, [], covered), 'Checking saved review history…',
+        'A pending owner lookup does not claim the listing has no completed review');
     assertEqual(requestedUrls.every((url) => url.startsWith('https://www.sec.gov/') || url.startsWith('https://data.sec.gov/')), true, 'SEC discovery fetches only fixed official origins');
     assertEqual(requestedUrls.length, 2, 'SEC discovery performs no arbitrary source fetch');
     const failingFetcher = (async () => new Response('', { status: 503 })) as typeof fetch;

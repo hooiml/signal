@@ -58,6 +58,8 @@ Results and restore screenshots are written to `.tmp/v9-pr7/`. For a focused rer
 append a scenario name (`citation-owner`, `citation-guest`, `peers`, `insights`,
 `backup`, `owner-preview` or `guest-export`).
 
+For the V9 Filings review count, run `node scripts/v9-pr7-qa.mjs filing-count-owner filing-count-guest citation-owner citation-guest` against the local production server. Check the exact count and zero, mixed-form and same-day lower bounds, empty history, guest and unavailable states, and Malaysia coverage. Opening Filings should issue one US filing request, none for Malaysia, and no writes. Follow the existing citation action to verify the selected accession.
+
 For PR-47, run `node scripts/v9-pr7-qa.mjs owner-export guest-export`. Copy,
 download and print preserve the current frozen Markdown after the fixture
 inputs change. A subsequent packet shows changes from the previous one for

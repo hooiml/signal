@@ -14,6 +14,7 @@ import { checkGuestPacket, checkInsights } from './qa/v9-pr7-insights.mjs';
 import { checkBackup, checkGuestPreview } from './qa/v9-pr7-continuity.mjs';
 import { isolatedSnapshot } from './harness/research-improvements-regression.mjs';
 import { checkReviewConfirmation } from './qa/v9-review-confirmation.mjs';
+import { checkFilingReviewCount } from './qa/v9-filing-review-count.mjs';
 
 const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000';
 assert.ok(['127.0.0.1', 'localhost'].includes(new URL(base).hostname));
@@ -136,6 +137,7 @@ async function checkChartProvenance({ page, base }) {
 }
 
 const checks = [
+    ['filing-count-owner', true, checkFilingReviewCount], ['filing-count-guest', false, checkFilingReviewCount],
     ['review-confirmation', true, checkReviewConfirmation],
     ['citation-owner', true, checkCitation], ['citation-guest', false, checkCitation],
     ['peers', true, checkPeers], ['insights', true, checkInsights],

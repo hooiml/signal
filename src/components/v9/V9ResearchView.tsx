@@ -82,6 +82,7 @@ export function V9ResearchView({
     market,
     records,
     workspace,
+    workspaceUnavailable,
     guestDrafts,
     theme,
     marketMode,
@@ -97,6 +98,7 @@ export function V9ResearchView({
     readonly market: ResearchMarket;
     readonly records: readonly ResearchRecord[] | null;
     readonly workspace: 'checking' | 'guest' | 'owner';
+    readonly workspaceUnavailable: boolean;
     readonly guestDrafts: V9GuestDrafts;
     readonly theme: ResearchThemeV6;
     readonly marketMode: SignalConfig['mode'];
@@ -341,6 +343,7 @@ export function V9ResearchView({
 
             {panel === 'filings' && <div className={styles.card}>
                 <ResearchFilingsV8 symbol={symbol} market={market} record={ownerRecord ?? undefined}
+                    reviewContext={{ access: workspaceUnavailable ? 'unavailable' : workspace, todayUtc }}
                     citationAction={workspace === 'checking' || (owner && !records) ? undefined : accession => workspace === 'guest'
                         ? { href: ownerUnlockHref(filingHref(accession)), label: 'Unlock to cite' }
                         : { href: filingHref(accession), label: ownerRecord ? 'Cite this filing' : 'Save stock to cite' }} />
