@@ -58,3 +58,13 @@ For each declared factor, the summary shows priced values and shares by directio
 Scenario drafts are React session state only. They are not written to local storage, automatically resumed after reload, added to research backup or sync, sent to any API, or included in workflow analytics.
 
 Reset clears only the draft. Optional CSV and Markdown exports contain the authored scenario plus deterministic before/after summaries, neutralize spreadsheet formula prefixes, and state that no orders were sent.
+
+## Fresh-cash deployment
+
+In V9 What-if & Scenarios, open **Fresh-cash deployment planner**. Choose an imported account, select USD or MYR, and enter a hypothetical deposit. Allocate positive amounts across two or three distinct held or saved watchlist listings. Each amount and the deposit use whole cents. The assumed price determines the buy quantity using the simulator’s eight-decimal holding precision. An allocation that cannot be represented to the cent is unavailable.
+
+The preview starts from the accepted holdings, adds the deposit once to the selected account and currency, then deducts each purchase. For example, a 1,000 deposit with purchases of 600 and 300 leaves 100 of new cash. With 5,000 already in that account’s currency bucket, simulated cash becomes 5,100. Allocations above the deposit are rejected even when existing cash could cover the difference.
+
+The planner uses the imported holding currency when available. A saved-only listing uses its reported quote currency or the saved plan currency when the quote omits it. Missing or incompatible denominations prevent a purchase. A missing quote is disclosed and an explicit assumed price is required. Saved target entries are compared in the same currency using the saved entry as denominator. The planner gives the account’s concentration and declared-factor previews with the same coverage rules as the sandbox. Clearing or leaving the view discards the draft; the planner has no storage, export or order action.
+
+Run `node scripts/v9-portfolio-planning-qa.mjs --fresh-cash-only` with `SIGNAL_QA_URL` pointed at a local production server for the focused, fixture-backed V9 browser matrix.

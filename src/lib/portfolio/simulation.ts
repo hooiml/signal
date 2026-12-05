@@ -370,6 +370,7 @@ export const simulatePortfolioScenario = (
     researchInputs: readonly PortfolioSimulationResearchInput[],
     policy: InvestmentPolicy,
     today = new Date().toISOString().slice(0, 10),
+    deposit?: { readonly accountLabel: string; readonly currency: PortfolioCurrency; readonly amount: number },
 ): PortfolioSimulationResult => {
     const snapshot = parsePortfolioHoldingsSnapshot(snapshotInput);
     const accounts = new Set([
@@ -379,6 +380,9 @@ export const simulatePortfolioScenario = (
     const research = researchMap(researchInputs);
     const mutableLegs = legInputs.map((input, index) => validateLeg(input, index, accounts));
     const globalErrors: string[] = [];
+    if (deposit && (!accounts.has(deposit.accountLabel) || !Number.isFinite(deposit.amount) || deposit.amount <= 0)) {
+        globalErrors.push('Fresh cash requires an existing account and a finite positive deposit.');
+    }
     if (legInputs.length > portfolioSimulationLimits.maxLegs) {
         globalErrors.push(`A scenario supports at most ${portfolioSimulationLimits.maxLegs} legs.`);
         mutableLegs.slice(portfolioSimulationLimits.maxLegs).forEach((leg) =>
@@ -435,6 +439,7 @@ export const simulatePortfolioScenario = (
     const cashDeltas = new Map<string, number>();
 
     if (!invalid) {
+        if (deposit) cashDeltas.set(bucketIdentity(deposit.accountLabel, deposit.currency), deposit.amount);
         for (const leg of mutableLegs) {
             const value = leg.validated!;
             const index = working.findIndex((holding) => portfolioHoldingIdentity(holding) === value.identity);
@@ -472,7 +477,7 @@ export const simulatePortfolioScenario = (
             assumedPrices.set(value.identity, value.assumedPrice);
             const cashKey = bucketIdentity(value.accountLabel, value.currency);
             const signedCash = value.quantity * value.assumedPrice * (value.side === 'buy' ? -1 : 1);
-            cashDeltas.set(cashKey, (cashDeltas.get(cashKey) ?? 0) + signedCash);
+            cashDeltas.set(cashKey, (cashDeltas.get(cashKey) ?? 0) + (deposit ? round(signedCash) : signedCash));
         }
     }
 
