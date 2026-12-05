@@ -16,10 +16,10 @@
 .summary b { color: var(--ink); text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .summary b.plValue[data-tone="up"] { color: var(--up); }
 .summary b.plValue[data-tone="down"] { color: var(--down); }
-.earnings { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
-.earnings h3, .earnings h4 { margin: 0; color: var(--ink); font-weight: 600; }
-.earnings h3 { font-family: var(--font-display); }
-.earnings p { margin: 4px 0; color: var(--muted); font-size: var(--text-sm); }
+.earnings, .readiness { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.earnings h3, .earnings h4, .readiness h3, .readiness h4 { margin: 0; color: var(--ink); font-weight: 600; }
+.earnings h3, .readiness h3 { font-family: var(--font-display); }
+.earnings p, .readiness > p { margin: 4px 0; color: var(--muted); font-size: var(--text-sm); }
 .earningsCurrencies { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; margin-top: 12px; }
 .earningsCurrencies > div { min-width: 0; overflow-wrap: anywhere; }
 .earningsCurrencies h4, .earningsCurrencies details { font-size: var(--text-sm); }

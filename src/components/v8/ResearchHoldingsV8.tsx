@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { buildPortfolioActualSummary, portfolioActualWeightPercent, reconcilePortfolioHoldings, type PortfolioReconciledHolding } from '@/lib/portfolio/holdings';
+import { buildPortfolioActualSummary, groupPortfolioHoldingsByStock, portfolioActualWeightPercent, reconcilePortfolioHoldings, type PortfolioReconciledHolding } from '@/lib/portfolio/holdings';
 import {
     loadPortfolioHoldingsSnapshot,
     PORTFOLIO_HOLDINGS_CHANGE_EVENT,
@@ -14,6 +14,7 @@ import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { V9QuoteBatchStatus } from '@/components/v9/useV9QuoteBatch';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import { V9HoldingsEarnings } from '@/components/v9/V9HoldingsEarnings';
+import { V9HoldingsResearchReadiness, type HoldingsResearchReadinessContext } from '@/components/v9/V9HoldingsResearchReadiness';
 import styles from './research-holdings-v8.module.css';
 import { V8EmptyState } from './V8Primitives';
 
@@ -70,12 +71,14 @@ export function ResearchHoldingsV8({
     quotes,
     quoteStatus,
     onRetryQuotes,
+    readiness,
 }: {
     readonly records: readonly ResearchRecord[] | null;
     readonly onOpen: (symbol: string, market: ResearchMarket) => void;
     readonly quotes?: ReadonlyMap<string, ResearchSnapshot['quote']>;
     readonly quoteStatus?: V9QuoteBatchStatus;
     readonly onRetryQuotes?: () => void;
+    readonly readiness?: HoldingsResearchReadinessContext;
 }) {
     const v9Href = useContext(V9Navigation);
     const importLink = v9Href
@@ -150,6 +153,8 @@ export function ResearchHoldingsV8({
         {state.status === 'loading' ? <p role="status" className={styles.state}>Loading saved holdings…</p> : null}
         {state.status === 'empty' ? <V8EmptyState className={styles.state} message="No holdings have been imported in this browser." action={importLink} /> : null}
         {state.status === 'invalid' || state.status === 'unavailable' ? <p className={styles.state} role="alert">{state.message} {importLink}</p> : null}
+        {readiness && (snapshot || state.status === 'empty') && <V9HoldingsResearchReadiness
+            rows={reconciled} quoteStatus={quoteStatus} {...readiness} />}
         {snapshot ? <>
             {!snapshot.holdings.length && !snapshot.cashBalances.length ? <V8EmptyState className={styles.state} message="The saved snapshot contains no holdings or cash balances." action={importLink} /> : null}
             {records === null ? <p className={styles.note}>Research matches are unavailable until the watchlist is loaded.</p> : null}
@@ -234,14 +239,7 @@ function HoldingsByStock({ rows, recordsAvailable, quoteStatus }: {
     readonly recordsAvailable: boolean;
     readonly quoteStatus?: V9QuoteBatchStatus;
 }) {
-    const groups = new Map<string, PortfolioReconciledHolding[]>();
-    for (const row of rows) {
-        const { market, symbol, currency } = row.holding;
-        const key = `${market}:${symbol} · ${currency}`;
-        const group = groups.get(key);
-        if (group) group.push(row);
-        else groups.set(key, [row]);
-    }
+    const groups = groupPortfolioHoldingsByStock(rows);
     return <section className={styles.stockGroups} aria-label="Holdings by stock">
         {[...groups].map(([listing, positions]) => {
             const { currency } = positions[0].holding;

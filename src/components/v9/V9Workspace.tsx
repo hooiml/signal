@@ -491,6 +491,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                     {view === 'portfolio' && (
                         <V9PortfolioView
                             records={records}
+                            readiness={{ recordsStatus: workspaceError ? 'error' : records ? 'ready' : 'loading', utcDay }}
                             workspace={workspace}
                             theme={isDark ? 'dark' : 'light'}
                             quoteBatch={quoteBatch}
