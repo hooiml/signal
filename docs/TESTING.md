@@ -9,6 +9,13 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+For PR-50, run `node scripts/v9-workspace-qa.mjs --shortcuts-only` with
+`SIGNAL_QA_URL` pointing to the local production server. Check all six module
+sequences, editable fields and selections, modifiers, sequence resets, and the
+help dialog's accessible name and return focus. Turn off **Enable character
+shortcuts** in Settings, reload, and check that the visible help button, command
+palette and mobile navigation still work.
+
 For the PR-38b prototype, start a production build on loopback with an empty local Next data cache. Set `SIGNAL_DISCOVERY_SAMPLE=fixture`, `SIGNAL_DISCOVERY_SLOW_FIXTURE=1`, `SEC_USER_AGENT=Signal latency fixture fixture@example.invalid` and `DATABASE_URL=postgresql://fixture:fixture@db.discovery.invalid/fixture` in the server process. Start it with `node --require ./scripts/discovery-latency-providers.cjs node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3158`. The preload supplies public provider fixtures and an in-memory discovery history at the specified dummy database address.
 
 Before the first scan, run `node scripts/discovery-progressive-qa.mjs` with `SIGNAL_QA_URL=http://127.0.0.1:3158`. Check the browser's pending and settled rows, the two stream frames, the single matching history save in the server log, and a subsequent cache hit. The script records the fixture stream and screenshots in `.tmp/pr38b-evidence/`. Run the PR-38 refresh and PR-39 continuity checks below as well.

@@ -581,7 +581,7 @@ The first seven workstreams landed by [`2bd6282`](https://github.com/hooiml/sign
 | PR-47 · Decision Packet and monitoring rule draft | P2 / Small–Medium | V9-E75, V9-E76 | Enrich the frozen packet, copy Markdown, compare exports and draft a currency-checked rule. | Standard | On main |
 | PR-48 · Watchlist holdings filter and Compare | P2 / Small–Medium | V9-E77 | Add Held to existing filters and open two selected listings in Compare. | Standard | On main |
 | PR-49 · Calendar, Alerts and Picker | P2 / Medium | V9-E78, V9-E79 | Filter checked listings locally, explain Picker rules and export a paper basket. | Standard | On main |
-| PR-50 · Keyboard navigation | P3 / Small | V9-E80 | Add module shortcuts, a help sheet and a Settings switch to disable character shortcuts. | Standard | Planned |
+| PR-50 · Keyboard navigation | P3 / Small | V9-E80 | Add module shortcuts, a help sheet and a Settings switch to disable character shortcuts. | Standard | On main |
 | PR-51 · Market Pulse layout and copy | P1 / Small–Medium | V9-E81, V9-E82, V9-E83 | Condense chart and outcome copy while preserving each market’s benchmark and baseline. | Standard | On main |
 | PR-52 · Market divergence and brief | P2 / Small–Medium | V9-E84, V9-E85 | Compare matched US observations and copy the displayed Market snapshot. | Standard | On main |
 | PR-53 · Weekly review | P2 / Small–Medium | V9-E86, V9-E87 | Track saves, skips and early finish in Watchlist and offer an earnings-date preset in the review draft. | Standard | On main |

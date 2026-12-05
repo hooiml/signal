@@ -391,6 +391,10 @@
     transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .themeToggle:hover { border-color: var(--line-strong); background: var(--surface); }
+.shortcutList { margin: 12px 0 20px; }
+.shortcutList > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.shortcutList dd { margin: 0; color: var(--muted); }
+.shortcutList kbd { padding: 2px 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface-subtle); color: var(--ink); }
 .themeToggle:active { transform: scale(0.975); }
 .themeToggle svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -2930,6 +2934,12 @@ a.ghostBtn { color: var(--link); }
     .marketControlGroup .ghostBtn { min-height: 44px; }
 }
 .v9Caution { margin: 2px 0 0; padding: 6px 9px; border-radius: 7px; border: 1px solid var(--caution-line); background: var(--caution-soft); color: var(--caution); font-size: 13px; line-height: 1.4; }
+@media (max-width: 374px) {
+    .topbar { gap: 4px; padding-inline: 8px; }
+    .mobileBrand { width: 40px; min-height: 44px; justify-content: center; }
+    .mobileBrand > span:last-child { display: none; }
+    .topbar .topActions { gap: 4px; }
+}
 @media (max-width: 360px) {
     .marketControlGroup .segWrap { grid-column: 1 / -1; }
 }
