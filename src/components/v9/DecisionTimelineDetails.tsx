@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { ChartProvenance } from '@/components/ResearchChartProvenance';
 import { readResearchChart } from '@/components/v8/read-research-chart';
 import { decisionMarketZone, decisionPeriodReturns, maxSessionShiftDays, reviewUtcDate,
     type DecisionPriceConvention, type SavedDecisionTimeline } from '@/lib/research/outcome-analytics';
@@ -74,7 +75,7 @@ function PeriodReturns({ symbol, market, originalAt, reviewedAt }: Pick<SavedDec
     }, [attempt, symbol, market, benchmark]);
     const ready = result?.attempt === attempt ? result : null;
     const returns = useMemo(() => ready?.charts && decisionPeriodReturns(originalAt, reviewedAt,
-        ready.charts[0].points, ready.charts[1].points, { convention, market }),
+        ready.charts[0], ready.charts[1], { convention, market }),
     [ready, originalAt, reviewedAt, convention, market]);
     return <div className={styles.returns}>
         <h4>Price returns</h4>
@@ -85,7 +86,7 @@ function PeriodReturns({ symbol, market, originalAt, reviewedAt }: Pick<SavedDec
         </select></label>
         <p>Decision <time dateTime={originalAt}>{originalAt}</time> · Review <time dateTime={reviewedAt}>{reviewedAt}</time></p>
         <p>{convention === 'exact-utc' ? 'Uses each saved UTC date’s close, which can fall after an intraday entry.'
-            : `Uses the latest common session in the prior ${maxSessionShiftDays} calendar days. Each session is eligible after midnight in ${decisionMarketZone[market]} once both series show a later bar.`} Price only. Excludes dividends.</p>
+            : `Uses the latest common session in the prior ${maxSessionShiftDays} calendar days. After midnight in ${decisionMarketZone[market]}, each series needs a later bar or provider confirmation of the close.`} Price only. Excludes dividends.</p>
         <div role="status">{!ready ? <p>Loading closing prices…</p> : !returns
             ? <p>Price comparison unavailable. <button type="button" onClick={() => setAttempt(attempt + 1)}>Retry</button></p>
             : <>
@@ -100,6 +101,8 @@ function PeriodReturns({ symbol, market, originalAt, reviewedAt }: Pick<SavedDec
                 {returns.benchmark.missing.length > 0 && <p>{benchmarkName} closing price missing for {returns.benchmark.missing.join(' and ')}.</p>}
             </>}
         </div>
+        <ChartProvenance provenance={ready?.charts?.[0].provenance} label={`${symbol} chart data source`} />
+        {symbol !== benchmark && <ChartProvenance provenance={ready?.charts?.[1].provenance} label={`${benchmarkName} chart data source`} />}
     </div>;
 }
 

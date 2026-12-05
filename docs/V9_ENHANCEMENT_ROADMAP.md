@@ -525,7 +525,7 @@ The combinations above follow shared components, data contracts or one user flow
 **Comparison convention.** Exact UTC dates remain the default retrospective comparison. Closing prices can postdate intraday entries. Both instruments must have valid closes on two distinct, ordered dates. Display the decision and review timestamps, actual priced dates and shifts. All returns use price only and exclude dividends.
 
 - **Prior completed session** uses the latest common observed weekday strictly before each saved timestamp’s market-local date, up to four calendar days earlier. The timestamp must specify a time and UTC offset. The cutoff is the following local midnight, including after early closes, in `America/New_York` for US and `Asia/Kuala_Lumpur` for MY.
-- Both daily series must contain a single positive close for that date and a later dated trading bar showing that the provider has advanced past the session. Later bars supply no endpoint price. Withhold the comparison if the newest common date has invalid or ambiguous prices, completion is unconfirmed, or both endpoints resolve to one date. A gap alone does not establish an exchange closure.
+- Both daily series must contain a single positive close for that date. For each series, a later dated trading bar or direct provider confirmation establishes completion. Later bars supply no endpoint price. Withhold the comparison if the newest common date has invalid or ambiguous prices, completion is unconfirmed, or both endpoints resolve to one date. A gap alone does not establish an exchange closure.
 
 **Counting convention.** Count each retained authored snapshot once by market, symbol and original review ID. A missing historical decision remains unrecorded. A review can also author a new decision.
 
@@ -591,9 +591,9 @@ These thirteen bundles (**V9-E71 through V9-E93**) are **proposed work** scoped 
 
 ### PR-44 · Chart response provenance & session metadata
 
-**Item: V9-E71.** Preserve provider `currency`, `exchangeTimezoneName`, regular-session completion, and split/corporate-action metadata in [yahoo-research](../src/lib/research/yahoo-research.ts) and [chart route](../src/app/api/research/chart/%5Bsymbol%5D/route.ts). Hardens Research charts and PR-41 session comparisons and closes the chart-metadata half of the `PR-22` gate recorded in [`PR22_EARNINGS_SOURCE_FEASIBILITY.md`](PR22_EARNINGS_SOURCE_FEASIBILITY.md).
+**V9-E71.** Carry provider currency, exchange time zone, evidence of regular-session completion and dated split coverage from the [Yahoo adapter](../src/lib/research/yahoo-research.ts) through the [chart route](../src/app/api/research/chart/%5Bsymbol%5D/route.ts) and [client parser](../src/lib/research/snapshot-input.ts) to Research and PR-41 comparisons. The five-year chart requests split events. A well-formed split map establishes coverage within the dates of the returned closes. An omitted split map leaves coverage unknown.
 
-**Acceptance:** verify valid, partial, and missing chart metadata without fabricating exchange calendars or currency defaults; preserve existing price-point parsing and PR-41 session boundaries.
+**Acceptance.** Exercise a known split, a covered interval with no splits, and unknown coverage through the consumer. Check partial or absent currency, time zone and close evidence. Preserve existing price points and PR-41 session boundaries for legacy responses. [PR-22](PR22_EARNINGS_SOURCE_FEASIBILITY.md) still requires independent evidence of the actual earnings release time.
 
 ### PR-45 · Bidirectional factor stress & What-if guardrail preview
 

@@ -17,6 +17,7 @@ import { anchoredVwap, relativeStrengthSeries, volumeProfile, type VwapAnchor } 
 import { buildTechnicalOutlook, type TechnicalTone } from '@/lib/research/technical-outlook';
 import { researchPriceCurrency } from '@/lib/research/price-format';
 import type { ResearchChartPoint, ResearchSnapshot } from '@/lib/types/research-snapshot';
+import { ChartProvenance } from '@/components/ResearchChartProvenance';
 import { getThemeV6, type ResearchThemeV6 } from './research-v6';
 
 type Range = '1M' | '3M' | '6M' | '1Y' | '5Y';
@@ -178,7 +179,7 @@ export const ResearchChartV6 = ({ snapshot, chart, historyState, benchmarkChart,
     const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
     const suppressCrosshairRef = useRef(false);
     const styles = getThemeV6(theme);
-    const priceUnit = researchPriceCurrency(snapshot.quote.currency) ?? 'currency unavailable';
+    const priceUnit = researchPriceCurrency(chart.provenance ? chart.provenance.currency : snapshot.quote.currency) ?? 'currency unavailable';
     const points = useMemo(() => visiblePoints(chart.points, range), [chart.points, range]);
     const chronologicalPoints = useMemo(() => [...points].sort((left, right) => left.time.localeCompare(right.time)), [points]);
     const benchmarkSeries = useMemo(() => compareBenchmark && benchmarkChart
@@ -384,6 +385,9 @@ export const ResearchChartV6 = ({ snapshot, chart, historyState, benchmarkChart,
                 </div>
                 <p className={'mt-1 text-xs leading-5 ' + styles.textMuted}>Daily candles · EMA20 · EMA50 · SMA200 · volume · volatility-aware levels</p>
                 <p className={'mt-1 text-xs leading-5 ' + styles.textMuted}>Price axis and open/high/low/close values: {priceUnit}. Each candle is dated by its trading session.</p>
+                <ChartProvenance provenance={chart.provenance} className={'mt-1 text-xs leading-5 ' + styles.textMuted} />
+                {compareBenchmark && <ChartProvenance provenance={benchmarkChart?.provenance} label={`${benchmarkLabel} chart data source`}
+                    className={'mt-1 text-xs leading-5 ' + styles.textMuted} />}
             </div>
             <div className={(presentation === 'v7' ? 'hidden min-[900px]:flex ' : 'flex ') + 'flex-wrap gap-2 min-[900px]:justify-end'}>
                 <div role="group" aria-label="Chart setup" className={'flex w-fit rounded border p-1 ' + styles.row}>

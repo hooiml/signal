@@ -2,6 +2,7 @@ import { researchBenchmarkReturnBases, researchBenchmarkStatuses, type ResearchS
 import { researchBalanceConcepts, secShareConcepts, type ResearchBalanceFact, type ResearchBalanceInputs, type SecShareProvenance } from '../types/research-snapshot';
 import type { ResearchQuoteBatchResult } from '../types/research-quote';
 import { resolveSecBalanceSheet } from './balance-sheet';
+import { readResearchChartProvenance } from './chart-provenance';
 import { isAnnualFactDuration, isAnnualShareSpan, isSecAnnualShareFilingForm, isSecShareCount, isSecShareFilingForm } from './metric-provenance';
 
 export class ResearchSnapshotInputError extends Error {
@@ -181,6 +182,13 @@ const isResearchChart = (value: unknown): value is ResearchSnapshot['chart'] => 
     && Array.isArray(value.points)
     && value.points.every((point) => isChartPoint(point) && isSupertrendDirection(point.supertrendDirection));
 
+function validatedChart(chart: ResearchSnapshot['chart']): ResearchSnapshot['chart'] {
+    if (chart.provenance === undefined) return chart;
+    const { provenance, ...prices } = chart;
+    const validated = readResearchChartProvenance(provenance, chart.points);
+    return validated ? { ...prices, provenance: validated } : prices;
+}
+
 const isResearchSnapshot = (value: unknown): value is ResearchSnapshot => {
     if (!isRecord(value) || !isRecord(value.benchmark) || !isRecord(value.quote) || !isRecord(value.fundamentals)
         || !isRecord(value.valuation) || !isRecord(value.technicals) || !isRecord(value.chart)) return false;
@@ -250,7 +258,8 @@ export const parseResearchSnapshotResponse = (payload: unknown): ResearchSnapsho
     if (payload.success !== true || !isResearchSnapshot(payload.data)) {
         throw new ResearchSnapshotInputError(typeof payload.error === 'string' ? payload.error : 'Unable to load free-source data.');
     }
-    const snapshot = payload.data;
+    const chart = validatedChart(payload.data.chart);
+    const snapshot = chart === payload.data.chart ? payload.data : { ...payload.data, chart };
     if (!isValidClassification(snapshot.quote.classification)) {
         return { ...snapshot, quote: { ...snapshot.quote, classification: null } };
     }
@@ -261,7 +270,7 @@ export const parseResearchChartResponse = (payload: unknown): ResearchSnapshot['
     if (!isRecord(payload) || payload.success !== true || !isRecord(payload.data) || !isResearchChart(payload.data.chart)) {
         throw new ResearchSnapshotInputError(isRecord(payload) && typeof payload.error === 'string' ? payload.error : 'Unable to load chart history.');
     }
-    return payload.data.chart;
+    return validatedChart(payload.data.chart);
 };
 
 export const parseResearchQuoteResponse = (payload: unknown): ResearchSnapshot['quote'] => {
