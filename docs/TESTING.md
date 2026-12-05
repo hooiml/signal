@@ -382,7 +382,13 @@ local production server via `SIGNAL_QA_URL` for the rendered markers, dates,
 range changes and chart interactions. The research reading harness also covers
 tied declines, sparse dates and a trough at zero.
 
-The same suite covers the owner’s weekly session in Watchlist. Open **Due this week**
+Run `node scripts/v9-pr7-qa.mjs review-confirmation` against the local production
+server for single-stock review saves. After a failed save, retry and verify one
+new history entry. The existing live region should show **Review saved** after
+the editor closes. Starting another edit or changing the market or listing clears
+the confirmation. The classic Research editor is covered by `scripts/research-provenance-qa.mjs`.
+
+The Research ports suite also covers the owner’s weekly session in Watchlist. Open **Due this week**
 and choose **Start weekly review**. Each listing opens its **Then vs now** comparison
 and review editor in the displayed order. **Save and continue** completes the
 current week's appointment unless the owner enters another date in Decision.

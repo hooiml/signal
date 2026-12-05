@@ -267,6 +267,7 @@ try {
         records = [bookmark()]; quoteOptions = {}; saveState = 'locked';
         await legacyReady('/research?workspace=research&ticker=AAPL&market=US&tab=overview&review=edit#draft-position');
         const journal = page.getByTestId('research-decision-journal');
+        assert.equal(await page.getByText('Review saved', { exact: true }).count(), 0);
         const whyInterested = journal.locator('[data-review-step="thesis"] label').filter({ hasText: /^Why interested/ }).locator('textarea');
         const draftText = `Fixture unsaved owner-access draft at ${width}px`;
         await whyInterested.fill(draftText);
@@ -277,6 +278,7 @@ try {
         await saveReview.click();
         const writeNotice = journal.getByTestId('owner-access-notice');
         await journal.locator('[data-owner-access-issue="locked"]').waitFor();
+        assert.equal(await page.getByText('Review saved', { exact: true }).count(), 0, 'A denied save cannot announce success');
         assert.equal(await whyInterested.inputValue(), draftText);
         assert.equal(await originalField.evaluate(element => element.isConnected), true);
         assert.match(await writeNotice.innerText(), /Your draft remains in this tab and has not been saved/);
@@ -307,8 +309,16 @@ try {
         assert.equal(records[0].reviewHistory.length, 0, 'denied saves cannot start an authored review history');
         await capture('legacy-editor-unconfigured-draft', '[data-testid="research-decision-journal"] [data-testid="owner-access-notice"]');
         saveState = 'ready';
+        const beforeSaveRegions = await page.evaluateHandle(() => [...document.querySelectorAll('[role="status"], [aria-live]')]);
         await saveReview.click();
         await journal.getByTestId('submit-research-review').waitFor();
+        const success = page.getByRole('status').filter({ hasText: 'Review saved' });
+        await success.waitFor();
+        assert.ok(await success.evaluate((node, nodes) => nodes.includes(node), beforeSaveRegions), 'An existing live region announces success');
+        await beforeSaveRegions.dispose();
+        const successBounds = await success.boundingBox();
+        console.log('Classic review confirmation viewport bounds', JSON.stringify({ width, bounds: successBounds }));
+        assert.ok(successBounds && successBounds.y >= 0 && successBounds.y + successBounds.height <= page.viewportSize().height, `Save confirmation must be in viewport: ${JSON.stringify(successBounds)}`);
         assert.equal(saveRequests.length, 3, 'Each explicit Save review should send exactly one PATCH.');
         assert.ok(saveRequests.every(draft => draft.whyInterested === draftText));
         assert.equal(records[0].whyInterested, draftText);

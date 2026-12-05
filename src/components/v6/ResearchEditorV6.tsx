@@ -66,7 +66,7 @@ type ResearchEditorV6Props = {
     readonly showEarningsReviewPreset?: boolean;
     readonly stagedEvidence?: AcceptedResearchEvidence | null;
     readonly workflowTemplateId?: ResearchWorkflowTemplateId | null;
-    readonly onEditingChange: (editing: boolean) => void;
+    readonly onReviewChange: (change: 'editing' | 'cancelled' | 'saved') => void;
 };
 
 const prepareReviewDraft = (initial: ResearchRecord, decision: ResearchActionV6, observedPrice: number | null, observedCurrency: string | null, benchmark: ResearchBenchmark | null, stagedEvidence: AcceptedResearchEvidence | null): ResearchRecord => ({
@@ -87,7 +87,7 @@ const prepareReviewDraft = (initial: ResearchRecord, decision: ResearchActionV6,
     },
 });
 
-export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssue = null, saveLabel = 'Save review', onSave, decision, observedPrice, observedCurrency = null, benchmark, startEditing = false, showEarningsReviewPreset, stagedEvidence = null, workflowTemplateId = null, onEditingChange }: ResearchEditorV6Props) => {
+export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssue = null, saveLabel = 'Save review', onSave, decision, observedPrice, observedCurrency = null, benchmark, startEditing = false, showEarningsReviewPreset, stagedEvidence = null, workflowTemplateId = null, onReviewChange }: ResearchEditorV6Props) => {
     const [draft, setDraft] = useState(() => startEditing ? prepareReviewDraft(initial, decision, observedPrice, observedCurrency, benchmark, stagedEvidence) : initial);
     const [isEditing, setIsEditing] = useState(startEditing);
     const [reviewStep, setReviewStep] = useState(0);
@@ -98,7 +98,6 @@ export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssu
         requestAnimationFrame(() => stepHeading.current?.focus());
     };
     const [isExpanded, setIsExpanded] = useState(startEditing);
-    const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
     const [showPlanCurrencyIssue, setShowPlanCurrencyIssue] = useState(false);
     const [strategyTemplateId, setStrategyTemplateId] = useState<ResearchStrategyTemplateId>('core');
     const styles = getThemeV6(theme);
@@ -147,24 +146,22 @@ export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssu
         }
         const saved = await onSave(draft);
         if (saved) {
-            setLastSavedAt(new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date()));
             setStrategyTemplateId('core');
             setIsEditing(false);
             setIsExpanded(false);
-            onEditingChange(false);
+            onReviewChange('saved');
         }
     };
     const handleCancel = () => {
         setDraft(initial);
-        setLastSavedAt(null);
         setShowPlanCurrencyIssue(false);
         setStrategyTemplateId('core');
         setIsEditing(false);
         setIsExpanded(false);
-        onEditingChange(false);
+        onReviewChange('cancelled');
     };
     const beginReview = () => {
-        onEditingChange(true);
+        onReviewChange('editing');
     };
     const renderDetail = (label: string, value: string, className = '') => (
         <div className={className}>
@@ -468,7 +465,7 @@ export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssu
             {saveAccessIssue && <OwnerAccessNotice issue={saveAccessIssue} resource="Saved research" preserveDraft saveLabel={saveLabel} />}
             <div data-review-actions className={'sticky bottom-3 z-10 mt-4 flex flex-wrap items-center justify-end gap-3 rounded-md border px-3 py-2 backdrop-blur ' + styles.row}>
                 <p role={error || (showPlanCurrencyIssue && planCurrencyIssue) ? 'alert' : 'status'} aria-live="polite" className={'mr-auto text-xs ' + (error || (showPlanCurrencyIssue && planCurrencyIssue) ? styles.risk : isDirty ? styles.textSecondary : styles.textMuted)}>
-                    {error ?? (showPlanCurrencyIssue && planCurrencyIssue ? planCurrencyIssue : isDirty ? 'Unsaved changes' : lastSavedAt ? `Saved at ${lastSavedAt}` : 'Saved review')}
+                    {error ?? (showPlanCurrencyIssue && planCurrencyIssue ? planCurrencyIssue : isDirty ? 'Unsaved changes' : 'No unsaved changes')}
                 </p>
                 <button type="button" disabled={saving} onClick={handleCancel} className={'min-h-10 rounded-md border px-4 py-2 text-xs font-bold disabled:opacity-50 ' + styles.row}>Cancel</button>
                 {reviewStep > 0 ? <button type="button" disabled={saving} onClick={() => changeStep(reviewStep - 1)} className={'min-h-11 rounded-md border px-4 text-xs font-bold ' + styles.row}>Back</button> : null}
