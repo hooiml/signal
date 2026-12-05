@@ -514,6 +514,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                     </div>}
                     {showingWatchlist && <V9WatchlistView records={records} owner={workspace === 'owner'} onSavedOwner={mergeSavedOwner}
                         theme={isDark ? 'dark' : 'light'}
+                        portfolioHoldings={portfolioHoldings}
                         onStageEvidence={(symbol, market, evidence) => {
                             setStagedInsightEvidence({ symbol, market, evidence });
                             window.history.pushState(null, '', href('research', { ticker: symbol, market, tab: 'review' }));

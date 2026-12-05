@@ -35,6 +35,7 @@ export function ResearchWatchlistV8({
     actionClassName = styles.actionButton,
     quotes, quoteStatus, quoteError,
     extraFilter, onClearExtraFilter, extraEmptyMessage, onStartWeeklyReview,
+    listAction, rowAction,
 }: WatchlistProps & {
     sort: WatchlistSort;
     onSort: (sort: WatchlistSort) => void;
@@ -50,6 +51,8 @@ export function ResearchWatchlistV8({
     onClearExtraFilter?: () => void;
     extraEmptyMessage?: string;
     onStartWeeklyReview?: (ordered: readonly ResearchRecord[]) => void;
+    listAction?: ReactNode;
+    rowAction?: (record: ResearchRecord) => ReactNode;
 }) {
     const today = useReviewDay();
     const liveQuotes = quotes !== undefined;
@@ -117,6 +120,7 @@ export function ResearchWatchlistV8({
             {queue && ordered.length > 0 && onStartWeeklyReview && <button type="button" className={actionClassName}
                 onClick={() => onStartWeeklyReview(ordered)}>Start weekly review</button>}
             {!ordered.length && <div className={styles.homeEmpty}><b>{extraEmptyMessage ?? (queue ? 'No reviews due this week match these filters.' : 'No watchlist stocks match these filters.')}</b><button type="button" className={actionClassName} onClick={() => { onQuery(''); onMarket('All'); onView('all'); onClearExtraFilter?.(); }}>Show all saved stocks</button></div>}
+            {listAction}
             <ul className={styles.homeList}>{ordered.map(record => {
                 const review = owner ? watchlistReview(record, today) : null;
                 const quote = liveQuotes ? quotes.get(`${record.market}:${record.symbol}`) : undefined;
@@ -147,6 +151,7 @@ export function ResearchWatchlistV8({
                     </div>
                     {owner && <a href={reviewHref(record.symbol, record.market)} target="_blank" rel="noopener noreferrer" aria-label={`Start review for ${record.symbol} · ${record.market} (new tab)`}>Start review ↗</a>}
                 </div>
+                {rowAction?.(record)}
             </li>;
             })}</ul></>}
             {!records && !status && <p role="status">Loading your watchlist…</p>}

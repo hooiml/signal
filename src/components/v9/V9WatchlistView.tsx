@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
 import { ResearchWatchlistV8 } from '@/components/v8/ResearchHomeV8';
+import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
+import { comparisonListingKey } from '@/lib/research/comparison-pins';
 import type { WatchlistSort } from '@/lib/research/watchlist-review';
 import { researchListingKey } from '@/lib/research/listing-identity';
 import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@/lib/types/research';
@@ -26,6 +28,7 @@ export function V9WatchlistView({
     quoteStatus,
     quoteError,
     alertsScan,
+    portfolioHoldings,
     onReload,
     onOpenStock,
     onSavedOwner,
@@ -41,6 +44,7 @@ export function V9WatchlistView({
     readonly quoteStatus: V9QuoteBatchStatus;
     readonly quoteError?: string;
     readonly alertsScan: V9AlertsScanState;
+    readonly portfolioHoldings: PortfolioHoldingsLoadResult | null;
     readonly onReload: () => void;
     readonly onOpenStock: (symbol: string, market: ResearchMarket) => void;
     readonly onSavedOwner: (record: ResearchRecord) => void;
@@ -54,8 +58,11 @@ export function V9WatchlistView({
     const [sort, setSort] = useState<WatchlistSort>('saved');
     const [view, setView] = useState<'all' | 'due'>('all');
     const [triggeredOnly, setTriggeredOnly] = useState(false);
+    const [heldOnly, setHeldOnly] = useState(false);
+    const [comparisonKeys, setComparisonKeys] = useState<readonly string[]>([]);
     const [session, setSession] = useState<{ listings: Pick<ResearchRecord, 'symbol' | 'market'>[]; index: number } | null>(null);
     const title = useRef<HTMLHeadingElement>(null);
+    const comparisonStatus = useRef<HTMLParagraphElement>(null);
 
     function finishSession() {
         setSession(null);
@@ -73,7 +80,22 @@ export function V9WatchlistView({
     const status = error ? <p className={styles.watchlistStatus} role="alert">{error}{records && ' Previously loaded watchlist records remain visible.'}</p>
         : loading && records ? <p className={styles.watchlistStatus} role="status">Refreshing your watchlist…</p> : null;
 
-    const filterActive = triggeredOnly && alertsScan.status === 'ready';
+    const triggeredFilterActive = triggeredOnly && alertsScan.status === 'ready';
+    const heldListings = new Set(portfolioHoldings?.snapshot?.holdings.map(({ market, symbol }) => researchListingKey(market, symbol)));
+    const savedListings = new Map(records?.map(record => [researchListingKey(record.market, record.symbol), record]));
+    const canCompare = new Set([...savedListings.values()].map(comparisonListingKey)).size >= 2;
+    const selectedKeys = comparisonKeys.filter(key => savedListings.has(key));
+    if (records && selectedKeys.length !== comparisonKeys.length) setComparisonKeys(selectedKeys);
+    const first = savedListings.get(selectedKeys[0]);
+    const second = savedListings.get(selectedKeys[1]);
+    const firstIdentity = first && comparisonListingKey(first);
+    const compareHref = first && second ? href('research', {
+        ticker: first.symbol, market: first.market, tab: 'compare', compareFirst: selectedKeys[0], comparePeer: selectedKeys[1],
+    }) : null;
+    const holdingsUnavailable = portfolioHoldings?.status === 'invalid' || portfolioHoldings?.status === 'unavailable';
+    const emptyMessage = heldOnly && holdingsUnavailable ? 'Accepted portfolio holdings could not be read.'
+        : heldOnly && !heldListings.size ? 'No accepted portfolio holdings on this device.'
+            : triggeredFilterActive && !heldOnly ? 'No saved stocks currently have triggered rules or active alert conditions.' : undefined;
 
     // The list and its filters outlive the access check. Only an owner session ends on access loss.
     if (session && (!owner || health)) setSession(null);
@@ -96,9 +118,11 @@ export function V9WatchlistView({
             </div>
             {!health && records && records.length > 0 && (
                 <div className={styles.watchlistFilterBar}>
+                    <button type="button" className={styles.watchlistFilterBtn} aria-pressed={heldOnly}
+                        disabled={!portfolioHoldings} onClick={() => setHeldOnly(!heldOnly)}>Held in portfolio</button>
                     <button
                         type="button"
-                        className={styles.triggeredFilterBtn}
+                        className={styles.watchlistFilterBtn}
                         aria-pressed={triggeredOnly}
                         data-testid="watchlist-triggered-filter"
                         onClick={toggleTriggered}
@@ -163,9 +187,33 @@ export function V9WatchlistView({
             quotes={quotes}
             quoteStatus={quoteStatus}
             quoteError={quoteError}
-            extraFilter={filterActive ? record => alertsScan.matchedListings.has(researchListingKey(record.market, record.symbol)) : undefined}
-            onClearExtraFilter={triggeredOnly ? () => setTriggeredOnly(false) : undefined}
-            extraEmptyMessage={filterActive ? 'No saved stocks currently have triggered rules or active alert conditions.' : undefined}
+            extraFilter={heldOnly || triggeredFilterActive ? record => {
+                const key = researchListingKey(record.market, record.symbol);
+                return (!heldOnly || heldListings.has(key)) && (!triggeredFilterActive || alertsScan.matchedListings.has(key));
+            } : undefined}
+            onClearExtraFilter={() => { setHeldOnly(false); setTriggeredOnly(false); }}
+            extraEmptyMessage={emptyMessage}
+            listAction={canCompare && <div className={styles.watchlistCompare}>
+                <p ref={comparisonStatus} role="status" tabIndex={-1}>{first
+                    ? `${first.symbol} (${first.market})${second ? ` · ${second.symbol} (${second.market})` : ' selected for Compare'}`
+                    : 'Select two stocks to compare.'}</p>
+                {compareHref && <Link prefetch={false} className={styles.ghostBtn} href={compareHref}>Compare selected stocks</Link>}
+                {first && <button type="button" className={styles.textLink} onClick={() => {
+                    setComparisonKeys([]);
+                    comparisonStatus.current?.focus();
+                }}>Clear selection</button>}
+            </div>}
+            rowAction={canCompare ? record => {
+                const key = researchListingKey(record.market, record.symbol);
+                const checked = selectedKeys.includes(key);
+                return <label className={styles.watchlistCompareChoice}>
+                    <input type="checkbox" checked={checked}
+                        disabled={!checked && (selectedKeys.length === 2 || comparisonListingKey(record) === firstIdentity)}
+                        aria-label={`Select ${record.symbol} (${record.market}) for Compare`}
+                        onChange={() => setComparisonKeys(checked ? selectedKeys.filter(selected => selected !== key) : [...selectedKeys, key])} />
+                    Select for Compare
+                </label>;
+            } : undefined}
             actionClassName={styles.ghostBtn}
             reviewHref={(ticker, market) => href('research', { ticker, market, tab: 'review' })}
             onOpenDiscover={() => {

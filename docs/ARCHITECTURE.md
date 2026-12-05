@@ -62,6 +62,10 @@ sorting without ever sending local holdings quantities, accounts, or unmatched s
 Portfolio valuation compares the reported quote currency with each holding's declared
 currency, including when two accounts hold the same listing. Missing or conflicting
 quote currencies leave the holding unpriced and its imported cost basis visible.
+V9 Watchlist intersects its saved rows with accepted browser-local holdings by
+market and symbol for **Held in portfolio**. The filter combines with market, due
+reviews and Triggered rules. Selecting two saved rows opens Research Compare in
+selection order using the market-qualified `compareFirst` and `comparePeer` parameters.
 
 L2/T2/T3 keep connected V8 missing-data presentation local to existing responses.
 Market exposure uses an inline Research action; empty historical outcomes retain both
