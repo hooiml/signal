@@ -1,0 +1,34 @@
+'use client';
+
+import { useState } from 'react';
+import type { MarketInternalsPayload } from '@/app/api/signals/internals/route';
+import { buildDisplayedMarketBrief, type DisplayedMarketSnapshot } from '@/lib/market-brief-markdown';
+import type { SignalConfig } from '@/lib/signal-config';
+import styles from './v9-workspace.module.css';
+
+export function V9CopyMarketBrief({ config, snapshot, internals }: {
+    readonly config: SignalConfig;
+    readonly snapshot: DisplayedMarketSnapshot;
+    readonly internals: MarketInternalsPayload | null;
+}) {
+    const [feedback, setFeedback] = useState('');
+
+    async function copy() {
+        setFeedback('');
+        try {
+            await navigator.clipboard.writeText(buildDisplayedMarketBrief(config, snapshot, internals));
+            setFeedback('Market brief copied.');
+        } catch {
+            setFeedback('Could not copy the Market brief.');
+        }
+    }
+
+    return (
+        <div className={styles.v9BriefCopy}>
+            <button type="button" className={styles.textLink} disabled={snapshot.kind === 'archive' && snapshot.loading} onClick={copy}>
+                Copy Market Brief (Markdown)
+            </button>
+            <span role="status">{feedback}</span>
+        </div>
+    );
+}

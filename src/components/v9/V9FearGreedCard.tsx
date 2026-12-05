@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FearGreedHistoryPoint, FearGreedPayload } from '@/app/api/signals/fear-greed/route';
 import { marketTimestampLabel } from '@/lib/market-display';
 import { fullDate } from '../v8/MarketV8ConnectedData';
+import { V9MarketDivergence } from './V9MarketDivergence';
 import { smoothSplinePath, V9RadialTickGauge } from './V9Primitives';
 import styles from './v9-workspace.module.css';
 
@@ -207,7 +208,7 @@ function FearGreedModalChart({ history, tone }: { readonly history: readonly Fea
     );
 }
 
-export function V9FearGreedCard() {
+export function V9FearGreedCard({ showDivergence = false }: { readonly showDivergence?: boolean }) {
     const [fngState, setFngState] = useState<FngState>({ status: 'loading' });
     const [modalOpen, setModalOpen] = useState(false);
     const dialogRef = useRef<HTMLDialogElement>(null);
@@ -367,6 +368,7 @@ export function V9FearGreedCard() {
                 ) : (
                     <p className={styles.v9FngNote}>{fng?.reason ?? 'CNN Fear & Greed feed is currently unavailable.'}</p>
                 )}
+                {showDivergence && fngState.status === 'ready' && <V9MarketDivergence history={history} />}
             </section>
 
             <dialog

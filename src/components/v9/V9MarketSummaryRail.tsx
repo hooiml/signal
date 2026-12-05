@@ -65,7 +65,11 @@ function V9MarketScoreCard({ market, mode, badge, tone, timestamp, showModelInfo
     );
 }
 
-export function V9MarketSavedRail({ pulse, loading }: { readonly pulse: SavedMarketPulse; readonly loading: boolean }) {
+export function V9MarketSavedRail({ pulse, loading, briefAction }: {
+    readonly pulse: SavedMarketPulse;
+    readonly loading: boolean;
+    readonly briefAction: ReactNode;
+}) {
     return (
         <V9MarketScoreCard
             market={pulse.config.market}
@@ -77,6 +81,7 @@ export function V9MarketSavedRail({ pulse, loading }: { readonly pulse: SavedMar
             <p className={styles.v9ScoreSub}>Saved daily score <strong data-testid="connected-score">{Math.round(pulse.score)}</strong>/100</p>
             <p className={styles.v9ScoreSub}>Last updated <time dateTime={pulse.savedAt}>{marketTimestampLabel(pulse.savedAt)}</time></p>
             <p className={styles.v9ScoreSub} role="status">{loading ? 'Refreshing market data…' : 'Live market data unavailable.'}</p>
+            {briefAction}
         </V9MarketScoreCard>
     );
 }
@@ -123,6 +128,7 @@ export function V9MarketSummaryRail({
     referenceDate,
     receivedAt,
     comparisonNotice,
+    briefAction,
     onOpenDrivers,
     onOpenToday,
     onOpenScenarios,
@@ -135,6 +141,7 @@ export function V9MarketSummaryRail({
     readonly referenceDate?: string;
     readonly receivedAt?: string;
     readonly comparisonNotice?: string | null;
+    readonly briefAction: ReactNode;
     readonly onOpenDrivers: () => void;
     readonly onOpenToday: () => void;
     readonly onOpenScenarios: () => void;
@@ -291,6 +298,7 @@ export function V9MarketSummaryRail({
                 <button type="button" className={styles.textLink} onClick={onOpenToday}>What changed today? →</button>
                 <button type="button" className={styles.textLink} onClick={onOpenScenarios}>Scenarios →</button>
                 <a className={styles.textLink} href="#market-settings">Market settings</a>
+                {briefAction}
             </div>
         </V9MarketScoreCard>
     );

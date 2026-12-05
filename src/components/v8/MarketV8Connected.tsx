@@ -32,6 +32,7 @@ import { ScoreHistoryTurningPointCallouts, useScoreHistoryTurningPoints } from '
 import { MarketMobileSection } from './MarketMobileSection';
 import { marketEvidenceCoverage, marketEvidenceDay } from '@/lib/market-evidence-coverage';
 import { buildMarketBrief } from '@/lib/market-brief';
+import type { DisplayedMarketSnapshot } from '@/lib/market-brief-markdown';
 import { marketReadingLabel, marketTimestampLabel } from '@/lib/market-display';
 import { ConnectedIndicator, ConnectedPanels, emptyScenario } from './MarketV8ConnectedPanels';
 import { archivedSeries, fullDate, formatMarketDates, marketSourceToggleStatus, overviewHistory, parseConnectedSignal, recordedModelComparison } from './MarketV8ConnectedData';
@@ -92,12 +93,14 @@ type EmbeddedMarket = {
     todayPanel: ReactNode;
     onReload: () => void;
     renderToolbar: (advanced: boolean, toggleAdvanced: () => void, rewound: boolean) => ReactNode;
-    renderSavedSummaryRail?: (pulse: SavedMarketPulse, loading: boolean) => ReactNode;
+    renderBriefAction?: (snapshot: DisplayedMarketSnapshot) => ReactNode;
+    renderSavedSummaryRail?: (pulse: SavedMarketPulse, loading: boolean, briefAction: ReactNode) => ReactNode;
     renderSummaryRail?: (args: {
         readonly signal: MarketSignal;
         readonly referenceDate?: string;
         readonly receivedAt?: string;
         readonly comparisonNotice?: string | null;
+        readonly briefAction: ReactNode;
         readonly onOpenDrivers: () => void;
         readonly onOpenToday: () => void;
         readonly onOpenScenarios: () => void;
@@ -552,12 +555,24 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
         ? `Scored weight ${currentCoverage.observedPct.toFixed(1)}% (${currentCoverage.scoredCount}/${currentCoverage.configuredCount}) · ${currentCoverage.verifiedPartition ? 'Freshness partition verified' : 'Fresh/stale split not fully verifiable'}`
         : 'Historical source-weight percentage unavailable for this point.';
     const archived = historical && replay.date === historical.date ? replay.snapshot : null;
+    const archivedCoverageNote = historical
+        ? savedPreview?.history.find(point => point.date === historical.date)?.coverageNote ?? data?.metadata.score_history?.find(point => point.date === historical.date)?.coverage_note
+        : null;
+    const replayLoading = historical && historical.origin !== 'reconstructed' && (replay.date !== historical.date || replay.loading);
     const archivedEvidence = historical && <MarketSnapshotEvidence date={historical.date} snapshot={archived}
-        loading={historical.origin !== 'reconstructed' && (replay.date !== historical.date || replay.loading)}
+        loading={Boolean(replayLoading)}
         error={replay.date === historical.date ? replay.error : ''}
-        coverageNote={savedPreview?.history.find(point => point.date === historical.date)?.coverageNote ?? data?.metadata.score_history?.find(point => point.date === historical.date)?.coverage_note}
+        coverageNote={archivedCoverageNote}
         onRetry={() => setReplayRevision(value => value + 1)} />;
     const score = historical ? archived?.summary.score ?? historical.value : data?.composite_score;
+    const liveBriefScore = data && (snapshotDay || currentBrief?.status !== 'unavailable') ? data.composite_score : null;
+    const displayedSnapshot: DisplayedMarketSnapshot | null = historical && score !== undefined
+        ? { kind: 'archive', date: historical.date, score, snapshot: archived, coverageNote: archivedCoverageNote, loading: Boolean(replayLoading) }
+        : savedPreview ? { kind: 'saved', date: savedPreview.snapshotDate, score: savedPreview.score, pulse: savedPreview }
+            : hasScore && data && currentCoverage && currentBrief
+                ? { kind: 'live', date: snapshotDay, score: liveBriefScore, signal: comparisonData ?? data, coverage: currentCoverage, brief: currentBrief }
+                : null;
+    const briefAction = displayedSnapshot && embedded?.renderBriefAction?.(displayedSnapshot);
     const scoreDelta = comparisonData?.metadata.score_delta;
     const changeSummary = comparisonNotice ?? (typeof scoreDelta?.delta === 'number' && Number.isFinite(scoreDelta.delta)
         ? `${Math.abs(scoreDelta.delta) < 0.005 ? 'Score unchanged' : `${signed(scoreDelta.delta)} score points`} · ${scoreDelta.previous_date ? `since ${fullDate(scoreDelta.previous_date)}` : 'prior date unavailable'}`
@@ -773,14 +788,16 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
                                     returnCurrent();
                                     requestAnimationFrame(() => chartPanel.current?.querySelector<SVGSVGElement>('[role="slider"]')?.focus({ preventScroll: true }));
                                 }}>Return to latest</button>
+                                {briefAction}
                             </section> : <div className={layout.v9LeftRail}>
                                 {savedPreview
-                                    ? embedded?.renderSavedSummaryRail?.(savedPreview, loading)
+                                    ? embedded?.renderSavedSummaryRail?.(savedPreview, loading, briefAction)
                                     : data && embedded?.renderSummaryRail?.({
                                         signal: comparisonData ?? data,
                                         referenceDate: assessmentReference,
                                         receivedAt,
                                         comparisonNotice,
+                                        briefAction,
                                         onOpenDrivers: () => openTab('What changed'),
                                         onOpenToday: () => openTab('Today'),
                                         onOpenScenarios: () => openTab('Scenarios'),

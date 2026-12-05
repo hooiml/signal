@@ -11,6 +11,7 @@ import type { Market, Mode } from '@/components/v8/market-v8-fixtures';
 import { V9MarketTodayPanel } from './V9MarketToday';
 import { V9CrossMarketStrip, V9MarketSavedRail, V9MarketSummaryRail } from './V9MarketSummaryRail';
 import { V9FearGreedCard } from './V9FearGreedCard';
+import { V9CopyMarketBrief } from './V9CopyMarketBrief';
 import { V9MarketInternalsGrid } from './V9MarketInternals';
 import { V9MarketCompareStrip, type CompareTab } from './V9MarketCompareStrip';
 import type { SignalSlot } from './useV9MarketSignal';
@@ -96,8 +97,14 @@ export function V9MarketView({
         exposureWorkspace={exposureWorkspace}
         todayPanel={<V9MarketTodayPanel market={market} state={today} />}
         onReload={onReload}
-        renderSavedSummaryRail={(pulse, refreshing) => <V9MarketSavedRail pulse={pulse} loading={refreshing} />}
-        renderSummaryRail={({ signal: railSignal, referenceDate, receivedAt: refreshedAt, comparisonNotice, onOpenDrivers, onOpenToday, onOpenScenarios, onReviewEvidence }) => (
+        renderBriefAction={snapshot => <V9CopyMarketBrief
+            key={`${snapshot.kind}:${snapshot.date}:${snapshot.score}`}
+            config={{ market, mode, enableSocial: social }}
+            snapshot={snapshot}
+            internals={online && !loading && !error ? currentInternals : null}
+        />}
+        renderSavedSummaryRail={(pulse, refreshing, briefAction) => <V9MarketSavedRail pulse={pulse} loading={refreshing} briefAction={briefAction} />}
+        renderSummaryRail={({ signal: railSignal, referenceDate, receivedAt: refreshedAt, comparisonNotice, briefAction, onOpenDrivers, onOpenToday, onOpenScenarios, onReviewEvidence }) => (
             <V9MarketSummaryRail
                 market={market}
                 mode={mode}
@@ -106,13 +113,14 @@ export function V9MarketView({
                 referenceDate={referenceDate}
                 receivedAt={refreshedAt}
                 comparisonNotice={comparisonNotice}
+                briefAction={briefAction}
                 onOpenDrivers={onOpenDrivers}
                 onOpenToday={onOpenToday}
                 onOpenScenarios={onOpenScenarios}
                 onReviewEvidence={onReviewEvidence}
             />
         )}
-        renderSecondaryRail={() => <V9FearGreedCard />}
+        renderSecondaryRail={() => <V9FearGreedCard showDivergence={market === 'US'} />}
         renderBelowTopStage={({ assessmentScore, onOpenContext }) => (
             <V9CrossMarketStrip
                 market={market}
