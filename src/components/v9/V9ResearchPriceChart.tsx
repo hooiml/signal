@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react';
+import type { ReviewAnchorChoice } from '@/lib/research/review-chart-anchor';
 import { priceSpanChange } from '@/lib/research/reading-display';
 import type { PeerSuggestionMatch } from '@/lib/research/peer-suggestions';
 import type { ResearchReviewSnapshot } from '@/lib/types/research';
@@ -43,12 +44,18 @@ export function V9ResearchPriceChart({
     const [draggingPointer, setDraggingPointer] = useState<number | null>(null);
     const [activeReviewId, setActiveReviewId] = useState<string | null>(null);
 
-    const plot = useV9PriceChartPlot(points, range, reviewHistory, selectedPeers, peerCharts);
+    const [choice, setChoice] = useState<ReviewAnchorChoice | null>(null);
+    const plot = useV9PriceChartPlot(points, range, reviewHistory, selectedPeers, peerCharts, choice);
     const {
-        sliced, drawdown, milestones, rebased, reviewPins, hasPins, overlayActive,
+        sliced, drawdown, milestones, rebased, reviewPins, hasPins, overlayActive, anchor,
         w, h, plotRight, coords, rebasedPeerPaths,
     } = plot;
 
+    const latestReturn = rebased?.subject.at(-1);
+    const reviewReturn = latestReturn && anchor?.reviewClose && anchor.reviewClose !== anchor.baseline
+        ? (latestReturn.close - anchor.reviewClose.close) / anchor.reviewClose.close * 100
+        : null;
+    const showRebased = !!anchor?.baseline || (overlayActive && !anchor?.reason);
     const togglePeerOverlay = (peer: string) => {
         onOverlayChange(selectedPeers.includes(peer)
             ? selectedPeers.filter(item => item !== peer)
@@ -79,7 +86,7 @@ export function V9ResearchPriceChart({
     const first = sliced[0] ?? null;
     const periodPct = active && first && first.close > 0 ? ((active.close - first.close) / first.close) * 100 : null;
     const isUp = (periodPct ?? 0) >= 0;
-    const stroke = overlayActive ? 'var(--brand)' : isUp ? 'var(--up-mark)' : 'var(--down-mark)';
+    const stroke = showRebased ? 'var(--brand)' : isUp ? 'var(--up-mark)' : 'var(--down-mark)';
 
     const activeCoord = coords[activeIdx] ?? null;
     const spanLeftIdx = validSpan ? Math.min(spanStart!, spanEnd!) : null;
@@ -105,7 +112,7 @@ export function V9ResearchPriceChart({
     }) : [];
     const selectedPriceValue = active ? [
         active.time.slice(0, 10),
-        overlayActive ? rebasedReadout ?? `${symbol} rebased return unavailable` : fmtPrice(active.close, currency),
+        showRebased ? rebasedReadout ?? `${symbol} rebased return unavailable` : fmtPrice(active.close, currency),
         ...peerReadouts,
     ].join(', ') : undefined;
 
@@ -146,7 +153,7 @@ export function V9ResearchPriceChart({
                     )}
                 </div>
                 <span className={styles.chartMeta}>
-                    {overlayActive && active ? (
+                    {showRebased && active && !activePin ? (
                         <>
                             <strong>{rebasedReadout ?? `${symbol} rebased return unavailable`}</strong>
                             {peerReadouts.map(readout => ` · ${readout}`)}
@@ -169,6 +176,33 @@ export function V9ResearchPriceChart({
                     )}
                 </span>
             </div>
+
+            {!!reviewHistory?.length && (
+                <div className={styles.peerOverlayBar}>
+                    <label>Chart baseline{' '}
+                        <select value={choice ?? ''} onChange={event => {
+                            const value = event.target.value;
+                            setChoice(value === 'earliest' || value === 'latest' ? value : null);
+                            setHoverIndex(null);
+                            setFocusIndex(null);
+                            setActiveReviewId(null);
+                            clearMeasurement();
+                        }}>
+                            <option value="">Default</option>
+                            <option value="earliest">Earliest saved review</option>
+                            <option value="latest">Latest saved review</option>
+                        </select>
+                    </label>
+                    {anchor && <span role="status">
+                        Review {anchor.reviewDay} · {anchor.baseline ? <>
+                            {anchor.reviewClose !== anchor.baseline && <>First trading close {anchor.reviewClose.time.slice(0, 10)} · {fmtPrice(anchor.reviewClose.close, currency)}.
+                                {reviewReturn !== null && latestReturn && <> {symbol} through {latestReturn.date}: {reviewReturn.toFixed(2)}%.</>}{' '}</>}
+                            {anchor.reviewClose !== anchor.baseline ? 'Shared baseline' : 'Baseline'} {anchor.baseline.time.slice(0, 10)} · {fmtPrice(anchor.baseline.close, currency)}.
+                            {latestReturn && <> Through {latestReturn.date}: {latestReturn.pct.toFixed(2)}%.</>}
+                        </> : <>Comparison unavailable. {anchor.reason}</>}
+                    </span>}
+                </div>
+            )}
 
             {coords.length > 1 && peerSuggestions.length > 0 && (
                 <div className={styles.peerOverlayBar} role="group" aria-label="Overlay peer comparison" data-testid="v9-peer-overlay-bar">
@@ -242,7 +276,7 @@ export function V9ResearchPriceChart({
                         viewBox={`0 0 ${w} ${h}`}
                         role="slider"
                         tabIndex={0}
-                        aria-label={overlayActive
+                        aria-label={anchor?.baseline ? `Price return relative to saved review baseline over ${range} for ${symbol}` : showRebased
                             ? `Rebased percentage price history over ${range} for ${symbol} and ${selectedPeers.join(', ')}`
                             : `Price history over ${range}. Drag or use Shift plus arrow keys to measure between two dates.`}
                         aria-valuemin={0}
@@ -329,7 +363,7 @@ export function V9ResearchPriceChart({
                             aria-hidden="true"
                         >
                             <span className={styles.v9PriceTooltipDate}>{active.time.slice(0, 10)}</span>
-                            {overlayActive && activeCoord.pct !== null ? (
+                            {rebased && activeCoord.pct !== null ? (
                                 <strong className={styles.v9PriceTooltipVal}>
                                     {symbol} {activeCoord.pct >= 0 ? '+' : ''}{activeCoord.pct.toFixed(1)}%
                                 </strong>
@@ -358,10 +392,11 @@ export function V9ResearchPriceChart({
                 </> : <span>{drawdown ? 'No closing decline in this window.' : sliced.length < 2
                     ? 'At least two closing prices are needed.' : 'Chronological closing prices are unavailable.'}</span>}
             </div>
-            {overlayActive && (
+            {overlayActive && !anchor?.reason && (
                 <p className={styles.pinLegend} data-testid="v9-peer-overlay-note">
-                    Rebased to 0% at range start · Price return only · Currencies are not combined.
-                    {rebasedPeerPaths.some(p => !p.available) && ` Unavailable in range: ${rebasedPeerPaths.filter(p => !p.available).map(p => p.symbol).join(', ')}.`}
+                    {anchor?.baseline ? 'Compared series use 0% on the baseline date' : 'Rebased to 0% at range start'} · Price return only · Currencies are not combined.
+                    {rebasedPeerPaths.some(p => !p.available) && ` ${anchor?.baseline ? 'Insufficient overlap with baseline' : 'Unavailable in range'}: ${rebasedPeerPaths.filter(p => !p.available).map(p => p.symbol).join(', ')}.`}
+                    {anchor?.baseline && selectedPeers.some(peer => peerCharts[peer] === 'error') && ' Some peer prices could not be loaded.'}
                 </p>
             )}
             {hasPins && (

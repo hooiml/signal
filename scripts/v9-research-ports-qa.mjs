@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkReviewChartAnchor } from './qa/v9-review-chart-anchor.mjs';
 import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -543,9 +544,14 @@ async function checkWeeklySession() {
     await unavailable.context.close();
 }
 try {
+    if (process.argv.includes('--review-anchor-only') || process.argv.length === 2) {
+        await check('saved review chart anchors', () => checkReviewChartAnchor({
+            setup, base, records, points, snapshotFor, prepareStoredResearchRecord, isMutation,
+        }));
+    }
     if (process.argv.includes('--closing-decline-only')) {
         for (const width of [1280, 768, 375]) await checkClosingDecline(width);
-    } else {
+    } else if (!process.argv.includes('--review-anchor-only')) {
     if (!process.argv.includes('--weekly-only')) {
         for (const width of [1280, 768, 375]) await checkClosingDecline(width);
     }
@@ -752,5 +758,5 @@ try {
     } finally { releaseBenchmark(); await delayed.context.close(); }
     }
     }
-} finally { await browser.close(); await writeFile(`${output}/${process.argv.includes('--closing-decline-only') ? 'closing-decline-report.json' : process.argv.includes('--weekly-only') ? 'weekly-report.json' : 'report.json'}`, JSON.stringify(report,null,2)); }
+} finally { await browser.close(); await writeFile(`${output}/${process.argv.includes('--review-anchor-only') ? 'review-anchor-report.json' : process.argv.includes('--closing-decline-only') ? 'closing-decline-report.json' : process.argv.includes('--weekly-only') ? 'weekly-report.json' : 'report.json'}`, JSON.stringify(report,null,2)); }
 if (report.failures.length || report.errors.length) process.exitCode = 1;
