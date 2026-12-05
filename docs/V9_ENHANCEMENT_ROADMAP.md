@@ -571,7 +571,7 @@ The combinations above follow shared components, data contracts or one user flow
 
 ## Post-PR-43 candidate refinements (`PR-44` through `PR-56b`)
 
-Delivery status as of [`2bd6282`](https://github.com/hooiml/signal/commit/2bd62821a2e283cda4da6421cc000cb664c928b7) for **V9-E71 through V9-E93**. The nine [product rules](NEXT_PRODUCT_ROADMAP.md#product-direction-to-preserve) apply throughout. E5 Forward-Validation Lab, E6 Corporate Actions, Malaysia primary-source parity, PR-22 verified publication times and PR-38b production rollout retain their existing gates.
+The first seven workstreams landed by [`2bd6282`](https://github.com/hooiml/signal/commit/2bd62821a2e283cda4da6421cc000cb664c928b7). The table tracks subsequent work on **V9-E71 through V9-E93**. The nine [product rules](NEXT_PRODUCT_ROADMAP.md#product-direction-to-preserve) apply throughout. E5 Forward-Validation Lab, E6 Corporate Actions, Malaysia primary-source parity, PR-22 verified publication times and PR-38b production rollout retain their existing gates.
 
 | Roadmap PR | Priority / effort | Items | Scope | QA lane | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -580,7 +580,7 @@ Delivery status as of [`2bd6282`](https://github.com/hooiml/signal/commit/2bd628
 | PR-46 · Portfolio research readiness | P2 / Small–Medium | V9-E74 | Weight review status by priced market value within each currency. Count excluded listings separately. | Standard | On main |
 | PR-47 · Decision Packet and monitoring rule draft | P2 / Small–Medium | V9-E75, V9-E76 | Enrich the frozen packet, copy Markdown, compare exports and draft a currency-checked rule. | Standard | Packet in progress |
 | PR-48 · Watchlist holdings filter and Compare | P2 / Small–Medium | V9-E77 | Add Held to existing filters and open two selected listings in Compare. | Standard | In progress |
-| PR-49 · Calendar, Alerts and Picker | P2 / Medium | V9-E78, V9-E79 | Filter checked listings locally, explain Picker rules and export a paper basket. | Standard | Picker audit on main. Scopes and basket export in progress |
+| PR-49 · Calendar, Alerts and Picker | P2 / Medium | V9-E78, V9-E79 | Filter checked listings locally, explain Picker rules and export a paper basket. | Standard | Picker audit and basket export on main. Calendar and Alerts scopes in progress |
 | PR-50 · Keyboard navigation | P3 / Small | V9-E80 | Add module shortcuts, a help sheet and a Settings switch to disable character shortcuts. | Standard | Planned |
 | PR-51 · Market Pulse layout and copy | P1 / Small–Medium | V9-E81, V9-E82, V9-E83 | Condense chart and outcome copy while preserving each market’s benchmark and baseline. | Standard | On main |
 | PR-52 · Market divergence and brief | P2 / Small–Medium | V9-E84, V9-E85 | Compare matched US observations and copy the displayed Market snapshot. | Standard | In progress |

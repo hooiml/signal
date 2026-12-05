@@ -18,7 +18,7 @@ import {
     type PickerRuleCheck,
     type PickerSelectionDecision,
 } from '@/lib/research/picker';
-import { loadPickerRuns, savePickerRuns } from '@/lib/research/picker-client';
+import { downloadPickerBasket, loadPickerRuns, savePickerRuns } from '@/lib/research/picker-client';
 import {
     addPickerPreset,
     loadPickerPresets,
@@ -345,6 +345,7 @@ export function ResearchPickerV8({
                         const move = pickerObservedMovePercent(pick.price, observed);
                         return <li key={pick.symbol}><button className={styles.link} onClick={() => onSelect(pick.symbol)}>{pick.symbol}</button><span>${pick.price.toFixed(2)} → {observed === null ? '—' : `$${observed.toFixed(2)}`}</span><span className={styles.move} data-direction={move === null ? 'flat' : direction(move)}>{outcome(move)}</span></li>;
                     })}</ul>
+                    {isV9 && <button type="button" className={styles.secondary} onClick={() => downloadPickerBasket(run)}>Download Markdown</button>}
                     <button className={styles.secondary} onClick={() => persist(removePickerRun(runs, run.id))}>Remove basket</button>
                 </details>;
             })}

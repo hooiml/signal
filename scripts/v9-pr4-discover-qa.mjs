@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import ts from 'typescript';
 import { chromium } from 'playwright';
@@ -956,6 +956,92 @@ async function checkResearchContinuity() {
 }
 
 try {
+    if (process.argv.includes('--picker-basket-only')) {
+        await runCheck('Picker basket export keeps recorded values and represents absent inputs', () => {
+            const { buildPickerBasketExport } = loadTs('src/lib/research/picker-client.ts');
+            const run = {
+                createdAt: '2026-11-24T02:00:00.000Z',
+                discoveryGeneratedAt: '2026-11-24T01:00:00.000Z',
+                config: { horizon: '1D', riskProfile: 'balanced', minimumScore: 60, pickCount: 3, maximumPerSector: 10, excludeSavedSymbols: false },
+                strategy: null,
+                benchmark: { symbol: 'VOO', entryPrice: null, outcome: null },
+                picks: [{
+                    symbol: 'BRK.B', name: 'Example | Co.\n<test>', sector: 'Industrials', price: 21.375,
+                    discoveryScore: 80, risk: 'low', category: 'quality compounder', policyAdjustment: 0,
+                    outcome: { price: 21.375, observedAt: '2026-11-25T02:00:00.000Z' },
+                }, {
+                    symbol: 'CAT', name: '', sector: 'Industrials', price: 34.2,
+                    discoveryScore: 71, risk: 'moderate', category: 'unconfirmed', policyAdjustment: -2.5, outcome: null,
+                }],
+            };
+            const { filename, markdown } = buildPickerBasketExport(run, fixtureTime.toISOString());
+            assert.equal(filename, 'signal-paper-basket-2026-11-24T02-00-00-000Z.md');
+            assert.ok(markdown.includes('Browser-local snapshot exported 2026-11-26T02:00:00.000Z. Prices are in USD.'));
+            assert.ok(markdown.includes('- Measure at: 2026-11-25T02:00:00.000Z'));
+            assert.ok(markdown.includes('- Per sector: No cap'));
+            assert.ok(markdown.includes('- Entry price: Unavailable\n- Horizon price: Unavailable\n- Horizon observation: Unavailable'));
+            assert.deepEqual(markdown.split('\n').filter(line => /^\| \d+/.test(line)), [
+                '| 1 | BRK.B | Example \\| Co. \\<test\\> | Industrials | 21.375 | 80 | low | quality compounder | 0 | 21.375 | 2026-11-25T02:00:00.000Z |',
+                '| 2 | CAT | Unavailable | Industrials | 34.2 | 71 | moderate | unconfirmed | -2.5 | Unavailable | Unavailable |',
+            ]);
+        });
+
+        for (const [width, theme] of [[1280, 'light'], [375, 'dark']]) {
+            await runCheck(`Picker basket download after shortlist changes and reload ${width}px ${theme}`, async () => {
+                const { page, context, requests } = await setupContext({ width, theme });
+                const storageKey = 'signal-picker-runs-v1';
+                const recorded = () => page.evaluate(key => localStorage.getItem(key), storageKey);
+                try {
+                    await page.goto(`${base}/v9?view=discover&discover=picker`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+                    const baskets = page.getByRole('region', { name: 'Paper baskets' });
+                    await baskets.getByText('No paper basket yet.').waitFor();
+                    assert.equal(await baskets.getByRole('button', { name: 'Download Markdown' }).count(), 0);
+                    const shortlist = page.getByRole('region', { name: 'Picker shortlist' });
+                    const readButtons = shortlist.getByRole('button', { name: /^Read / });
+                    await readButtons.last().waitFor();
+                    await page.getByLabel('Minimum score').selectOption('70');
+                    await page.getByLabel('Picks').selectOption('3');
+                    assert.equal(await readButtons.count(), 3);
+                    await shortlist.getByRole('button', { name: 'Start paper basket' }).click();
+                    await shortlist.getByText(/Paper basket started with 3 stocks/).waitFor();
+                    const originalStorage = await recorded();
+                    const [run] = JSON.parse(originalStorage);
+                    assert.deepEqual(run.picks.map(pick => pick.symbol), ['AAPL', 'LLY', 'NVDA']);
+
+                    await page.reload({ waitUntil: 'networkidle', timeout: 60000 });
+                    await shortlist.getByRole('button', { name: /^Read CAT,/ }).waitFor();
+                    assert.equal(await page.getByLabel('Minimum score').inputValue(), '60');
+                    const basket = baskets.locator('details');
+                    await basket.locator('summary').click();
+                    await basket.getByText('$231.00', { exact: false }).waitFor();
+                    await assertNoOverflow(page, 'paper basket download');
+                    const button = basket.getByRole('button', { name: 'Download Markdown' });
+                    await button.focus();
+                    const requestCount = requests.length;
+                    const downloadReady = page.waitForEvent('download');
+                    await page.keyboard.press('Enter');
+                    const download = await downloadReady;
+                    const markdown = await readFile(await download.path(), 'utf8');
+                    assert.equal(download.suggestedFilename(), `signal-paper-basket-${run.createdAt.replace(/[:.]/g, '-')}.md`);
+                    assert.match(markdown, /Browser-local snapshot exported 2026-11-26T\S+Z\./);
+                    assert.ok(markdown.includes(`- Started: ${run.createdAt}\n- Source scan: ${run.discoveryGeneratedAt}`));
+                    assert.ok(markdown.includes('- Minimum score: 70\n- Target picks: 3'));
+                    assert.ok(markdown.includes('- Entry price: 512.4\n- Horizon price: Unavailable'));
+                    const picks = markdown.split('\n').filter(line => /^\| \d+/.test(line)).map(line => line.split(' | '));
+                    assert.deepEqual(picks.map(columns => [columns[1], Number(columns[4])]), run.picks.map(pick => [pick.symbol, pick.price]));
+                    assert.ok(picks.every(columns => columns[9] === 'Unavailable' && columns[10] === 'Unavailable |'));
+                    assert.equal(await recorded(), originalStorage);
+                    assert.deepEqual(requests.slice(requestCount), []);
+                    assert.deepEqual(requests.filter(request => request.method !== 'GET' && request.path !== '/api/research/quotes'), []);
+                } finally { await context.close(); }
+            });
+        }
+        await writeFile(`${output}/picker-basket-summary.json`, JSON.stringify(report, null, 2));
+        assert.deepEqual(report.errors, []);
+        assert.deepEqual(report.failures, []);
+        await browser.close();
+        process.exit(0);
+    }
     if (process.argv.includes('--picker-audit-only')) {
         for (const width of [1280, 768, 375]) {
             for (const theme of ['light', 'dark']) {
