@@ -117,19 +117,21 @@ export function DiscoveryCandidateComparison({ rows, data, list, filters, savedS
     savedSymbols: ReadonlySet<string>;
     onSave?: SaveCandidate;
 }) {
-    const [options, setOptions] = useState<readonly Option[] | null>(null);
+    const [snapshot, setSnapshot] = useState<{ generatedAt: string; options: readonly Option[] } | null>(null);
     function open() {
         if (rows.length < 2) return;
-        // Keep the filtered choices and historical evidence stable when Hide saved removes a row.
-        setOptions(rows.map(row => ({ ...row,
-            history: discoveryCandidateRankHistory(data.rankHistory, list, row.symbol, filters, savedSymbols),
-        })));
+        setSnapshot({
+            generatedAt: data.generatedAt,
+            options: rows.map(row => ({ ...row,
+                history: discoveryCandidateRankHistory(data.rankHistory, list, row.symbol, filters, savedSymbols),
+            })),
+        });
     }
     return <>
         <button type="button" className={styles.open} aria-haspopup="dialog" aria-disabled={rows.length < 2}
             title={rows.length < 2 ? 'At least two matching candidates are needed.' : undefined}
             onClick={open}>Compare candidates</button>
-        {options && <CompareDialog options={options} generatedAt={data.generatedAt} list={list}
-            savedSymbols={savedSymbols} onSave={onSave} onClose={() => setOptions(null)} />}
+        {snapshot && <CompareDialog {...snapshot} list={list}
+            savedSymbols={savedSymbols} onSave={onSave} onClose={() => setSnapshot(null)} />}
     </>;
 }
