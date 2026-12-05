@@ -32,7 +32,7 @@ const { buildResearchCalendarRequest } = load('src/lib/research/calendar-request
 const { createResearchRecord } = load('src/lib/research/records.ts');
 const { fetchUpcomingCatalysts } = load('src/lib/research/catalysts.ts');
 const { POST } = load('src/app/api/research/calendar/route.ts');
-const { parseEarningsCalendarTarget, earningsCalendarInput, nextEarningsEvent, earningsTimingLabel } = load('src/lib/research/earnings-ticket.ts');
+const { parseEarningsCalendarTarget, earningsCalendarInput, nextEarningsEvent, earningsTimingLabel, reviewDateAfterEarnings } = load('src/lib/research/earnings-ticket.ts');
 const now = new Date('2026-10-28T12:00:00.000Z');
 const identity = (symbol = 'AAPL', market = 'US') => ({
     symbol, market, nextReviewAt: null, lastReviewedAt: null, reviewAgeDays: null, earningsWithinDays: 30,
@@ -69,6 +69,10 @@ assert.equal(macroCalls, 0, 'An earnings-only read skips all macro work.');
 assert.deepEqual(result.events.map(event => event.symbol), ['AAPL']);
 assert.equal(result.events[0].earningsTiming, 'pre-market');
 assert.equal(nextEarningsEvent(result, 'AAPL', 'US', '2026-10-28').displayDate, '2026-10-29');
+assert.equal(reviewDateAfterEarnings('2026-10-30'), '2026-10-31', 'Friday earnings schedule the Saturday UTC calendar date.');
+assert.equal(reviewDateAfterEarnings('2028-02-28'), '2028-02-29', 'The preset includes leap day.');
+assert.equal(reviewDateAfterEarnings('2028-02-29'), '2028-03-01', 'The preset crosses the end of a leap month.');
+assert.equal(reviewDateAfterEarnings('2026-12-31'), '2027-01-01', 'The preset crosses the end of a UTC year.');
 assert.equal(nextEarningsEvent(result, 'AAPL', 'US', '2026-10-30'), null, 'Past dates cannot become upcoming tickets.');
 assert.throws(() => nextEarningsEvent(result, 'MSFT', 'US', '2026-10-28'), /selected security/);
 assert.throws(() => nextEarningsEvent(result, 'AAPL', 'MY', '2026-10-28'), /selected security/);
@@ -259,4 +263,4 @@ try {
     AbortSignal.timeout = originalTimeout;
 }
 
-console.log('Calendar contracts passed: distinct saved US/MY events, duplicate rejection, public unsaved reads, scoped US earnings, timing, failures and bounded provider work.');
+console.log('Calendar contracts passed: distinct saved US/MY events, duplicate rejection, public unsaved reads, scoped US earnings, timing, next UTC review day, failures and bounded provider work.');

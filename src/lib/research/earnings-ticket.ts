@@ -22,4 +22,10 @@ export function nextEarningsEvent(data: ResearchCalendarResponse, symbol: string
         .sort((a, b) => a.displayDate.localeCompare(b.displayDate))[0] ?? null;
 }
 
+export function reviewDateAfterEarnings(earningsDate: string): string {
+    const date = new Date(`${earningsDate}T00:00:00.000Z`);
+    date.setUTCDate(date.getUTCDate() + 1);
+    return date.toISOString().slice(0, 10);
+}
+
 export const earningsTimingLabel = (timing?: string) => timing === 'pre-market' ? 'before open' : timing === 'after-hours' ? 'after close' : 'time not supplied';

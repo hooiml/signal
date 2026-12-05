@@ -385,6 +385,15 @@ without a write. Include the same symbol in two markets and check the saved mark
 and revision in the request. A failed current-data read offers a retry or a review
 without that reading. Use `--weekly-only` for a focused rerun.
 
+For PR-53, check the recap after a failed save, a successful retry, a skip and
+an early finish. Count remaining due listings from the session's original queue
+using their current schedules. Verify the skipped listing's market and Review
+destination, the Watchlist Insights link, and a fresh count on the next session.
+In Decision, open **Optional decision tracking** and apply the day-after-earnings
+preset. Check the estimated event date and the next UTC calendar day across a
+year boundary. Cancel and reopen to confirm the original schedule, then save an
+explicit selection. Check missing US coverage, unsupported MY coverage and guest access.
+
 For the intraday timeline, the full harness includes
 `node scripts/harness/signal-intraday-reader-regression.mjs`. Verify recording separately
 with `node scripts/harness/market-intraday-storage.mjs` against disposable local PostgreSQL.

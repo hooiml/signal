@@ -1,13 +1,14 @@
 'use client';
 
-import { useContext, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
 import { ResearchWatchlistV8 } from '@/components/v8/ResearchHomeV8';
 import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
 import { comparisonListingKey } from '@/lib/research/comparison-pins';
-import type { WatchlistSort } from '@/lib/research/watchlist-review';
+import { watchlistReview, type WatchlistSort } from '@/lib/research/watchlist-review';
+import { useReviewDay } from '@/lib/research/use-review-day';
 import { researchListingKey } from '@/lib/research/listing-identity';
 import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
@@ -17,6 +18,14 @@ import type { V9QuoteBatchStatus } from './useV9QuoteBatch';
 import { V9WatchlistInsights, watchlistInsight } from './V9WatchlistInsights';
 import { V9WeeklyReview } from './V9WeeklyReview';
 import styles from './v9-workspace.module.css';
+
+type Listing = Pick<ResearchRecord, 'symbol' | 'market'>;
+type WeeklySession = {
+    listings: Listing[];
+    saved: number;
+    skipped: Listing[];
+    finishedEarly: boolean;
+};
 
 export function V9WatchlistView({
     records,
@@ -60,14 +69,15 @@ export function V9WatchlistView({
     const [triggeredOnly, setTriggeredOnly] = useState(false);
     const [heldOnly, setHeldOnly] = useState(false);
     const [comparisonKeys, setComparisonKeys] = useState<readonly string[]>([]);
-    const [session, setSession] = useState<{ listings: Pick<ResearchRecord, 'symbol' | 'market'>[]; index: number } | null>(null);
-    const title = useRef<HTMLHeadingElement>(null);
+    const [session, setSession] = useState<WeeklySession | null>(null);
+    const recapTitle = useRef<HTMLHeadingElement>(null);
     const comparisonStatus = useRef<HTMLParagraphElement>(null);
-
-    function finishSession() {
-        setSession(null);
-        requestAnimationFrame(() => title.current?.focus());
-    }
+    const today = useReviewDay();
+    const reviewedOrSkipped = session ? session.saved + session.skipped.length : 0;
+    const complete = !!session && (session.finishedEarly || reviewedOrSkipped === session.listings.length);
+    useEffect(() => {
+        if (complete) recapTitle.current?.focus();
+    }, [complete]);
 
     const toggleTriggered = () => {
         const next = !triggeredOnly;
@@ -99,21 +109,28 @@ export function V9WatchlistView({
 
     // The list and its filters outlive the access check. Only an owner session ends on access loss.
     if (session && (!owner || health)) setSession(null);
-    if (session && owner && !health) {
-        const listing = session.listings[session.index];
-        const record = records?.find(item => item.market === listing.market && item.symbol === listing.symbol);
+    if (session && owner && !health && !complete) {
+        const listing = session.listings[reviewedOrSkipped];
+        const record = savedListings.get(researchListingKey(listing.market, listing.symbol));
         return <V9WeeklyReview key={researchListingKey(listing.market, listing.symbol)} listing={listing} record={record}
-            position={session.index + 1} total={session.listings.length} theme={theme}
-            onSavedOwner={onSavedOwner} onFinish={finishSession} onAdvance={() => {
-                if (session.index + 1 === session.listings.length) finishSession();
-                else setSession({ ...session, index: session.index + 1 });
+            position={reviewedOrSkipped + 1} total={session.listings.length} theme={theme}
+            onSkip={() => setSession({ ...session, skipped: [...session.skipped, listing] })}
+            onFinish={() => setSession({ ...session, finishedEarly: true })}
+            onSaved={saved => {
+                onSavedOwner(saved);
+                setSession(current => current === session ? { ...session, saved: session.saved + 1 } : current);
             }} />;
     }
+
+    const remainingDue = session && complete && records ? session.listings.filter(({ market, symbol }) => {
+        const record = savedListings.get(researchListingKey(market, symbol));
+        return record && watchlistReview(record, today).dueThisWeek;
+    }).length : null;
 
     return <section className={`${styles.card} ${styles.watchlistView}`} aria-labelledby="v9-watchlist-title">
         <div className={styles.sectionHead}>
             <div>
-                <h1 ref={title} tabIndex={-1} id="v9-watchlist-title" className={styles.heroTitle}>Watchlist</h1>
+                <h1 id="v9-watchlist-title" className={styles.heroTitle}>Watchlist</h1>
                 {records && <p>{owner ? 'Owner workspace · Saved research' : 'Guest workspace · Saved on this device'}</p>}
             </div>
             {!health && records && records.length > 0 && (
@@ -145,6 +162,20 @@ export function V9WatchlistView({
                 : error ? <div><button type="button" className={styles.ghostBtn} onClick={onReload}>Reload watchlist</button></div>
                     : <p role="status">Loading your watchlist…</p>}
         </> : <>
+        {owner && session && complete && <section className={styles.card} aria-labelledby="weekly-recap-title">
+            <div className={styles.dueHead}>
+                <div>
+                    <h2 id="weekly-recap-title" ref={recapTitle} tabIndex={-1}>Weekly review recap</h2>
+                    <p>{session.finishedEarly && 'Finished early · '}{session.saved} saved · {session.skipped.length} skipped · {remainingDue === null ? 'Due count unavailable' : `${remainingDue} remaining due this week`}</p>
+                </div>
+                <Link className={styles.textLink} href={href('research', { tab: 'watchlist', health: 'changes' })}>Watchlist Insights</Link>
+            </div>
+            {session.skipped.length > 0 && <div className={styles.dueActions}>
+                <span>Skipped listings</span>
+                {session.skipped.map(({ market, symbol }) => <Link key={researchListingKey(market, symbol)} className={styles.textLink}
+                    href={href('research', { ticker: symbol, market, tab: 'review' })}>{market} · {symbol}</Link>)}
+            </div>}
+        </section>}
         {triggeredOnly && (
             <div className={styles.triggeredStatusBar} role="status" data-testid="watchlist-triggered-status">
                 {alertsScan.status === 'loading' ? (
@@ -183,7 +214,9 @@ export function V9WatchlistView({
             onSort={setSort}
             view={view}
             onView={setView}
-            onStartWeeklyReview={ordered => setSession({ listings: ordered.map(({ market, symbol }) => ({ market, symbol })), index: 0 })}
+            onStartWeeklyReview={ordered => setSession({
+                listings: ordered.map(({ market, symbol }) => ({ market, symbol })), saved: 0, skipped: [], finishedEarly: false,
+            })}
             quotes={quotes}
             quoteStatus={quoteStatus}
             quoteError={quoteError}

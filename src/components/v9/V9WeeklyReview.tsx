@@ -11,24 +11,21 @@ import { useV9OwnerResearch } from './useV9OwnerResearch';
 import { V9DueComparison, V9ReviewPanel } from './V9ResearchReview';
 import styles from './v9-workspace.module.css';
 
-export function V9WeeklyReview({ listing: { symbol, market }, record, position, total, theme, onSavedOwner, onAdvance, onFinish }: {
+export function V9WeeklyReview({ listing: { symbol, market }, record, position, total, theme, onSaved, onSkip, onFinish }: {
     listing: Pick<ResearchRecord, 'symbol' | 'market'>;
     record?: ResearchRecord;
     position: number;
     total: number;
     theme: ResearchThemeV6;
-    onSavedOwner: (saved: ResearchRecord) => void;
-    onAdvance: () => void;
+    onSaved: (saved: ResearchRecord) => void;
+    onSkip: () => void;
     onFinish: () => void;
 }) {
     const heading = useRef<HTMLHeadingElement>(null);
     const [snapshot, setSnapshot] = useState<ResearchSnapshot | null>();
     const [attempt, setAttempt] = useState(0);
     const [reviewWithoutSnapshot, setReviewWithoutSnapshot] = useState(false);
-    const writer = useV9OwnerResearch(true, saved => {
-        onSavedOwner(saved);
-        onAdvance();
-    });
+    const writer = useV9OwnerResearch(true, onSaved);
     const today = useReviewDay();
     const due = record && watchlistReview(record, today);
     const scheduled = record?.decisionJournal.nextReviewAt;
@@ -53,7 +50,7 @@ export function V9WeeklyReview({ listing: { symbol, market }, record, position, 
             <div className={styles.dueHead}>
                 <h2 ref={heading} tabIndex={-1}>{market} · {symbol}{record?.companyName && ` · ${record.companyName}`}</h2>
                 <div className={styles.dueActions}>
-                    <button type="button" className={styles.ghostBtn} disabled={writer.saving} onClick={onAdvance}>Skip for now</button>
+                    <button type="button" className={styles.ghostBtn} disabled={writer.saving} onClick={onSkip}>Skip for now</button>
                     <button type="button" className={styles.ghostBtn} disabled={writer.saving} onClick={onFinish}>Finish</button>
                 </div>
             </div>
