@@ -1,0 +1,375 @@
+import { useId, useMemo, useState } from 'react';
+import { priceSpanChange } from '@/lib/research/reading-display';
+import type { PeerSuggestionMatch } from '@/lib/research/peer-suggestions';
+import type { ResearchReviewSnapshot } from '@/lib/types/research';
+import type { ResearchChartPoint } from '@/lib/types/research-snapshot';
+import type { PeerCharts } from './useV9PeerCharts';
+import { PEER_COLORS, useV9PriceChartPlot, V9PriceChartLayers, type ChartRange } from './V9PriceChartPlot';
+import { V9SegmentedPill } from './V9Primitives';
+import { fmtPrice } from './V9ResearchReview';
+import styles from './v9-workspace.module.css';
+
+export function V9ResearchPriceChart({
+    symbol,
+    points,
+    currency,
+    range,
+    reviewHistory,
+    peerSuggestions,
+    peerMatches,
+    selectedPeers,
+    peerCharts,
+    onOverlayChange,
+    onRangeChange,
+}: {
+    readonly symbol: string;
+    readonly points: readonly ResearchChartPoint[];
+    readonly currency: string | null;
+    readonly range: ChartRange;
+    readonly reviewHistory?: readonly ResearchReviewSnapshot[];
+    readonly peerSuggestions: readonly string[];
+    readonly peerMatches: ReadonlyMap<string, PeerSuggestionMatch>;
+    readonly selectedPeers: readonly string[];
+    readonly peerCharts: PeerCharts;
+    readonly onOverlayChange: (peers: readonly string[]) => void;
+    readonly onRangeChange: (next: ChartRange) => void;
+}) {
+    const gradId = `v9-price-grad-${useId().replace(/:/g, '')}`;
+    const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+    const [focusIndex, setFocusIndex] = useState<number | null>(null);
+    const [measureMode, setMeasureMode] = useState(false);
+    const [spanStart, setSpanStart] = useState<number | null>(null);
+    const [spanEnd, setSpanEnd] = useState<number | null>(null);
+    const [draggingPointer, setDraggingPointer] = useState<number | null>(null);
+    const [activeReviewId, setActiveReviewId] = useState<string | null>(null);
+
+    const plot = useV9PriceChartPlot(points, range, reviewHistory, selectedPeers, peerCharts);
+    const {
+        sliced, drawdown, milestones, rebased, reviewPins, hasPins, overlayActive,
+        w, h, plotRight, coords, rebasedPeerPaths,
+    } = plot;
+
+    const togglePeerOverlay = (peer: string) => {
+        onOverlayChange(selectedPeers.includes(peer)
+            ? selectedPeers.filter(item => item !== peer)
+            : [...selectedPeers.slice(-1), peer]);
+        clearMeasurement();
+    };
+
+    const clearMeasurement = () => {
+        setSpanStart(null);
+        setSpanEnd(null);
+        setMeasureMode(false);
+        setDraggingPointer(null);
+    };
+
+    const validSpan = !overlayActive && spanStart !== null && spanEnd !== null && spanStart !== spanEnd
+        && spanStart < sliced.length && spanEnd < sliced.length;
+    const measured = useMemo(
+        () => (validSpan ? priceSpanChange(sliced, spanStart!, spanEnd!) : null),
+        [sliced, spanEnd, spanStart, validSpan],
+    );
+
+    const activeIdx = hoverIndex !== null && hoverIndex < sliced.length
+        ? hoverIndex
+        : focusIndex !== null && focusIndex < sliced.length
+            ? focusIndex
+            : sliced.length - 1;
+    const active = sliced[activeIdx] ?? null;
+    const first = sliced[0] ?? null;
+    const periodPct = active && first && first.close > 0 ? ((active.close - first.close) / first.close) * 100 : null;
+    const isUp = (periodPct ?? 0) >= 0;
+    const stroke = overlayActive ? 'var(--brand)' : isUp ? 'var(--up-mark)' : 'var(--down-mark)';
+
+    const activeCoord = coords[activeIdx] ?? null;
+    const spanLeftIdx = validSpan ? Math.min(spanStart!, spanEnd!) : null;
+    const spanRightIdx = validSpan ? Math.max(spanStart!, spanEnd!) : null;
+    const spanLeft = spanLeftIdx !== null ? coords[spanLeftIdx] : null;
+    const spanRight = spanRightIdx !== null ? coords[spanRightIdx] : null;
+    const activePin = activeReviewId ? reviewPins.find(pin => pin.id === activeReviewId) ?? null : null;
+
+    const indexFromClientX = (clientX: number, svg: SVGSVGElement): number => {
+        const rect = svg.getBoundingClientRect();
+        if (!rect.width || !coords.length) return 0;
+        const scaledX = ((clientX - rect.left) / rect.width) * w;
+        const ratio = Math.min(1, Math.max(0, scaledX / plotRight));
+        return Math.round(ratio * (coords.length - 1));
+    };
+
+    const rebasedReadout = activeCoord?.pct == null ? null : `${symbol} ${activeCoord.pct >= 0 ? '+' : ''}${activeCoord.pct.toFixed(1)}%`;
+    const peerReadouts = overlayActive ? selectedPeers.map(peer => {
+        const status = peerCharts[peer];
+        if (!status || status === 'loading') return `${peer} loading`;
+        const matched = rebased?.peers.find(series => series.symbol === peer)?.points.find(point => point.date === active?.time.slice(0, 10));
+        return matched ? `${peer} ${matched.pct >= 0 ? '+' : ''}${matched.pct.toFixed(1)}%` : `${peer} unavailable for this date`;
+    }) : [];
+    const selectedPriceValue = active ? [
+        active.time.slice(0, 10),
+        overlayActive ? rebasedReadout ?? `${symbol} rebased return unavailable` : fmtPrice(active.close, currency),
+        ...peerReadouts,
+    ].join(', ') : undefined;
+
+    return (
+        <div id="research-price-chart" className={styles.chartBox}>
+            <div className={styles.chartControls}>
+                <div className={styles.chartControlLeft}>
+                    <V9SegmentedPill
+                        ariaLabel="Chart range"
+                        size="sm"
+                        value={range}
+                        onChange={item => {
+                            setHoverIndex(null);
+                            setFocusIndex(null);
+                            clearMeasurement();
+                            setActiveReviewId(null);
+                            onRangeChange(item);
+                        }}
+                        options={[
+                            { value: '1M', label: '1M' },
+                            { value: '3M', label: '3M' },
+                            { value: '1Y', label: '1Y' },
+                            { value: '5Y', label: '5Y' },
+                        ]}
+                    />
+                    {coords.length > 1 && !overlayActive && (
+                        <button
+                            type="button"
+                            className={styles.measureBtn}
+                            aria-pressed={measureMode || validSpan}
+                            onClick={() => {
+                                if (measureMode || validSpan) { clearMeasurement(); }
+                                else { setMeasureMode(true); setSpanStart(null); setSpanEnd(null); }
+                            }}
+                        >
+                            {validSpan ? 'Clear measure' : measureMode ? 'Cancel measure' : 'Measure'}
+                        </button>
+                    )}
+                </div>
+                <span className={styles.chartMeta}>
+                    {overlayActive && active ? (
+                        <>
+                            <strong>{rebasedReadout ?? `${symbol} rebased return unavailable`}</strong>
+                            {peerReadouts.map(readout => ` · ${readout}`)}
+                            {` · ${active.time.slice(0, 10)}`}
+                        </>
+                    ) : activePin ? (
+                        <>
+                            <strong>Review · {activePin.day}</strong> · {activePin.entry.decisionJournal.decision}
+                            {activePin.entry.decisionJournal.observedPrice !== null
+                                ? ` at ${fmtPrice(activePin.entry.decisionJournal.observedPrice, activePin.entry.decisionJournal.observedCurrency ?? currency)}`
+                                : ''}
+                        </>
+                    ) : active ? (
+                        <>
+                            <strong>{fmtPrice(active.close, currency)}</strong> · {active.time.slice(0, 10)}
+                            {periodPct !== null && ` (${periodPct >= 0 ? '+' : ''}${periodPct.toFixed(2)}% over ${range})`}
+                        </>
+                    ) : (
+                        'Price series unavailable'
+                    )}
+                </span>
+            </div>
+
+            {coords.length > 1 && peerSuggestions.length > 0 && (
+                <div className={styles.peerOverlayBar} role="group" aria-label="Overlay peer comparison" data-testid="v9-peer-overlay-bar">
+                    <span className={styles.peerOverlayLabel}>Compare on chart</span>
+                    <div className={styles.peerOverlayPills}>
+                        {peerSuggestions.map(peer => {
+                            const selectedIdx = selectedPeers.indexOf(peer);
+                            const activePeer = selectedIdx !== -1;
+                            const status = peerCharts[peer];
+                            return (
+                                <button
+                                    key={peer}
+                                    type="button"
+                                    className={styles.peerChip}
+                                    aria-pressed={activePeer}
+                                    title={peerMatches.get(peer)}
+                                    onClick={() => togglePeerOverlay(peer)}
+                                >
+                                    {activePeer && (
+                                        <span
+                                            className={styles.peerSwatch}
+                                            style={{ background: PEER_COLORS[selectedIdx % PEER_COLORS.length] }}
+                                            aria-hidden="true"
+                                        />
+                                    )}
+                                    <span>{activePeer ? peer : `+ ${peer}`}</span>
+                                    {activePeer && status === 'loading' && <small>…</small>}
+                                    {activePeer && status === 'error' && <small>err</small>}
+                                </button>
+                            );
+                        })}
+                        {selectedPeers.length > 0 && (
+                            <button type="button" className={styles.peerClearBtn} onClick={() => onOverlayChange([])}>
+                                Clear overlay
+                            </button>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {(measureMode || measured) && !overlayActive && (
+                <div className={styles.measureReadout} role="status" data-testid="v9-chart-measurement">
+                    {measured ? (
+                        <>
+                            <span>
+                                <strong>{measured.start.slice(0, 10)} → {measured.end.slice(0, 10)}</strong>
+                                {' · '}
+                                <span className={styles.measureDelta} data-direction={measured.amount >= 0 ? 'up' : 'down'}>
+                                    {measured.amount >= 0 ? '+' : '−'}{fmtPrice(Math.abs(measured.amount), currency)}
+                                    {measured.percentage !== null ? ` (${measured.percentage >= 0 ? '+' : ''}${measured.percentage.toFixed(2)}%)` : ''}
+                                </span>
+                                {' · '}
+                                {measured.observations} returned {measured.observations === 1 ? 'observation' : 'observations'}
+                            </span>
+                            <span className={styles.measureNote}>Exploring · not saved · Price change only</span>
+                        </>
+                    ) : (
+                        <span>
+                            {spanStart !== null && sliced[spanStart]
+                                ? `Start: ${sliced[spanStart].time.slice(0, 10)} — tap or click a second date to finish.`
+                                : 'Tap or click a start date on the chart, or drag across two dates.'}
+                        </span>
+                    )}
+                </div>
+            )}
+
+            {coords.length > 1 && (
+                <div className={styles.chartSvgStage}>
+                    <svg
+                        className={styles.chartSvg}
+                        viewBox={`0 0 ${w} ${h}`}
+                        role="slider"
+                        tabIndex={0}
+                        aria-label={overlayActive
+                            ? `Rebased percentage price history over ${range} for ${symbol} and ${selectedPeers.join(', ')}`
+                            : `Price history over ${range}. Drag or use Shift plus arrow keys to measure between two dates.`}
+                        aria-valuemin={0}
+                        aria-valuemax={coords.length - 1}
+                        aria-valuenow={activeIdx}
+                        aria-valuetext={selectedPriceValue}
+                        onKeyDown={event => {
+                            if (event.key === 'Escape') {
+                                if (measureMode || validSpan || spanStart !== null) { event.preventDefault(); clearMeasurement(); }
+                                return;
+                            }
+                            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+                            event.preventDefault();
+                            const current = focusIndex ?? activeIdx;
+                            const step = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 1 : -1;
+                            const next = event.key === 'Home'
+                                ? 0
+                                : event.key === 'End'
+                                    ? coords.length - 1
+                                    : Math.max(0, Math.min(coords.length - 1, current + step));
+                            setHoverIndex(null);
+                            setFocusIndex(next);
+                            if (event.shiftKey && !overlayActive) {
+                                if (spanStart === null) setSpanStart(current);
+                                setSpanEnd(next);
+                            }
+                        }}
+                        onPointerDown={event => {
+                            if (overlayActive) return;
+                            if (event.button !== 0 && event.pointerType === 'mouse') return;
+                            const idx = indexFromClientX(event.clientX, event.currentTarget);
+                            if (measureMode) {
+                                if (spanStart === null || spanEnd !== null) {
+                                    setSpanStart(idx);
+                                    setSpanEnd(null);
+                                } else {
+                                    setSpanEnd(idx);
+                                    setMeasureMode(false);
+                                }
+                                return;
+                            }
+                            if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
+                                setDraggingPointer(event.pointerId);
+                                setSpanStart(idx);
+                                setSpanEnd(idx);
+                                event.currentTarget.setPointerCapture?.(event.pointerId);
+                            }
+                        }}
+                        onPointerMove={event => {
+                            const idx = indexFromClientX(event.clientX, event.currentTarget);
+                            setHoverIndex(idx);
+                            if (!overlayActive && draggingPointer === event.pointerId) setSpanEnd(idx);
+                        }}
+                        onPointerUp={event => {
+                            if (draggingPointer !== event.pointerId) return;
+                            const idx = indexFromClientX(event.clientX, event.currentTarget);
+                            setDraggingPointer(null);
+                            event.currentTarget.releasePointerCapture?.(event.pointerId);
+                            if (spanStart === idx) { setSpanStart(null); setSpanEnd(null); }
+                            else setSpanEnd(idx);
+                        }}
+                        onPointerCancel={event => {
+                            if (draggingPointer !== event.pointerId) return;
+                            setDraggingPointer(null);
+                            setSpanStart(null);
+                            setSpanEnd(null);
+                        }}
+                        onPointerLeave={() => {
+                            setHoverIndex(null);
+                            setActiveReviewId(null);
+                        }}
+                    >
+                        <V9PriceChartLayers
+                            plot={plot} gradId={gradId} stroke={stroke} range={range} symbol={symbol}
+                            spanLeft={spanLeft} spanRight={spanRight} activeCoord={activeCoord} validSpan={validSpan}
+                            activeReviewId={activeReviewId} setActiveReviewId={setActiveReviewId}
+                        />
+                    </svg>
+                    {hoverIndex !== null && !validSpan && active && activeCoord && (
+                        <div
+                            className={styles.v9PriceTooltip}
+                            data-flip={activeCoord.x > plotRight * 0.6 ? 'true' : 'false'}
+                            style={{ left: `${(activeCoord.x / w) * 100}%` }}
+                            aria-hidden="true"
+                        >
+                            <span className={styles.v9PriceTooltipDate}>{active.time.slice(0, 10)}</span>
+                            {overlayActive && activeCoord.pct !== null ? (
+                                <strong className={styles.v9PriceTooltipVal}>
+                                    {symbol} {activeCoord.pct >= 0 ? '+' : ''}{activeCoord.pct.toFixed(1)}%
+                                </strong>
+                            ) : (
+                                <strong className={styles.v9PriceTooltipVal}>
+                                    {fmtPrice(active.close, currency)}
+                                    {periodPct !== null && (
+                                        <span data-direction={periodPct >= 0 ? 'up' : 'down'}>
+                                            {periodPct >= 0 ? '+' : ''}{periodPct.toFixed(1)}%
+                                        </span>
+                                    )}
+                                </strong>
+                            )}
+                        </div>
+                    )}
+                </div>
+            )}
+            <div className={styles.drawdownSummary} data-testid="v9-chart-drawdown">
+                <strong>Largest closing decline{drawdown?.kind === 'decline' && ` · ${drawdown.percentage < 0.005 ? '<0.01' : drawdown.percentage.toFixed(2)}%`}</strong>
+                {drawdown?.kind === 'decline' ? <>
+                    <span>{symbol}</span>
+                    {milestones.map(mark => <span key={mark.label}>
+                        <span aria-hidden="true">{mark.glyph} </span>{mark.label} {mark.point.time} · {fmtPrice(mark.point.close, currency)}
+                    </span>)}
+                    {drawdown.recovery === null && <span>Unrecovered within this window</span>}
+                </> : <span>{drawdown ? 'No closing decline in this window.' : sliced.length < 2
+                    ? 'At least two closing prices are needed.' : 'Chronological closing prices are unavailable.'}</span>}
+            </div>
+            {overlayActive && (
+                <p className={styles.pinLegend} data-testid="v9-peer-overlay-note">
+                    Rebased to 0% at range start · Price return only · Currencies are not combined.
+                    {rebasedPeerPaths.some(p => !p.available) && ` Unavailable in range: ${rebasedPeerPaths.filter(p => !p.available).map(p => p.symbol).join(', ')}.`}
+                </p>
+            )}
+            {hasPins && (
+                <p className={styles.pinLegend}>
+                    <span className={styles.pinDiamond} aria-hidden="true" />
+                    {reviewPins.length} saved {reviewPins.length === 1 ? 'review' : 'reviews'} in this range · hover or tap a marker for context
+                </p>
+            )}
+        </div>
+    );
+}

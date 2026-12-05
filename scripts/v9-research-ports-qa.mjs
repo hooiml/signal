@@ -159,7 +159,16 @@ async function checkClosingDecline(width) {
             assert.equal(await chart.locator('[data-drawdown-point="Peak"]').evaluate(node => getComputedStyle(node).pointerEvents), 'none');
             await range.getByRole('button', { name: '5Y', exact: true }).click();
             await decline.getByText('No closing decline in this window.', { exact: true }).waitFor();
-            assert.ok(fixture.requests.some(r => r.path === '/api/research/chart/AAPL'));
+            const historyReads = () => fixture.requests.filter(r => r.path === '/api/research/chart/AAPL').length;
+            assert.equal(historyReads(), 1);
+            const tabs = page.getByRole('navigation', { name: 'Company research' });
+            await tabs.getByRole('link', { name: 'Financials & valuation', exact: true }).click();
+            await page.getByRole('region', { name: 'Financials & valuation' }).waitFor();
+            await chart.waitFor({ state: 'detached' });
+            await page.goBack();
+            await decline.getByText('No closing decline in this window.', { exact: true }).waitFor();
+            assert.equal(await range.getByRole('button', { name: '5Y', exact: true }).getAttribute('aria-pressed'), 'true');
+            assert.equal(historyReads(), 1);
             await range.getByRole('button', { name: '1M', exact: true }).click();
             await decline.getByText(/25\.00%/).waitFor();
             assert.match(await decline.innerText(), /2026-02-18/);
@@ -509,6 +518,11 @@ try {
     await check('guest saved and new ticker drafts survive switching and reload', async () => {
         await guest.page.goto(`${base}/v9?view=research&ticker=AAPL&market=US`, { waitUntil: 'domcontentloaded' });
         const note = guest.page.getByLabel('Research note'); await note.waitFor(); await note.fill('AAPL fixture unsaved draft');
+        const tabs = guest.page.getByRole('navigation', { name: 'Company research' });
+        await tabs.getByRole('link', { name: 'Financials & valuation', exact: true }).click();
+        await note.waitFor({ state: 'detached' });
+        await guest.page.goBack();
+        await note.waitFor(); assert.equal(await note.inputValue(), 'AAPL fixture unsaved draft');
         await guest.page.locator('aside').getByRole('button', { name: /MSFT.*US/ }).click();
         await guest.page.waitForURL(url => url.searchParams.get('ticker') === 'MSFT');
         await guest.page.locator('aside').getByRole('button', { name: /AAPL.*US/ }).click();
