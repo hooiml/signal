@@ -1497,7 +1497,7 @@ try {
             await agenda.getByText('Dual MY review').waitFor();
             await agenda.getByRole('button', { name: `DUAL · ${market}` }).click();
             await page.waitForURL(u => u.searchParams.get('view') === 'research' && u.searchParams.get('ticker') === 'DUAL' && u.searchParams.get('market') === market);
-            await page.getByRole('navigation', { name: 'Company research' }).getByRole('link', { name: 'Monitoring rules' }).click();
+            await page.getByRole('navigation').getByRole('link', { name: 'Monitoring rules', exact: true }).click();
             const rule = market === 'US' ? 'aapl-pe' : '1155-rsi';
             const metric = market === 'US' ? 'price-earnings' : 'rsi14';
             assert.equal(await page.getByLabel(`Metric for rule ${rule}`).inputValue(), metric);

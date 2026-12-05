@@ -237,6 +237,15 @@ cash flow with the dated Overview tiles. Inspect the request log and guest stora
 before and after explicit Save. Reload to check which fields were saved. The suite
 also covers zero earnings, a different-currency plan and an ineligible fund.
 
+The same suite covers PR-43. Check the Overview, Financials and Valuation links
+for a verified equity, an ETF and an unclassified listing. The equity keeps its
+company metrics. The ETF and unknown listing show closing-price and volume data,
+explain company assessment eligibility, and retain the chart and explicit save.
+The same symbol in US and MY must use each listing’s own classification.
+In Sources & coverage, check that raw company notices are explained separately
+from price coverage. Owners can open their personal valuation assumptions for an
+unclassified listing. Opening them must leave the saved plan untouched.
+
 For V9-E35, run `node scripts/harness/valuation-plan-storage.mjs` with PostgreSQL's
 bin directory on PATH or in `SIGNAL_TEST_PG_BIN`. This creates a disposable cluster
 and calls the owner valuation route against its migrated tables. Check independent US

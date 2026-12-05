@@ -135,6 +135,8 @@ aaplSnapshot.quote.price = 228.5;
 aaplSnapshot.quote.currency = 'USD';
 aaplSnapshot.quote.dailyChangePercent = 1.42;
 aaplSnapshot.quote.observedAt = '2026-09-11T20:00:00Z';
+aaplSnapshot.quote.instrumentType = 'EQUITY';
+aaplSnapshot.quote.classification = { source: 'Yahoo Finance', instrumentType: 'EQUITY', sector: 'Technology', industry: 'Hardware', retrievedAt: new Date().toISOString() };
 aaplSnapshot.chart.points = Array.from({ length: 66 }, (_, i) => {
     const dt = new Date(Date.UTC(2026, 6, 8 + i));
     const close = Number((200 + i * 0.42 + Math.sin(i / 5) * 4.2).toFixed(2));
@@ -323,7 +325,8 @@ async function createPage(width, theme, owner = false, existingContext, options 
         } } });
         if (url.pathname.startsWith('/api/research/symbol/')) return (typeof options.snapshotUnavailable === 'function' ? options.snapshotUnavailable() : options.snapshotUnavailable)
             ? route.fulfill({ status: 503, json: { success: false, error: 'Fixture snapshot unavailable.' } })
-            : route.fulfill({ json: { success: true, data: aaplSnapshot } });
+            : route.fulfill({ json: { success: true, data: { ...aaplSnapshot, market: url.searchParams.get('market') || 'US',
+                quote: { ...aaplSnapshot.quote, classification: { ...aaplSnapshot.quote.classification, retrievedAt: options.classificationRetrievedAt ?? aaplSnapshot.quote.classification.retrievedAt } } } } });
         if (url.pathname.startsWith('/api/research/chart/')) {
             const sym = decodeURIComponent(url.pathname.split('/').at(-1) || 'AAPL').toUpperCase();
             const peerPoints = accessibilityOnly ? peerMsftPoints.slice(1) : peerMsftPoints;
@@ -408,7 +411,7 @@ try {
         await fixture.context.close();
         ambiguous = true;
         let snapshotUnavailable = true;
-        const unavailable = await createPage(1280, 'light', true, undefined, { planRoute, snapshotUnavailable: () => snapshotUnavailable });
+        const unavailable = await createPage(1280, 'light', true, undefined, { planRoute, snapshotUnavailable: () => snapshotUnavailable, classificationRetrievedAt: '2026-09-10T12:00:00Z' });
         await unavailable.page.clock.install({ time: new Date('2026-09-10T12:00:00Z') });
         await runCheck('owner can assign legacy plan when snapshot is unavailable', async () => {
             await unavailable.page.goto(`${base}/v9?view=research&ticker=AAPL&market=US&tab=valuation`, { waitUntil: 'domcontentloaded' });
