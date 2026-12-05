@@ -118,6 +118,10 @@ export function readRecentTickers(): RecentTicker[] {
     }
 }
 
+export function clearRecentTickers(): void {
+    window.localStorage.removeItem(RECENT_TICKERS_STORAGE_KEY);
+}
+
 export function writeRecentTicker(symbol: string, market: ResearchMarket, companyName?: string): void {
     if (typeof window === 'undefined') return;
     try {

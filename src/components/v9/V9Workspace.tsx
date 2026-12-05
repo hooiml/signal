@@ -457,7 +457,10 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                             <span>{isDark ? 'Light' : 'Dark'}</span>
                         </button>
                         <V8Settings hasUnsavedGuestNotes={guestDrafts.hasUnsaved} ownerBackup={workspace === 'owner' && loadedRecords && !refreshingWatchlist
-                            ? { records: loadedRecords, theme: isDark ? 'dark' : 'light', onRestored: applyRestoredRecords } : undefined} />
+                            ? { records: loadedRecords, theme: isDark ? 'dark' : 'light', onRestored: applyRestoredRecords,
+                                onImported: mergeSavedOwner, onAccessLost: () => {
+                                    setWatchlist({ workspace: 'checking', records: null }); setGuestTick(tick => tick + 1);
+                                } } : undefined} />
                     </div>
                 </header>
 

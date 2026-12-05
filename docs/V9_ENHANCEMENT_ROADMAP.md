@@ -586,7 +586,7 @@ The first seven workstreams landed by [`2bd6282`](https://github.com/hooiml/sign
 | PR-52 · Market divergence and brief | P2 / Small–Medium | V9-E84, V9-E85 | Compare matched US observations and copy the displayed Market snapshot. | Standard | On main |
 | PR-53 · Weekly review | P2 / Small–Medium | V9-E86, V9-E87 | Track saves, skips and early finish in Watchlist and offer an earnings-date preset in the review draft. | Standard | On main |
 | PR-54 · Pinned pairs and Learn | P2 / Small–Medium | V9-E88, V9-E89 | Pin comparison pairs on this device and carry metric context to lessons and glossary terms. | Standard | On main |
-| PR-55 · Guest notes and device storage | P2 / Medium | V9-E90, V9-E91 | Import saved guest notes with conflict protection and clear confirmed device-local categories. | High | Planned |
+| PR-55 · Guest notes and device storage | P2 / Medium | V9-E90, V9-E91 | Import saved guest notes with conflict protection and clear confirmed device-local categories. | High | Implemented locally |
 | PR-56a · Worktree-local TypeScript compiler | P3 / Small | V9-E93 | Resolve the local compiler in the three Learn harness scripts. Can ship first. | LIGHT | On main |
 | PR-56b · V9 component extraction | P3 / Medium | V9-E92 | Extract each oversized component immediately before the feature that needs to change it. | Standard | Research View on main. Overview Cards and Workspace extractions planned |
 
@@ -675,6 +675,10 @@ The first seven workstreams landed by [`2bd6282`](https://github.com/hooiml/sign
 **V9-E91.** List device-local guest research, holdings snapshots, Picker presets/baskets, recent tickers and signal defaults. Show category counts and timestamps where recorded. Clearing requires per-category confirmation and the category’s own clear operation. Ranked Discover scan history lives in [PostgreSQL](../src/lib/research/discovery-store.ts) and is outside the device inspector.
 
 **Acceptance (High).** Check add-only and retry, a confirmed note update, a concurrent owner edit after preview, partial failure and loss of owner access. Verify unchanged owner fields and intact guest data after each case. Exercise cancel and confirmed clear for one device category while preserving the others and server records. Check that analytics contains no holdings or authored text.
+
+**Local verification.** Run [the PR-55 browser fixture](../scripts/v9-pr55-qa.mjs) with `SIGNAL_QA_URL=http://127.0.0.1:3291` against the production build. It checks the preview and import requests at 1280, 768 and 375 pixels, guest storage bytes through failures and retries, and each of the six device clears. The [PostgreSQL regression](../scripts/harness/research-backup-storage.mjs) runs the actual owner handlers against a disposable database and compares every stored column around a note update, including the other market’s listing. The browser fixture intercepts owner data and checks outbound requests during clears.
+
+Both suites passed locally. A peer-tab clear invalidated an open note preview, an armed holdings import and the recent list in an open command palette. A delayed Picker quote left cleared baskets empty. All six confirmed clears issued zero outbound writes.
 
 ### PR-56a · Worktree-local TypeScript compiler
 

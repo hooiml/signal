@@ -292,6 +292,20 @@ const findStoredResearchRow = async (symbol: string, market?: ResearchMarket) =>
     return rows[0];
 };
 
+export const updateStoredResearchNote = async (symbol: string, preview: {
+    market: ResearchMarket; revision: number; updatedAt: string; notes: string;
+}): Promise<ResearchRecord> => {
+    // A deleted and recreated listing can have the same revision as an old preview.
+    const rows = await sql`
+        UPDATE research_records SET notes = ${preview.notes}, revision = revision + 1, updated_at = NOW()
+        WHERE user_id = 'default' AND symbol = ${symbol} AND market_type = ${preview.market}
+            AND revision = ${preview.revision} AND date_trunc('milliseconds', updated_at) = ${preview.updatedAt}::timestamptz
+        RETURNING *
+    `;
+    if (!rows[0]) throw new ResearchStaleWriteError(symbol);
+    return mapRow(rows[0]);
+};
+
 export const updateStoredResearchRecord = async (symbol: string, input: ResearchUpdateInput, mode: ResearchUpdateMode, expectedRevision: number, market?: ResearchMarket): Promise<ResearchRecord | null> => {
     await ensureResearchTable();
     const row = await findStoredResearchRow(symbol, market);

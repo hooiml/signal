@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireOwnerAccess } from '@/lib/owner-access';
-import { parseResearchExpectedRevision, parseResearchUpdateInput, parseResearchUpdateMarket, parseResearchUpdateMode, ResearchInputError } from '@/lib/research/input';
-import { deleteStoredResearchRecord, ResearchAmbiguousListingError, ResearchStaleWriteError, updateStoredResearchRecord } from '@/lib/research/store';
+import { parseResearchExpectedRevision, parseResearchNoteUpdate, parseResearchUpdateInput, parseResearchUpdateMarket, parseResearchUpdateMode, ResearchInputError } from '@/lib/research/input';
+import { deleteStoredResearchRecord, ResearchAmbiguousListingError, ResearchStaleWriteError, updateStoredResearchNote, updateStoredResearchRecord } from '@/lib/research/store';
 import { ResearchDocumentEvidenceError } from '@/lib/research/document-evidence';
 import { PositionPlanCurrencyError } from '@/lib/research/position-plan';
 
@@ -19,6 +19,8 @@ export const PATCH = async (request: Request, context: RouteContext) => {
     try {
         const symbol = parseSymbol((await context.params).symbol);
         const payload: unknown = await request.json();
+        const note = parseResearchNoteUpdate(payload);
+        if (note) return NextResponse.json({ success: true, data: await updateStoredResearchNote(symbol, note) });
         const record = await updateStoredResearchRecord(symbol, parseResearchUpdateInput(payload), parseResearchUpdateMode(payload), parseResearchExpectedRevision(payload), parseResearchUpdateMarket(payload));
         if (!record) return NextResponse.json({ success: false, error: 'Research record not found.' }, { status: 404 });
         return NextResponse.json({ success: true, data: record });

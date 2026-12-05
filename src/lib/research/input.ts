@@ -331,6 +331,7 @@ export const parseResearchCreateInput = (value: unknown): ResearchCreateInput =>
         market: optionValue(body.market, researchMarkets, 'market'),
         companyName: stringValue(body.companyName, 'companyName', 120),
         ...(body.saveOnly === true ? { saveOnly: true } : {}),
+        ...(body.saveOnly === true && body.notes !== undefined ? { notes: boundedString(body.notes, 'notes', 5000) } : {}),
     };
 };
 
@@ -431,6 +432,17 @@ export const parseResearchExpectedRevision = (value: unknown): number => {
 export const parseResearchUpdateMode = (value: unknown): ResearchUpdateMode => {
     const body = objectValue(value, 'Request body');
     return body.mode === undefined ? 'review' : optionValue(body.mode, researchUpdateModes, 'mode');
+};
+
+export const parseResearchNoteUpdate = (value: unknown) => {
+    const body = objectValue(value, 'Request body');
+    if (body.mode !== 'notes') return null;
+    return {
+        market: optionValue(body.market, researchMarkets, 'market'),
+        revision: parseResearchExpectedRevision(body),
+        updatedAt: new Date(timestampValue(body.updatedAt, 'updatedAt')).toISOString(),
+        notes: boundedString(body.notes, 'notes', 5000),
+    };
 };
 
 export const parseResearchUpdateMarket = (value: unknown): ResearchMarket | undefined => {

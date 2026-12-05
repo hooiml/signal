@@ -200,6 +200,17 @@ export const readGuestDraftRecovery = ({ includeUnsaved = false } = {}): { draft
 };
 export const readGuestDraftBackups = (): GuestDraftBackup[] => readGuestDraftRecovery().drafts;
 
+export const readGuestWorkspaceStorageSummary = () => {
+    const { records } = readWorkspace();
+    const { drafts } = readGuestDraftRecovery({ includeUnsaved: true });
+    return {
+        listingCount: records.length,
+        noteCount: records.filter(record => record.notes.trim()).length,
+        draftCount: draftKeys().length,
+        draftDates: drafts.map(draft => draft.updatedAt),
+    };
+};
+
 const persistDraft = (current: ReturnType<typeof readWorkspace>, guestId: string, backup: GuestDraftBackup, replacingId?: string, includeUnsaved = false): void => {
         if ((includeUnsaved ? draftIdentity(current) : current.guestId) !== guestId
             || (!backup.expectedUnsaved && !current.records.some(item => item.symbol === backup.symbol && item.market === backup.market))

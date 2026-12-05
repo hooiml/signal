@@ -52,7 +52,7 @@ export const emptyPositionPlan: ResearchRecord['positionPlan'] = {
     invalidationPrice: null,
 };
 
-export const createResearchRecord = ({ saveOnly, ...input }: ResearchCreateInput): ResearchRecord => ({
+export const createResearchRecord = ({ saveOnly, notes = '', ...input }: ResearchCreateInput): ResearchRecord => ({
     ...input,
     positionState: 'not-owned',
     inBuyZone: false,
@@ -66,7 +66,7 @@ export const createResearchRecord = ({ saveOnly, ...input }: ResearchCreateInput
     buyTrigger: '',
     sellTrigger: '',
     thesisBreak: '',
-    notes: '',
+    notes,
     checklist: emptyChecklist,
     monitoringRules: defaultResearchMonitoringRules,
     acceptedEvidence: [],

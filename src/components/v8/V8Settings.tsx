@@ -6,10 +6,12 @@ import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import { DEFAULT_SIGNAL_CONFIG, readSignalConfig, writeSignalConfig, type SignalConfig } from '@/lib/signal-config';
-import { clearGuestWorkspace, exportGuestWorkspace, readGuestDraftRecovery } from '@/lib/research/guest-workspace';
+import { exportGuestWorkspace, readGuestDraftRecovery } from '@/lib/research/guest-workspace';
 import { ownerUnlockHref } from '@/lib/owner-access-client';
 import { restartFirstVisit } from '@/lib/v8-first-visit';
 import { V8ThemeControl } from './V8ThemeControl';
+import { GuestNoteImport } from './GuestNoteImport';
+import { DeviceStorageInspector } from './DeviceStorageInspector';
 import styles from './v8-settings.module.css';
 
 const EncryptedBackup = dynamic(() => import('@/components/v6/EncryptedResearchBackupV6').then(module => module.EncryptedResearchBackupV6),
@@ -23,6 +25,8 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
         records: readonly ResearchRecord[];
         theme: ResearchThemeV6;
         onRestored: (restored: readonly ResearchRecord[]) => void;
+        onImported: (record: ResearchRecord) => void;
+        onAccessLost: () => void;
     };
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
@@ -38,6 +42,8 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
     const [guestError, setGuestError] = useState('');
     const [guestStatus, setGuestStatus] = useState('');
     const [busy, setBusy] = useState(false);
+    const [importing, setImporting] = useState(false);
+    const [accessError, setAccessError] = useState('');
     const [tourStatus, setTourStatus] = useState('');
     const [tourError, setTourError] = useState('');
     const [tourBusy, setTourBusy] = useState(false);
@@ -54,6 +60,7 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
         const defaults = readSignalConfig();
         setConfig(defaults.config); setPreferenceError(defaults.error); setSaved('');
         setGuestError(''); setGuestStatus('');
+        setAccessError('');
         setTourStatus(''); setTourError('');
         setUnlockHref(ownerUnlockHref(window.location.pathname + window.location.search + window.location.hash));
         dialog.current?.showModal();
@@ -72,27 +79,18 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
         catch (cause) { setTourError(cause instanceof Error ? cause.message : 'Tour progress was not saved.'); }
         finally { setTourBusy(false); }
     }
-    async function guestAction(action: 'export' | 'clear') {
-        if (busy) return;
+    function exportGuest() {
         setGuestError(''); setGuestStatus('');
         try {
-            if (action === 'clear') {
-                if (!window.confirm('Remove all guest securities, saved notes and draft backups from this browser? Export includes saved notes only; save any drafts you want to keep first. Your owner workspace, holdings, Learn progress and settings will not change.')) return;
-                setBusy(true);
-                await clearGuestWorkspace();
-                setGuestStatus('Guest research and draft backups cleared from this browser.');
-            } else {
-                let hasBackups = true;
-                try { const recovery = readGuestDraftRecovery({ includeUnsaved: true }); hasBackups = recovery.drafts.length > 0 || recovery.unreadableCount > 0; }
-                catch { /* Warn conservatively if recovery cannot be read. Saved-only export validates independently. */ }
-                if ((hasUnsavedGuestNotes || hasBackups) && !window.confirm('Unsaved drafts are not included in this export. Cancel to restore and save them first, or continue to export saved notes only.')) return;
-                const url = URL.createObjectURL(new Blob([exportGuestWorkspace()], { type: 'application/json' }));
-                const link = document.createElement('a'); link.href = url; link.download = 'signal-guest-research.json'; link.click();
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
-                setGuestStatus('Saved guest research exported. Unsaved drafts are excluded.');
-            }
+            let hasBackups = true;
+            try { const recovery = readGuestDraftRecovery({ includeUnsaved: true }); hasBackups = recovery.drafts.length > 0 || recovery.unreadableCount > 0; }
+            catch { /* Saved-only export validates independently. */ }
+            if ((hasUnsavedGuestNotes || hasBackups) && !window.confirm('Unsaved drafts are not included in this export. Cancel to restore and save them first, or continue to export saved notes only.')) return;
+            const url = URL.createObjectURL(new Blob([exportGuestWorkspace()], { type: 'application/json' }));
+            const link = document.createElement('a'); link.href = url; link.download = 'signal-guest-research.json'; link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            setGuestStatus('Saved guest research exported. Unsaved drafts are excluded.');
         } catch (cause) { setGuestError(cause instanceof Error ? cause.message : 'Device storage is unavailable.'); }
-        finally { setBusy(false); }
     }
 
     return <>
@@ -109,9 +107,9 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
                     event.preventDefault(); first.focus();
                 }
             }}
-            onCancel={event => { if (busy || restoring) event.preventDefault(); }}
+            onCancel={event => { if (busy || restoring || importing) event.preventDefault(); }}
             onClose={() => { setOpen(false); setShowBackup(false); trigger.current?.focus({ preventScroll: true }); }}>
-            <div className={styles.heading}><h2 id={title}>Settings</h2><button type="button" aria-label="Close settings" disabled={busy || restoring} onClick={() => dialog.current?.close()}>Close</button></div>
+            <div className={styles.heading}><h2 id={title}>Settings</h2><button type="button" aria-label="Close settings" disabled={busy || restoring || importing} onClick={() => dialog.current?.close()}>Close</button></div>
             <section className={styles.section} aria-label="Appearance">
                 <h3>Appearance</h3><p>Auto follows your device.</p>
                 <V8ThemeControl />
@@ -136,14 +134,21 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
             <section className={styles.section} aria-label="Guest data">
                 <h3>Guest data on this device</h3><p>Saved only in this browser. Anyone using this browser profile can read it.</p>
                 <p>Export includes saved notes only. Save drafts in Research first.</p>
-                <div className={styles.actions}><button type="button" disabled={busy} onClick={() => void guestAction('export')}>Export guest research</button><button type="button" className={styles.danger} disabled={busy} onClick={() => void guestAction('clear')}>{busy ? 'Clearing…' : 'Clear guest research'}</button></div>
+                <div><button type="button" disabled={busy} onClick={exportGuest}>Export guest research</button></div>
                 {guestError && <p role="alert">{guestError}</p>}{guestStatus && <p role="status">{guestStatus}</p>}
             </section>
+            {open && <DeviceStorageInspector onBusyChange={setBusy} onDefaultsCleared={() => {
+                setConfig(DEFAULT_SIGNAL_CONFIG); setPreferenceError(''); setSaved(''); onDefaultsSaved?.();
+            }} />}
+            {open && ownerBackup && <fieldset className={styles.importControls} disabled={busy || restoring || importing}><GuestNoteImport onImported={ownerBackup.onImported} onBusyChange={setImporting} onAccessLost={message => {
+                setAccessError(message); setShowBackup(false); ownerBackup.onAccessLost();
+            }} /></fieldset>}
             <section className={styles.section} aria-label="Owner workspace"><h3>Owner workspace</h3>
+                {accessError && <p role="alert">{accessError}</p>}
                 {ownerBackup ? <>
                     <button type="button" aria-expanded={showBackup} disabled={restoring} onClick={() => setShowBackup(value => !value)}>Backup and restore</button>
                     {open && showBackup && <EncryptedBackup {...ownerBackup} recordsLoadState="ready" showPrivateSync={false} onRestoring={setRestoring} />}
-                </> : <><p>Guest data is never merged into it.</p><a href={unlockHref} target="_blank" rel="noopener noreferrer">Open owner workspace (new tab) ↗</a></>}
+                </> : <><p>Open your owner workspace to import saved guest notes.</p><a href={unlockHref} target="_blank" rel="noopener noreferrer">Open owner workspace (new tab) ↗</a></>}
             </section>
         </dialog>
     </>;

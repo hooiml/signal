@@ -2,7 +2,7 @@
 
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { V9Navigation, type V9Href } from '@/components/v9/v9-navigation';
-import { readRecentTickers, searchLocalResearchRecords, type RecentTicker } from '@/lib/research/command-search';
+import { readRecentTickers, RECENT_TICKERS_STORAGE_KEY, searchLocalResearchRecords, type RecentTicker } from '@/lib/research/command-search';
 import type { ResearchRecord } from '@/lib/types/research';
 import styles from './v8-command-palette.module.css';
 
@@ -60,6 +60,15 @@ export function V8CommandPalette({
     const [query, setQuery] = useState('');
     const [activeIndex, setActiveIndex] = useState(0);
     const [recentTickers, setRecentTickers] = useState<readonly RecentTicker[]>([]);
+
+    useEffect(() => {
+        if (!open || !v9) return;
+        const refresh = (event: StorageEvent) => {
+            if (event.key === null || event.key === RECENT_TICKERS_STORAGE_KEY) setRecentTickers(readRecentTickers());
+        };
+        window.addEventListener('storage', refresh);
+        return () => window.removeEventListener('storage', refresh);
+    }, [open, v9]);
 
     const openPalette = useCallback(() => {
         if (dialogRef.current?.open) return;

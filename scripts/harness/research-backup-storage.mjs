@@ -108,6 +108,36 @@ try {
     assert.equal(reviewed.documentEvidence.citations.length, 0);
     assert.deepEqual((await read()).data.sort((a, b) => a.market.localeCompare(b.market)), [reviewed, cited]);
 
+    const addNote = (market, notes, status, authorized = true) => responseBody(watchlist.POST(request('watchlist', 'POST', {
+        symbol: 'NOTES', market, companyName: 'Guest fixture', saveOnly: true, notes,
+    }, authorized)), status);
+    await addNote('US', 'Denied', 401, false);
+    await addNote('US', 'x'.repeat(5001), 400);
+    const added = (await addNote('US', 'Saved guest note', 201)).data;
+    const otherMarket = (await addNote('MY', 'Separate MY note', 201)).data;
+    assert.equal(added.notes, 'Saved guest note');
+    assert.deepEqual(added.reviewHistory, []);
+    await addNote('US', 'Retry must skip', 409);
+    const currentOwner = (await patch('NOTES', { market: 'US', revision: added.revision,
+        notes: 'Owner note', bullCase: 'Owner thesis', positionPlan: { plannedEntryPrice: 18, currency: 'USD' } }, 200)).data;
+    const note = { mode: 'notes', market: 'US', notes: 'Confirmed note',
+        revision: currentOwner.revision, updatedAt: currentOwner.updatedAt };
+    await patch('NOTES', note, 401, false);
+    await patch('NOTES', { ...note, market: undefined }, 400);
+    await patch('NOTES', { ...note, revision: added.revision }, 409);
+    await patch('NOTES', { ...note, updatedAt: '2001-01-01' }, 409);
+    const otherFields = () => run('psql', args, `SELECT to_jsonb(r) - ARRAY['notes','updated_at','revision']
+        FROM research_records r WHERE symbol = 'NOTES' AND market_type = 'US';`);
+    const priorFields = otherFields();
+    const changed = (await patch('NOTES', { ...note, bullCase: '', reviewHistory: [], positionPlan: {} }, 200)).data;
+    assert.equal(changed.notes, note.notes);
+    assert.equal(changed.revision, currentOwner.revision + 1);
+    assert.equal(otherFields(), priorFields);
+    await patch('NOTES', note, 409);
+    const notesListings = (await read()).data.filter(record => record.symbol === 'NOTES');
+    assert.deepEqual(notesListings.find(record => record.market === 'US'), changed);
+    assert.deepEqual(notesListings.find(record => record.market === 'MY'), otherMarket);
+
     const single = (await create('SINGLE', 'US', 201)).data;
     await patch('SINGLE', { revision: single.revision, notes: 'Wrong market', market: 'MY' }, 404);
     assert.equal((await patch('SINGLE', { revision: single.revision, notes: 'Legacy save' }, 200)).data.notes, 'Legacy save');

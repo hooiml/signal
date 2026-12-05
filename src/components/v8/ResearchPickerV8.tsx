@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import {
     addPickerRun,
@@ -18,10 +18,12 @@ import {
     type PickerRuleCheck,
     type PickerSelectionDecision,
 } from '@/lib/research/picker';
-import { downloadPickerBasket, loadPickerRuns, savePickerRuns } from '@/lib/research/picker-client';
+import { downloadPickerBasket, loadPickerRuns, onPickerRunsCleared, savePickerRuns } from '@/lib/research/picker-client';
 import {
     addPickerPreset,
     loadPickerPresets,
+    PICKER_PRESETS_CLEARED_EVENT,
+    PICKER_PRESETS_STORAGE_KEY,
     removePickerPreset,
     savePickerPresets,
     type PickerPreset,
@@ -107,6 +109,7 @@ export function ResearchPickerV8({
     const [quoteState, setQuoteState] = useState<'idle' | 'loading' | 'ready' | 'partial'>('idle');
     const [starting, setStarting] = useState(false);
     const [message, setMessage] = useState('');
+    const basketClearRevision = useRef(0);
     const update = <K extends keyof PickerConfig>(key: K) => (value: PickerConfig[K]) => setConfig(current => ({ ...current, [key]: value }));
 
     const savedSet = useMemo(
@@ -115,18 +118,35 @@ export function ResearchPickerV8({
     );
 
     useEffect(() => {
+        const refreshPresets = () => {
+            if (!isV9) return;
+            const loaded = loadPickerPresets();
+            setPresets(loaded.presets);
+            setPresetStatus(loaded.status);
+            setPresetMessage(loaded.status === 'ready' ? '' : loaded.error);
+        };
+        const unsubscribeBaskets = onPickerRunsCleared(() => {
+            basketClearRevision.current += 1;
+            setRuns(loadPickerRuns());
+            setPrices(new Map());
+            setQuoteState('idle');
+            setMessage('');
+        });
+        const onStorage = (event: StorageEvent) => {
+            if (event.key === null || event.key === PICKER_PRESETS_STORAGE_KEY) refreshPresets();
+        };
         const timer = window.setTimeout(() => {
             setRuns(loadPickerRuns());
-            if (isV9) {
-                const loaded = loadPickerPresets();
-                setPresets(loaded.presets);
-                setPresetStatus(loaded.status);
-                if (loaded.status !== 'ready') {
-                    setPresetMessage(loaded.error);
-                }
-            }
+            refreshPresets();
         }, 0);
-        return () => window.clearTimeout(timer);
+        window.addEventListener(PICKER_PRESETS_CLEARED_EVENT, refreshPresets);
+        window.addEventListener('storage', onStorage);
+        return () => {
+            window.clearTimeout(timer);
+            unsubscribeBaskets();
+            window.removeEventListener(PICKER_PRESETS_CLEARED_EVENT, refreshPresets);
+            window.removeEventListener('storage', onStorage);
+        };
     }, [isV9]);
 
     const trace = useMemo(() => scan.data ? explainPickerSelection(scan.data, config, { savedSymbols }) : null, [scan.data, config, savedSymbols]);
@@ -138,14 +158,16 @@ export function ResearchPickerV8({
     useEffect(() => {
         if (!basketSymbols) return;
         const controller = new AbortController();
+        const revision = basketClearRevision.current;
         const symbols = basketSymbols.split('|');
         const timer = window.setTimeout(() => setQuoteState('loading'), 0);
         fetchUsQuoteBatch(symbols, controller.signal)
             .then(next => {
-                if (controller.signal.aborted) return;
+                if (controller.signal.aborted || revision !== basketClearRevision.current) return;
                 setPrices(next);
                 setQuoteState(next.size === symbols.length ? 'ready' : 'partial');
                 setRuns(current => {
+                    if (revision !== basketClearRevision.current) return current;
                     const resolved = resolvePickerRuns(current, next, new Date().toISOString());
                     if (JSON.stringify(resolved) === JSON.stringify(current)) return current;
                     savePickerRuns(resolved);
@@ -153,7 +175,7 @@ export function ResearchPickerV8({
                 });
             })
             .catch(() => {
-                if (controller.signal.aborted) return;
+                if (controller.signal.aborted || revision !== basketClearRevision.current) return;
                 setPrices(new Map());
                 setQuoteState('partial');
             });
@@ -164,12 +186,14 @@ export function ResearchPickerV8({
 
     async function startBasket() {
         if (scan.enrichmentPending || !scan.data || !trace?.selected.length) return;
+        const revision = basketClearRevision.current;
         setStarting(true);
         const batch = await fetchUsQuoteBatch(['VOO']).catch(() => new Map<string, number>());
+        setStarting(false);
+        if (revision !== basketClearRevision.current) return;
         const benchmarkEntryPrice = batch.get('VOO') ?? null;
         const saved = persist(addPickerRun(runs, createPickerRun(new Date().toISOString(), scan.data.generatedAt, config, trace.selected, { strategy: null, benchmarkEntryPrice })));
         setMessage(saved ? `Paper basket started with ${trace.selected.length} ${trace.selected.length === 1 ? 'stock' : 'stocks'}${benchmarkEntryPrice === null ? '; the VOO entry price was unavailable.' : ' and a VOO entry price.'}` : 'Paper basket kept for this session only; browser storage is unavailable.');
-        setStarting(false);
     }
 
     function handleSavePreset() {

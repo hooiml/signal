@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
 import { portfolioQuotesFromItems } from './research-snapshot-v6';
 import {
@@ -17,7 +17,9 @@ import {
     type PortfolioImportConflictPolicy,
 } from '@/lib/portfolio/holdings';
 import {
-    loadPortfolioHoldingsSnapshot,
+    PORTFOLIO_HOLDINGS_CHANGE_EVENT,
+    PORTFOLIO_HOLDINGS_STORAGE_KEY,
+    readPortfolioHoldingsStorage,
     savePortfolioHoldingsSnapshot,
     type PortfolioHoldingsLoadResult,
 } from '@/lib/portfolio/holdings-client';
@@ -29,6 +31,11 @@ import { getThemeV6, type ResearchThemeV6 } from './research-v6';
 type RestoreState =
     | { readonly status: 'loading'; readonly snapshot: null }
     | PortfolioHoldingsLoadResult;
+
+type HoldingsStorage = ReturnType<typeof readPortfolioHoldingsStorage>;
+
+const sameHoldingsStorage = (previous: HoldingsStorage | null, latest: HoldingsStorage) =>
+    previous?.raw === latest.raw && previous.result.status === latest.result.status;
 
 type DraftState =
     | { readonly status: 'idle' }
@@ -53,7 +60,7 @@ export const PortfolioHoldingsImportV6 = ({ records, items, theme, onOpen }: {
     readonly theme: ResearchThemeV6;
     readonly onOpen: (symbol: string, market: ResearchRecord['market']) => void;
 }) => {
-    const [restore, setRestore] = useState<RestoreState>({ status: 'loading', snapshot: null });
+    const [stored, setStored] = useState<HoldingsStorage | null>(null);
     const [draft, setDraft] = useState<DraftState>({ status: 'idle' });
     const [provenanceLabel, setProvenanceLabel] = useState('Manual CSV import');
     const [policy, setPolicy] = useState<PortfolioImportConflictPolicy>('add-only');
@@ -64,11 +71,35 @@ export const PortfolioHoldingsImportV6 = ({ records, items, theme, onOpen }: {
     const [queueMessage, setQueueMessage] = useState('');
     const styles = getThemeV6(theme);
 
+    function updateStorage(latest: HoldingsStorage) {
+        setStored(latest);
+        setConfirmed(false);
+        setReplacementAcknowledged(false);
+        setInvalidStorageAcknowledged(false);
+        setSaveMessage(confirmed ? 'Saved holdings changed. Review the updated preview and confirm again.' : '');
+    }
+
+    const refreshStorage = useEffectEvent(() => {
+        const latest = readPortfolioHoldingsStorage();
+        if (!sameHoldingsStorage(stored, latest)) updateStorage(latest);
+    });
+
     useEffect(() => {
-        const timer = window.setTimeout(() => setRestore(loadPortfolioHoldingsSnapshot()), 0);
-        return () => window.clearTimeout(timer);
+        const refresh = () => refreshStorage();
+        const onStorage = (event: StorageEvent) => {
+            if (event.key === null || event.key === PORTFOLIO_HOLDINGS_STORAGE_KEY) refresh();
+        };
+        const timer = window.setTimeout(refresh, 0);
+        window.addEventListener(PORTFOLIO_HOLDINGS_CHANGE_EVENT, refresh);
+        window.addEventListener('storage', onStorage);
+        return () => {
+            window.clearTimeout(timer);
+            window.removeEventListener(PORTFOLIO_HOLDINGS_CHANGE_EVENT, refresh);
+            window.removeEventListener('storage', onStorage);
+        };
     }, []);
 
+    const restore: RestoreState = stored?.result ?? { status: 'loading', snapshot: null };
     const snapshot = restore.status === 'ready' ? restore.snapshot : null;
     const incoming = useMemo(() => {
         if (draft.status !== 'ready') return null;
@@ -137,19 +168,23 @@ export const PortfolioHoldingsImportV6 = ({ records, items, theme, onOpen }: {
         if (!incoming || !confirmed || restore.status === 'unavailable') return;
         if (replacementCount > 0 && !replacementAcknowledged) return;
         if (restore.status === 'invalid' && !invalidStorageAcknowledged) return;
+        const latest = readPortfolioHoldingsStorage();
+        if (!sameHoldingsStorage(stored, latest)) {
+            updateStorage(latest);
+            return;
+        }
         try {
             const timestamped = createPortfolioImportSnapshot(
                 { holdings: incoming.holdings, cashBalances: incoming.cashBalances },
                 provenanceLabel,
             );
             const merged = mergePortfolioHoldingsSnapshots(
-                snapshot,
+                latest.result.snapshot,
                 timestamped,
                 policy,
                 replacementAcknowledged,
             );
             savePortfolioHoldingsSnapshot(merged);
-            setRestore({ status: 'ready', snapshot: merged });
             setDraft({ status: 'idle' });
             setConfirmed(false);
             setReplacementAcknowledged(false);
