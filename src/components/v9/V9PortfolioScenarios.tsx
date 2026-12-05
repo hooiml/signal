@@ -70,12 +70,14 @@ function V9FactorStressScenario({ groups, recordsAvailable, pricingStatus }: {
     readonly pricingStatus: string;
 }) {
     const [selection, setSelection] = useState<ResearchFactorId | undefined>();
+    const [shockDirection, setShockDirection] = useState<'falls' | 'rises'>('falls');
     const [declineInput, setDeclineInput] = useState('10');
     const factors = researchFactorIds.filter(id => groups.some(({ positions }) => positions.some(row =>
         row.researchRecord?.factorAssumptions.assumptions.some(tag => tag.factor === id))));
     const factor = selection && factors.includes(selection) ? selection : factors[0];
     const decline = declineInput === '' ? NaN : Number(declineInput);
     const validDecline = Number.isFinite(decline) && decline >= 0 && decline <= 100;
+    const hitDirection = shockDirection === 'falls' ? 'benefits-when-rises' : 'harmed-when-rises';
     const fieldClass = 'mt-1 block min-h-10 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 text-[var(--ink)]';
 
     return (
@@ -83,15 +85,22 @@ function V9FactorStressScenario({ groups, recordsAvailable, pricingStatus }: {
             <div className={styles.factorHead}>
                 <div>
                     <h2 id="factor-stress-title">Factor stress test</h2>
-                    <p>Apply the same hypothetical decline to priced holdings tagged “Benefits when factor rises”. The decline is an assumption. Mixed and opposite declarations contribute no offset.</p>
+                    <p>Apply the same hypothetical price decline to priced holdings tagged “{researchFactorDirectionLabels[hitDirection]}”. Mixed and opposite declarations contribute no offset.</p>
                 </div>
             </div>
             {pricingStatus && <p className={styles.factorEmpty} role="status">{pricingStatus}</p>}
             {factor ? (
-                <div className="grid gap-3 text-sm sm:grid-cols-2">
+                <div className="grid gap-3 text-sm sm:grid-cols-3">
                     <label>Declared factor
                         <select className={fieldClass} value={factor} onChange={event => setSelection(event.target.value as ResearchFactorId)}>
                             {factors.map(id => <option key={id} value={id}>{researchFactorTaxonomy[id].label}</option>)}
+                        </select>
+                    </label>
+                    <label>Shock direction
+                        <select className={fieldClass} value={shockDirection}
+                            onChange={event => setShockDirection(event.target.value === 'rises' ? 'rises' : 'falls')}>
+                            <option value="falls">Factor falls</option>
+                            <option value="rises">Factor rises</option>
                         </select>
                     </label>
                     <label>Assumed price decline (%)
@@ -99,7 +108,7 @@ function V9FactorStressScenario({ groups, recordsAvailable, pricingStatus }: {
                             value={declineInput} onChange={event => setDeclineInput(event.target.value)}
                             aria-invalid={!validDecline} aria-describedby={validDecline ? undefined : 'decline-error'} />
                     </label>
-                    {!validDecline && <p id="decline-error" role="status">Enter a decline from 0% to 100%.</p>}
+                    {!validDecline && <p className="sm:col-span-3" id="decline-error" role="status">Enter a decline from 0% to 100%.</p>}
                 </div>
             ) : recordsAvailable && (
                 <p className={styles.factorEmpty}>{groups.length ? 'No factors declared for these holdings.' : 'No holdings in the accepted snapshot.'}</p>
@@ -108,8 +117,9 @@ function V9FactorStressScenario({ groups, recordsAvailable, pricingStatus }: {
                 {groups.map(({ currency, positions, knownMarketValue, missingMarketValues }) => {
                     const listings = scenarioListings(positions, factor);
                     const priced = listings.filter(row => row.value !== null);
-                    const included = priced.filter(row => row.tag?.direction === 'benefits-when-rises');
-                    const excluded = priced.filter(row => row.tag && row.tag.direction !== 'benefits-when-rises');
+                    const included = priced.filter(row => row.tag?.direction === hitDirection);
+                    const excluded = priced.filter(row => row.tag && row.tag.direction !== hitDirection && row.tag.direction !== 'mixed');
+                    const mixed = listings.filter(row => row.tag?.direction === 'mixed');
                     const value = included.reduce((sum, row) => sum + (row.value ?? 0), 0);
                     const loss = value * decline / 100;
                     return (
@@ -133,6 +143,7 @@ function V9FactorStressScenario({ groups, recordsAvailable, pricingStatus }: {
                                     {factor && <>
                                         <dt>Included listings</dt><dd>{listingBreakdown(included, currency)}</dd>
                                         <dt>Excluded by direction</dt><dd>{listingBreakdown(excluded, currency)}</dd>
+                                        <dt>Mixed · unmodeled</dt><dd>{listingBreakdown(mixed, currency)}</dd>
                                     </>}
                                     <dt>Unassessed holdings</dt><dd>{listingBreakdown(listings.filter(row => !row.tag), currency)}</dd>
                                     <dt>Missing prices</dt><dd>{listingBreakdown(listings.filter(row => row.value === null), currency)}</dd>
@@ -190,7 +201,7 @@ export function V9PortfolioScenarios({ records, items, quoteBatch, theme }: {
 
     return (
         <div className="grid min-w-0 gap-[18px] [&>section]:mt-0">
-            <PortfolioWhatIfSandboxV6 records={savedRecords} items={items} holdingsState={holdingsState} theme={theme} />
+            <PortfolioWhatIfSandboxV6 records={savedRecords} recordsAvailable={records !== null} items={items} holdingsState={holdingsState} theme={theme} />
             {snapshot && <V9FactorStressScenario groups={stressGroups} recordsAvailable={records !== null} pricingStatus={pricingStatus} />}
             {snapshot && (
                 <section className={styles.card} aria-labelledby="v9-portfolio-stress-title" data-testid="v9-portfolio-stress">

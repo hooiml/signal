@@ -162,6 +162,7 @@ import {
     simulatePortfolioScenario,
     type PortfolioSimulationLegInput,
 } from '../../src/lib/portfolio/simulation';
+import { buildPortfolioSimulationPreviews } from '../../src/lib/portfolio/simulation-preview';
 import { isResearchNotificationQuietHour, parseResearchNotificationSettings } from '../../src/lib/types/research-notification-settings';
 import { buildPeerBenchmark } from '../../src/lib/research/peer-benchmark';
 import { summarizeSourceHealth, type SourceHealthEntry } from '../../src/lib/types/source-health';
@@ -2807,6 +2808,29 @@ const runPortfolioSimulationTests = () => {
         true,
         'portfolio simulation reuses deterministic policy evaluation for valid actual weights',
     );
+
+    const taggedResearch = research.map((input, index) => ({
+        ...input,
+        record: {
+            ...input.record,
+            factorAssumptions: parseResearchFactorAssumptionSet({ version: 1, assumptions: [{
+                factor: 'interest-rates',
+                direction: index === 0 ? 'benefits-when-rises' : 'harmed-when-rises',
+                materiality: 'high', evidenceDate: '2026-07-20',
+            }] }),
+        },
+    }));
+    const policy = { ...defaultInvestmentPolicy, maxSingleAllocationPercent: 25 };
+    const taggedResult = simulatePortfolioScenario(imported, [partialSell, buy], taggedResearch, policy, '2026-07-26');
+    const previews = buildPortfolioSimulationPreviews(taggedResult, taggedResearch, policy);
+    const main = previews.find(row => row.currency === 'USD');
+    assertEqual(main?.singles[0]?.status, 'Comparison unavailable', 'an above-limit simulated position does not imply a crossing when the baseline lacks prices');
+    assertEqual(main?.singles[0]?.limit, 25, 'the preview uses the same custom policy as the simulation');
+    assertEqual(main?.sectors[0]?.before, null, 'an incomplete account cannot supply a sector baseline');
+    assertEqual(main?.before.factors[0]?.knownValueDenominator, 1200, 'factor exposure excludes cash and unpriced positions');
+    assertEqual(main?.after.factors[0]?.knownValueDenominator, 2070, 'factor exposure uses the simulated prices and quantities');
+    assertEqual(main?.after.factors[0]?.harmedKnownValue, 420, 'factor directions retain separate priced subtotals');
+    assertEqual(previews.find(row => row.currency === 'MYR')?.after.factors.length, 0, 'USD declarations do not leak into a separate unpriced MYR account');
 
     const reordered = simulatePortfolioScenario(imported, [buy, partialSell], research, defaultInvestmentPolicy, '2026-07-26');
     assertEqual(JSON.stringify(reordered.after), JSON.stringify(result.after), 'portfolio simulation result is independent of distinct leg ordering');

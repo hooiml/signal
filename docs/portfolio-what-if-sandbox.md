@@ -31,11 +31,11 @@ The accepted holdings snapshot is parsed and copied before calculation. The simu
 
 V9 also shows fixed 10% and 20% price drops against the accepted snapshot. Each currency has its own priced subtotal and priced and missing holding counts. The illustrated loss equals the priced subtotal multiplied by the price drop. Cash, FX conversion, missing quotes, and hypothetical legs are excluded. If no holding in a currency has an eligible price, its priced value and stress results are unavailable.
 
-In **Factor stress test**, select a factor declared on a held listing and enter a hypothetical price decline from 0% to 100%. Signal applies that decline uniformly to priced positions tagged **Benefits when factor rises**. The declaration’s materiality and evidence date provide context. Mixed and opposite declarations contribute no hedge offset.
+In **Factor stress test**, select a declared factor, choose **Factor falls** or **Factor rises**, and enter a hypothetical price decline from 0% to 100%. A falling factor applies the decline uniformly to priced positions tagged **Benefits when factor rises**. A rising factor applies it to priced positions tagged **Harmed when factor rises**. The declaration’s materiality and evidence date provide context. Mixed declarations are unmodeled. Neither Mixed nor opposite declarations contribute a hedge offset.
 
-Each currency uses its own priced holdings as the denominator, excluding cash and unpriced positions. For example, USD 3,000 included out of USD 10,000 priced gives 30% exposure. A 10% decline illustrates a USD 300 loss, or 3% of priced holdings. A currency with priced positions and no beneficiaries shows zero included value and loss. A zero denominator leaves the shares unavailable. Without any eligible quotes the amounts for included value and loss are also unavailable.
+Each currency uses its own priced holdings as the denominator, excluding cash and unpriced positions. For example, USD 3,000 included out of USD 10,000 priced gives 30% exposure. A 10% decline illustrates a USD 300 loss, or 3% of priced holdings. A currency with priced positions and no affected holdings shows zero included value and loss. A zero denominator leaves the shares unavailable. Without any eligible quotes the amounts for included value and loss are also unavailable.
 
-Open **Holdings breakdown** to reconcile the priced amount across beneficiaries, positions excluded by direction, and positions without a declaration for the selected factor. The unassessed list also identifies unpriced holdings without a declaration. They appear under missing prices as well and contribute no amount to the denominator. Each listing combines its accepted account positions within that currency. The controls affect only the current session.
+Open **Holdings breakdown** to see affected listings, opposite declarations, unmodeled Mixed declarations, and holdings without a declaration for the selected factor. Unpriced listings appear under missing prices and contribute no amount to the denominator. Each listing combines its accepted account positions within that currency. The controls affect only the current session.
 
 In **Holdings**, the quote date and age come from the latest dated quote used to price an accepted position. The account and stock views show the observation date or the reason a position is unpriced. A priced position whose provider omitted the date still contributes to its currency’s priced total.
 
@@ -48,6 +48,10 @@ Each account + currency summary shows cash, known invested value, missing-value 
 Defined downside includes only exact research matches with a finite valuation price and a valid saved invalidation below that price. Missing or invalid downside evidence is excluded and counted. Portfolio-at-risk is unavailable when the account/currency value denominator is incomplete.
 
 The existing investment-policy evaluator is reused with simulated actual weights only where those weights are available. Sector limits are evaluated only for exact known sectors. Evidence coverage, review age, and Ready/DCA valuation rules continue to use the immutable saved research record. Every breach remains advisory.
+
+The summary compares single-name and sector weights against the same policy before and after. It shows the weight and limit for concentrations that cross, clear, or remain above a limit. If a holding or sector has an unavailable weight on one side, the comparison labels that gap. With complete values, a full sale leaves zero weight for the removed listing and any sector with no remaining holdings.
+
+For each declared factor, the summary shows priced values and shares by direction before and after, including Mixed as a separate category. Shares exclude cash and use the priced holdings within each account and currency. The summary counts excluded unpriced positions alongside the denominators.
 
 ## Privacy And Lifecycle
 

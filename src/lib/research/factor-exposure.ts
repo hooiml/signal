@@ -206,6 +206,40 @@ export type PortfolioFactorGroup = {
 const percent = (numerator: number, denominator: number): number | null =>
     denominator > 0 ? Number(((numerator / denominator) * 100).toFixed(2)) : null;
 
+export function summarizePortfolioFactors(
+    rows: readonly Pick<PortfolioFactorHoldingRow, 'cells'>[],
+    knownValue: number,
+): readonly PortfolioFactorAggregate[] {
+    return researchFactorIds.flatMap((factor) => {
+        const cells = rows.flatMap((row) => {
+            const cell = row.cells[factor];
+            return cell ? [cell] : [];
+        });
+        if (cells.length === 0) return [];
+        const valueFor = (direction: ResearchFactorDirection) => cells
+            .filter((cell) => cell.assumption.direction === direction)
+            .reduce((sum, cell) => sum + (cell.marketValue ?? 0), 0);
+        const knownValueWithAssumption = cells.reduce((sum, cell) => sum + (cell.marketValue ?? 0), 0);
+        const benefitsKnownValue = valueFor('benefits-when-rises');
+        const harmedKnownValue = valueFor('harmed-when-rises');
+        const mixedKnownValue = valueFor('mixed');
+        return [{
+            factor,
+            knownValueDenominator: Number(knownValue.toFixed(2)),
+            knownValueWithAssumption: Number(knownValueWithAssumption.toFixed(2)),
+            benefitsKnownValue: Number(benefitsKnownValue.toFixed(2)),
+            harmedKnownValue: Number(harmedKnownValue.toFixed(2)),
+            mixedKnownValue: Number(mixedKnownValue.toFixed(2)),
+            knownValueCoveragePercent: percent(knownValueWithAssumption, knownValue),
+            benefitsSharePercent: percent(benefitsKnownValue, knownValue),
+            harmedSharePercent: percent(harmedKnownValue, knownValue),
+            mixedSharePercent: percent(mixedKnownValue, knownValue),
+            holdingsWithAssumption: cells.length,
+            totalHoldings: rows.length,
+        }];
+    });
+}
+
 export const buildPortfolioFactorExposure = (
     reconciled: readonly PortfolioReconciledHolding[],
 ): readonly PortfolioFactorGroup[] => {
@@ -226,38 +260,13 @@ export const buildPortfolioFactorExposure = (
                 { assumption, marketValue: holding.marketValue },
             ])),
         }));
-        const factors = researchFactorIds.filter((factor) =>
-            rows.some((row) => row.cells[factor] !== undefined));
         const knownValue = holdings.reduce((sum, holding) => sum + (holding.marketValue ?? 0), 0);
-        const aggregates = factors.map((factor): PortfolioFactorAggregate => {
-            const cells = rows.flatMap((row) => row.cells[factor] ? [row.cells[factor]!] : []);
-            const valueFor = (direction: ResearchFactorDirection) => cells
-                .filter((cell) => cell.assumption.direction === direction)
-                .reduce((sum, cell) => sum + (cell.marketValue ?? 0), 0);
-            const knownValueWithAssumption = cells.reduce((sum, cell) => sum + (cell.marketValue ?? 0), 0);
-            const benefitsKnownValue = valueFor('benefits-when-rises');
-            const harmedKnownValue = valueFor('harmed-when-rises');
-            const mixedKnownValue = valueFor('mixed');
-            return {
-                factor,
-                knownValueDenominator: Number(knownValue.toFixed(2)),
-                knownValueWithAssumption: Number(knownValueWithAssumption.toFixed(2)),
-                benefitsKnownValue: Number(benefitsKnownValue.toFixed(2)),
-                harmedKnownValue: Number(harmedKnownValue.toFixed(2)),
-                mixedKnownValue: Number(mixedKnownValue.toFixed(2)),
-                knownValueCoveragePercent: percent(knownValueWithAssumption, knownValue),
-                benefitsSharePercent: percent(benefitsKnownValue, knownValue),
-                harmedSharePercent: percent(harmedKnownValue, knownValue),
-                mixedSharePercent: percent(mixedKnownValue, knownValue),
-                holdingsWithAssumption: cells.length,
-                totalHoldings: rows.length,
-            };
-        });
+        const aggregates = summarizePortfolioFactors(rows, knownValue);
         return {
             accountLabel,
             currency,
             rows,
-            factors,
+            factors: aggregates.map(({ factor }) => factor),
             aggregates,
             knownValue: Number(knownValue.toFixed(2)),
             missingPriceCount: holdings.filter((holding) => holding.marketValue === null).length,
