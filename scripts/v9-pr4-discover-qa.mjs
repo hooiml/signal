@@ -766,6 +766,195 @@ async function assertComparisonScores(page, expected) {
     assert.ok(fits, 'Score contributions fit inside each candidate cell and the dialog');
 }
 
+async function checkResearchContinuity() {
+    for (const width of [1280, 768, 375]) {
+        await runCheck(`PR-39 filtered contender research round trip at ${width}px`, async () => {
+            const ctx = await setupContext({ width, theme: 'light', partialScan: true });
+            try {
+                const { page, requests } = ctx;
+                await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+                const beforeStorage = await page.evaluate(() => localStorage.getItem('signal.guest-research.v1'));
+                const beforeRequests = requests.length;
+                const sector = page.getByLabel('Filter by sector');
+                await sector.selectOption('Consumer Defensive');
+                await page.getByRole('button', { name: 'No technical flags' }).click();
+                await page.getByRole('button', { name: 'Hide saved' }).click();
+                await page.getByRole('button', { name: 'Show 1 matching contender', exact: true }).click();
+                const cost = page.getByTestId('discover-peek-COST');
+                await cost.click();
+                await page.getByTestId('discover-quick-peek-drawer').getByRole('button', { name: /Open full research/ }).click();
+                await page.waitForURL(url => url.searchParams.get('view') === 'research' && url.searchParams.get('ticker') === 'COST');
+                const researchUrl = page.url();
+                const researchNav = page.getByRole('navigation', { name: 'Security research' });
+                await researchNav.getByRole('link', { name: 'Compare', exact: true }).click();
+                const compare = page.getByRole('region', { name: 'Compare stocks' });
+                await compare.waitFor();
+                assert.equal(await compare.getByLabel('First stock').inputValue(), 'US:COST');
+                const peers = await compare.getByLabel('Second stock').locator('option:not([disabled])').evaluateAll(options => options.map(option => option.value).filter(Boolean));
+                assert.ok(peers.some(value => value !== 'US:COST'), 'A peer should be available without saving COST');
+                await compare.getByLabel('Second stock').selectOption(peers.find(value => value !== 'US:COST'));
+                await assertNoOverflow(page, `pr39-compare-${width}`);
+                await page.goBack();
+                await page.goBack();
+                await cost.waitFor();
+                assert.equal(await sector.inputValue(), 'Consumer Defensive');
+                assert.equal(await page.getByRole('button', { name: 'No technical flags' }).getAttribute('aria-pressed'), 'true');
+                assert.equal(await page.getByRole('button', { name: 'Hide saved' }).getAttribute('aria-pressed'), 'true');
+                assert.equal(await page.getByRole('button', { name: 'Hide contenders' }).count(), 1);
+                await page.goForward();
+                await page.goForward();
+                await compare.waitFor();
+                await page.getByRole('link', { name: 'Return to filtered scan' }).click();
+                await cost.waitFor();
+                assert.equal(await sector.inputValue(), 'Consumer Defensive');
+                assert.equal(await page.getByRole('button', { name: 'Hide contenders' }).count(), 1);
+                assert.equal(await cost.evaluate(element => document.activeElement === element), true, 'Return focuses the originating listing');
+                await assertNoOverflow(page, `pr39-return-${width}`);
+                await page.goBack();
+                await compare.waitFor();
+                await page.goForward();
+                await cost.waitFor();
+                assert.equal(await sector.inputValue(), 'Consumer Defensive');
+                assert.equal(await page.getByRole('button', { name: 'Hide contenders' }).count(), 1);
+                assert.equal(await page.evaluate(() => localStorage.getItem('signal.guest-research.v1')), beforeStorage);
+                assert.deepEqual(requests.slice(beforeRequests).filter(request => /\/api\/research\/(watchlist|valuation-plan)/.test(request.path) && request.method !== 'GET'), []);
+                await page.goto(researchUrl, { waitUntil: 'networkidle' });
+                await page.getByRole('link', { name: 'Return to filtered scan' }).waitFor();
+            } finally { await ctx.context.close(); }
+        });
+    }
+    await runCheck('PR-39 ETF exploration preserves scope and scan context', async () => {
+        const ctx = await setupContext({ width: 1280, theme: 'light', partialScan: true });
+        try {
+            const { page, requests } = ctx;
+            await page.route('**/api/research/symbol/**', route => {
+                const url = new URL(route.request().url());
+                const symbol = decodeURIComponent(url.pathname.split('/').at(-1));
+                const payload = structuredClone(researchSnapshotFixture);
+                Object.assign(payload.data, { symbol, market: 'US' });
+                const instrumentType = symbol === 'COST' ? 'ETF' : 'EQUITY';
+                Object.assign(payload.data.quote, { instrumentType, classification: {
+                    instrumentType, sector: 'Technology', industry: 'Devices', source: 'Yahoo Finance', retrievedAt: fixtureTime.toISOString(),
+                } });
+                payload.data.fundamentals.operatingMarginPercent = 42;
+                return route.fulfill({ json: payload });
+            });
+            await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+            const stored = await page.evaluate(() => localStorage.getItem('signal.guest-research.v1'));
+            const before = requests.length;
+            await page.getByLabel('Filter by sector').selectOption('Consumer Defensive');
+            await page.getByRole('button', { name: 'Show 1 matching contender' }).click();
+            const cost = page.getByTestId('discover-peek-COST');
+            await cost.click();
+            await page.getByTestId('discover-quick-peek-drawer').getByRole('button', { name: /Open full research/ }).click();
+            await page.getByText('Exchange-traded fund (ETF)', { exact: true }).first().waitFor();
+            await page.getByRole('navigation', { name: 'Security research' }).getByRole('link', { name: 'Compare', exact: true }).click();
+            const compare = page.getByRole('region', { name: 'Compare stocks' });
+            assert.equal(await compare.getByLabel('First stock').inputValue(), 'US:COST');
+            await compare.getByLabel('Second stock').selectOption('US:AAPL');
+            const cells = compare.getByRole('row', { name: /^Operating margin/ }).getByRole('cell');
+            await cells.nth(0).getByText('Not applicable', { exact: true }).waitFor();
+            await cells.nth(1).getByText('42%', { exact: true }).waitFor();
+            await page.goBack();
+            await page.goBack();
+            await cost.waitFor();
+            assert.equal(await page.getByLabel('Filter by sector').inputValue(), 'Consumer Defensive');
+            assert.equal(await cost.evaluate(element => document.activeElement === element), true);
+            assert.equal(await page.evaluate(() => localStorage.getItem('signal.guest-research.v1')), stored);
+            assert.deepEqual(requests.slice(before).filter(request => request.method !== 'GET' && request.path !== '/api/research/quotes'), []);
+        } finally { await ctx.context.close(); }
+    });
+    await runCheck('PR-39 Early trends, direct entry and stale origin', async () => {
+        const ctx = await setupContext({ width: 1280, theme: 'light' });
+        try {
+            const { page } = ctx;
+            await page.goto(`${base}/v9?view=discover&discover=early`, { waitUntil: 'networkidle' });
+            await page.getByTestId('research-early-trends').waitFor();
+            await page.getByLabel('Filter by sector').selectOption('Healthcare');
+            await page.getByTestId('discover-peek-LLY').click();
+            await page.getByTestId('discover-quick-peek-drawer').getByRole('button', { name: /Open full research/ }).click();
+            await page.getByRole('link', { name: 'Return to filtered scan' }).click();
+            await page.getByTestId('research-early-trends').waitFor();
+            assert.equal(await page.getByLabel('Filter by sector').inputValue(), 'Healthcare', 'Early return from research');
+            assert.equal(await page.getByTestId('discover-peek-LLY').evaluate(element => document.activeElement === element), true);
+            await page.getByRole('tab', { name: 'Trending', exact: true }).click();
+            await page.getByTestId('research-trending').waitFor();
+            await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
+            await page.getByTestId('research-early-trends').waitFor();
+            assert.equal(await page.getByTestId('discover-filter-bar').getByLabel('Filter by sector').inputValue(), 'Healthcare', `Early return from Trending tab: ${page.url()}`);
+            await page.getByRole('button', { name: /Stock Research/ }).first().click();
+            await page.getByRole('button', { name: 'Discover', exact: true }).first().click();
+            await page.getByTestId('research-early-trends').waitFor();
+            assert.equal(await page.getByLabel('Filter by sector').inputValue(), 'Healthcare', 'Early return from desktop shell');
+            await page.goto(`${base}/v9?view=research&market=MY&ticker=LLY&tab=compare&fromScan=early&scanMarket=US&scanRow=LLY`, { waitUntil: 'networkidle' });
+            await page.getByRole('region', { name: 'Compare stocks' }).waitFor();
+            assert.equal(await page.getByLabel('First stock').inputValue(), 'MY:LLY');
+            assert.equal(await page.getByRole('link', { name: 'Return to filtered scan' }).count(), 0);
+            await page.goto(`${base}/v9?view=research&market=US&ticker=LLY&tab=compare&fromScan=unknown&scanMarket=US&scanRow=LLY`, { waitUntil: 'networkidle' });
+            await page.getByRole('region', { name: 'Compare stocks' }).waitFor();
+            assert.equal(await page.getByRole('link', { name: 'Return to filtered scan' }).count(), 0);
+            await page.goto(`${base}/v9?view=research&market=US&ticker=LLY&tab=compare`, { waitUntil: 'networkidle' });
+            assert.equal(await page.getByLabel('First stock').inputValue(), 'US:LLY');
+            assert.equal(await page.getByRole('link', { name: 'Return to filtered scan' }).count(), 0);
+        } finally { await ctx.context.close(); }
+        const fresh = await setupContext({ width: 1280, theme: 'light', seedGuest: false });
+        try {
+            const { page } = fresh;
+            await page.goto(`${base}/v9?view=research&market=US&ticker=LLY&fromScan=early&scanMarket=US&scanRow=LLY&earlySector=Healthcare`, { waitUntil: 'networkidle' });
+            await page.getByRole('link', { name: 'Return to filtered scan' }).click();
+            await page.getByTestId('discover-peek-LLY').waitFor();
+            assert.equal(await page.getByLabel('Filter by sector').inputValue(), 'Healthcare', 'Early return from fresh shared URL');
+        } finally { await fresh.context.close(); }
+    });
+    await runCheck('PR-39 owner selection survives saved-stock refresh without writes', async () => {
+        const ctx = await setupContext({ width: 1280, theme: 'light', owner: true });
+        try {
+            const { page, requests } = ctx;
+            let refreshed = false;
+            await page.route('**/api/research/watchlist', route => {
+                assert.equal(route.request().method(), 'GET', 'Exploration must not mutate the watchlist');
+                return route.fulfill({ json: { success: true, data: refreshed ? [aaplRecord] : [aaplRecord, maybankRecord], archivedSymbols: [] } });
+            });
+            await page.goto(`${base}/v9?view=research&market=US&ticker=COST&tab=compare`, { waitUntil: 'networkidle' });
+            const compare = page.getByRole('region', { name: 'Compare stocks' });
+            await compare.getByLabel('Second stock').selectOption('MY:1155');
+            refreshed = true;
+            await page.reload({ waitUntil: 'networkidle' });
+            assert.equal(await compare.getByLabel('First stock').inputValue(), 'US:COST');
+            assert.equal(await compare.getByLabel('Second stock').inputValue(), 'MY:1155');
+            assert.deepEqual(requests.filter(request => request.method !== 'GET' && request.path !== '/api/research/quotes'), []);
+        } finally { await ctx.context.close(); }
+    });
+    await runCheck('PR-39 mobile shell retains Early trends filters', async () => {
+        const ctx = await setupContext({ width: 375, theme: 'light' });
+        try {
+            const { page } = ctx;
+            await page.goto(`${base}/v9?view=discover&discover=early`, { waitUntil: 'networkidle' });
+            await page.getByLabel('Filter by sector').selectOption('Healthcare');
+            await page.getByRole('button', { name: 'Research', exact: true }).filter({ visible: true }).click();
+            await page.getByRole('button', { name: 'Discover', exact: true }).filter({ visible: true }).click();
+            await page.getByTestId('research-early-trends').waitFor();
+            assert.equal(await page.getByLabel('Filter by sector').inputValue(), 'Healthcare');
+        } finally { await ctx.context.close(); }
+    });
+    await runCheck('PR-39 same symbol across markets resolves both readings', async () => {
+        const ctx = await setupContext({ width: 1280, theme: 'light', owner: true, dual: true });
+        try {
+            const { page, requests } = ctx;
+            await page.goto(`${base}/v9?view=research&market=US&ticker=DUAL&tab=compare`, { waitUntil: 'networkidle' });
+            const compare = page.getByRole('region', { name: 'Compare stocks' });
+            assert.equal(await compare.getByLabel('First stock').inputValue(), 'US:DUAL');
+            const myReading = page.waitForResponse(response => response.url().includes('/api/research/symbol/DUAL') && new URL(response.url()).searchParams.get('market') === 'MY');
+            await compare.getByLabel('Second stock').selectOption('MY:DUAL');
+            await myReading;
+            await page.waitForFunction(() => new URL(location.href).searchParams.get('comparePeer') === 'MY:DUAL');
+            await compare.getByRole('table', { name: 'Stock comparison' }).waitFor();
+            assert.ok(requests.some(request => request.path === '/api/research/symbol/DUAL' && new URLSearchParams(request.query).get('market') === 'US'));
+            assert.ok(requests.some(request => request.path === '/api/research/symbol/DUAL' && new URLSearchParams(request.query).get('market') === 'MY'));
+        } finally { await ctx.context.close(); }
+    });
+}
+
 try {
     if (process.argv.includes('--refresh-only')) {
         for (const tab of ['trending', 'early']) {
@@ -984,7 +1173,7 @@ try {
         process.exit(0);
     }
     if (!process.argv.includes('--quality-only')) {
-    await runCheck('V9-E63 hidden contender matches retain scan rank and visible comparison scope', async () => {
+    if (!process.argv.includes('--continuity-only')) await runCheck('V9-E63 hidden contender matches retain scan rank and visible comparison scope', async () => {
         const ctx = await setupContext({ width: 1280, theme: 'light', partialScan: true });
         try {
             const { page } = ctx;
@@ -1023,60 +1212,64 @@ try {
             assert.equal(await list.locator('li[data-group]').count(), 5);
         } finally { await ctx.context.close(); }
     });
-    if (!process.argv.includes('--contenders-only')) for (const width of [1280, 768, 375]) {
-        await runCheck(`PR-37 rank, universe and stage ordering at ${width}px`, async () => {
-            const ctx = await setupContext({ width, theme: 'light', rankUniverseCases: true });
-            try {
-                const { page } = ctx;
-                await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
-                const changes = page.getByTestId('discovery-scan-changes');
-                await changes.locator('summary').click();
-                const falling = changes.getByRole('row').filter({ hasText: 'NVDA' });
-                await falling.getByText('Moved down', { exact: true }).waitFor();
-                assert.match(await falling.innerText(), /#2\s+#8/);
+    if (!process.argv.includes('--contenders-only') && !process.argv.includes('--continuity-only')) {
+        for (const width of [1280, 768, 375]) {
+            await runCheck(`PR-37 rank, universe and stage ordering at ${width}px`, async () => {
+                const ctx = await setupContext({ width, theme: 'light', rankUniverseCases: true });
+                try {
+                    const { page } = ctx;
+                    await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+                    const changes = page.getByTestId('discovery-scan-changes');
+                    await changes.locator('summary').click();
+                    const falling = changes.getByRole('row').filter({ hasText: 'NVDA' });
+                    await falling.getByText('Moved down', { exact: true }).waitFor();
+                    assert.match(await falling.innerText(), /#2\s+#8/);
 
-                const coverage = page.locator('details').filter({ has: page.getByText('Scan universe and coverage', { exact: true }) });
-                await coverage.locator('summary').click();
-                const ticker = coverage.getByRole('textbox', { name: 'Check a ticker' });
-                for (const [symbol, expected] of [
-                    ['AAPL', /AAPL is ranked #1/i],
-                    ['CHECKED', /CHECKED was checked/i],
-                    ['UNAVAILABLE', /Ranking data unavailable for UNAVAILABLE/i],
-                    ['OUTSIDE', /OUTSIDE is outside this scan.s universe/i],
-                ]) {
-                    await ticker.fill(symbol);
-                    assert.match(await coverage.getByRole('status').innerText(), expected);
-                }
-                const filters = page.getByTestId('discover-filter-bar');
-                await filters.getByLabel('Filter by sector').selectOption('Consumer Defensive');
-                await page.getByText(/0 matching leaders?\s*·\s*1 matching contenders?/i).waitFor();
-                await ticker.fill('COST');
-                assert.match(await coverage.getByRole('status').innerText(), /COST is ranked #9/i);
-                assert.equal(await page.getByRole('button', { name: /Read COST/ }).count(), 0);
-                await page.getByRole('button', { name: 'Show 1 matching contender', exact: true }).click();
-                await page.getByRole('button', { name: /Read COST/ }).waitFor();
-                await filters.getByLabel('Filter by sector').selectOption('Healthcare');
-                await page.getByText(/1 matching leaders?\s*·\s*0 matching contenders?/i).waitFor();
-                await filters.getByRole('button', { name: 'No technical flags' }).click();
-                await page.getByText(/0 matching leaders?\s*·\s*0 matching contenders?/i).waitFor();
-                await page.getByText('No candidates in this ranked shortlist match the active filters.').waitFor();
-                await assertNoOverflow(page, `pr37-trending-${width}`);
-                await page.screenshot({ path: `${output}/pr37-trending-${width}.png` });
+                    const coverage = page.locator('details').filter({ has: page.getByText('Scan universe and coverage', { exact: true }) });
+                    await coverage.locator('summary').click();
+                    const ticker = coverage.getByRole('textbox', { name: 'Check a ticker' });
+                    for (const [symbol, expected] of [
+                        ['AAPL', /AAPL is ranked #1/i],
+                        ['CHECKED', /CHECKED was checked/i],
+                        ['UNAVAILABLE', /Ranking data unavailable for UNAVAILABLE/i],
+                        ['OUTSIDE', /OUTSIDE is outside this scan.s universe/i],
+                    ]) {
+                        await ticker.fill(symbol);
+                        assert.match(await coverage.getByRole('status').innerText(), expected);
+                    }
+                    const filters = page.getByTestId('discover-filter-bar');
+                    await filters.getByLabel('Filter by sector').selectOption('Consumer Defensive');
+                    await page.getByText(/0 matching leaders?\s*·\s*1 matching contenders?/i).waitFor();
+                    await ticker.fill('COST');
+                    assert.match(await coverage.getByRole('status').innerText(), /COST is ranked #9/i);
+                    assert.equal(await page.getByRole('button', { name: /Read COST/ }).count(), 0);
+                    await page.getByRole('button', { name: 'Show 1 matching contender', exact: true }).click();
+                    await page.getByRole('button', { name: /Read COST/ }).waitFor();
+                    await filters.getByLabel('Filter by sector').selectOption('Healthcare');
+                    await page.getByText(/1 matching leaders?\s*·\s*0 matching contenders?/i).waitFor();
+                    await filters.getByRole('button', { name: 'No technical flags' }).click();
+                    await page.getByText(/0 matching leaders?\s*·\s*0 matching contenders?/i).waitFor();
+                    await page.getByText('No candidates in this ranked shortlist match the active filters.').waitFor();
+                    await assertNoOverflow(page, `pr37-trending-${width}`);
+                    await page.screenshot({ path: `${output}/pr37-trending-${width}.png` });
 
-                await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
-                await page.getByText('Emerging first, then Confirmed. Within each stage, highest score first.').waitFor();
-                const early = page.getByTestId('research-early-trends');
-                const symbols = await early.locator('li[data-stage]').evaluateAll(rows => rows.map(row => row.querySelector('[data-testid^="discover-peek-"]')?.getAttribute('data-testid')));
-                assert.deepEqual(symbols, ['discover-peek-LLY', 'discover-peek-NVDA']);
-                assert.match(await early.innerText(), /60[\s\S]*95/);
-                await assertNoOverflow(page, `pr37-early-${width}`);
-                await page.screenshot({ path: `${output}/pr37-early-${width}.png` });
-            } finally { await ctx.context.close(); }
-        });
+                    await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
+                    await page.getByText('Emerging first, then Confirmed. Within each stage, highest score first.').waitFor();
+                    const early = page.getByTestId('research-early-trends');
+                    const symbols = await early.locator('li[data-stage]').evaluateAll(rows => rows.map(row => row.querySelector('[data-testid^="discover-peek-"]')?.getAttribute('data-testid')));
+                    assert.deepEqual(symbols, ['discover-peek-LLY', 'discover-peek-NVDA']);
+                    assert.match(await early.innerText(), /60[\s\S]*95/);
+                    await assertNoOverflow(page, `pr37-early-${width}`);
+                    await page.screenshot({ path: `${output}/pr37-early-${width}.png` });
+                } finally { await ctx.context.close(); }
+            });
+        }
     }
-    if (process.argv.includes('--contenders-only')) {
+    if (!process.argv.includes('--contenders-only')) await checkResearchContinuity();
+    if (process.argv.includes('--contenders-only') || process.argv.includes('--continuity-only')) {
         assert.deepEqual(report.failures, []);
         assert.deepEqual(report.errors, []);
+        if (process.argv.includes('--continuity-only')) await writeFile(`${output}/continuity-summary.json`, JSON.stringify(report, null, 2));
         await browser.close();
         process.exit(0);
     }

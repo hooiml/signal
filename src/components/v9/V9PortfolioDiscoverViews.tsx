@@ -214,6 +214,7 @@ export function V9DiscoverView({
                 defaultOpen
                 embedded
                 activeView={view}
+                scanParams={searchParams}
                 onViewChange={next => { if (next !== view) router.push(v9Href('discover', { discover: next }), { scroll: false }); }}
                 calendarTarget={calendarTarget}
                 records={records}

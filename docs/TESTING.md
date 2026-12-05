@@ -9,6 +9,10 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+For PR-39, run `node scripts/v9-pr4-discover-qa.mjs` and `node scripts/v9-pr7-qa.mjs peers` with `SIGNAL_QA_URL` pointing to the local production server. Use `--continuity-only` on the Discover suite for a focused rerun. From a filtered Trending or Early trends scan, open a listing in Research, compare it with a peer, and use **Return to filtered scan**. Check the original tab, filters, contender expansion and keyboard focus through Back, Forward and reload. Direct Research entry should start Compare on the requested market and ticker. Verify that guest records stay intact and that exploration sends no stock, note or plan mutations.
+
+Run `node scripts/v9-pr2-overview-qa.mjs` for the instrument checks. In Research Compare, pair a verified equity with an ETF or unclassified listing and check that both prices retain their currencies. Only the equity should show corporate margins, annual periods, balance-sheet amounts and valuation ratios. Exercise the ETF and unclassified listing in both columns with populated financial fixtures so an empty provider response cannot mask a regression.
+
 For PR-38, run `node scripts/v9-pr4-discover-qa.mjs --refresh-only` against the local production server at `SIGNAL_QA_URL`. At 1280, 768 and 375 pixels, check initial loading, a first failure and retry, and the last completed public scan while a check is pending or fails. Only a later `generatedAt` replaces the displayed scan. Check a result with missing enrichment, an older response, and a canceled request when leaving Discover. Within the open document, returning to a scan view restores the last result while the existing one-hour server cache is checked.
 
 The refresh suite also opens Compare candidates in Trending and Early trends while a newer scan is pending. The open comparison retains its scan time, choices, and rank history. Reopening shows the newer evidence and timestamp and reapplies Hide saved to any watchlist saves made in the dialog.

@@ -8,13 +8,14 @@ import { hasDiscoveryTrend, signedPercent, valuationScreenText } from '@/compone
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { V9Navigation } from '@/components/v9/v9-navigation';
+import type { ScanParams } from '@/components/v9/discover-scan-navigation';
+import { useDiscoverScanList } from '@/components/v9/useDiscoverScanList';
 import {
     defaultDiscoveryFilterState,
     discoveryCandidateRankHistory,
     extractDiscoverySectors,
     filterDiscoveryRows,
     formatDiscoveryBadges,
-    type DiscoveryFilterState,
 } from '@/lib/research/discover-v9';
 import type { DiscoveryRankHistoryEntry, DiscoveryContender, DiscoveryResponse, InstitutionalOwnershipEvidence, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { DiscoveryScan } from './ResearchDiscoverV8';
@@ -64,19 +65,19 @@ function ScanUniverse({ coverage, rows }: {
 // Top 20 of the existing Trend Discovery scan: 10 Leaders, with the 10 Contenders one click away.
 export function ResearchTrendingV8({
     scan,
+    scanParams,
     savedSymbols = [],
     onSelect,
     onSaveToWatchlist,
 }: {
     scan: DiscoveryScan;
+    scanParams?: ScanParams;
     savedSymbols?: readonly string[];
     onSelect: (symbol: string) => void;
     onSaveToWatchlist?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }>;
 }) {
     const isV9 = Boolean(useContext(V9Navigation));
     const listId = useId();
-    const [showContenders, setShowContenders] = useState(false);
-    const [filters, setFilters] = useState<DiscoveryFilterState>(defaultDiscoveryFilterState);
     const [peek, setPeek] = useState<{ row: Row; history: readonly DiscoveryRankHistoryEntry[] } | null>(null);
     const [savingSymbol, setSavingSymbol] = useState<string | null>(null);
     const [saveError, setSaveError] = useState('');
@@ -99,6 +100,9 @@ export function ResearchTrendingV8({
         () => extractDiscoverySectors([...allRows.map(item => item.row), ...(data?.scanComparison?.candidates ?? [])]),
         [allRows, data],
     );
+
+    const { filters, setFilters, showContenders, toggleContenders, selected, selectedRef } =
+        useDiscoverScanList('trending', scanParams, sectors, !!data);
 
     const closePeek = useCallback(() => {
         setPeek(null);
@@ -144,7 +148,7 @@ export function ResearchTrendingV8({
                     <select
                         aria-label="Filter by sector"
                         value={filters.sector}
-                        onChange={event => setFilters(current => ({ ...current, sector: event.target.value }))}
+                        onChange={event => setFilters({ ...filters, sector: event.target.value })}
                     >
                         <option value="all">All sectors</option>
                         {sectors.map(sector => <option key={sector} value={sector}>{sector}</option>)}
@@ -154,7 +158,7 @@ export function ResearchTrendingV8({
                     type="button"
                     className={styles.filterChip}
                     aria-pressed={filters.lowRiskOnly}
-                    onClick={() => setFilters(current => ({ ...current, lowRiskOnly: !current.lowRiskOnly }))}
+                    onClick={() => setFilters({ ...filters, lowRiskOnly: !filters.lowRiskOnly })}
                 >
                     No technical flags
                 </button>
@@ -162,7 +166,7 @@ export function ResearchTrendingV8({
                     type="button"
                     className={styles.filterChip}
                     aria-pressed={filters.hideSaved}
-                    onClick={() => setFilters(current => ({ ...current, hideSaved: !current.hideSaved }))}
+                    onClick={() => setFilters({ ...filters, hideSaved: !filters.hideSaved })}
                 >
                     Hide saved
                 </button>
@@ -236,6 +240,7 @@ export function ResearchTrendingV8({
                         <button
                             type="button"
                             className={styles.peekBtn}
+                            ref={row.symbol === selected ? selectedRef : undefined}
                             data-testid={`discover-peek-${row.symbol}`}
                             aria-label={`Quick peek ${row.symbol}`}
                             onClick={() => {
@@ -249,7 +254,7 @@ export function ResearchTrendingV8({
                 );
             })}
         </ol>}
-        {(contenderCount > 0 || showContenders) && <button className={styles.more} aria-expanded={showContenders} onClick={() => setShowContenders(value => !value)}>{showContenders ? 'Hide contenders' : revealLabel}</button>}
+        {(contenderCount > 0 || showContenders) && <button className={styles.more} aria-expanded={showContenders} onClick={toggleContenders}>{showContenders ? 'Hide contenders' : revealLabel}</button>}
         {data.warnings.map(warning => <p key={warning} className={styles.meta}>{warning}</p>)}
         {isV9 && (
             <V9DiscoverQuickPeekDrawer

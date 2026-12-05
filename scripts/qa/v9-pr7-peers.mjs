@@ -194,7 +194,7 @@ export async function checkPeers({ page, base, records, output, width }) {
     assert.equal(searches.length, 9);
 
     await nav.getByRole('link', { name: 'Compare', exact: true }).click();
-    const compare = page.getByRole('region', { name: 'Compare saved stocks' });
+    const compare = page.getByRole('region', { name: 'Compare stocks' });
     const second = compare.getByLabel('Second stock');
     await second.waitFor();
     assert.equal(await compare.getByLabel('First stock').inputValue(), 'US:AAPL');
@@ -207,7 +207,7 @@ export async function checkPeers({ page, base, records, output, width }) {
     releaseFirstPeer();
     await compare.getByText('Reading unavailable for 1155 (MY).').waitFor();
     await loadingTrend.getByText('Unavailable', { exact: true }).first().waitFor();
-    const table = compare.getByRole('table', { name: 'Saved stock comparison' });
+    const table = compare.getByRole('table', { name: 'Stock comparison' });
     await table.getByRole('cell', { name: 'USD 200.00', exact: true }).waitFor();
     mismatch = false;
     await compare.getByRole('button', { name: 'Retry' }).click();
