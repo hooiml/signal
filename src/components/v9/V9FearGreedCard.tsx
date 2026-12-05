@@ -1,5 +1,7 @@
 'use client';
 
+import { MarketUnscored } from '@/components/v8/V8Primitives';
+
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FearGreedHistoryPoint, FearGreedPayload } from '@/app/api/signals/fear-greed/route';
 import { marketTimestampLabel } from '@/lib/market-display';
@@ -267,7 +269,7 @@ export function V9FearGreedCard() {
                     <div>
                         <h2>CNN Fear &amp; Greed</h2>
                         <p className={styles.v9FngSub}>
-                            External US sentiment context · Not scored
+                            <span>US context</span> · <MarketUnscored />
                             {updatedDay ? <> · <time dateTime={updatedDay}>{marketTimestampLabel(updatedDay)}</time></> : fng?.available && ' · Reading date unavailable'}
                         </p>
                     </div>

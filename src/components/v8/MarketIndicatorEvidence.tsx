@@ -280,6 +280,7 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                 const conflict = scored && (signal.confidence.conflicting_indicators.includes(key) || signal.confidence.conflicting_indicators.includes(item.display_name));
                 const clock = compactCards ? marketIndicatorClock(signal, key, freshnessReference) : null;
                 const status = disabled ? 'Disabled' : clock?.status ?? indicatorStatus(signal, key, freshnessReference);
+                const freshness = status === 'Within freshness limit' ? 'Fresh' : status;
                 const direction = !scored ? 'unavailable' : indicatorReadingLabel(item.signal);
                 const series = compactCards ? (seriesByKey?.[key] ?? []) : [];
                 const changeRow = compactCards ? changeComponents.find(row => row.key === key) : undefined;
@@ -288,22 +289,25 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                     && changeRow.previous_raw_value !== null
                     && changeRow.current_raw_value !== null
                     && changeRow.previous_raw_value !== changeRow.current_raw_value;
-                return <MetricGlossary key={key} metric={metricForIndicator(key)} onInspect={element => onSelect(key, element)} buttonProps={{ type: 'button', 'data-indicator': key, 'data-overflow': index >= 3, 'data-available': !!item && !disabled, className: styles.evidenceRow, 'aria-label': item?.display_name ?? getIndicatorDisplayName(key) }}>
+                return <MetricGlossary key={key} metric={metricForIndicator(key)} onInspect={element => onSelect(key, element)} buttonProps={{ type: 'button', 'data-indicator': key, 'data-overflow': index >= 3, 'data-available': !!item && !disabled, className: styles.evidenceRow, 'aria-label': item?.display_name ?? getIndicatorDisplayName(key), title: clock ? clock.release?.expectation ?? 'Release schedule unverified' : undefined }}>
                     <span>
                         <b>{item?.display_name ?? getIndicatorDisplayName(key)}</b>
-                        {(!clock || clock.observedAt || disabled) && <small className={status.startsWith('Stale') ? styles.caution : ''}>{status}</small>}
                         {clock ? <>
-                            <small>{clock.observedAt ? `Observed ${fullDate(marketEvidenceDay(clock.observedAt))}` : 'Observation time unknown'}</small>
-                            <small className={styles.v9CadenceHint}>{clock.release?.expectation ?? 'Release schedule unverified'}</small>
+                            <small className={clock.stale ? styles.caution : undefined}>
+                                {freshness}{clock.observedAt && ` · Observed ${fullDate(marketEvidenceDay(clock.observedAt))}`}
+                            </small>
                             {!disabled && clock.ageFraction !== null && <meter className={base.indicatorAgeMeter} aria-label="Age against freshness limit" value={clock.ageFraction} data-stale={clock.stale} />}
-                        </> : item && <V8FreshnessLine as="small" label={hasRetrievalTimestamp(item) ? 'Retrieved' : 'Dated'} separator=" " value={fullDate(marketEvidenceDay(item.last_updated))} />}
+                        </> : <>
+                            <small className={status.startsWith('Stale') ? styles.caution : ''}>{status}</small>
+                            {item && <V8FreshnessLine as="small" label={hasRetrievalTimestamp(item) ? 'Retrieved' : 'Dated'} separator=" " value={fullDate(marketEvidenceDay(item.last_updated))} />}
+                        </>}
                     </span>
                     <span>
                         <strong>{item ? formatRawValue(item, signal.metadata.market) : 'Unavailable'}</strong>
                         {compactCards ? (
                             <span className={styles.v9DirectionRow}>
                                 <span className={styles.direction} data-direction={direction}>
-                                    {disabled ? 'Disabled' : scored ? formatDirection(direction) : item ? 'Not scored' : 'No reading'}
+                                    {disabled ? 'Disabled' : scored ? formatDirection(direction) : item ? 'Unscored' : 'No reading'}
                                 </span>
                                 {scored && <small className={styles.v9WeightTag}>{Math.round(item.weight * 100)}% wt</small>}
                             </span>
@@ -340,6 +344,7 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                             'data-available': false,
                             'aria-label': getIndicatorDisplayName(key),
                             'aria-describedby': `${sourceDetailsId} ${scoringDetailsId}`,
+                            title: disabled ? undefined : schedule ?? 'Release schedule unverified',
                             className: `${styles.evidenceRow} ${styles.v9MissingCard}`,
                         }}
                     >
@@ -349,7 +354,6 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                                 {sources.length > 0 ? sources.map(source => <small key={source}>{source}</small>)
                                     : <small>{disabled ? 'Switched off in market settings' : 'No current reading'}</small>}
                             </span>
-                            {!disabled && sources.length === 0 && schedule && <small className={styles.v9CadenceHint}>{schedule}</small>}
                         </span>
                         <span id={scoringDetailsId}>
                             <span className={styles.v9UnavailablePill}>{disabled ? 'Disabled' : 'Unavailable'}</span>

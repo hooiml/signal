@@ -11,6 +11,7 @@ import { marketEvidenceCoverage, marketEvidenceDay } from '@/lib/market-evidence
 import { marketReadingLabel, marketTimestampLabel } from '@/lib/market-display';
 import { MARKET_SCORE_TIER_THRESHOLDS } from '@/lib/market-score-thresholds';
 import { signed } from '@/components/v8/market-v8-fixtures';
+import { MarketUnscored } from '@/components/v8/V8Primitives';
 import { confirmationBadge } from './V9MarketInternals';
 import { V9MiniSparkline, V9RadialTickGauge } from './V9Primitives';
 import styles from './v9-workspace.module.css';
@@ -85,7 +86,7 @@ function overallCheckBadge(
     internals: MarketInternalsPayload,
 ): { readonly label: string; readonly tone: Tone } {
     const items = internals.items;
-    if (assessmentScore === null) return { label: `Context only · ${items.length} checks`, tone: 'neutral' };
+    if (assessmentScore === null) return { label: `${items.length} checks`, tone: 'neutral' };
     if (internals.market === 'MY') {
         const upCount = items.filter(item => item.tone === 'up').length;
         const downCount = items.filter(item => item.tone === 'down').length;
@@ -160,7 +161,9 @@ export function V9MarketSummaryRail({
     const badge = unavailable ? 'Assessment unavailable'
         : `${brief.status === 'limited' ? 'Limited evidence · ' : ''}${marketReadingLabel(signal.tier)}`;
     const reasons: string[] = [];
-    if (brief.reasons.length) reasons.push(brief.reasons[0].text);
+    // The coverage row already names the missing inputs.
+    const primaryReason = brief.reasons.find(reason => reason.code !== 'missing');
+    if (primaryReason) reasons.push(primaryReason.text);
     if (unavailable && brief.reasons[0]?.code === 'no-fresh-evidence') {
         const gap = brief.reasons.find(reason => reason.code === 'stale' || reason.code === 'unknown-date');
         if (gap) reasons.push(gap.text);
@@ -323,7 +326,7 @@ export function V9CrossMarketStrip({
                             <span className={styles.toneBadge}>Unavailable</span>
                         )}
                     </div>
-                    <p>{market === 'MY' ? 'KLCI, Ringgit & US credit · Context (not scored)' : 'Yahoo benchmarks · Context (not scored)'}</p>
+                    <p>{market === 'MY' ? 'KLCI, Ringgit & US credit' : 'Yahoo benchmarks'} · <MarketUnscored /></p>
                 </div>
                 {hasInternals && internals && (
                     <button type="button" className={styles.textLink} onClick={onOpenContext}>

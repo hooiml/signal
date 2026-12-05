@@ -169,21 +169,24 @@ export function V9MarketView({
                     />
                     <span className={styles.v9ToggleWithStatus}>
                         <label className={styles.v9LiquidSwitch} data-checked={social ? 'true' : 'false'}>
-                            <input type="checkbox" className={styles.v9LiquidInput} aria-describedby={!rewound && socialExplanation ? 'v9-social-comparison' : undefined} checked={social} onChange={event => onSocialChange(event.target.checked)} />
+                            <input type="checkbox" className={styles.v9LiquidInput} aria-label={market === 'MY' ? 'Include news in score' : 'Include social in score'} aria-describedby={!rewound && socialExplanation ? 'v9-social-comparison' : undefined} checked={social} onChange={event => onSocialChange(event.target.checked)} />
                             <span className={styles.v9LiquidTrack} aria-hidden="true">
                                 <span className={styles.v9LiquidThumb} />
                             </span>
-                            <span className={styles.v9LiquidLabel}>{market === 'MY' ? 'Include news in score' : 'Include social in score'}</span>
+                            <span className={styles.v9LiquidLabel}>{market === 'MY' ? 'Include news' : 'Include social'}</span>
                         </label>
                         {!rewound && social && !loading && signal && (market === 'US' ? !signal.components.social : !signal.components.news) && (
                             <span className={styles.v9MissingToolbarPill}>unavailable</span>
                         )}
-                        {!rewound && socialExplanation && <span id="v9-social-comparison" className={styles.socialComparison}>{socialExplanation}</span>}
                     </span>
-                    <details>
+                    <details className={styles.marketSettingsHelp}>
                         <summary>About these settings</summary>
-                        <p>{mode === 'standard' ? 'Momentum reads higher scores as stronger trend confirmation.' : 'Contrarian reads higher scores as crowding risk and lower scores as potential opportunity.'}</p>
-                        {!rewound && <p>{marketSourceToggleStatus(market, social, signal, loading, error)}</p>}
+                        <div>
+                            <p>{mode === 'standard' ? 'Momentum reads higher scores as stronger trend confirmation.' : 'Contrarian reads higher scores as crowding risk and lower scores as potential opportunity.'}</p>
+                            {!rewound && (socialExplanation
+                                ? <p id="v9-social-comparison">{socialExplanation}</p>
+                                : <p>{marketSourceToggleStatus(market, social, signal, loading, error)}</p>)}
+                        </div>
                     </details>
                 </div>
                 {!rewound && <div className={styles.marketControlGroup}>
@@ -196,9 +199,9 @@ export function V9MarketView({
                     >
                         Compare
                     </button>
-                    <button type="button" className={styles.ghostBtn} aria-pressed={advanced} onClick={toggleAdvanced}>Advanced Market</button>
-                    <button type="button" className={styles.ghostBtn} onClick={onReload} disabled={loading || !online}>
-                        {loading ? 'Refreshing…' : 'Reload data'}
+                    <button type="button" className={styles.ghostBtn} aria-label="Advanced Market" aria-pressed={advanced} onClick={toggleAdvanced}>Advanced</button>
+                    <button type="button" className={styles.ghostBtn} aria-label={loading ? undefined : 'Reload data'} onClick={onReload} disabled={loading || !online}>
+                        {loading ? 'Refreshing…' : 'Reload'}
                     </button>
                 </div>}
             </div>

@@ -299,11 +299,6 @@
     display: grid;
     gap: 2px;
 }
-.v9HeadlinesSub {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
-}
 .v9HeadlinesHead h2 {
     margin: 0;
     font-size: var(--text-md);
@@ -375,10 +370,10 @@
 .v9ChartHeader {
     position: relative;
     flex-wrap: wrap;
-    gap: 10px 14px;
+    gap: 6px 12px;
 }
 .v9ChartHeader:has(.v9ChartInfo[open]) {
-    margin-bottom: 156px;
+    margin-bottom: 190px;
 }
 .v9ChartTitleRow {
     display: inline-flex;
@@ -595,10 +590,6 @@
     margin-top: 4px;
     padding-top: 8px;
     border-top: 1px solid var(--line);
-}
-.v9CadenceHint {
-    color: var(--subtle);
-    font-size: var(--text-sm);
 }
 .v9AnatomyToggle {
     display: inline-flex;

@@ -115,7 +115,7 @@
 .chartTopline output { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .chartTopline b { font-size: var(--text-sm); font-weight: 600; color: var(--ink); padding: 2px 8px; background: var(--surface-muted); border-radius: 6px; }
 .chartReading { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.chartPresentation { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 10px; font-size: var(--text-xs); color: var(--muted); }
+.chartPresentation { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: var(--text-xs); color: var(--muted); }
 .chartPresentationToggle { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-muted); }
 .chartPresentationToggle button { min-height: 36px; padding: 5px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
 .chartPresentationToggle button:hover { color: var(--ink); }
@@ -158,8 +158,26 @@
 .chartDatesWithRight { margin-right: 50px; }
 .chartHint { display: block; color: var(--muted); font-size: var(--text-sm); margin: 10px 0 0 32px; }
 .app .chartLegend { font-size: var(--text-sm); margin: 0 0 10px; }
-.compactChartLegend { display: flex; flex-wrap: wrap; gap: 4px 12px; list-style: none; padding: 0; margin: 0 0 10px; color: var(--muted); font-size: var(--text-xs); }
+.compactChartLegend { display: flex; flex-wrap: wrap; gap: 3px 10px; list-style: none; padding: 0; margin: 0; color: var(--muted); font-size: var(--text-xs); }
 .compactChartLegend li { display: inline-flex; align-items: center; gap: 4px; }
+.chart[data-compact] .chartTopline { margin: 6px 0; font-size: var(--text-xs); }
+.chart[data-compact] output { gap: 2px 10px; margin: 0; }
+.chartActiveReading { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
+.chartActiveReading > * { white-space: nowrap; }
+.chartActiveReading b { padding: 1px 3px; font-size: inherit; }
+.chartActiveReading abbr { text-decoration: none; }
+.unscoredPill {
+    display: inline-block;
+    padding: 1px 7px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    white-space: nowrap;
+}
+.chart[data-compact] .chartDates { margin-top: 4px; }
+.chart[data-compact] .chartHint { margin-top: 4px; font-size: var(--text-xs); }
 .neutralLegendSwatch { width: 10px; height: 8px; border: 1px solid var(--line-strong); border-radius: 2px; background: var(--surface-muted); }
 .benchmarkLegendLine { width: 14px; height: 0; border-top: 1.8px solid var(--benchmark-line, var(--subtle)); }
 .chartFoot { display: flex; justify-content: space-between; gap: 12px; padding: 8px 24px 16px; align-items: center; }

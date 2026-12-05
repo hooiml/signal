@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import ts from 'typescript';
@@ -8,7 +8,9 @@ import { marketRequestFixture } from './harness/market-request-fixture.mjs';
 
 const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000';
 assert.ok(['127.0.0.1', 'localhost'].includes(new URL(base).hostname));
-const output = '.tmp/v9-pr8-qa';
+const density = process.argv.includes('--density');
+const before = process.argv.includes('--before');
+const output = density ? `.tmp/pr51-market-density/${before ? 'before' : 'after'}` : '.tmp/v9-pr8-qa';
 await mkdir(output, { recursive: true });
 const modules = new Map();
 function load(file) {
@@ -20,10 +22,15 @@ function load(file) {
     new Function('require', 'module', 'exports', code)(require, mod, mod.exports);
     return mod.exports;
 }
-const { calculateMarketCalibration } = load('src/lib/market-calibration.ts');
+const { calculateMarketCalibration, selectSimilarScoreOutcomes } = load('src/lib/market-calibration.ts');
+const benchmarkFor = market => market === 'MY' ? 'FBM KLCI' : 'VOO';
 const snapshots = Array.from({ length: 7 }, (_, i) => ({ date: `2026-07-0${i + 1}`, score: i === 6 ? 75 : 50, tier: 'neutral', origin: i % 2 ? 'reconstructed' : 'observed' }));
 const prices = Array.from({ length: 70 }, (_, i) => ({ date: new Date(Date.UTC(2026, 6, i + 1)).toISOString().slice(0, 10), close: 100 + Math.sin(i / 3) * 5 + i / 10 }));
-const calibrate = (snapshots, benchmarkPrices = prices) => calculateMarketCalibration({ snapshots, prices: benchmarkPrices, mode: 'standard', benchmarkSymbol: 'VOO', benchmarkName: 'VOO', generatedAt: '2026-09-12T20:00:00Z' });
+const calibrate = (snapshots, benchmarkPrices = prices, market = 'US') => calculateMarketCalibration({
+    snapshots, prices: benchmarkPrices, mode: 'standard',
+    benchmarkSymbol: benchmarkFor(market), benchmarkName: benchmarkFor(market),
+    generatedAt: '2026-09-12T20:00:00Z',
+});
 const calibration = calibrate(snapshots);
 const partialCalibration = calibrate(snapshots.slice(0, 2), prices.slice(0, 30));
 const reconstructionHeavyCalibration = calibrate(Array.from({ length: 21 }, (_, index) => ({
@@ -50,6 +57,14 @@ signal.composite_score = 50;
 signal.metadata.historical_validation = calibration;
 signal.metadata.score_history = history.map(([date, score, origin]) => ({ date, score, origin, model_version: '2.2.0', tier: 'neutral' }));
 signal.metadata.score_delta = { snapshot_date: '2026-09-12', previous_date: '2026-09-11', previous_score: 48, delta: 2, label: 'Previous day' };
+const densityArchive = Object.fromEntries(['US', 'MY'].map(market => {
+    const value = seeds[`${market}:standard:true`].data.composite_score;
+    return [market, history.map(([date, score, origin], index) => [date, index === history.length - 1 ? value : score, origin])];
+}));
+const densityCalibration = Object.fromEntries(['US', 'MY'].map(market => {
+    const score = seeds[`${market}:standard:true`].data.composite_score;
+    return [market, calibrate(snapshots.map((entry, index) => ({ ...entry, score: index === 6 ? (score >= 65 ? 35 : 85) : score })), prices, market)];
+}));
 const summary = ([date, score, origin]) => ({ date, score, tier: 'neutral', origin, coverageNote: null, hasFullEvidence: origin === 'observed', updatedAt: `${date}T20:00:00Z` });
 const detail = row => ({ summary: summary(row), confidenceLevel: 'normal', agreementPercent: 60, majoritySignal: 'NEUTRAL', components: [{ key: 'vix', displayName: 'VIX', rawValue: row[1], score: row[1], weight: 1, signal: 'neutral', lastUpdated: `${row[0]}T19:00:00Z`, timestampBasis: 'observed', unit: 'points' }], scoreDrivers: [], indexTrend: [], signalQuality: {}, interpretationContext: {}, metadata: { scoring_model_version: '2.2.0' } });
 // Independent same-score archive: weighted contributions sum to 60 on each complete date.
@@ -81,8 +96,9 @@ async function scenario(name, fn) {
     catch (error) { report.failures.push({ name, error: error.stack }); console.error(`FAIL ${name}: ${error.message}`); }
 }
 async function setup(width, theme, options = {}) {
-    const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const context = await browser.newContext({ viewport: { width, height: density && width <= 390 ? 844 : 900 }, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const page = await context.newPage(); page.setDefaultTimeout(12000);
+    const market = options.market ?? 'US';
     page.on('pageerror', error => report.errors.push(error.message));
     page.on('console', message => {
         if (message.type() !== 'error') return;
@@ -103,6 +119,10 @@ async function setup(width, theme, options = {}) {
             report.requests.push({ signal: Object.fromEntries(url.searchParams) });
             if (options.delayedSignalKey === key) await options.delay;
             const payload = structuredClone(seeds[key]);
+            if (density && key === `${market}:standard:true`) {
+                payload.data.metadata.score_history = densityArchive[market].map(([date, score, origin]) => ({ date, score, origin, model_version: '2.2.0', tier: 'neutral' }));
+                payload.data.metadata.historical_validation = densityCalibration[market];
+            }
             if (options.modeFixture && (key === 'US:standard:false' || key === 'US:contrarian:false')) {
                 const weight = .4 / .85;
                 const timestamp = '2026-09-11T20:00:00.000Z';
@@ -155,7 +175,7 @@ async function setup(width, theme, options = {}) {
             const params = url.searchParams;
             report.requests.push({ replay: Object.fromEntries(params) });
             const date = params.get('date');
-            const archive = options.archive ?? (options.comparison ? comparisonHistory : history);
+            const archive = options.archive ?? (density ? densityArchive[market] : options.comparison ? comparisonHistory : history);
             if (!date) return route.fulfill({ json: { success: true, data: { market: params.get('market'), mode: options.wrongIndexMode ? 'contrarian' : params.get('mode'), enableSocial: params.get('enableSocial') === 'true', summaries: archive.map(summary) } } });
             const row = archive.find(item => item[0] === date);
             if (date === options.delayedDate) await options.delay;
@@ -163,6 +183,7 @@ async function setup(width, theme, options = {}) {
             if (!row || row[2] !== 'observed' || date === options.failDate) return route.fulfill({ status: 404, json: { success: false, error: 'Fixture snapshot unavailable.' } });
             const result = options.comparison ? comparisonDetail(row, options) : detail(row);
             if (date === options.wrongDate) result.summary.date = '2026-09-01';
+            if (density && market === 'MY') result.metadata.my_news_eligibility_version = 2;
             return route.fulfill({ json: { success: true, data: result } });
         }
         if (url.pathname === '/api/owner/session') return route.fulfill({ json: { success: true, data: { configured: false, unlocked: false } } });
@@ -171,7 +192,7 @@ async function setup(width, theme, options = {}) {
         if (req.method() !== 'GET') report.failures.push({ name: 'unexpected mutation', error: `${req.method()} ${url.pathname}` });
         return route.fulfill({ status: 200, json: { success: false, error: 'Not included in fixture.' } });
     });
-    await page.goto(`${base}/v9?view=market&market=US&mode=standard&enableSocial=false`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${base}/v9?view=market&market=${market}&mode=standard&enableSocial=${density}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
     await page.getByRole('region', { name: 'Market score and history' }).waitFor();
     return { context, page };
 }
@@ -194,9 +215,122 @@ async function openComparison(page) {
 async function openHistoricalOutcomes(page) {
     const outcomes = page.getByTestId('similar-score-outcomes');
     if (!await outcomes.isVisible()) await page.getByRole('button', { name: /^Historical outcomes/ }).press('Enter');
-    await outcomes.getByText(/Historical frequencies describe past returns.*Periods can overlap.*lack forward validation/).waitFor();
+    await outcomes.getByText(/Historical frequency.*Not forward-validated/).waitFor();
     assert.doesNotMatch(await outcomes.innerText(), /\bestablished\b|\bpreliminary evidence\b/i);
     return outcomes;
+}
+
+const fmtReturn = value => `${value < 0 ? '−' : value > 0 ? '+' : ''}${Math.abs(value).toFixed(1)}%`;
+async function measureDensity(page) {
+    return page.evaluate(() => {
+        const rect = element => {
+            const { x, y, width, height, bottom } = element.getBoundingClientRect();
+            return { x, y, width, height, bottom };
+        };
+        const chart = document.querySelector('[aria-label="Market score and history"]');
+        const svg = rect(chart.querySelector('svg[role="slider"]'));
+        const card = rect(chart);
+        const turning = rect(chart.querySelector('[data-testid="score-history-turning-points"]'));
+        const toolbar = document.querySelector('#market-settings');
+        const toolbarRows = [...toolbar.querySelectorAll('[role="group"], label, summary, button')]
+            .filter(element => element.getClientRects().length && !element.closest('[role="group"], details > div')?.contains(element.parentElement))
+            .map(rect);
+        const hero = rect(document.querySelector('[aria-label="Market assessment"]'));
+        const readout = rect(chart.querySelector('output'));
+        const activeReading = [...chart.querySelectorAll('output > span:has(time) > *')].map(rect);
+        return {
+            card, svg, turning, toolbar: rect(toolbar), toolbarRows, hero, readout, activeReading,
+            plotShare: svg.height / card.height,
+            preChartHeight: svg.y - card.y,
+            scrollWidth: document.documentElement.scrollWidth,
+            width: innerWidth,
+            fold: innerHeight,
+            theme: document.documentElement.getAttribute('data-v8-theme'),
+            reading: chart.querySelector('output time').getAttribute('datetime'),
+        };
+    });
+}
+
+if (density) {
+    try {
+        report.geometry = [];
+        const beforeReport = '.tmp/pr51-market-density/before/report.json';
+        const baseline = !before && existsSync(beforeReport) ? JSON.parse(readFileSync(beforeReport, 'utf8')).geometry : [];
+        for (const market of ['US', 'MY']) for (const width of [1440, 1280, 768, 390, 375]) for (const theme of ['light', 'dark']) {
+            const { context, page } = await setup(width, theme, { market });
+            await scenario(`Market Pulse density ${market} ${width} ${theme}`, async () => {
+                await page.getByTestId('score-history-turning-points').waitFor();
+                await page.evaluate(async () => { window.scrollTo(0, 0); await document.fonts.ready; });
+                const geometry = await measureDensity(page);
+                report.geometry.push({ market, width, theme, ...geometry });
+                await page.screenshot({ path: `${output}/${market}-${width}-${theme}.png` });
+                const outcomes = page.getByTestId('similar-score-outcomes');
+                if (!await outcomes.isVisible()) await page.getByRole('button', { name: /^Historical outcomes/ }).press('Enter');
+                await outcomes.screenshot({ path: `${output}/${market}-outcomes-${width}-${theme}.png` });
+                if (before) return;
+                assert.equal(geometry.theme, theme);
+                assert.ok(geometry.scrollWidth <= width + 1, 'document fits viewport');
+                assert.ok(geometry.readout.bottom <= geometry.svg.y, 'plot begins below the reading');
+                const readingCenters = geometry.activeReading.map(({ y, height }) => y + height / 2);
+                assert.equal(readingCenters.length, 3, 'reading carries date, daily score and trend');
+                assert.ok(Math.max(...readingCenters) - Math.min(...readingCenters) <= 2, 'active date and both readings use one line');
+                if (width >= 1280) {
+                    const centers = geometry.toolbarRows.map(({ y, height }) => y + height / 2);
+                    assert.ok(Math.max(...centers) - Math.min(...centers) <= 2, `toolbar has one row (${centers.join(', ')})`);
+                    assert.ok(geometry.turning.bottom <= geometry.fold && geometry.hero.bottom <= geometry.fold, 'hero, chart and turning points fit above desktop fold');
+                }
+                const previous = baseline.find(row => row.market === market && row.width === width && row.theme === theme);
+                if (previous) {
+                    assert.ok(geometry.plotShare > previous.plotShare, 'plot uses more of the chart card than before');
+                    assert.ok(geometry.preChartHeight < previous.preChartHeight, 'less chrome before the plot');
+                }
+                const score = seeds[`${market}:standard:true`].data.composite_score;
+                assert.equal(await page.getByTestId('connected-score').innerText(), String(score));
+                const benchmark = benchmarkFor(market);
+                assert.equal((await outcomes.innerText()).match(new RegExp(benchmark, 'g')).length, 1);
+                for (const { days, cohort, baseline } of selectSimilarScoreOutcomes(score, densityCalibration[market])) {
+                    const article = outcomes.getByTestId(`similar-score-outcome-${days}`);
+                    await article.getByText(`${cohort.sample_count} comparable periods · ${cohort.observed_count} observed · ${cohort.reconstructed_count} reconstructed`, { exact: true }).waitFor();
+                    await article.getByText(`${cohort.positive_return_rate_pct}% went up`, { exact: true }).waitFor();
+                    await article.getByText(`${fmtReturn(cohort.median_forward_return_pct)} median return`, { exact: true }).first().waitFor();
+                    await article.getByText(`All-score baseline · ${baseline.sample_count} periods · ${baseline.positive_return_rate_pct}% up · ${fmtReturn(baseline.median_forward_return_pct)} median return`, { exact: true }).waitFor();
+                }
+                await outcomes.getByText(/Historical frequency.*Not forward-validated/).waitFor();
+                const method = outcomes.getByText('Return methodology', { exact: true });
+                assert.equal(await method.locator('..').getAttribute('open'), null);
+                await method.press('Enter');
+                await outcomes.getByText(/Periods can overlap and returns exclude transaction costs/).waitFor();
+                const slider = page.getByRole('slider', { name: 'Market condition score' });
+                await slider.press('Home');
+                assert.match(await slider.getAttribute('aria-valuetext'), /Reconstructed/);
+                await slider.press('End');
+                assert.match(await slider.getAttribute('aria-valuetext'), /Observed/);
+                const model = page.getByRole('region', { name: 'Market score and history' }).locator('summary[aria-label="Score model details"]');
+                await model.press('Enter');
+                await page.getByText(/Rolling averages use recent daily scores and can lag/).waitFor();
+                await model.press('Enter');
+                const settings = page.locator('#market-settings summary', { hasText: 'About these settings' });
+                await settings.press('Enter');
+                if (market === 'US') await settings.locator('..').getByText(/neutral fallback of 50\/100/).waitFor();
+                if (market === 'MY') await settings.locator('..').getByText(/no usable news evidence/i).waitFor();
+                await settings.press('Enter');
+                await page.getByRole('complementary', { name: 'Market headlines' }).getByText('Unscored', { exact: true }).waitFor();
+                if (market === 'US' && width === 1280 && theme === 'light') {
+                    await page.getByRole('tab', { name: 'What changed', exact: true }).press('Enter');
+                    const changed = page.getByTestId('market-v8-connected-what-changed');
+                    const explanation = changed.getByText(/Since last visit/);
+                    assert.equal(await explanation.isVisible(), false);
+                    await changed.locator('summary', { hasText: 'Complete accounting' }).press('Enter');
+                    await explanation.waitFor();
+                }
+            });
+            await context.close();
+        }
+    } finally {
+        await browser.close();
+        await writeFile(`${output}/report.json`, JSON.stringify(report, null, 2));
+    }
+    process.exit(report.failures.length || report.errors.length ? 1 : 0);
 }
 
 try {
@@ -406,22 +540,23 @@ try {
                 const rows = calibration.horizons.find(horizon => horizon.days === days).observations.filter(row => row.score === 50);
                 const up = Math.round(100 * rows.filter(row => row.forward_return_pct > 0).length / rows.length);
                 await article.getByText('6 comparable periods · 3 observed · 3 reconstructed', { exact: true }).waitFor();
-                await article.getByText('Baseline covers 7 all-score periods.', { exact: true }).waitFor();
                 await bar.getByText(`${up}% went up`, { exact: true }).waitFor();
                 await bar.getByText(`${100 - up}% flat or down`, { exact: true }).waitFor();
                 const baseline = calibration.horizons.find(horizon => horizon.days === days).baseline;
                 const all = Math.round(baseline.positive_return_rate_pct);
                 const comparison = article.getByTestId(`outcome-comparison-${days}`);
                 const frequency = up === all ? 'equally often' : up > all ? 'more often' : 'less often';
-                assert.match(await comparison.innerText(), new RegExp(`VOO rose ${frequency}`));
-                assert.match(await comparison.innerText(), new RegExp(`${up}%`));
-                assert.match(await comparison.innerText(), new RegExp(`${all}%`));
+                await article.getByTestId(`outcome-baseline-${days}`).getByText('All-score baseline', { exact: true }).waitFor();
+                assert.match(await article.getByTestId(`outcome-baseline-${days}`).innerText(), new RegExp(`7 periods · ${all}% up`));
                 const track = bar.locator('[aria-hidden="true"]');
                 const trackBox = await track.boundingBox();
                 const fillWidth = await track.locator('span').evaluate(el => el.getBoundingClientRect().width);
                 assert.ok(trackBox.width > 100 && Math.abs(fillWidth - trackBox.width * up / 100) < 1);
                 const summary = article.locator('summary');
                 await summary.press('Enter');
+                assert.match(await comparison.innerText(), new RegExp(`The benchmark rose ${frequency}`));
+                assert.match(await comparison.innerText(), new RegExp(`${up}%`));
+                assert.match(await comparison.innerText(), new RegExp(`${all}%`));
                 const returns = rows.map(row => row.forward_return_pct).sort((a, b) => a - b);
                 const percentile = fraction => {
                     const index = (returns.length - 1) * fraction, lower = Math.floor(index), upper = Math.ceil(index);
@@ -461,22 +596,19 @@ try {
         await scenario(`reconstruction-heavy historical sample ${width} ${theme}`, async () => {
             const disclosure = page.getByRole('button', { name: /^Historical outcomes/ });
             if (width === 375) {
-                await disclosure.getByText('Up after one week in 55% of past periods · 20 comparable periods. Periods can overlap. No forward validation.', { exact: true }).waitFor();
+                await disclosure.getByText('VOO · Up after one week in 55% of past periods · 20 comparable periods · Not forward-validated', { exact: true }).waitFor();
                 assert.equal(await disclosure.getAttribute('aria-expanded'), 'false');
             }
             const outcomes = await openHistoricalOutcomes(page);
-            if (width === 375) assert.doesNotMatch(await disclosure.innerText(), /No forward validation/);
+            if (width === 375) assert.doesNotMatch(await disclosure.innerText(), /Not forward-validated/);
             for (const { days, observations } of reconstructionHeavyCalibration.horizons) {
                 const article = outcomes.getByTestId(`similar-score-outcome-${days}`);
                 await article.getByText('20 comparable periods · 5 observed · 15 reconstructed', { exact: true }).waitFor();
-                await article.getByText('Baseline covers 21 all-score periods.', { exact: true }).waitFor();
                 assert.equal(await article.locator('details').getAttribute('open'), null);
                 const up = Math.round(100 * observations.filter(row => row.score === 50 && row.forward_return_pct > 0).length / 20);
                 const all = Math.round(100 * observations.filter(row => row.forward_return_pct > 0).length / 21);
                 await article.getByTestId(`outcome-direction-${days}`).getByText(`${up}% went up`, { exact: true }).waitFor();
-                const comparison = await article.getByTestId(`outcome-comparison-${days}`).innerText();
-                assert.match(comparison, new RegExp(`${up}%`));
-                assert.match(comparison, new RegExp(`${all}%`));
+                assert.match(await article.getByTestId(`outcome-baseline-${days}`).innerText(), new RegExp(`21 periods · ${all}% up`));
             }
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
             await outcomes.screenshot({ path: `${output}/outcomes-reconstructed-${width}-${theme}.png` });
@@ -633,11 +765,26 @@ try {
         }
     });
     await mismatch.context.close();
+    const mixedHorizons = await setup(375, 'dark', { calibration: {
+        ...calibration,
+        horizons: [partialCalibration.horizons[0], calibration.horizons[1]],
+    } });
+    await scenario('collapsed mobile outcomes keep the caveat when only the monthly cohort is usable', async () => {
+        const disclosure = mixedHorizons.page.getByRole('button', { name: /^Historical outcomes/ });
+        await disclosure.getByText('VOO · One-week outcomes · 2 of 5 required periods · Not forward-validated', { exact: true }).waitFor();
+        assert.equal(await disclosure.getAttribute('aria-expanded'), 'false');
+        const outcomes = await openHistoricalOutcomes(mixedHorizons.page);
+        await outcomes.getByTestId('similar-score-outcome-7').getByText(/At least 5 comparable periods/).waitFor();
+        await outcomes.getByTestId('outcome-direction-30').waitFor();
+        await outcomes.getByTestId('outcome-baseline-30').getByText('All-score baseline', { exact: true }).waitFor();
+    });
+    await mixedHorizons.context.close();
     const missingBaseline = await setup(1280, 'light', { missingBaseline: true });
     await scenario('missing monthly baseline rate keeps bar and sample coverage without rate comparison', async () => {
         const article = missingBaseline.page.getByTestId('similar-score-outcome-30');
         await article.getByTestId('outcome-direction-30').waitFor();
         await article.getByTestId('outcome-coverage-30').waitFor();
+        await article.getByText('All-score baseline unavailable.', { exact: true }).waitFor();
         assert.equal(await article.getByTestId('outcome-comparison-30').count(), 0);
     });
     await missingBaseline.context.close();
