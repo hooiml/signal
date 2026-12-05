@@ -135,8 +135,7 @@ export function V9PortfolioView({
                     records={records}
                     quotes={quoteBatch.quotes}
                     quoteStatus={quoteBatch.status}
-                    quoteError={quoteBatch.error}
-                    quotesFetchedAt={quoteBatch.fetchedAt}
+                    onRetryQuotes={quoteBatch.retry}
                     onOpen={onOpenStock}
                 />
             </div>}

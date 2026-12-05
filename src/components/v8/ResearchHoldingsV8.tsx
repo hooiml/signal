@@ -8,6 +8,7 @@ import {
     PORTFOLIO_HOLDINGS_CHANGE_EVENT,
     type PortfolioHoldingsLoadResult,
 } from '@/lib/portfolio/holdings-client';
+import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { V9QuoteBatchStatus } from '@/components/v9/useV9QuoteBatch';
@@ -28,20 +29,53 @@ const formatDate = (value: string) => {
 };
 const sourceOf = (row: { readonly provenanceLabel: string; readonly importedAt: string }) => `${row.provenanceLabel} · ${formatDate(row.importedAt)}`;
 
+function QuoteObservation({ timestamp }: { readonly timestamp: string }) {
+    return <time dateTime={timestamp}>{formatResearchTimestamp(timestamp)}</time>;
+}
+
+function observationAge(observedAt: string, now: number): string {
+    const minutes = Math.floor((now - Date.parse(observedAt)) / 60_000);
+    if (minutes < 0) return 'age unavailable';
+    if (minutes === 0) return 'less than a minute ago';
+    const hours = Math.floor(minutes / 60);
+    const days = Math.floor(hours / 24);
+    const [count, unit] = days ? [days, 'day'] : hours ? [hours, 'hour'] : [minutes, 'minute'];
+    return `${count} ${unit}${count === 1 ? '' : 's'} ago`;
+}
+
+function HoldingQuoteEvidence({ row, recordsAvailable, quoteStatus }: {
+    readonly row: PortfolioReconciledHolding;
+    readonly recordsAvailable: boolean;
+    readonly quoteStatus?: V9QuoteBatchStatus;
+}) {
+    switch (row.unpricedReason) {
+        case null:
+            return row.quoteObservedAt ? <QuoteObservation timestamp={row.quoteObservedAt} /> : 'Observation date unavailable';
+        case 'unmatched-listing':
+            return recordsAvailable ? 'No saved listing match' : 'Saved listings unavailable';
+        case 'missing-currency':
+            return 'Quote currency unavailable';
+        case 'currency-mismatch':
+            return 'Quote currency mismatch';
+        case 'missing-quote':
+            if (quoteStatus === 'loading') return 'Loading quote…';
+            if (quoteStatus === 'error') return 'Quote request failed';
+            return 'No price quote available';
+    }
+}
+
 export function ResearchHoldingsV8({
     records,
     onOpen,
     quotes,
     quoteStatus,
-    quoteError,
-    quotesFetchedAt,
+    onRetryQuotes,
 }: {
     readonly records: readonly ResearchRecord[] | null;
     readonly onOpen: (symbol: string, market: ResearchMarket) => void;
     readonly quotes?: ReadonlyMap<string, ResearchSnapshot['quote']>;
     readonly quoteStatus?: V9QuoteBatchStatus;
-    readonly quoteError?: string;
-    readonly quotesFetchedAt?: string | null;
+    readonly onRetryQuotes?: () => void;
 }) {
     const v9Href = useContext(V9Navigation);
     const importLink = v9Href
@@ -49,6 +83,7 @@ export function ResearchHoldingsV8({
         : <a className={styles.action} href={importHref} target="_blank" rel="noreferrer">Import or update holdings</a>;
     const [state, setState] = useState<HoldingsState>({ status: 'loading' });
     const [groupBy, setGroupBy] = useState<'account' | 'stock'>('account');
+    const [now, setNow] = useState(() => Date.now());
     useEffect(() => {
         const refresh = () => setState(loadPortfolioHoldingsSnapshot());
         refresh();
@@ -60,7 +95,7 @@ export function ResearchHoldingsV8({
         };
     }, []);
 
-    const livePricing = quotes !== undefined;
+    const showPricing = quotes !== undefined;
     const snapshot = state.status === 'ready' ? state.snapshot : null;
     const reconciled = useMemo(() => snapshot
         ? reconcilePortfolioHoldings(snapshot, records ?? [], quotes)
@@ -70,6 +105,15 @@ export function ResearchHoldingsV8({
         : [], [reconciled, snapshot]);
     const summaryByCurrency = useMemo(() => new Map(summaries.map(summary => [summary.currency, summary])), [summaries]);
     const hasAnyPriced = reconciled.some(row => row.currentPrice !== null);
+    const latestObservation = reconciled.reduce<string | null>((latest, { quoteObservedAt }) => {
+        if (!quoteObservedAt) return latest;
+        return !latest || Date.parse(quoteObservedAt) > Date.parse(latest) ? quoteObservedAt : latest;
+    }, null);
+    useEffect(() => {
+        if (!latestObservation) return;
+        const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+        return () => window.clearInterval(timer);
+    }, [latestObservation]);
 
     // One import shares one source, stated once; mixed sources keep a source on every row.
     const sources = useMemo(() => snapshot
@@ -84,21 +128,22 @@ export function ResearchHoldingsV8({
         && (perRowSource || new Set(snapshot.cashBalances.map(cash => cash.accountLabel)).size > 1 || !snapshot.holdings.length);
 
     const hasEntries = snapshot !== null && (snapshot.holdings.length > 0 || snapshot.cashBalances.length > 0);
-    const pricingStatusLabel = !livePricing
-        ? 'Prices not loaded'
-        : quoteStatus === 'loading'
-            ? 'Loading live prices…'
-            : quoteStatus === 'error'
-                ? 'Live prices unavailable · showing cost basis'
-                : hasAnyPriced
-                    ? (quotesFetchedAt ? `Live prices updated ${formatDate(quotesFetchedAt)}` : 'Live prices loaded')
-                    : 'Prices not loaded';
+    const pricingStatus = records === null ? 'Saved listings unavailable for pricing'
+        : quoteStatus === 'loading' ? 'Loading quotes…'
+            : quoteStatus === 'error' ? 'Quote request failed. Showing cost basis.'
+                : latestObservation ? <>Latest priced holding quote observed <QuoteObservation timestamp={latestObservation} /> ({observationAge(latestObservation, now)})</>
+                    : hasAnyPriced ? 'Quote observation dates unavailable'
+                        : 'No eligible quotes for these holdings';
 
     return <section className={styles.root} aria-labelledby="research-holdings-title">
         <header className={styles.header}>
             <div>
                 <h2 id="research-holdings-title">Holdings</h2>
-                {snapshot ? <p>Snapshot updated {formatDate(snapshot.updatedAt)}{sharedSource ? ` · ${sharedSource}` : ''} · Saved on this device · {pricingStatusLabel}</p> : null}
+                {snapshot && <p>Snapshot updated {formatDate(snapshot.updatedAt)}{sharedSource ? ` · ${sharedSource}` : ''} · Saved on this device{showPricing ? '' : ' · Prices not loaded'}</p>}
+                {showPricing && snapshot && snapshot.holdings.length > 0 && <>
+                    <p role="status">{pricingStatus}</p>
+                    {quoteStatus === 'error' && onRetryQuotes && <button type="button" className={styles.action} onClick={onRetryQuotes}>Retry quotes</button>}
+                </>}
             </div>
             {hasEntries ? importLink : null}
         </header>
@@ -108,10 +153,9 @@ export function ResearchHoldingsV8({
         {snapshot ? <>
             {!snapshot.holdings.length && !snapshot.cashBalances.length ? <V8EmptyState className={styles.state} message="The saved snapshot contains no holdings or cash balances." action={importLink} /> : null}
             {records === null ? <p className={styles.note}>Research matches are unavailable until the watchlist is loaded.</p> : null}
-            {livePricing && quoteStatus === 'error' && quoteError ? <p className={styles.note} role="status">{quoteError} Showing cost basis.</p> : null}
             {summaries.length > 0 ? <div className={styles.summaries} aria-label="Totals by currency">
                 {summaries.map(summary => {
-                    const pricedRows = livePricing
+                    const pricedRows = showPricing
                         ? reconciled.filter(row => row.holding.currency === summary.currency && row.marketValue !== null)
                         : [];
                     const pricedCostBasis = pricedRows.reduce((total, row) => total + row.costBasis, 0);
@@ -119,7 +163,7 @@ export function ResearchHoldingsV8({
                     const unrealizedPct = pricedCostBasis > 0 ? (unrealizedPl / pricedCostBasis) * 100 : null;
                     return <section className={styles.summary} key={summary.currency}>
                         <h3>{summary.currency} totals</h3>
-                        {livePricing && pricedRows.length > 0 ? <>
+                        {showPricing && pricedRows.length > 0 ? <>
                             <p><span>Known market value</span><b>{formatMoney(summary.knownMarketValue, summary.currency)}</b></p>
                             <p><span>Cost basis</span><b>{formatMoney(summary.costBasis, summary.currency)}</b></p>
                             <p><span>Cash</span><b>{formatMoney(summary.cashBalance, summary.currency)}</b></p>
@@ -146,27 +190,28 @@ export function ResearchHoldingsV8({
                 <label><input type="radio" name="group-holdings" checked={groupBy === 'account'} onChange={() => setGroupBy('account')} /> By account</label>
                 <label><input type="radio" name="group-holdings" checked={groupBy === 'stock'} onChange={() => setGroupBy('stock')} /> By stock</label>
             </fieldset>}
-            {v9Href && groupBy === 'stock' && snapshot.holdings.length > 0 ? <HoldingsByStock rows={reconciled} /> :
+            {v9Href && groupBy === 'stock' && snapshot.holdings.length > 0 ? <HoldingsByStock rows={reconciled} recordsAvailable={records !== null} quoteStatus={quoteStatus} /> :
             snapshot.holdings.length ? <div className={styles.tableWrap} role="region" aria-label="Imported holdings table" tabIndex={0}>
                 <table>
-                    <caption className={styles.visuallyHidden}>{livePricing && hasAnyPriced ? 'Imported holdings with live market values' : 'Imported holdings at cost'}</caption>
-                    <thead><tr><th>Account</th><th>Stock</th><th className={styles.num}>Quantity</th><th className={styles.num}>Average cost</th><th className={styles.num}>Cost basis</th>{livePricing ? <><th className={styles.num}>Price</th><th className={styles.num}>Market value</th><th className={styles.num}>Weight</th></> : null}{perRowSource ? <th>Source</th> : null}</tr></thead>
+                    <caption className={styles.visuallyHidden}>{showPricing && hasAnyPriced ? 'Imported holdings with priced values' : 'Imported holdings at cost'}</caption>
+                    <thead><tr><th>Account</th><th>Stock</th><th className={styles.num}>Quantity</th><th className={styles.num}>Average cost</th><th className={styles.num}>Cost basis</th>{showPricing ? <><th className={styles.num}>Price</th><th className={styles.num}>Market value</th><th className={styles.num}>Weight</th><th>Quote observation</th></> : null}{perRowSource ? <th>Source</th> : null}</tr></thead>
                     <tbody>{reconciled.map(row => {
                         const summary = summaryByCurrency.get(row.holding.currency);
-                        const weight = livePricing && summary ? portfolioActualWeightPercent(row, summary) : null;
+                        const weight = showPricing && summary ? portfolioActualWeightPercent(row, summary) : null;
                         return <tr key={`${row.holding.accountLabel}:${row.holding.market}:${row.holding.symbol}`}>
                             <td>{row.holding.accountLabel}</td>
                             <th scope="row">{records !== null && row.researchRecord
                                 ? <button type="button" className={styles.stockLink} onClick={() => onOpen(row.holding.symbol, row.holding.market)}>{row.holding.symbol}</button>
                                 : <span>{row.holding.symbol}</span>}
-                                <small>{row.holding.market}{records !== null && !row.researchRecord ? <> · <span>No saved match</span></> : null}</small></th>
+                                <small>{row.holding.market}{!showPricing && records !== null && !row.researchRecord ? <> · <span>No saved match</span></> : null}</small></th>
                             <td className={styles.num}>{row.holding.quantity}</td>
                             <td className={styles.num}>{formatMoney(row.holding.averageCost, row.holding.currency)}</td>
                             <td className={styles.num}>{formatMoney(row.costBasis, row.holding.currency)}</td>
-                            {livePricing ? <>
+                            {showPricing ? <>
                                 <td className={styles.num}>{row.currentPrice !== null ? formatMoney(row.currentPrice, row.holding.currency) : '—'}</td>
                                 <td className={styles.num}>{row.marketValue !== null ? formatMoney(row.marketValue, row.holding.currency) : '—'}</td>
                                 <td className={styles.num}>{weight !== null ? `${weight.toFixed(1)}%` : '—'}</td>
+                                <td><HoldingQuoteEvidence row={row} recordsAvailable={records !== null} quoteStatus={quoteStatus} /></td>
                             </> : null}
                             {perRowSource ? <td>{sourceOf(row.holding)}</td> : null}
                         </tr>;
@@ -184,7 +229,11 @@ export function ResearchHoldingsV8({
     </section>;
 }
 
-function HoldingsByStock({ rows }: { readonly rows: readonly PortfolioReconciledHolding[] }) {
+function HoldingsByStock({ rows, recordsAvailable, quoteStatus }: {
+    readonly rows: readonly PortfolioReconciledHolding[];
+    readonly recordsAvailable: boolean;
+    readonly quoteStatus?: V9QuoteBatchStatus;
+}) {
     const groups = new Map<string, PortfolioReconciledHolding[]>();
     for (const row of rows) {
         const { market, symbol, currency } = row.holding;
@@ -208,11 +257,12 @@ function HoldingsByStock({ rows }: { readonly rows: readonly PortfolioReconciled
                 </summary>
                 <table>
                     <caption className={styles.visuallyHidden}>Accounts holding {listing}</caption>
-                    <thead><tr><th scope="col">Account</th><th scope="col">Quantity</th><th scope="col">Priced value</th></tr></thead>
-                    <tbody>{positions.map(({ holding, marketValue }) => <tr key={holding.accountLabel}>
-                        <th scope="row">{holding.accountLabel}</th>
-                        <td>{holding.quantity}</td>
-                        <td>{marketValue === null ? 'Price unavailable' : formatMoney(marketValue, currency)}</td>
+                    <thead><tr><th scope="col">Account</th><th scope="col">Quantity</th><th scope="col">Priced value</th><th scope="col">Quote observation</th></tr></thead>
+                    <tbody>{positions.map(row => <tr key={row.holding.accountLabel}>
+                        <th scope="row">{row.holding.accountLabel}</th>
+                        <td>{row.holding.quantity}</td>
+                        <td>{row.marketValue === null ? 'Price unavailable' : formatMoney(row.marketValue, currency)}</td>
+                        <td><HoldingQuoteEvidence row={row} recordsAvailable={recordsAvailable} quoteStatus={quoteStatus} /></td>
                     </tr>)}</tbody>
                 </table>
             </details>;

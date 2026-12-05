@@ -60,7 +60,7 @@ const watchlistRecords = [aapl, msft, maybank, missing];
 
 const quoteItems = {
     'US:AAPL': { symbol: 'AAPL', market: 'US', providerSymbol: 'AAPL', fetchedAt: '2026-09-12T10:00:00.000Z', quote: { name: 'Apple Inc.', currency: 'USD', price: 228.5, dailyChangePercent: 1.42, fiftyTwoWeekHigh: 240, observedAt: '2026-09-12T09:55:00Z' } },
-    'US:MSFT': { symbol: 'MSFT', market: 'US', providerSymbol: 'MSFT', fetchedAt: '2026-09-12T10:00:00.000Z', quote: { name: 'Microsoft Corp.', currency: 'USD', price: 430.0, dailyChangePercent: -3.85, fiftyTwoWeekHigh: 435, observedAt: '2026-09-12T09:55:00Z' } },
+    'US:MSFT': { symbol: 'MSFT', market: 'US', providerSymbol: 'MSFT', fetchedAt: '2026-09-12T10:00:00.000Z', quote: { name: 'Microsoft Corp.', currency: 'USD', price: 430.0, dailyChangePercent: -3.85, fiftyTwoWeekHigh: 435, observedAt: '2026-09-11T09:55:00Z' } },
     'MY:1155': { symbol: '1155', market: 'MY', providerSymbol: '1155.KL', fetchedAt: '2026-09-12T10:00:00.000Z', quote: { name: 'Maybank', currency: 'MYR', price: 10.6, dailyChangePercent: 0.95, fiftyTwoWeekHigh: 10.8, observedAt: '2026-09-12T08:55:00Z' } },
 };
 
@@ -81,6 +81,7 @@ const holdingsSnapshot = {
 
 const report = { checks: [], failures: [], errors: [], quoteRequests: [] };
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
+const visitTime = '2026-09-14T10:00:00Z';
 
 async function runCheck(name, fn) {
     try {
@@ -111,13 +112,14 @@ function assertQuotePrivacy(payloads) {
     }
 }
 
-async function setup(width, theme, { owner = true, quoteMode = 'ok' } = {}) {
+async function setup(width, theme, { owner = true, quoteMode = 'ok', snapshot = holdingsSnapshot, firstQuoteGate } = {}) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const page = await context.newPage();
+    await page.clock.setFixedTime(new Date(visitTime));
     page.setDefaultTimeout(12000);
     page.on('pageerror', e => report.errors.push(e.message));
     page.on('console', m => {
-        if (m.type() === 'error' && !(quoteMode === 'fail' && m.text().includes('502'))) {
+        if (m.type() === 'error' && !(quoteMode === 'fail-once' && m.text().includes('502'))) {
             report.errors.push(m.text());
         }
     });
@@ -131,8 +133,9 @@ async function setup(width, theme, { owner = true, quoteMode = 'ok' } = {}) {
                 records: guestList.map(r => ({ symbol: r.symbol, market: r.market, companyName: r.companyName, notes: r.notes })),
             }));
         }
-    }, { snapshot: holdingsSnapshot, guestList: watchlistRecords, isOwner: owner });
+    }, { snapshot, guestList: watchlistRecords, isOwner: owner });
 
+    let quoteRequests = 0;
     await context.route('**/*', async route => {
         const req = route.request();
         const url = new URL(req.url());
@@ -146,7 +149,10 @@ async function setup(width, theme, { owner = true, quoteMode = 'ok' } = {}) {
         if (url.pathname === '/api/research/quotes' && req.method() === 'POST') {
             const payload = req.postDataJSON();
             report.quoteRequests.push(payload);
-            if (quoteMode === 'fail') return route.fulfill({ status: 502, json: { success: false, error: 'Live quotes are temporarily unavailable.' } });
+            if (++quoteRequests === 1) {
+                if (firstQuoteGate) await firstQuoteGate;
+                if (quoteMode === 'fail-once') return route.fulfill({ status: 502, json: { success: false, error: 'Live quotes are temporarily unavailable.' } });
+            }
             const items = payload.map(entry => {
                 const key = `${entry.market}:${entry.symbol}`;
                 const found = quoteItems[key];
@@ -155,11 +161,12 @@ async function setup(width, theme, { owner = true, quoteMode = 'ok' } = {}) {
                     return { success: true, data: { ...found, quote: { ...found.quote, currency: 'EUR' } } };
                 }
                 if (key === 'US:AAPL' && (quoteMode === 'missing-currency' || quoteMode === 'aapl-mismatch')) {
-                    return { success: true, data: { ...found, quote: { ...found.quote, currency: quoteMode === 'missing-currency' ? null : 'EUR' } } };
+                    return { success: true, data: { ...found, quote: { ...found.quote, observedAt: visitTime, currency: quoteMode === 'missing-currency' ? null : 'EUR' } } };
                 }
+                if (quoteMode === 'undated') return { success: true, data: { ...found, quote: { ...found.quote, observedAt: null } } };
                 return { success: true, data: found };
             });
-            return route.fulfill({ json: { success: true, data: { fetchedAt: '2026-09-12T10:00:00.000Z', items } } });
+            return route.fulfill({ json: { success: true, data: { fetchedAt: visitTime, items } } });
         }
         return route.fulfill({ json: { success: true, data: {} } });
     });
@@ -168,11 +175,11 @@ async function setup(width, theme, { owner = true, quoteMode = 'ok' } = {}) {
 }
 
 try {
-    for (const [width, theme] of [[1280, 'dark'], [1280, 'light'], [375, 'dark']]) {
+    for (const [width, theme] of [[1280, 'dark'], [1280, 'light'], [768, 'dark'], [768, 'light'], [375, 'dark'], [375, 'light']]) {
         const { context, page } = await setup(width, theme, { owner: true, quoteMode: 'ok' });
         const beforeCount = report.quoteRequests.length;
 
-        await runCheck(`portfolio holdings single summary, live prices, weights & privacy ${width} ${theme}`, async () => {
+        await runCheck(`portfolio holdings quote observations, weights & privacy ${width} ${theme}`, async () => {
             await page.goto(`${base}/v9?view=portfolio`, { waitUntil: 'domcontentloaded' });
             const section = page.getByLabel('Totals by currency');
             await section.waitFor();
@@ -185,12 +192,33 @@ try {
             assert.match(text, /MYR totals/);
             assert.match(text, /USD totals/);
             assert.match(text, /Unrealized P\/L/);
-            const tableText = await page.getByRole('region', { name: 'Imported holdings table' }).innerText();
+            const latest = page.getByRole('status').filter({ hasText: 'Latest priced holding quote observed' });
+            await latest.waitFor();
+            assert.match(await latest.innerText(), /2 days ago/);
+            assert.equal(await latest.locator('time').getAttribute('datetime'), quoteItems['US:AAPL'].quote.observedAt);
+            const accountTable = page.getByRole('region', { name: 'Imported holdings table' });
+            const tableText = await accountTable.innerText();
             assert.match(tableText, /Weight/);
             assert.match(tableText, /Market value/);
             assert.match(tableText, /68\.0%|67\.95%/); // 10600 / (10600 + 5000) = 67.95% -> 68.0%
+            assert.equal(await accountTable.getByRole('row', { name: /MSFT/ }).locator('time').getAttribute('datetime'), quoteItems['US:MSFT'].quote.observedAt);
+            assert.equal(await accountTable.getByRole('row', { name: /1155/ }).locator('time').getAttribute('datetime'), quoteItems['MY:1155'].quote.observedAt);
+            assert.equal(await tableCell(accountTable, /NVDA/, 'Quote observation'), 'No saved listing match');
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'no horizontal overflow');
             await page.screenshot({ path: `${output}/portfolio-holdings-${width}-${theme}.png` });
+
+            await page.getByRole('radio', { name: 'By stock' }).check();
+            const byStock = page.getByRole('region', { name: 'Holdings by stock' });
+            const apple = byStock.locator('details').filter({ hasText: 'US:AAPL · USD' });
+            const appleSummary = apple.locator('summary');
+            await appleSummary.focus();
+            await appleSummary.press('Enter');
+            assert.equal(await apple.locator('time').getAttribute('datetime'), quoteItems['US:AAPL'].quote.observedAt);
+            const unmatched = byStock.locator('details').filter({ hasText: 'US:NVDA · USD' });
+            await unmatched.locator('summary').click();
+            await unmatched.getByText('No saved listing match', { exact: true }).waitFor();
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'no horizontal overflow in stock grouping');
+            await page.screenshot({ path: `${output}/portfolio-holdings-by-stock-${width}-${theme}.png` });
         });
 
         await runCheck(`portfolio factor exposure value-weighted ${width} ${theme}`, async () => {
@@ -247,6 +275,11 @@ try {
                 assert.match(await tableCell(table, /AAPL/, 'Price'), priced ? /228\.50/ : /^—$/);
                 assert.match(await tableCell(table, /AAPL/, 'Market value'), priced ? /4,570\.00/ : /^—$/);
                 assert.equal(await tableCell(table, /AAPL/, 'Weight'), '—', 'Partial USD coverage suppresses weights');
+                if (!priced) {
+                    assert.equal(await tableCell(table, /AAPL/, 'Quote observation'), quoteMode === 'missing-currency' ? 'Quote currency unavailable' : 'Quote currency mismatch');
+                    const latest = page.getByRole('status').filter({ hasText: 'Latest priced holding quote observed' });
+                    assert.equal(await latest.locator('time').getAttribute('datetime'), quoteItems['MY:1155'].quote.observedAt, 'An ineligible quote cannot set the newest date');
+                }
                 assertQuotePrivacy(report.quoteRequests.slice(requestStart));
             });
 
@@ -284,7 +317,7 @@ try {
         }
     }
 
-    // Guest mode + currency mismatch + quote error checks
+    // Guest mode + currency mismatch
     {
         const { context, page } = await setup(1280, 'light', { owner: false, quoteMode: 'currency-mismatch' });
         await runCheck('guest portfolio currency-mismatch protection & guest watchlist quote sort', async () => {
@@ -303,12 +336,50 @@ try {
     }
 
     {
-        const { context, page } = await setup(1280, 'dark', { owner: true, quoteMode: 'fail' });
-        await runCheck('quote API failure degrades gracefully to cost basis', async () => {
-            await page.goto(`${base}/v9?view=portfolio`, { waitUntil: 'domcontentloaded' });
-            await page.getByText(/Live prices unavailable · showing cost basis/).waitFor();
-            await page.getByLabel('Totals by currency').waitFor();
+        const { context, page } = await setup(375, 'light', {
+            quoteMode: 'undated',
+            snapshot: { ...holdingsSnapshot, holdings: [...holdingsSnapshot.holdings, { ...holdingsSnapshot.holdings[2], symbol: 'ZZZZ' }] },
         });
+        await runCheck('undated priced holdings retain value and missing quotes have a reason', async () => {
+            await page.goto(`${base}/v9?view=portfolio`, { waitUntil: 'domcontentloaded' });
+            await page.getByRole('status').filter({ hasText: 'Quote observation dates unavailable' }).waitFor();
+            const table = page.getByRole('region', { name: 'Imported holdings table' });
+            assert.equal(await tableCell(table, /AAPL/, 'Quote observation'), 'Observation date unavailable');
+            assert.match(await tableCell(table, /AAPL/, 'Market value'), /4,570\.00/);
+            assert.equal(await tableCell(table, /ZZZZ/, 'Quote observation'), 'No price quote available');
+            assert.equal(await tableCell(table, /ZZZZ/, 'Market value'), '—');
+        });
+        await context.close();
+    }
+
+    {
+        let releaseQuotes;
+        const firstQuoteGate = new Promise(resolve => { releaseQuotes = resolve; });
+        const { context, page } = await setup(1280, 'dark', { quoteMode: 'fail-once', firstQuoteGate });
+        const requestStart = report.quoteRequests.length;
+        await runCheck('quote request shows loading and cost-basis fallback and can retry', async () => {
+            await page.goto(`${base}/v9?view=portfolio`, { waitUntil: 'domcontentloaded' });
+            const status = page.getByRole('status');
+            const table = page.getByRole('region', { name: 'Imported holdings table' });
+            try {
+                await status.filter({ hasText: 'Loading quotes…' }).waitFor();
+                assert.equal(await tableCell(table, /AAPL/, 'Quote observation'), 'Loading quote…');
+                assert.equal(await tableCell(table, /NVDA/, 'Quote observation'), 'No saved listing match');
+            } finally {
+                releaseQuotes();
+            }
+            await status.filter({ hasText: 'Quote request failed. Showing cost basis.' }).waitFor();
+            assert.equal(await tableCell(table, /AAPL/, 'Quote observation'), 'Quote request failed');
+            assert.equal(await page.getByLabel('Totals by currency').getByText('Known market value').count(), 0);
+            const retry = page.getByRole('button', { name: 'Retry quotes' });
+            await retry.focus();
+            await retry.press('Enter');
+            await status.filter({ hasText: 'Latest priced holding quote observed' }).waitFor();
+            assert.match(await tableCell(table, /AAPL/, 'Market value'), /4,570\.00/);
+            assert.equal(report.quoteRequests.length - requestStart, 2);
+            assertQuotePrivacy(report.quoteRequests.slice(requestStart));
+        });
+        releaseQuotes();
         await context.close();
     }
 } finally {
