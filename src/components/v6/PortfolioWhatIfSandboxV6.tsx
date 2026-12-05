@@ -16,6 +16,7 @@ import {
     type PortfolioSimulationLegInput,
     type PortfolioSimulationResult,
 } from '@/lib/portfolio/simulation';
+import { buildPortfolioSimulationPreviews } from '@/lib/portfolio/simulation-preview';
 import {
     INVESTMENT_POLICY_CHANGE_EVENT,
     INVESTMENT_POLICY_STORAGE_KEY,
@@ -23,6 +24,7 @@ import {
 } from '@/lib/research/investment-policy-client';
 import { defaultInvestmentPolicy, type InvestmentPolicy } from '@/lib/research/investment-policy';
 import type { ResearchRecord } from '@/lib/types/research';
+import { PortfolioWhatIfPreviewV6 } from './PortfolioWhatIfPreviewV6';
 import { getThemeV6, type ResearchThemeV6 } from './research-v6';
 
 type RestoreState =
@@ -59,8 +61,9 @@ const downloadText = (name: string, text: string, type: string) => {
 
 const bucketKey = (accountLabel: string, currency: string) => `${accountLabel}\u0000${currency}`;
 
-export const PortfolioWhatIfSandboxV6 = ({ records, items, holdingsState, theme }: {
+export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, items, holdingsState, theme }: {
     readonly records: readonly ResearchRecord[];
+    readonly recordsAvailable?: boolean;
     readonly items: readonly ResearchWatchlistItem[];
     readonly holdingsState?: PortfolioHoldingsLoadResult | null;
     readonly theme: ResearchThemeV6;
@@ -118,6 +121,12 @@ export const PortfolioWhatIfSandboxV6 = ({ records, items, holdingsState, theme 
         () => snapshot ? simulatePortfolioScenario(snapshot, legs, researchInputs, policy) : null,
         [legs, policy, researchInputs, snapshot],
     );
+    const previews = useMemo(
+        () => recordsAvailable && result?.status === 'ready'
+            ? buildPortfolioSimulationPreviews(result, researchInputs, policy)
+            : null,
+        [recordsAvailable, result, researchInputs, policy],
+    );
     const beforeByBucket = useMemo(() => new Map(
         (result?.before.buckets ?? []).map((bucket) => [bucketKey(bucket.accountLabel, bucket.currency), bucket]),
     ), [result]);
@@ -152,7 +161,7 @@ export const PortfolioWhatIfSandboxV6 = ({ records, items, holdingsState, theme 
 
     return (
         <section
-            className={'mt-5 rounded-lg border p-4 ' + styles.panelSecondary}
+            className={'mt-5 min-w-0 rounded-lg border p-4 ' + styles.panelSecondary}
             aria-labelledby="portfolio-what-if-title"
             data-testid="portfolio-what-if"
         >
@@ -331,7 +340,7 @@ export const PortfolioWhatIfSandboxV6 = ({ records, items, holdingsState, theme 
                     ) : null}
 
                     {result?.status === 'ready' ? (
-                        <SimulationSummary result={result} beforeByBucket={beforeByBucket} theme={theme} />
+                        <SimulationSummary result={result} beforeByBucket={beforeByBucket} previews={previews} theme={theme} />
                     ) : null}
 
                     <div className={'mt-4 rounded-md border p-3 ' + styles.panelUtility}>
@@ -368,9 +377,10 @@ export const PortfolioWhatIfSandboxV6 = ({ records, items, holdingsState, theme 
     );
 };
 
-const SimulationSummary = ({ result, beforeByBucket, theme }: {
+const SimulationSummary = ({ result, beforeByBucket, previews, theme }: {
     readonly result: PortfolioSimulationResult;
     readonly beforeByBucket: ReadonlyMap<string, PortfolioSimulationResult['before']['buckets'][number]>;
+    readonly previews: ReturnType<typeof buildPortfolioSimulationPreviews> | null;
     readonly theme: ResearchThemeV6;
 }) => {
     const styles = getThemeV6(theme);
@@ -443,6 +453,9 @@ const SimulationSummary = ({ result, beforeByBucket, theme }: {
                     </tbody>
                 </table>
             </div>
+            {previews ? <PortfolioWhatIfPreviewV6 previews={previews} theme={theme} /> : (
+                <p className={'mt-3 text-xs ' + styles.textMuted}>Saved research is unavailable for the policy and factor preview.</p>
+            )}
         </section>
     );
 };

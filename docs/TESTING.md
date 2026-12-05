@@ -133,6 +133,14 @@ unassessed positions, missing quotes, all-excluded priced positions and a
 zero denominator. In Holdings, compare the observation date with the
 retrieval date and check pricing gaps in both account and stock views.
 
+For PR-45, run the same two suites and `npm run qa:portfolio-what-if -- --base-url <local production URL>`.
+Switch both shock directions by keyboard and confirm the affected listings,
+the USD and MYR priced denominators, and the separate unmodeled Mixed group.
+Complete a What-if buy and full sale against a custom saved policy. Verify
+crossed and cleared limits, the before/after factor split and priced shares,
+unchanged MYR exposure, and reload clearing the draft. The research harness
+also checks that incomplete baseline weights cannot imply a policy crossing.
+
 For PR-14, run `node scripts/v9-pr14-earnings-qa.mjs` on the local production server
 using `SIGNAL_QA_URL`. The Holdings fixtures exercise the seven-day UTC window,
 same-symbol listings across markets, multiple accounts, unpriced positions,
