@@ -40,6 +40,35 @@ neonConfig.fetchFunction = async (url, init) => {
 };
 
 const { readSavedMarketPulses } = load('src/lib/v9-market-pulse.ts');
+const { compareMarketDivergence } = load('src/lib/market-divergence.ts');
+
+const recorded = {
+    market: 'US', mode: 'standard', enableSocial: false,
+    summaries: [
+        ['2026-11-24', 30],
+        ['2026-11-21', 70],
+        ['2026-11-26', 55],
+        ['2026-11-22', 70],
+        ['2026-11-27', 55, 'reconstructed'],
+        ['2026-11-23', 30],
+        ['2026-11-28', 55, 'observed', false],
+    ].map(([date, score, origin = 'observed', hasFullEvidence = true]) => ({ date, score, origin, hasFullEvidence })),
+};
+const cnn = [
+    ['2026-11-21', 50], ['2026-11-22', 50.1], ['2026-11-23', 49.9], ['2026-11-24', 50],
+    ['2026-11-25', 10], ['2026-11-27', 10], ['2026-11-28', 10], ['2026-11-26T00:00:00-08:00', 10],
+].map(([date, score]) => ({ date, score }));
+assert.deepEqual(compareMarketDivergence(recorded, cnn), [
+    { date: '2026-11-24', signal: 30, cnn: 50, gap: -20, notable: true },
+    { date: '2026-11-23', signal: 30, cnn: 49.9, gap: -19.9, notable: false },
+    { date: '2026-11-22', signal: 70, cnn: 50.1, gap: 19.9, notable: false },
+    { date: '2026-11-21', signal: 70, cnn: 50, gap: 20, notable: true },
+]);
+assert.deepEqual(compareMarketDivergence(recorded, [{ date: '2026-11-29', score: 50 }]), []);
+for (const mismatch of [{ market: 'MY' }, { mode: 'contrarian' }, { enableSocial: true }]) {
+    assert.deepEqual(compareMarketDivergence({ ...recorded, ...mismatch }, cnn), []);
+}
+console.log('Market divergence regression passed for recorded US Momentum, sparse UTC dates, no overlap and both signed thresholds.');
 delete process.env.DATABASE_URL;
 assert.equal(await readSavedMarketPulses(), null);
 assert.equal(requests.length, 0);

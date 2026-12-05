@@ -1628,6 +1628,29 @@ a.ghostBtn { color: var(--link); }
     font-size: 13px;
 }
 
+.v9Divergence {
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+}
+.v9Divergence summary { cursor: pointer; font-weight: 650; }
+.v9Divergence > p { margin-top: 8px; }
+.v9DivergenceTable { margin-top: 8px; max-height: 260px; overflow: auto; }
+.v9DivergenceTable table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.v9DivergenceTable :is(th, td) { padding: 5px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+.v9DivergenceTable th:first-child { text-align: left; white-space: nowrap; }
+.v9DivergenceTable thead th { position: sticky; top: 0; background: var(--surface); }
+.v9DivergenceTable td small { display: block; color: var(--muted); }
+.v9DivergenceTable .v9DivergenceGap td { text-align: center; color: var(--muted); }
+
+.v9BriefCopy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 8px;
+}
+.v9BriefCopy [role=status] { color: var(--muted); font-size: 13px; }
+
 /* 1Y Fear & Greed History Dialog */
 .v9FngModal {
     width: min(860px, calc(100vw - 32px));
