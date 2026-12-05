@@ -956,6 +956,89 @@ async function checkResearchContinuity() {
 }
 
 try {
+    if (process.argv.includes('--picker-audit-only')) {
+        for (const width of [1280, 768, 375]) {
+            for (const theme of ['light', 'dark']) {
+                await runCheck(`Picker rule audit ${width}px ${theme}`, async () => {
+                    const fixture = structuredClone(discoveryFixture);
+                    Object.assign(fixture.data.contenders[0], {
+                        qualityScore: null,
+                        valuation: { guardrail: 'unavailable', priceEarnings: null, priceSales: null, freeCashFlowYieldPercent: null },
+                    });
+                    const { page, context, requests } = await setupContext({
+                        width, theme, discoveryHandler: route => route.fulfill({ json: fixture }),
+                    });
+                    try {
+                        await page.goto(`${base}/v9?view=discover&discover=picker`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+                        const shortlist = page.getByRole('region', { name: 'Picker shortlist' });
+                        const readButtons = shortlist.getByRole('button', { name: /^Read / });
+                        const selectedSymbols = () => readButtons.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label').split(/[ ,]/)[1]));
+                        await readButtons.last().waitFor({ timeout: 45000 });
+                        assert.deepEqual(await selectedSymbols(), ['AAPL', 'LLY', 'NVDA', 'CAT', 'COST']);
+
+                        await page.getByLabel('Risk profile').selectOption('conservative');
+                        await page.getByLabel('Skip saved securities').check();
+                        assert.deepEqual(await selectedSymbols(), ['LLY', 'COST']);
+                        const selected = shortlist.getByText('Rule audit for COST', { exact: true });
+                        await selected.focus();
+                        await page.keyboard.press('Enter');
+                        const selectedDetails = selected.locator('..');
+                        await selectedDetails.getByText('Missing input', { exact: true }).waitFor();
+                        assert.deepEqual(await selectedDetails.locator('dd').allTextContents(), ['Passed', 'Passed', 'Missing input', 'Passed', 'Passed', 'Passed', 'Passed']);
+                        await selectedDetails.getByText('Evidence unavailable for business quality and valuation.').waitFor();
+                        await assertNoOverflow(page, 'selected Picker rule audit');
+                        await selectedDetails.evaluate(element => element.scrollIntoView({ block: 'center' }));
+                        await selectedDetails.screenshot({ path: `${output}/picker-audit-selected-${width}-${theme}.png` });
+
+                        await shortlist.getByText('Why other stocks were left out', { exact: true }).click();
+                        const excluded = shortlist.getByText('Rule audit for NVDA', { exact: true });
+                        await excluded.click();
+                        const excludedDetails = excluded.locator('..');
+                        assert.deepEqual(await excludedDetails.locator('dd').allTextContents(), ['Passed', 'Passed', 'Failed', 'Not evaluated', 'Not evaluated', 'Not evaluated', 'Not evaluated']);
+                        await assertNoOverflow(page, 'excluded Picker rule audit');
+                        await excludedDetails.evaluate(element => element.scrollIntoView({ block: 'center' }));
+                        await excludedDetails.screenshot({ path: `${output}/picker-audit-excluded-${width}-${theme}.png` });
+
+                        await page.getByLabel('Minimum score').selectOption('80');
+                        assert.deepEqual(await selectedSymbols(), ['LLY']);
+                        const cutoff = shortlist.getByText('Rule audit for COST', { exact: true });
+                        await cutoff.click();
+                        assert.deepEqual(await cutoff.locator('..').locator('dd').allTextContents(), ['Passed', 'Passed', 'Missing input', 'Failed', 'Not evaluated', 'Not evaluated', 'Not evaluated']);
+                        assert.equal(requests.filter(request => request.path === '/api/research/discovery' && request.method === 'GET').length, 1);
+                        assert.deepEqual(requests.filter(request => request.method !== 'GET'), []);
+                    } finally { await context.close(); }
+                });
+            }
+        }
+        await runCheck('Picker rule audit distinguishes an unavailable watchlist from an empty watchlist', async () => {
+            const { page, context } = await setupContext({ width: 1280, theme: 'light', owner: true });
+            const watchlist = Promise.withResolvers();
+            try {
+                await page.route('**/api/research/watchlist', async route => {
+                    await watchlist.promise;
+                    await route.fulfill({ json: { success: true, data: [], archivedSymbols: [] } });
+                });
+                await page.goto(`${base}/v9?view=discover&discover=picker`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+                const shortlist = page.getByRole('region', { name: 'Picker shortlist' });
+                const audit = shortlist.getByText('Rule audit for AAPL', { exact: true });
+                await audit.waitFor({ timeout: 45000 });
+                await page.getByLabel('Skip saved securities').check();
+                await audit.click();
+                const savedStatus = audit.locator('..').getByText('Skip saved securities', { exact: true }).locator('..').locator('dd');
+                await savedStatus.filter({ hasText: /^Missing input$/ }).waitFor();
+                watchlist.resolve();
+                await savedStatus.filter({ hasText: /^Passed$/ }).waitFor();
+            } finally {
+                watchlist.resolve();
+                await context.close();
+            }
+        });
+        await writeFile(`${output}/picker-audit-summary.json`, JSON.stringify(report, null, 2));
+        assert.deepEqual(report.errors, []);
+        assert.deepEqual(report.failures, []);
+        await browser.close();
+        process.exit(0);
+    }
     if (process.argv.includes('--refresh-only')) {
         for (const tab of ['trending', 'early']) {
             await runCheck(`Comparison keeps its scan until reopened (${tab})`, async () => {

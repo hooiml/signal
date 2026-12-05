@@ -15,6 +15,8 @@ import {
     resolvePickerRuns,
     type PickerConfig,
     type PickerRun,
+    type PickerRuleCheck,
+    type PickerSelectionDecision,
 } from '@/lib/research/picker';
 import { loadPickerRuns, savePickerRuns } from '@/lib/research/picker-client';
 import {
@@ -33,6 +35,13 @@ import styles from './research-discover-v8.module.css';
 const defaultConfig: PickerConfig = { horizon: '1M', riskProfile: 'balanced', minimumScore: 60, pickCount: 5, maximumPerSector: 2, excludeSavedSymbols: false };
 const outcome = (value: number | null) => value === null ? 'Unavailable' : signedPercent(value);
 const maxBatchQuotes = 50;
+const ruleStatusLabels: Record<PickerRuleCheck['status'], string> = {
+    passed: 'Passed',
+    failed: 'Failed',
+    'missing-input': 'Missing input',
+    'not-evaluated': 'Not evaluated',
+};
+const inputGapLabels = { 'quality-unavailable': 'business quality', 'valuation-unavailable': 'valuation' } as const;
 
 async function fetchUsQuoteBatch(symbols: readonly string[], signal?: AbortSignal): Promise<Map<string, number>> {
     const clean = [...new Set(symbols.map(symbol => symbol.trim().toUpperCase()).filter(Boolean))].sort();
@@ -60,6 +69,19 @@ function Select<T extends string | number>({ label, value, options, onChange }: 
     return <label>{label}<select value={String(value)} onChange={event => { const next = options.find(([option]) => String(option) === event.target.value); if (next) onChange(next[0]); }}>{options.map(([option, text]) => <option key={String(option)} value={String(option)}>{text}</option>)}</select></label>;
 }
 
+function PickerRuleAudit({ decision }: { decision: PickerSelectionDecision }) {
+    return <details className={styles.pickerAudit}>
+        <summary>Rule audit for {decision.symbol}</summary>
+        <dl>{decision.rules.map(rule => <div key={rule.code}>
+            <dt>{rule.label}</dt>
+            <dd data-rule-status={rule.status}>{ruleStatusLabels[rule.status]}</dd>
+        </div>)}</dl>
+        {decision.evidenceLimitations.length > 0 && <p className={styles.meta}>
+            Evidence unavailable for {decision.evidenceLimitations.map(code => inputGapLabels[code]).join(' and ')}.
+        </p>}
+    </details>;
+}
+
 // V8 Stock Picker: the existing picker rules applied to the shared Trend Discovery scan, with browser-local paper baskets measured against VOO.
 export function ResearchPickerV8({
     scan,
@@ -68,7 +90,7 @@ export function ResearchPickerV8({
     onSaveToWatchlist,
 }: {
     scan: DiscoveryScan;
-    savedSymbols: readonly string[];
+    savedSymbols?: readonly string[];
     onSelect: (symbol: string) => void;
     onSaveToWatchlist?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }>;
 }) {
@@ -88,7 +110,7 @@ export function ResearchPickerV8({
     const update = <K extends keyof PickerConfig>(key: K) => (value: PickerConfig[K]) => setConfig(current => ({ ...current, [key]: value }));
 
     const savedSet = useMemo(
-        () => new Set(savedSymbols.map(symbol => symbol.trim().toUpperCase())),
+        () => new Set(savedSymbols?.map(symbol => symbol.trim().toUpperCase())),
         [savedSymbols],
     );
 
@@ -109,6 +131,7 @@ export function ResearchPickerV8({
 
     const trace = useMemo(() => scan.data ? explainPickerSelection(scan.data, config, { savedSymbols }) : null, [scan.data, config, savedSymbols]);
     const rejections = trace ? buildPickerRejectionSummary(trace) : [];
+    const decisionsBySymbol = new Map(trace?.decisions.map(decision => [decision.symbol, decision]));
     const cohort = pickerCohortEvidence(scan.data?.performance ?? [], config.horizon);
     const basketSymbols = useMemo(() => [...new Set(runs.flatMap(run => [...run.picks.map(pick => pick.symbol), run.benchmark.symbol]))].sort().join('|'), [runs]);
 
@@ -273,6 +296,7 @@ export function ResearchPickerV8({
                         return <li key={pick.symbol}>{rowButton}</li>;
                     }
 
+                    const decision = decisionsBySymbol.get(pick.symbol);
                     return (
                         <li key={pick.symbol} className={styles.pickerRowWrap}>
                             {rowButton}
@@ -295,10 +319,16 @@ export function ResearchPickerV8({
                                     </button>
                                 )}
                             </div>
+                            {decision && <PickerRuleAudit decision={decision} />}
                         </li>
                     );
                 })}</ol>}
-            {rejections.length > 0 && <details className={styles.small}><summary>Why other stocks were left out</summary><ul>{rejections.map(item => <li key={item.code}><b>{item.label}</b> · {item.count}{item.exampleSymbols.length ? ` (${item.exampleSymbols.join(', ')})` : ''}</li>)}</ul></details>}
+            {rejections.length > 0 && <details className={styles.small}>
+                <summary>Why other stocks were left out</summary>
+                <ul>{rejections.map(item => <li key={item.code}><b>{item.label}</b> · {item.count}{item.exampleSymbols.length ? ` (${item.exampleSymbols.join(', ')})` : ''}</li>)}</ul>
+                {isV9 && trace.decisions.filter(decision => decision.outcome === 'excluded').map(decision =>
+                    <PickerRuleAudit key={decision.symbol} decision={decision} />)}
+            </details>}
             {!scan.enrichmentPending && <p className={styles.meta}>Past Top-10 cohort over {config.horizon}: {cohort.averageReturnPercent === null ? 'still collecting' : `${signedPercent(cohort.averageReturnPercent)} average, ${cohort.positiveRatePercent ?? '—'}% positive across ${cohort.trackedCount} names`}. Observational history, excludes fees, not a forecast.</p>}
         </section>}
         <section aria-label="Paper baskets" className={styles.baskets}>

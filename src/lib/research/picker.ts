@@ -132,6 +132,13 @@ export type PickerSelectionDecision = {
     readonly outcome: 'selected' | 'excluded';
     readonly exclusionReason: PickerSelectionExclusionCode | null;
     readonly evidenceLimitations: readonly PickerEvidenceLimitationCode[];
+    readonly rules: readonly PickerRuleCheck[];
+};
+
+export type PickerRuleCheck = {
+    readonly code: PickerSelectionExclusionCode;
+    readonly label: string;
+    readonly status: 'passed' | 'failed' | 'missing-input' | 'not-evaluated';
 };
 
 export type PickerSelectionTrace = {
@@ -282,6 +289,49 @@ const pickerEligibilityExclusion = (
 const emptyExclusionCounts = (): Record<PickerSelectionExclusionCode, number> =>
     Object.fromEntries(pickerSelectionExclusionCodes.map((code) => [code, 0])) as Record<PickerSelectionExclusionCode, number>;
 
+type PickerRule = Omit<PickerRuleCheck, 'status'> & {
+    readonly missingInput?: (candidate: QualityDiscoveryResult) => boolean;
+};
+
+const missingValuation = (candidate: QualityDiscoveryResult) => candidate.valuation.guardrail === 'unavailable';
+
+const activePickerRules = (policy: DiscoveryUniversePolicy, config: PickerConfig, options: PickerSelectionOptions) => {
+    // Follow selection order, including the Discovery gates applied before Picker ranking.
+    const rules: PickerRule[] = [];
+    if (policy.sectors.length > 0) rules.push({ code: 'discovery-policy-sector', label: 'Allowed sectors' });
+    rules.push(
+        { code: 'discovery-policy-liquidity', label: `Dollar volume of at least $${policy.minimumDollarVolume / 1_000_000}M` },
+        { code: 'discovery-policy-risk', label: `Discovery risk limit (${policy.maximumRisk})` },
+    );
+    if (policy.excludeExtremeValuation) rules.push({ code: 'discovery-policy-valuation', label: 'Exclude extreme valuations', missingInput: missingValuation });
+    if (config.riskProfile === 'conservative') rules.push({ code: 'conservative-profile', label: 'Conservative profile (low risk and no extreme valuation)', missingInput: missingValuation });
+    rules.push({ code: 'minimum-score', label: `Discovery score of at least ${config.minimumScore}` });
+    if (config.excludeSavedSymbols) rules.push({ code: 'saved-symbol', label: 'Skip saved securities', missingInput: () => options.savedSymbols === undefined });
+    rules.push(
+        { code: 'sector-cap', label: `Per-sector limit (${config.maximumPerSector})` },
+        { code: 'shortlist-cutoff', label: `Shortlist size (${config.pickCount})` },
+    );
+    return rules;
+};
+
+const pickerRuleChecks = (
+    rules: readonly PickerRule[],
+    candidate: QualityDiscoveryResult,
+    exclusionReason: PickerSelectionExclusionCode | null,
+): readonly PickerRuleCheck[] => {
+    // The high-risk exclusion is reported as a distinct reason for the Discovery risk gate.
+    const failedRule = exclusionReason === 'high-risk' ? 'discovery-policy-risk' : exclusionReason;
+    let stopped = false;
+    return rules.map(({ code, label, missingInput }) => {
+        if (stopped) return { code, label, status: 'not-evaluated' };
+        if (code === failedRule) {
+            stopped = true;
+            return { code, label, status: 'failed' };
+        }
+        return { code, label, status: missingInput?.(candidate) ? 'missing-input' : 'passed' };
+    });
+};
+
 export const explainPickerSelection = (
     data: {
         readonly candidates: readonly QualityDiscoveryResult[];
@@ -295,10 +345,9 @@ export const explainPickerSelection = (
         if (!bySymbol.has(candidate.symbol)) bySymbol.set(candidate.symbol, candidate);
     }
 
-    const policyResult = applyDiscoveryUniversePolicy(
-        [...bySymbol.values()],
-        options.policy ?? defaultDiscoveryUniversePolicy,
-    );
+    const policy = options.policy ?? defaultDiscoveryUniversePolicy;
+    const policyResult = applyDiscoveryUniversePolicy([...bySymbol.values()], policy);
+    const rules = activePickerRules(policy, config, options);
     const ranked = [...policyResult.rows].sort((left, right) => right.policyScore - left.policyScore
         || left.candidate.riskScore - right.candidate.riskScore
         || left.candidate.symbol.localeCompare(right.candidate.symbol));
@@ -314,6 +363,7 @@ export const explainPickerSelection = (
             outcome: 'excluded',
             exclusionReason,
             evidenceLimitations: evidenceLimitationsFor(candidate),
+            rules: pickerRuleChecks(rules, candidate, exclusionReason),
         });
         exclusionCounts[exclusionReason] += 1;
     };
@@ -351,6 +401,7 @@ export const explainPickerSelection = (
             outcome: 'selected',
             exclusionReason: null,
             evidenceLimitations: evidenceLimitationsFor(row.candidate),
+            rules: pickerRuleChecks(rules, row.candidate, null),
         });
     }
     for (const row of diversificationEligible.slice(config.pickCount)) {
