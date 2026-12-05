@@ -894,6 +894,27 @@ async function runWorkspace() {
         assert.equal(new URL(page.url()).searchParams.get('ticker'), 'AAPL');
         assert.equal(new URL(page.url()).searchParams.get('tab'), 'filings');
     });
+    await scenario('collapsed sidebar retains focus and state across workspace navigation', async () => {
+        const start = `${base}/v9?view=market&market=MY&mode=contrarian&enableSocial=false`;
+        await page.goto(start, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+        const expand = page.getByRole('button', { name: 'Expand sidebar' });
+        const primary = page.getByRole('navigation', { name: 'Primary navigation' });
+        const portfolio = primary.getByRole('button').filter({ hasText: 'Portfolio' });
+        await portfolio.press('Enter');
+        await page.getByRole('heading', { name: 'Holdings', exact: true }).waitFor();
+        assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams),
+            { view: 'portfolio', market: 'MY', mode: 'contrarian', enableSocial: 'false' });
+        assert.equal(await expand.getAttribute('aria-expanded'), 'false');
+        assert.equal(await portfolio.getAttribute('aria-current'), 'page');
+        assert.ok(await portfolio.evaluate(button => button === document.activeElement));
+        await page.goBack();
+        await page.waitForURL(start);
+        await primary.locator('button[aria-current="page"]').filter({ hasText: 'Market Pulse' }).waitFor();
+        assert.equal(await expand.getAttribute('aria-expanded'), 'false');
+        await page.reload();
+        assert.equal(await page.getByRole('button', { name: 'Collapse sidebar' }).getAttribute('aria-expanded'), 'true');
+    });
     await scenario('Market tabs support browser Back and Forward', async () => {
         await page.goto(`${base}/v9?market=US&view=market&tab=evidence`, { waitUntil: 'domcontentloaded' });
         const evidence = page.getByRole('tab', { name: 'Evidence', exact: true });

@@ -115,10 +115,12 @@ export async function auditV9Accessibility({ page, base, zoom, runCheck, report,
         assert.notEqual(await palette.getByRole('status').innerText(), selected);
         await input.press('End');
         await esc();
+        // The native dialog restores focus before its close event updates the trigger.
+        await page.getByRole('button', { name: 'Quick jump (Ctrl+K)', expanded: false }).waitFor();
         await focusProof(attention);
         await attention.press('Enter');
         const attentionDialog = page.getByRole('dialog', { name: 'Reviews and alerts' });
-        await focusProof(attentionDialog.getByRole('button', { name: 'Close reviews and alerts' }));
+        await focusProof(attentionDialog.getByRole('button', { name: 'Close reviews and alerts' }).and(page.locator(':focus')));
         await tab();
         assert.ok(await attentionDialog.evaluate(element => element.contains(document.activeElement)));
         await esc();
@@ -155,7 +157,7 @@ export async function auditV9Accessibility({ page, base, zoom, runCheck, report,
     await runCheck('MY Fear & Greed is US context and has keyboard chart data at 200%', async () => {
         await go('/v9?view=market&market=MY&enableSocial=false');
         const fear = page.getByRole('region', { name: 'CNN Fear & Greed' });
-        assert.match(await fear.innerText(), /US sentiment context/);
+        await fear.getByText('US context', { exact: true }).waitFor();
         const seeChart = fear.getByRole('button', { name: 'See 1Y chart' });
         await seeChart.press('Enter');
         const dialog = page.getByRole('dialog', { name: /CNN Fear & Greed/ });

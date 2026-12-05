@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
@@ -12,7 +12,6 @@ import { writeRecentTicker } from '@/lib/research/command-search';
 import { createTodayMarketContinuation } from '@/lib/research/since-last-visit';
 import { writeTodayContinuation } from '@/lib/research/since-last-visit-client';
 import { useReviewDay } from '@/lib/research/use-review-day';
-import { watchlistReview } from '@/lib/research/watchlist-review';
 import { researchListingKey } from '@/lib/research/listing-identity';
 import { DEFAULT_SIGNAL_CONFIG, readSignalConfig, type SignalConfig } from '@/lib/signal-config';
 import { marketRouteConfig } from '@/lib/legacy-routes';
@@ -21,8 +20,6 @@ import { resolveV9View } from '@/lib/v9-view';
 import { parseWatchlist } from '@/components/v8/research-v8-connected-data';
 import { readData, readPolicies } from '@/components/v8/read-data';
 import { V8Settings } from '@/components/v8/V8Settings';
-import { V8CommandPalette } from '@/components/v8/V8CommandPalette';
-import { setV8ThemeChoice } from '@/components/v8/V8ThemeControl';
 import { V9Navigation, workspaceHref, type V9View, type V9Href } from './v9-navigation';
 import { scanControls, scanReturn } from './discover-scan-navigation';
 import { useV9MarketSignal } from './useV9MarketSignal';
@@ -35,8 +32,7 @@ import { useV9MarketToday } from './useV9MarketToday';
 import { useV9GuestDrafts } from './useV9GuestDrafts';
 import { useV9QuoteBatch } from './useV9QuoteBatch';
 import { useV9AlertsScan } from './useV9AlertsScan';
-import { V9AttentionPopover } from './V9AttentionPopover';
-import base from '@/components/v8/market-v8.module.css';
+import { V9WorkspaceFrame } from './V9WorkspaceFrame';
 import styles from './v9-workspace.module.css';
 
 const LearnWorkspace = dynamic(() => import('@/components/learn/LearnWorkspaceV9').then(module => module.LearnWorkspaceV9));
@@ -50,13 +46,6 @@ function subscribeConnection(notify: () => void) {
     };
 }
 
-const navIcons: Record<Exclude<V9View, 'learn' | 'home'>, ReactNode> = {
-    market: <path d="M3 12h4l3-7 4 14 3-7h4" />,
-    portfolio: <><rect x="3" y="6" width="18" height="14" rx="2" /><path d="M8 6V4h8v2" /></>,
-    discover: <><circle cx="12" cy="12" r="9" /><path d="m14.8 9.2-1.8 5.6-5.6 1.8 1.8-5.6 5.6-1.8Z" /></>,
-    research: <><path d="M4 19V5" /><path d="M4 19h16" /><path d="m8 15 3-4 3 2 5-6" /></>,
-};
-
 export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] | null }) {
     const searchParams = useSearchParams();
     const returnsToToday = searchParams.get('returnTo') === 'today';
@@ -66,7 +55,6 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
     const showingWatchlist = view === 'research' && searchParams.get('tab') === 'watchlist';
     const [defaults, setDefaults] = useState<SignalConfig | null>(null);
     const { market, mode, enableSocial: social } = { ...(defaults ?? DEFAULT_SIGNAL_CONFIG), ...marketRouteConfig(searchParams) };
-    const [collapsed, setCollapsed] = useState(false);
     const [revision, setRevision] = useState(0);
     const [lastStock, setLastStock] = useState<{symbol: string; market: ResearchMarket} | null>(null);
     const tickerMarket = market;
@@ -297,293 +285,133 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
         setStagedInsightEvidence(current => current && byListing.has(researchListingKey(current.market, current.symbol)) ? null : current);
         setGuestTick(tick => tick + 1);
     }
-    const navItems: readonly { id: keyof typeof navIcons; label: string; shortLabel: string; badge?: string }[] = [
-        { id: 'market', label: 'Market Pulse', shortLabel: 'Market', badge: (activeSlot.signal?.composite_score ?? savedPulse?.score)?.toFixed(0) },
-        { id: 'portfolio', label: 'Portfolio', shortLabel: 'Portfolio', badge: portfolioCount ? String(portfolioCount) : undefined },
-        { id: 'discover', label: 'Discover', shortLabel: 'Discover' },
-        { id: 'research', label: 'Stock Research', shortLabel: 'Research', badge: showingWatchlist ? undefined : ticker },
-    ];
-
-    const dueReviewByKey = useMemo(() => {
-        const map = new Map<string, ReturnType<typeof watchlistReview>>();
-        if (workspace !== 'owner' || !records?.length) return map;
-        for (const record of records) {
-            map.set(`${record.market}:${record.symbol}`, watchlistReview(record, utcDay));
-        }
-        return map;
-    }, [records, utcDay, workspace]);
-
-    const sideWatch = (records && records.length > 0
-        ? records.slice(0, 6).map(r => ({ symbol: r.symbol, market: r.market, name: r.companyName || r.symbol }))
-        : [
-            { symbol: 'AAPL', market: 'US' as const, name: 'Apple Inc.' },
-            { symbol: 'MSFT', market: 'US' as const, name: 'Microsoft Corp.' },
-            { symbol: '1155', market: 'MY' as const, name: 'Maybank' },
-            { symbol: '5347', market: 'MY' as const, name: 'Tenaga Nasional' },
-        ]);
-
-    const breadcrumbLabel =
-        view === 'market' ? `Market Pulse · ${market}`
-        : view === 'portfolio' ? 'Portfolio'
-        : view === 'discover' ? 'Discover'
-        : view === 'learn' ? 'Learn'
-        : showingWatchlist ? 'Watchlist' : `Stock Research · ${ticker}`;
 
     return (
         <V9Navigation.Provider value={href}>
-        <div className={`${base.tokens} ${styles.shell}`} data-collapsed={collapsed} data-testid="v9-workspace">
-            <aside className={styles.sidebar} aria-label="Workspace sidebar">
-                <div className={styles.brandRow}>
-                    <button
-                        type="button"
-                        className={styles.collapseBtn}
-                        onClick={() => setCollapsed(v => !v)}
-                        aria-expanded={!collapsed}
-                        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                        title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                    >
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <rect x="3" y="4" width="18" height="16" rx="2.5" />
-                            <path d="M9 4v16" />
-                        </svg>
-                    </button>
-                    <button type="button" className={styles.brandBtn} onClick={() => switchView('market')}>
-                        <span className={styles.brandMark} aria-hidden="true">
-                            <svg viewBox="0 0 28 24"><path d="M2 12c3.5-8 7.5-8 12 0s8.5 8 12 0" /></svg>
-                        </span>
-                        <span className={styles.brandTitle}>
-                            <strong>Signal</strong>
-                        </span>
-                    </button>
-                </div>
-
-                <nav className={styles.navList} aria-label="Primary navigation">
-                    {navItems.map(item => (
-                        <button
-                            key={item.id}
-                            type="button"
-                            className={styles.navBtn}
-                            aria-current={view === item.id ? 'page' : undefined}
-                            onClick={() => switchView(item.id)}
-                        >
-                            <svg viewBox="0 0 24 24" aria-hidden="true">{navIcons[item.id]}</svg>
-                            <span className={styles.navText}>{item.label}</span>
-                            {item.badge && <span className={styles.navBadge}>{item.badge}</span>}
-                        </button>
-                    ))}
-                </nav>
-
-                <div className={styles.sideSection}>
-                    <div className={styles.sideSectionHead}>
-                        <span>{records?.length ? `Watchlist (${records.length})` : 'Quick Stocks'}</span>
-                        <Link className={styles.textLink} href={href('research', { tab: 'watchlist' })}>View all</Link>
+            <V9WorkspaceFrame
+                view={view}
+                market={market}
+                ticker={ticker}
+                showingWatchlist={showingWatchlist}
+                marketScore={activeSlot.signal?.composite_score ?? savedPulse?.score}
+                portfolioCount={portfolioCount}
+                records={records}
+                workspace={workspace}
+                utcDay={utcDay}
+                alertsScan={alertsScan}
+                isDark={isDark}
+                switchView={switchView}
+                openStock={openStock}
+                settings={
+                    <V8Settings hasUnsavedGuestNotes={guestDrafts.hasUnsaved} ownerBackup={workspace === 'owner' && loadedRecords && !refreshingWatchlist
+                        ? { records: loadedRecords, theme: isDark ? 'dark' : 'light', onRestored: applyRestoredRecords } : undefined} />
+                }
+            >
+                {workspaceError && !showingWatchlist && <div className={styles.card} role="alert">
+                    {workspaceError}{' '}
+                    <button type="button" className={styles.textLink} onClick={() => { setWorkspaceError(''); setGuestTick(value => value + 1); }}>Retry workspace</button>
+                </div>}
+                {returnsToToday && (
+                    <div className={styles.todayBanner}>
+                        <span>Opened from your Today briefing.</span>
+                        <Link className={styles.ghostBtn} href="/research?workspace=today">Back to Today</Link>
                     </div>
-                    {sideWatch.map(item => {
-                        const sideReview = dueReviewByKey.get(`${item.market}:${item.symbol}`);
-                        const dueStatus = sideReview?.dueThisWeek ? sideReview.status : null;
-                        const dueLabel = dueStatus === 'overdue' ? 'Overdue review' : dueStatus === 'today' ? 'Review due today' : dueStatus === 'upcoming' ? 'Review due this week' : '';
-                        return (
-                            <button
-                                key={`${item.market}:${item.symbol}`}
-                                type="button"
-                                className={styles.sideWatchRow}
-                                onClick={() => openStock(item.symbol, item.market)}
-                            >
-                                <span className={styles.sideWatchLeft}>
-                                    <span className={styles.tickerAvatar} data-market={item.market} aria-hidden="true">{item.symbol.slice(0, 2)}</span>
-                                    <span className={styles.sideWatchMeta}>
-                                        <b>{item.symbol}</b>
-                                        <small>{item.name}</small>
-                                    </span>
-                                </span>
-                                <span className={styles.sideWatchRight}>
-                                    {dueStatus && (
-                                        <span
-                                            className={styles.sideDueDot}
-                                            data-status={dueStatus}
-                                            data-testid="side-watch-due-dot"
-                                            title={dueLabel}
-                                            aria-label={dueLabel}
-                                        />
-                                    )}
-                                    <span className={styles.mktTag}>{item.market}</span>
-                                </span>
-                            </button>
-                        );
-                    })}
-                </div>
+                )}
 
-                <div className={styles.sideFooter}>
-                    <Link className={styles.sideFootLink} aria-current={view === 'learn' ? 'page' : undefined} href={href('learn')}>Learn & Glossary</Link>
-                </div>
-            </aside>
+                {view === 'learn' && <LearnWorkspace href={href} />}
 
-            <div className={styles.mainCol}>
-                <header className={styles.topbar}>
-                    <div className={styles.topLead}>
-                        <button type="button" className={styles.mobileBrand} onClick={() => switchView('market')}>
-                            <span className={styles.brandMark} aria-hidden="true" style={{ width: 28, height: 28 }}>
-                                <svg viewBox="0 0 28 24" style={{ width: 15, height: 15 }}><path d="M2 12c3.5-8 7.5-8 12 0s8.5 8 12 0" /></svg>
-                            </span>
-                            <span>Signal</span>
-                        </button>
-                        <span className={styles.breadcrumb} aria-label="Current location">
-                            <span>Signal /</span> {breadcrumbLabel}
-                        </span>
-                    </div>
+                {view === 'market' && savedPulses === null && !activeSlot.signal && (
+                    <p role="status">The saved market reading is unavailable.</p>
+                )}
+                {view === 'market' && (
+                    <V9MarketView
+                        savedPulse={savedPulse}
+                        market={market}
+                        today={today}
+                        mode={mode}
+                        social={social}
+                        activeSlot={activeSlot}
+                        online={online}
+                        savedPulses={savedPulses}
+                        isDark={isDark}
+                        exposureWorkspace={{ status: workspaceError ? 'error' : records ? 'ready' : 'loading', records: records ?? [], workspace: workspace === 'owner' ? 'owner' : 'guest' }}
+                        onMarketChange={next => updateMarketPreference('market', next)}
+                        onModeChange={next => updateMarketPreference('mode', next)}
+                        onSocialChange={next => updateMarketPreference('enableSocial', String(next))}
+                        onReload={() => setRevision(v => v + 1)}
+                    />
+                )}
 
-                    <div className={styles.topSearch}>
-                        <V8CommandPalette market={market} records={records} guest={workspace === 'guest'} />
-                    </div>
-
-                    <div className={styles.topActions}>
-                        <V9AttentionPopover
-                            records={records}
-                            workspace={workspace}
-                            utcDay={utcDay}
-                            alertsScan={alertsScan}
-                        />
-                        <button
-                            type="button"
-                            className={styles.themeToggle}
-                            onClick={() => setV8ThemeChoice(isDark ? 'light' : 'dark')}
-                            aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-                        >
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                                {isDark
-                                    ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>
-                                    : <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />}
-                            </svg>
-                            <span>{isDark ? 'Light' : 'Dark'}</span>
-                        </button>
-                        <V8Settings hasUnsavedGuestNotes={guestDrafts.hasUnsaved} ownerBackup={workspace === 'owner' && loadedRecords && !refreshingWatchlist
-                            ? { records: loadedRecords, theme: isDark ? 'dark' : 'light', onRestored: applyRestoredRecords } : undefined} />
-                    </div>
-                </header>
-
-                <main className={styles.pageContent}>
-                    {workspaceError && !showingWatchlist && <div className={styles.card} role="alert">
-                        {workspaceError}{' '}
-                        <button type="button" className={styles.textLink} onClick={() => { setWorkspaceError(''); setGuestTick(value => value + 1); }}>Retry workspace</button>
-                    </div>}
-                    {returnsToToday && (
-                        <div className={styles.todayBanner}>
-                            <span>Opened from your Today briefing.</span>
-                            <Link className={styles.ghostBtn} href="/research?workspace=today">Back to Today</Link>
-                        </div>
-                    )}
-
-                    {view === 'learn' && <LearnWorkspace href={href} />}
-
-                    {view === 'market' && savedPulses === null && !activeSlot.signal && (
-                        <p role="status">The saved market reading is unavailable.</p>
-                    )}
-                    {view === 'market' && (
-                        <V9MarketView
-                            savedPulse={savedPulse}
-                            market={market}
-                            today={today}
-                            mode={mode}
-                            social={social}
-                            activeSlot={activeSlot}
-                            online={online}
-                            savedPulses={savedPulses}
-                            isDark={isDark}
-                            exposureWorkspace={{ status: workspaceError ? 'error' : records ? 'ready' : 'loading', records: records ?? [], workspace: workspace === 'owner' ? 'owner' : 'guest' }}
-                            onMarketChange={next => updateMarketPreference('market', next)}
-                            onModeChange={next => updateMarketPreference('mode', next)}
-                            onSocialChange={next => updateMarketPreference('enableSocial', String(next))}
-                            onReload={() => setRevision(v => v + 1)}
-                        />
-                    )}
-
-                    {view === 'portfolio' && (
-                        <V9PortfolioView
-                            records={records}
-                            readiness={{ recordsStatus: workspaceError ? 'error' : records ? 'ready' : 'loading', utcDay }}
-                            workspace={workspace}
-                            theme={isDark ? 'dark' : 'light'}
-                            quoteBatch={quoteBatch}
-                            onSavedOwner={mergeSavedOwner}
-                            onOpenStock={openStock}
-                        />
-                    )}
-
-                    {view === 'discover' && (
-                        <V9DiscoverView
-                            records={records}
-                            portfolioHoldings={portfolioHoldings}
-                            workspace={workspace}
-                            onSavedOwner={mergeSavedOwner}
-                            onSavedGuest={() => setGuestTick(v => v + 1)}
-                            onOpenStock={openDiscoverStock}
-                        />
-                    )}
-
-                    {view === 'research' && <div className={styles.securityLookup}>
-                        {returnScan && <Link className={styles.textLink} href={href('discover')} scroll={false}>Return to filtered scan</Link>}
-                        <ResearchSecurityLookup key={market} initialMarket={market} onSelect={openListing} inferBursaTicker />
-                    </div>}
-                    {showingWatchlist && <V9WatchlistView records={records} owner={workspace === 'owner'} onSavedOwner={mergeSavedOwner}
+                {view === 'portfolio' && (
+                    <V9PortfolioView
+                        records={records}
+                        readiness={{ recordsStatus: workspaceError ? 'error' : records ? 'ready' : 'loading', utcDay }}
+                        workspace={workspace}
                         theme={isDark ? 'dark' : 'light'}
-                        portfolioHoldings={portfolioHoldings}
-                        onStageEvidence={(symbol, market, evidence) => {
-                            setStagedInsightEvidence({ symbol, market, evidence });
-                            window.history.pushState(null, '', href('research', { ticker: symbol, market, tab: 'review' }));
-                            window.scrollTo(0, 0);
-                        }}
-                        quotes={quoteBatch.quotes}
-                        quoteStatus={quoteBatch.status}
-                        quoteError={quoteBatch.error}
-                        alertsScan={alertsScan}
-                        isUnsaved={item => {
-                            const draft = guestDrafts.drafts[`${item.market}:${item.symbol}`];
-                            return !!draft && draft.text !== draft.expectedNote;
-                        }}
-                        loading={refreshingWatchlist || (workspace === 'checking' && !workspaceError)} error={workspaceError}
-                        onReload={() => {
-                            setRefreshingWatchlist(true);
-                            setWorkspaceError('');
-                            setGuestTick(v => v + 1);
-                            quoteBatch.retry();
-                        }} onOpenStock={openStock} />}
-                    {view === 'research' && !showingWatchlist && (
-                        <V9ResearchView
-                            key={`${tickerMarket}:${ticker}:${restoredRevisions[researchListingKey(tickerMarket, ticker)] ?? 0}`}
-                            symbol={ticker}
-                            market={tickerMarket}
-                            records={records}
-                            workspace={workspace}
-                            guestDrafts={guestDrafts}
-                            marketMode={mode}
-                            enableSocial={social}
-                            packetHistory={packetHistory}
-                            stagedEvidence={workspace === 'owner' && stagedInsightEvidence?.symbol === ticker && stagedInsightEvidence.market === tickerMarket ? stagedInsightEvidence.evidence : null}
-                            onClearStagedEvidence={() => setStagedInsightEvidence(null)}
-                            theme={isDark ? 'dark' : 'light'}
-                            onSavedOwner={mergeSavedOwner}
-                            onSelectStock={openStock}
-                            onSavedGuest={() => setGuestTick(v => v + 1)}
-                        />
-                    )}
-                </main>
-            </div>
+                        quoteBatch={quoteBatch}
+                        onSavedOwner={mergeSavedOwner}
+                        onOpenStock={openStock}
+                    />
+                )}
 
-            <nav className={styles.mobileNav} aria-label="Mobile navigation">
-                {navItems.map(item => (
-                    <button
-                        key={item.id}
-                        type="button"
-                        className={styles.mobileNavBtn}
-                        aria-current={view === item.id ? 'page' : undefined}
-                        onClick={() => switchView(item.id)}
-                    >
-                        <svg viewBox="0 0 24 24" aria-hidden="true">{navIcons[item.id]}</svg>
-                        <span>{item.shortLabel}</span>
-                    </button>
-                ))}
-            </nav>
-        </div>
+                {view === 'discover' && (
+                    <V9DiscoverView
+                        records={records}
+                        portfolioHoldings={portfolioHoldings}
+                        workspace={workspace}
+                        onSavedOwner={mergeSavedOwner}
+                        onSavedGuest={() => setGuestTick(v => v + 1)}
+                        onOpenStock={openDiscoverStock}
+                    />
+                )}
+
+                {view === 'research' && <div className={styles.securityLookup}>
+                    {returnScan && <Link className={styles.textLink} href={href('discover')} scroll={false}>Return to filtered scan</Link>}
+                    <ResearchSecurityLookup key={market} initialMarket={market} onSelect={openListing} inferBursaTicker />
+                </div>}
+                {showingWatchlist && <V9WatchlistView records={records} owner={workspace === 'owner'} onSavedOwner={mergeSavedOwner}
+                    theme={isDark ? 'dark' : 'light'}
+                    portfolioHoldings={portfolioHoldings}
+                    onStageEvidence={(symbol, market, evidence) => {
+                        setStagedInsightEvidence({ symbol, market, evidence });
+                        window.history.pushState(null, '', href('research', { ticker: symbol, market, tab: 'review' }));
+                        window.scrollTo(0, 0);
+                    }}
+                    quotes={quoteBatch.quotes}
+                    quoteStatus={quoteBatch.status}
+                    quoteError={quoteBatch.error}
+                    alertsScan={alertsScan}
+                    isUnsaved={item => {
+                        const draft = guestDrafts.drafts[`${item.market}:${item.symbol}`];
+                        return !!draft && draft.text !== draft.expectedNote;
+                    }}
+                    loading={refreshingWatchlist || (workspace === 'checking' && !workspaceError)} error={workspaceError}
+                    onReload={() => {
+                        setRefreshingWatchlist(true);
+                        setWorkspaceError('');
+                        setGuestTick(v => v + 1);
+                        quoteBatch.retry();
+                    }} onOpenStock={openStock} />}
+                {view === 'research' && !showingWatchlist && (
+                    <V9ResearchView
+                        key={`${tickerMarket}:${ticker}:${restoredRevisions[researchListingKey(tickerMarket, ticker)] ?? 0}`}
+                        symbol={ticker}
+                        market={tickerMarket}
+                        records={records}
+                        workspace={workspace}
+                        guestDrafts={guestDrafts}
+                        marketMode={mode}
+                        enableSocial={social}
+                        packetHistory={packetHistory}
+                        stagedEvidence={workspace === 'owner' && stagedInsightEvidence?.symbol === ticker && stagedInsightEvidence.market === tickerMarket ? stagedInsightEvidence.evidence : null}
+                        onClearStagedEvidence={() => setStagedInsightEvidence(null)}
+                        theme={isDark ? 'dark' : 'light'}
+                        onSavedOwner={mergeSavedOwner}
+                        onSelectStock={openStock}
+                        onSavedGuest={() => setGuestTick(v => v + 1)}
+                    />
+                )}
+            </V9WorkspaceFrame>
         </V9Navigation.Provider>
     );
 }

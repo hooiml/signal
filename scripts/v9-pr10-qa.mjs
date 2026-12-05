@@ -91,7 +91,7 @@ try {
     });
 
     let failedComparison = false;
-    await scenario('Comparison requests and retries only the opposite market or mode', async ({ page, verifyScores }) => {
+    await scenario('Comparison retries the opposite market and derives both modes from the active reading', async ({ page, verifyScores }) => {
         await go(page, marketPath('MY'));
         await marketScore(page).waitFor();
         await verifyScores(['MY']);
@@ -107,11 +107,11 @@ try {
         await verifyScores(['MY'], ['US'], ['US']);
         await compare.getByRole('button', { name: 'Momentum vs. Contrarian' }).click();
         await compare.getByRole('columnheader', { name: 'Contrarian' }).waitFor();
-        await verifyScores(['MY'], ['US'], ['US'], ['MY', 'contrarian']);
+        await verifyScores(['MY'], ['US'], ['US']);
         await compare.getByRole('button', { name: 'Close compare' }).click();
         await compare.waitFor({ state: 'hidden' });
         await page.getByRole('button', { name: 'Compare', exact: true }).and(page.locator(':focus')).waitFor();
-        await verifyScores(['MY'], ['US'], ['US'], ['MY', 'contrarian']);
+        await verifyScores(['MY'], ['US'], ['US']);
     }, { onScore: (key, json) => {
         if (key !== 'US:standard:false' || failedComparison) return { json };
         failedComparison = true;
