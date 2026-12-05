@@ -575,9 +575,9 @@
     font-size: 12.5px;
 }
 
-/* Watchlist Triggered Rules Filter */
+/* Watchlist filters and comparison */
 .watchlistFilterBar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.triggeredFilterBtn {
+.watchlistFilterBtn {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -591,8 +591,8 @@
     font-weight: 600;
     transition: border-color 150ms, background-color 150ms, color 150ms;
 }
-.triggeredFilterBtn:hover { border-color: var(--brand); background: var(--surface); }
-.triggeredFilterBtn[aria-pressed=true] {
+.watchlistFilterBtn:hover { border-color: var(--brand); background: var(--surface); }
+.watchlistFilterBtn[aria-pressed=true] {
     border-color: var(--brand);
     background: var(--brand-soft);
     color: var(--brand);
@@ -626,6 +626,27 @@
     color: var(--muted);
 }
 .triggeredStatusActions { display: inline-flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.watchlistCompare {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 12px 0;
+    font-size: var(--text-sm);
+}
+.watchlistCompare p { flex: 1 1 180px; margin: 0; color: var(--muted); }
+.watchlistCompareChoice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-top: 1px solid var(--line);
+    color: var(--ink);
+    font-size: var(--text-sm);
+}
+.watchlistCompareChoice input { accent-color: var(--brand); }
+.watchlistCompareChoice:has(:disabled) { color: var(--muted); }
 
 .pageContent {
     width: 100%;
