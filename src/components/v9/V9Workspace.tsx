@@ -33,6 +33,7 @@ import { useV9GuestDrafts } from './useV9GuestDrafts';
 import { useV9QuoteBatch } from './useV9QuoteBatch';
 import { useV9AlertsScan } from './useV9AlertsScan';
 import { V9WorkspaceFrame } from './V9WorkspaceFrame';
+import { V9SettingsSourceHealth } from './V9SettingsSourceHealth';
 import { V9ShortcutPreference } from './V9ShortcutPreference';
 import styles from './v9-workspace.module.css';
 
@@ -305,7 +306,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                 switchView={switchView}
                 openStock={openStock}
                 settings={
-                    <V8Settings workspacePreferences={<V9ShortcutPreference />} hasUnsavedGuestNotes={guestDrafts.hasUnsaved} ownerBackup={workspace === 'owner' && loadedRecords && !refreshingWatchlist
+                    <V8Settings workspacePreferences={<><V9ShortcutPreference /><V9SettingsSourceHealth theme={isDark ? 'dark' : 'light'} /></>} hasUnsavedGuestNotes={guestDrafts.hasUnsaved} ownerBackup={workspace === 'owner' && loadedRecords && !refreshingWatchlist
                         ? {
                             records: loadedRecords, theme: isDark ? 'dark' : 'light', onRestored: applyRestoredRecords,
                             onImported: mergeSavedOwner,

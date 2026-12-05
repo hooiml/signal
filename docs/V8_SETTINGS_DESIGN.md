@@ -48,3 +48,18 @@ first request, theme, dirty notes, export, confirmed clear, cross-tab isolation 
 unlock return. Inspect light/dark screenshots and focus/overflow at
 1280/768/375/320px, plus affected existing Research/Learn flows. Local fixtures
 establish UI/storage behavior only, not deployed or live-provider health.
+
+## V9 Settings · Source health
+
+Open **Settings → Source health** to request the existing health report. Opening
+Settings alone makes zero health requests. **Check again** requests the report
+once and respects the endpoint's existing cache. A successful probe records
+reachability at its check time. Market observations have separate dates in
+their owning features. Failed checks show their supplied check time and an
+unavailable last successful probe when the report omits that timestamp. Each
+reported source has its own row, including each Nasdaq endpoint.
+
+Enter or Space opens the disclosure and moves focus into its report. Escape
+inside the report or **Close source health** returns focus to its trigger.
+Closing Settings resets the disclosure. For a fixture-only regression against
+a local server, run `SIGNAL_QA_URL=http://127.0.0.1:3000 node scripts/v9-settings-health-qa.mjs`.

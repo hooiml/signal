@@ -115,7 +115,7 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
                 <h3>Appearance</h3><p>Auto follows your device.</p>
                 <V8ThemeControl />
             </section>
-            {workspacePreferences}
+            {open && workspacePreferences}
             <section className={styles.section} aria-label="Market defaults">
                 <h3>Market defaults</h3><p>Used when Market opens in this browser. A market in the link takes priority.</p>
                 <div className={styles.fields}>

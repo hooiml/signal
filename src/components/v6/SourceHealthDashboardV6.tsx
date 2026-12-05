@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
     sourceHealthStatuses,
     summarizeSourceHealth,
@@ -24,12 +24,12 @@ const parseReport = (payload: unknown): SourceHealthReport => {
             || !sourceHealthStatuses.includes(value.status as SourceHealthStatus)
             || (value.category !== 'market' && value.category !== 'research' && value.category !== 'context' && value.category !== 'delivery' && value.category !== 'storage')
             || value.checkedAt !== null && typeof value.checkedAt !== 'string'
-            || value.lastSuccessfulAt !== null && typeof value.lastSuccessfulAt !== 'string'
+            || value.lastSuccessfulAt != null && typeof value.lastSuccessfulAt !== 'string'
             || value.latencyMs !== null && typeof value.latencyMs !== 'number'
             || typeof value.cadence !== 'string' || typeof value.coverage !== 'string'
             || !Array.isArray(value.affectedFeatures) || !value.affectedFeatures.every((item) => typeof item === 'string')
             || typeof value.detail !== 'string') return [];
-        return [value as SourceHealthEntry];
+        return [{ ...value, lastSuccessfulAt: value.lastSuccessfulAt ?? null } as SourceHealthEntry];
     });
     if (entries.length !== payload.data.entries.length) throw new Error('Invalid source-health entries.');
     return { generatedAt: payload.data.generatedAt, entries };
@@ -39,7 +39,10 @@ const statusLabel = (status: SourceHealthStatus) => status === 'healthy' ? 'Heal
     : status === 'degraded' ? 'Degraded'
         : status === 'unconfigured' ? 'Not configured' : 'Not checked here';
 
-export const SourceHealthDashboardV6 = ({ theme }: { readonly theme: ResearchThemeV6 }) => {
+export const SourceHealthDashboardV6 = ({ theme, inSettings = false }: { readonly theme: ResearchThemeV6; readonly inSettings?: boolean }) => {
+    const title = useId();
+    const Heading = inSettings ? 'h3' : 'h1';
+    const SourceHeading = inSettings ? 'h4' : 'h2';
     const [report, setReport] = useState<SourceHealthReport | null>(null);
     const [filter, setFilter] = useState<SourceHealthStatus | 'all'>('all');
     const [requestKey, setRequestKey] = useState(0);
@@ -54,7 +57,7 @@ export const SourceHealthDashboardV6 = ({ theme }: { readonly theme: ResearchThe
             try {
                 const response = await fetch('/api/source-health', { signal: controller.signal });
                 const payload: unknown = await response.json();
-                if (!response.ok && isRecord(payload) && typeof payload.error === 'string') throw new Error(payload.error);
+                if (!response.ok) throw new Error(isRecord(payload) && typeof payload.error === 'string' ? payload.error : 'Source health is unavailable.');
                 const parsed = parseReport(payload);
                 if (active) {
                     setReport(parsed);
@@ -78,21 +81,21 @@ export const SourceHealthDashboardV6 = ({ theme }: { readonly theme: ResearchThe
         : status === 'degraded' || status === 'unconfigured' ? styles.risk : styles.textSecondary;
 
     return (
-        <section className="min-w-0 flex-1" aria-labelledby="source-health-title">
+        <section className="min-w-0 flex-1" aria-labelledby={title}>
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <p className={'text-xs font-semibold uppercase tracking-[0.12em] ' + styles.positive}>Data operations</p>
-                    <h1 id="source-health-title" className={'mt-1 text-xl font-bold ' + styles.textPrimary}>Source health and coverage</h1>
-                    <p className={'mt-1 max-w-3xl text-sm leading-6 ' + styles.textMuted}>Live bounded probes are separate from configuration checks and normal feature fetches. “Not checked here” is not treated as healthy.</p>
+                    <Heading id={title} className={'mt-1 text-xl font-bold ' + styles.textPrimary}>Source health and coverage</Heading>
+                    <p className={'mt-1 max-w-3xl text-sm leading-6 ' + styles.textMuted}>A successful probe confirms the source responded at the check time. Market data observation dates are reported separately by each feature.</p>
                 </div>
                 <button type="button" disabled={loading} onClick={() => {
                     setLoading(true);
                     setRequestKey((current) => current + 1);
-                    trackProductAnalyticsEvent({ name: 'source_health_refreshed', surface: 'research', workspace: 'health' });
+                    if (!inSettings) trackProductAnalyticsEvent({ name: 'source_health_refreshed', surface: 'research', workspace: 'health' });
                 }} className={'min-h-10 rounded border px-4 text-xs font-bold disabled:opacity-50 ' + styles.row}>{loading ? 'Checking…' : 'Check again'}</button>
             </div>
 
-            <dl className="mt-5 grid gap-3 grid-cols-2 xl:grid-cols-4">
+            {report && <dl className="mt-5 grid gap-3 grid-cols-2 xl:grid-cols-4">
                 {[
                     ['Healthy', summary.healthy, styles.positive],
                     ['Degraded', summary.degraded, styles.risk],
@@ -104,18 +107,18 @@ export const SourceHealthDashboardV6 = ({ theme }: { readonly theme: ResearchThe
                         <dd className={'mt-2 font-mono text-xl font-bold ' + color}>{value}</dd>
                     </div>
                 ))}
-            </dl>
+            </dl>}
 
-            <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Source status filter">
+            {report && <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Source status filter">
                 {(['all', ...sourceHealthStatuses] as const).map((status) => (
                     <button key={status} type="button" aria-pressed={filter === status} onClick={() => setFilter(status)} className={'min-h-10 rounded border px-3 text-xs font-semibold ' + (filter === status ? styles.selectedRow : styles.row)}>
                         {status === 'all' ? 'All sources' : statusLabel(status)}
                     </button>
                 ))}
-            </div>
+            </div>}
 
             {error ? <div role="alert" className={'mt-5 rounded-lg border p-5 ' + styles.panelSecondary}><p className={'text-sm font-semibold ' + styles.risk}>{error}</p><p className={'mt-1 text-xs ' + styles.textMuted}>The last successful report remains visible when available.</p></div> : null}
-            {loading && !report ? <p className={'mt-5 text-sm ' + styles.textMuted}>Running bounded source checks…</p> : null}
+            {loading && !report ? <p role="status" className={'mt-5 text-sm ' + styles.textMuted}>Running bounded source checks…</p> : null}
             {report ? <p className={'mt-3 text-xs ' + styles.textMuted}>Generated {new Date(report.generatedAt).toLocaleString()} · {entries.length} source{entries.length === 1 ? '' : 's'} shown</p> : null}
 
             <div className="mt-4 grid gap-3 lg:grid-cols-2">
@@ -124,7 +127,7 @@ export const SourceHealthDashboardV6 = ({ theme }: { readonly theme: ResearchThe
                         <div className="flex items-start justify-between gap-3">
                             <div>
                                 <p className={'text-xs font-semibold uppercase tracking-[0.08em] ' + styles.textMuted}>{entry.category}</p>
-                                <h2 className={'mt-1 text-base font-bold ' + styles.textPrimary}>{entry.name}</h2>
+                                <SourceHeading className={'mt-1 text-base font-bold ' + styles.textPrimary}>{entry.name}</SourceHeading>
                             </div>
                             <span className={'text-xs font-bold ' + tone(entry.status)}>{statusLabel(entry.status)}</span>
                         </div>
@@ -134,7 +137,8 @@ export const SourceHealthDashboardV6 = ({ theme }: { readonly theme: ResearchThe
                             <div><dt className={styles.textMuted}>Affected features</dt><dd className={'mt-0.5 ' + styles.textSecondary}>{entry.affectedFeatures.join(' · ')}</dd></div>
                             <div><dt className={styles.textMuted}>Evidence</dt><dd className={'mt-0.5 leading-5 ' + styles.textSecondary}>{entry.detail}</dd></div>
                         </dl>
-                        <p className={'mt-3 text-[11px] ' + styles.textMuted}>{entry.checkedAt ? `Checked ${new Date(entry.checkedAt).toLocaleString()}${entry.latencyMs === null ? '' : ` · ${entry.latencyMs}ms`}` : 'No standalone probe was run.'}</p>
+                        <p className={'mt-3 text-[11px] ' + styles.textMuted}>{entry.checkedAt ? <>Checked <time dateTime={entry.checkedAt}>{new Date(entry.checkedAt).toLocaleString()}</time>{entry.latencyMs === null ? '' : ` · ${entry.latencyMs}ms`}</> : 'No standalone probe was run.'}</p>
+                        <p className={'text-[11px] ' + styles.textMuted}>Last successful probe: {entry.lastSuccessfulAt ? <time dateTime={entry.lastSuccessfulAt}>{new Date(entry.lastSuccessfulAt).toLocaleString()}</time> : 'Unavailable'}</p>
                     </article>
                 ))}
             </div>
