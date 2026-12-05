@@ -5,6 +5,19 @@
 .pickers select { width: 100%; min-width: 0; }
 .pickers button { color: var(--link); }
 .pickers select:focus-visible, .pickers button:focus-visible, .tableScroll:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.pins:not(:has(button, h3, .pinStatus:not(:empty))) { margin: 0; }
+.pins { margin: 16px 0; }
+.pins button { min-height: 44px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; color: var(--link); background: var(--surface); font: inherit; }
+.pins button:is(:disabled, [aria-disabled="true"]) { color: var(--muted); }
+.pins :focus-visible, .pins:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.pinHeading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin-top: 8px; }
+.pinHeading h3 { margin: 0; font-size: var(--text-base); }
+.pinHeading span, .pinStatus { color: var(--muted); font-size: var(--text-sm); }
+.pins ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.pins li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.pins a { display: flex; align-items: center; min-height: 44px; min-width: 0; color: var(--link); overflow-wrap: anywhere; text-decoration: underline; }
+.pinStatus { margin: 8px 0 0; }
+.pinStatus:empty { margin: 0; }
 .tableScroll { margin-top: 16px; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
 .tableScroll table { width: 100%; min-width: 270px; border-collapse: collapse; table-layout: fixed; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .tableScroll th, .tableScroll td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: anywhere; }
