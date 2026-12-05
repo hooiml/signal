@@ -1,5 +1,7 @@
 'use client';
 
+import { MarketUnscored } from '@/components/v8/V8Primitives';
+
 import { useState } from 'react';
 import type { InternalPoint, MarketInternalItem, MarketInternalsPayload } from '@/app/api/signals/internals/route';
 import { fullDate } from '@/components/v8/MarketV8ConnectedData';
@@ -152,7 +154,7 @@ export function V9MarketInternalsGrid({
             <section className={styles.v9InternalsWrap} aria-label="Cross-Market Internals">
                 <div className={styles.v9InternalsHead}>
                     <h3>{market === 'MY' ? 'Malaysia & Global Cross-Market Internals' : 'US Cross-Market Internals'}</h3>
-                    <span>Context only · Not scored</span>
+                    <MarketUnscored />
                 </div>
                 <p className={styles.v9FngFallback}>Loading cross-market reference series…</p>
             </section>
@@ -174,7 +176,7 @@ export function V9MarketInternalsGrid({
                             : 'Credit spreads, equal-weight breadth, and Treasury safe-haven flows — dimensions outside Signal’s 4 scored inputs.'}
                     </p>
                 </div>
-                <span className={styles.toneBadge}>3 checks · Context only</span>
+                <MarketUnscored />
             </div>
             <div className={styles.v9InternalsGrid}>
                 {internals.items.map((item: MarketInternalItem) => {

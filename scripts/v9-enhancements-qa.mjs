@@ -456,6 +456,11 @@ try {
         });
         await guest.context.close();
     } else if (socialOnly) {
+        async function openMarketSettings(page) {
+            await page.getByRole('region', { name: 'Explore indicators' }).waitFor();
+            const settings = page.locator('#market-settings details').filter({ hasText: 'About these settings' });
+            if (await settings.getAttribute('open') === null) await settings.locator('summary').press('Enter');
+        }
         for (const [width, theme] of [[1280, 'dark'], [768, 'light'], [375, 'dark']]) {
             const { context, page } = await createPage(width, theme);
             await runCheck(`social source coverage ${width} ${theme}`, async () => {
@@ -466,6 +471,8 @@ try {
                 const checkbox = page.getByRole('checkbox', { name: 'Include social in score' });
                 const comparison = page.locator('#v9-social-comparison');
                 assert.match(await checkbox.getAttribute('aria-describedby'), /v9-social-comparison/);
+                assert.equal(await comparison.isVisible(), false);
+                await openMarketSettings(page);
                 await comparison.getByText(/No usable social reading/).waitFor();
                 assert.match(await comparison.innerText(), /neutral fallback/i);
                 assert.equal(await social.getAttribute('data-available'), 'false');
@@ -503,6 +510,7 @@ try {
                 if (width <= 900) await evidence.getByRole('button', { name: /Show all 4 observed inputs/ }).click();
                 await availableSocial.waitFor();
                 const pair = socialSignals[1].data.metadata.counterfactuals.source_toggle;
+                await openMarketSettings(page);
                 await comparison.getByText(`Score with social ${Math.round(pair.with_source_score)}/100. Without social ${Math.round(pair.without_source_score)}/100.`, { exact: false }).waitFor();
                 assert.match(await comparison.innerText(), /This score includes the social reading/);
                 await comparison.locator('..').screenshot({ path: `${output}/social-comparison-${width}-${theme}.png` });
@@ -531,9 +539,11 @@ try {
                     await test.page.getByRole('region', { name: 'Explore indicators' }).waitFor();
                     assert.equal(await comparison.count(), 0);
                 } else {
+                    await openMarketSettings(test.page);
                     await comparison.waitFor();
                     if (kind === 'equal') assert.match(await comparison.innerText(), /Both settings give the same rounded score/);
                     await test.page.getByRole('checkbox', { name: 'Include social in score' }).uncheck();
+                    await openMarketSettings(test.page);
                     await comparison.getByText(/Social is available and excluded from the current score/).waitFor();
                     assert.match(await comparison.innerText(), /Score with social .* Without social/);
                 }
@@ -552,10 +562,12 @@ try {
         await runCheck('social comparison withheld while setting changes', async () => {
             await changing.page.goto(`${base}/v9?view=market&market=US&mode=contrarian&enableSocial=true`, { waitUntil: 'domcontentloaded' });
             const comparison = changing.page.locator('#v9-social-comparison');
+            await openMarketSettings(changing.page);
             await comparison.getByText(/Score with social/).waitFor();
             await changing.page.getByRole('checkbox', { name: 'Include social in score' }).uncheck();
             await comparison.waitFor({ state: 'detached' });
             release();
+            await openMarketSettings(changing.page);
             await comparison.getByText(/Social is available and excluded from the current score/).waitFor();
         });
         release();
@@ -580,7 +592,7 @@ try {
                 const body = (await page.locator('main:visible').first().innerText().catch(() => '')).slice(0, 500);
                 throw new Error(`${err.message} | MAIN: ${body}`);
             }
-            await evidence.getByText('Next expected: Cboe trading session').first().waitFor();
+            await evidence.getByTitle('Next expected: Cboe trading session').first().waitFor();
             await evidence.getByRole('button', { name: 'Explore score anatomy' }).click();
             const anatomy = page.getByTestId('market-score-anatomy');
             await anatomy.waitFor();

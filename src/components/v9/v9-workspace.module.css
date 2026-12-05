@@ -1000,13 +1000,26 @@ a.ghostBtn { color: var(--link); }
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 8px;
     flex-wrap: wrap;
 }
-.marketControlGroup { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.marketControlGroup > details { max-width: min(100%, 44ch); color: var(--muted); font-size: var(--text-sm); }
-.marketControlGroup > details > summary { align-content: center; min-height: 44px; color: var(--link); font-weight: 600; cursor: pointer; }
-.marketControlGroup > details > p { margin: 0 0 8px; }
+.marketControlGroup { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.marketSettingsHelp { position: relative; color: var(--muted); font-size: var(--text-xs); }
+.marketSettingsHelp > summary { align-content: center; min-height: 44px; color: var(--link); font-weight: 600; cursor: pointer; }
+.marketSettingsHelp > div {
+    position: absolute;
+    z-index: 26;
+    inset-inline-end: 0;
+    width: 34ch;
+    padding: 12px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--card-shadow);
+    font-size: var(--text-sm);
+}
+.marketSettingsHelp p { margin: 0; }
+.marketSettingsHelp p + p { margin-top: 8px; }
 .segWrap {
     position: relative;
     display: inline-flex;
@@ -1056,6 +1069,11 @@ a.ghostBtn { color: var(--link); }
     min-height: 30px;
     padding: 0 9px;
     font-size: 12px;
+}
+.marketToolbar :is(.segBtn, .ghostBtn) { padding-inline: 5px; }
+.marketToolbar .v9LiquidSwitch { gap: 6px; padding-inline: 7px; }
+@media (max-width: 960px) {
+    .marketSettingsHelp > div { position: static; width: min(100%, 34ch); }
 }
 .segBtn[aria-pressed=true] { background: var(--brand-soft); color: var(--brand); box-shadow: var(--control-shadow); }
 .segWrap[data-sliding=true] .segBtn[aria-pressed=true] {
@@ -1839,8 +1857,6 @@ a.ghostBtn { color: var(--link); }
     flex-wrap: wrap;
     gap: 6px;
 }
-.v9ToggleWithStatus:has(.socialComparison) { max-width: 36ch; }
-.socialComparison { flex-basis: 100%; color: var(--muted); font-size: var(--text-sm); line-height: 1.45; }
 .v9MissingToolbarPill {
     display: inline-flex;
     align-items: center;
@@ -2866,7 +2882,7 @@ a.ghostBtn { color: var(--link); }
     .v9FngMainRow { grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
     .v9FngScoreCol { justify-items: center; }
     .marketControlGroup > :is(label, details, .v9ToggleWithStatus) { grid-column: 1 / -1; }
-    .marketControlGroup > details { max-width: none; }
+    .marketSettingsHelp > div { position: static; width: auto; }
     .marketControlGroup .ghostBtn { min-height: 44px; }
 }
 .v9Caution { margin: 2px 0 0; padding: 6px 9px; border-radius: 7px; border: 1px solid var(--caution-line); background: var(--caution-soft); color: var(--caution); font-size: 13px; line-height: 1.4; }

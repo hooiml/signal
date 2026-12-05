@@ -310,13 +310,12 @@ function ChangePanel({ signal, onSelect, explainSnapshotComparison }: { signal: 
                     Unchanged since {scoreDelta.previous_date ? formatDate(scoreDelta.previous_date) : 'the previous snapshot'} · {comparisonAvailable ? 'no weighted-contribution changes.' : 'comparable prior input readings unavailable.'}
                 </span>
             </p>
-            <ChangeAccounting signal={signal} />
+            <ChangeAccounting signal={signal} explainSnapshotComparison={explainSnapshotComparison} />
         </>;
     }
 
     return <>
         <SectionHeading eyebrow="What changed" title="Reported score changes" tag={formatMarketDates(scoreDelta?.label ?? 'Latest comparison')} />
-        {explainSnapshotComparison && <p className={styles.panelIntro}>The service compares this reading with the prior snapshot for the same configuration. “Since last visit” compares with the last different snapshot viewed in this browser.</p>}
         {scoreDelta && finiteNumber(scoreDelta.delta) && Math.abs(scoreDelta.delta) < 0.005 ? <p className={styles.unchangedScore} data-testid="what-changed-unchanged"><strong>{signal.composite_score.toFixed(0)}</strong><span>Score unchanged since {scoreDelta.previous_date ? formatDate(scoreDelta.previous_date) : 'the previous snapshot'} · snapshot {formatDate(scoreDelta.snapshot_date)}. Individual inputs can still move in offsetting directions; open Complete accounting below.</span></p> : scoreDelta && finiteNumber(scoreDelta.delta) ? <div className={styles.studyMetrics}><div><span>Current score</span><strong>{signal.composite_score.toFixed(0)}</strong><small>Snapshot {formatDate(scoreDelta.snapshot_date)}</small></div><div><span>Previous score</span><strong>{finiteNumber(scoreDelta.previous_score) ? scoreDelta.previous_score.toFixed(0) : 'Unavailable'}</strong><small>{scoreDelta.previous_date ? formatDate(scoreDelta.previous_date) : 'No prior date'}</small></div><div><span>Score delta</span><strong>{signed(scoreDelta.delta, 0)}</strong><small>Reported comparison</small></div></div> : <Unavailable title="Score change unavailable" detail="No comparable previous score is available." />}
 
         <section className={styles.calibration} aria-label="Driver changes">
@@ -324,7 +323,7 @@ function ChangePanel({ signal, onSelect, explainSnapshotComparison }: { signal: 
             {hasDriverChanges ? <div className={styles.contextList}>{[...changes].sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).map((change) => <MetricGlossary key={change.key} metric={metricForIndicator(change.key)} onInspect={element => onSelect(change.key, element)} buttonProps={{ className: styles.contributor, 'data-indicator': change.key, 'aria-label': change.name }}><span>{change.name}</span><span className={styles.barTrack} aria-hidden="true"><span className={change.delta < 0 ? styles.negativeBar : styles.positiveBar} style={{ width: `${Math.min(100, Math.abs(change.delta) * 10)}%` }} /></span><b>{signed(change.delta)} <small>pts</small></b><span aria-hidden="true">↗</span></MetricGlossary>)}</div> : <div className={styles.unavailable}><b>{comparisonAvailable ? 'No weighted-contribution changes.' : 'Driver comparison unavailable.'}</b><p>{comparisonAvailable ? 'Comparable inputs are available. Observation times, raw readings, or offsetting score and weight effects may still differ below.' : 'A comparable earlier indicator reading is unavailable.'}</p></div>}
         </section>
 
-        <ChangeAccounting signal={signal} />
+        <ChangeAccounting signal={signal} explainSnapshotComparison={explainSnapshotComparison} />
     </>;
 }
 
@@ -365,10 +364,14 @@ function RecordedClock({ row, side }: { row: ChangeRow; side: 'previous' | 'curr
     return <><span>Timestamp basis unavailable</span>{(recorded ?? observed) && <span>Recorded {marketTimestampLabel(recorded ?? observed)}</span>}{retrieved && <span>Retrieved {marketTimestampLabel(retrieved)}</span>}</>;
 }
 
-function ChangeAccounting({ signal }: { signal: MarketSignal }) {
+function ChangeAccounting({ signal, explainSnapshotComparison }: { signal: MarketSignal; explainSnapshotComparison?: boolean }) {
     const accounting = signal.metadata.change_reconciliation;
+    const explanation = explainSnapshotComparison && <p className={styles.panelIntro}>The service compares this reading with the prior snapshot for the same configuration. “Since last visit” compares with the last different snapshot viewed in this browser.</p>;
     if (!accounting) {
-        return <p className={styles.studyNotice}>Changes are in normalized-score × weight points. A complete accounting is unavailable: {signal.metadata.change_reconciliation_note ?? 'the earlier snapshot is missing the archived inputs needed to reconcile.'}</p>;
+        return <>
+            <p className={styles.studyNotice}>Changes are in normalized-score × weight points. A complete accounting is unavailable: {signal.metadata.change_reconciliation_note ?? 'the earlier snapshot is missing the archived inputs needed to reconcile.'}</p>
+            {explanation && <details className={styles.accountingFold}><summary>Complete accounting · unavailable</summary>{explanation}</details>}
+        </>;
     }
     // Earlier payloads may classify offsetting score/weight effects as unchanged.
     const moved = accounting.components.filter(row => row.status !== 'unchanged' || row.previous_score !== row.current_score || row.previous_weight !== row.current_weight);
@@ -378,6 +381,7 @@ function ChangeAccounting({ signal }: { signal: MarketSignal }) {
     return <section className={`${styles.calibration} ${styles.changeAccounting}`} aria-label="Complete score change accounting">
         <details className={styles.accountingFold}>
         <summary>Complete accounting · {signed(accounting.reported_delta, 0)} points reported</summary>
+        {explanation}
         <dl className={`${styles.keyValues} ${styles.accountingTotals}`}>
             <div><dt>Input contributions</dt><dd>{signed(accounting.component_delta)} points</dd></div>
             <div><dt>Missing-input fallback</dt><dd>{signed(accounting.neutral_fallback.delta)} points</dd></div>
@@ -453,14 +457,13 @@ function EvidencePanel({ signal, onSelect, advanced, freshnessReference, showFre
             const isActive = row.indicator?.enabled === true;
             const status = !row.indicator ? 'Reserve' : isActive ? 'Active' : 'Disabled';
             const clock = showFreshnessClock ? marketIndicatorClock(signal, row.key, freshnessReference) : null;
-            const freshness = clock?.status ?? indicatorStatus(signal, row.key, freshnessReference);
-            const button = <MetricGlossary metric={metricForIndicator(row.key)} onInspect={element => onSelect(row.key, element)} buttonProps={{ className: styles.evidenceButton, 'data-indicator': row.key, 'aria-label': name }}>
+            const freshness = clock?.status === 'Within freshness limit' ? 'Fresh' : clock?.status ?? indicatorStatus(signal, row.key, freshnessReference);
+            const button = <MetricGlossary metric={metricForIndicator(row.key)} onInspect={element => onSelect(row.key, element)} buttonProps={{ className: styles.evidenceButton, 'data-indicator': row.key, 'aria-label': name, title: clock ? clock.release?.expectation ?? 'Release schedule unverified' : undefined }}>
                 <span>
                     <b>{name}</b>
                     <small>{advanced ? `${status} · ${configuredWeightLabel(signal)} ${row.configuredWeight === null ? 'Unavailable' : `${(row.configuredWeight * 100).toFixed(1)}%`} · applied ${row.appliedWeight === null ? 'Unavailable' : `${(row.appliedWeight * 100).toFixed(1)}%`}` : freshness}{!clock && ` · ${cadence(row.indicator, row.key)}`}</small>
                     <small>{isActive ? `Reading: ${rawValue(row.indicator, row.driver, signal.metadata.market)}${advanced ? ` · contribution ${finiteNumber(row.contribution) ? `${signed(row.contribution)} pts` : 'Unavailable'}` : ''}` : 'No included observation'}</small>
-                    {clock ? <small>{advanced && `${freshness} · `}{clock.release?.expectation ?? 'Release schedule unverified'}</small>
-                        : advanced && row.indicator && <small>{freshness}</small>}
+                    {advanced && row.indicator && <small>{freshness}</small>}
                 </span>
                 <span className={styles.evidenceScore}>{advanced && isActive ? <>{scoreLabel(row.indicator?.score ?? row.driver?.score)}<small>{row.indicator ? marketReadingLabel(row.indicator.signal) : 'Direction unavailable'}</small></> : 'Details'} <span aria-hidden="true">↗</span></span>
             </MetricGlossary>;
@@ -479,7 +482,7 @@ function ContextPanel({ signal, contextExtra }: { signal: MarketSignal; contextE
     const backdropLinkLabel = (index: number) => backdropUrls.length === 2 ? index === 0 ? 'Market value source →' : 'GDP source →' : 'Open valuation source →';
 
     return <>
-        <SectionHeading eyebrow="Context" title="Market context outside the score" tag="Context only" />
+        <SectionHeading eyebrow="Context" title={contextExtra ? 'Market context' : 'Market context outside the score'} tag={contextExtra ? 'Unscored' : 'Context only'} />
         <p className={styles.panelIntro}>These dated records provide context and do not change the composite score.</p>
         {contextExtra}
         {backdrop ? <section className={styles.calibration} aria-label="Valuation backdrop"><h3>{backdrop.name}</h3><dl className={styles.keyValues}><div><dt>Ratio</dt><dd>{backdrop.ratio_pct.toFixed(1)}%</dd></div><div><dt>Label</dt><dd>{backdrop.label}</dd></div><div><dt>Market value</dt><dd>{backdrop.market_value_billions.toFixed(1)}bn</dd></div><div><dt>GDP</dt><dd>{backdrop.gdp_billions.toFixed(1)}bn</dd></div><div><dt>Report date</dt><dd>{formatDate(backdrop.report_date)}</dd></div></dl><p>{backdrop.detail}</p>{backdropUrls.length ? <div>{backdropUrls.map((sourceUrl, index) => <p key={sourceUrl}><a className={styles.textButton} href={sourceUrl} target="_blank" rel="noreferrer">{backdropLinkLabel(index)}</a></p>)}</div> : <p className={styles.muted}>Source URL unavailable.</p>}</section> : <Unavailable title="Valuation backdrop unavailable" />}

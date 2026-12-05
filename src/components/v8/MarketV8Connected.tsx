@@ -39,7 +39,7 @@ import { signed, tabs, type InvestigationTab, type Market, type Mode, type Point
 import styles from './market-v8.module.css';
 import { MetricGlossary } from './MetricGlossary';
 import { metricForIndicator } from '@/lib/learn/metric-links';
-import { V8Card, V8Disclosure } from './V8Primitives';
+import { MarketUnscored, V8Card, V8Disclosure } from './V8Primitives';
 import { V8SegmentedControl } from './V8SegmentedControl';
 import { MarketAlertsV6 } from '@/components/v6/MarketAlertsV6';
 import { V9Navigation, workspaceHref } from '@/components/v9/v9-navigation';
@@ -595,14 +595,14 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
     const chart = <>
         <div className={useV9TopStage ? `${styles.chartHeader} ${layout.v9ChartHeader}` : styles.chartHeader}>
             <div className={layout.v9ChartTitleRow}>
-                <h2>Market condition score</h2>
-                {useV9TopStage && !savedPreview && !historical && (
+                <h2>{useV9TopStage ? 'Score history' : 'Market condition score'}</h2>
+                {useV9TopStage && (
                     <details className={layout.v9ChartInfo}>
                         <summary aria-label="Score model details">i</summary>
                         <div className={layout.v9ChartInfoCard}>
                             <div className={layout.v9ChartInfoHead}>
-                                <b>{market === 'US' ? 'Model v2.2.0' : 'Malaysia v2'}</b>
-                                <span>{chartView ? (recalculated ? 'Consistent model view' : 'Historical recorded view') : 'Current scoring model'}</span>
+                                <b>{savedPreview ? 'Saved history' : historical ? 'Archived history' : market === 'US' ? 'Model v2.2.0' : 'Malaysia v2'}</b>
+                                <span>{chartView ? (recalculated ? 'Consistent model view' : 'Historical recorded view') : 'Score history'}</span>
                             </div>
                             {chartView && !historical ? (
                                 <>
@@ -618,9 +618,10 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
                                                 : 'Observed and backfilled scores retain their original values.'}
                                     </p>
                                 </>
-                            ) : (
+                            ) : !savedPreview && !historical && (
                                 <p>Scores in this view use {market === 'US' ? 'US Model v2.2.0' : 'Malaysia v2'}.</p>
                             )}
+                            <p>Rolling averages use recent daily scores and can lag sudden changes. The dashed daily line marks backfilled scores.</p>
                         </div>
                     </details>
                 )}
@@ -630,10 +631,11 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
                     {!historical && !savedPreview && <label className={layout.v9OverlayToggle}>
                         <input
                             type="checkbox"
+                            aria-label={`Overlay ${benchmarkLabel}`}
                             checked={showBenchmarkOverlay}
                             onChange={event => setShowBenchmarkOverlay(event.target.checked)}
                         />
-                        <span>Overlay {benchmarkLabel}</span>
+                        <span>Overlay {market === 'US' ? benchmarkShortLabel : benchmarkLabel}</span>
                     </label>}
                     {rangeControl}
                 </div>
@@ -833,7 +835,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
                                     <aside className={layout.v9HeadlinesRail} aria-label="Market headlines">
                                         <div className={layout.v9HeadlinesHead}>
                                             <h2>What is moving {market === 'MY' ? 'Malaysia · Bursa' : 'US markets'}</h2>
-                                            <p className={layout.v9HeadlinesSub}>Context only · outside Signal’s composite score</p>
+                                            <div><MarketUnscored /></div>
                                         </div>
                                         {(data.metadata.articles?.length ?? 0) > 0 ? (
                                             <div className={layout.v9HeadlinesList}>
@@ -864,7 +866,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
                                             </div>
                                         ) : (
                                             <p className={layout.v9HeadlinesEmpty}>
-                                                No recent market headlines returned for this snapshot. Context only — outside the score.
+                                                No recent market headlines returned for this snapshot.
                                             </p>
                                         )}
                                     </aside>

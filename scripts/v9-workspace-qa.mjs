@@ -317,7 +317,8 @@ async function runAssessment() {
                 if (evidence.status === 'unavailable') {
                     await hero.getByText('Assessment unavailable', { exact: true }).waitFor();
                     assert.equal(await hero.getAttribute('data-tone'), 'neutral');
-                    const contextBadge = crossCheck.getByText('Context only · 3 checks', { exact: true });
+                    const contextBadge = crossCheck.getByText('3 checks', { exact: true });
+                    await crossCheck.getByText('Unscored', { exact: true }).waitFor();
                     assert.equal(await contextBadge.count(), 1, 'unavailable assessment keeps bullish internals as context');
                     assert.equal(await contextBadge.getAttribute('data-tone'), 'neutral');
                     assert.doesNotMatch(await crossCheck.innerText(), /Confirms|Diverge/);
@@ -377,10 +378,10 @@ async function runAssessment() {
                 const reading = chart.locator('output');
                 await reading.waitFor();
                 assert.match(await reading.innerText(), /12 Sep(?:t)? 2026/);
-                assert.match(await reading.innerText(), /Daily score\s*70\s*\/100/);
-                assert.match(await reading.innerText(), /14-day trailing average\s*60\.0\s*\/100/);
+                assert.match(await reading.innerText(), /Daily\s*70\s*\/100/);
+                assert.match(await reading.innerText(), /14d avg\s*60\.0\s*\/100/);
                 const external = page.getByRole('region', { name: 'CNN Fear & Greed' });
-                await external.getByText(/External US sentiment context/).waitFor();
+                await external.getByText('Unscored', { exact: true }).waitFor();
                 assert.match(await external.innerText(), /31\s*\/\s*100/);
                 assert.equal(await external.locator('time').getAttribute('datetime'), '2026-09-10');
             });
@@ -424,7 +425,7 @@ async function runAssessment() {
                 const settingsBeforeStage = await stage.evaluate(node =>
                     Boolean(node.compareDocumentPosition(document.getElementById('market-settings')) & Node.DOCUMENT_POSITION_PRECEDING));
                 assert.equal(settingsBeforeStage, settingsFirst, 'DOM order matches visual order');
-                await external.getByText(/External US sentiment context/).waitFor();
+                await external.getByText('Unscored', { exact: true }).waitFor();
                 assert.ok(await external.locator('time').count(), 'external source has its own date');
                 if (width <= 390) {
                     const settings = hero.getByRole('link', { name: 'Market settings' });
@@ -449,14 +450,17 @@ async function runAssessment() {
                 }
                 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
                 const daily = chart.getByRole('button', { name: 'Daily scores', exact: true });
-                await chart.getByText('Rolling averages use recent daily scores and can lag sudden changes.').waitFor();
+                const model = chart.locator('summary[aria-label="Score model details"]');
+                await model.press('Enter');
+                await chart.getByText(/Rolling averages use recent daily scores and can lag sudden changes/).waitFor();
+                await model.press('Enter');
                 const readingOutput = chart.locator('output');
-                assert.match(await readingOutput.innerText(), /Daily score\s*\d+\s*\/100/);
-                assert.match(await readingOutput.innerText(), /\d+-day trailing average\s*\d+(?:\.\d+)?\s*\/100/);
+                assert.match(await readingOutput.innerText(), /Daily\s*\d+\s*\/100/);
+                assert.match(await readingOutput.innerText(), /\d+d avg\s*\d+(?:\.\d+)?\s*\/100/);
                 await daily.focus();
                 await page.keyboard.press('Enter');
                 assert.equal(await daily.getAttribute('aria-pressed'), 'true', 'daily control supports keyboard');
-                assert.doesNotMatch(await readingOutput.innerText(), /trailing average/);
+                assert.doesNotMatch(await readingOutput.innerText(), /\dd avg/);
                 await page.reload();
                 await daily.waitFor();
                 assert.equal(await daily.getAttribute('aria-pressed'), 'true', 'daily preference survives reload');
@@ -473,7 +477,8 @@ async function runAssessment() {
             await scenario('Malaysia external sentiment stays US context', async () => {
                 await page.goto(`${base}/v9?market=MY&mode=standard&enableSocial=false`, { waitUntil: 'domcontentloaded' });
                 const external = page.getByRole('region', { name: 'CNN Fear & Greed' });
-                await external.getByText(/External US sentiment context/).waitFor();
+                await external.getByText('Unscored', { exact: true }).waitFor();
+                await external.getByText('US context', { exact: true }).waitFor();
                 await external.locator('time').waitFor();
             });
         } finally { await context.close(); }
@@ -490,13 +495,14 @@ async function runWorkspace() {
             const row = evidence.locator(`button[data-indicator="${market === 'MY' ? 'news' : 'vix'}"]`);
             await row.waitFor();
             const text = await row.innerText();
-            assert.match(text, market === 'US' ? /Next expected: Cboe trading session/ : /Next update: on refresh/);
+            assert.equal(await row.getAttribute('title'), market === 'US' ? 'Next expected: Cboe trading session' : 'Next update: on refresh');
+            assert.doesNotMatch(text, /Next expected|Next update/);
             if (unknown) {
                 assert.match(text, /Observation time unknown/);
                 assert.equal(await row.getByRole('meter', { name: 'Age against freshness limit' }).count(), 0);
             } else {
                 assert.match(text, /Observed/);
-                assert.match(text, /Within freshness limit/);
+                assert.match(text, /Fresh · Observed/);
                 await row.getByRole('meter', { name: 'Age against freshness limit' }).waitFor();
             }
             await row.click();
@@ -539,7 +545,7 @@ async function runWorkspace() {
             const fngCard = page.getByRole('region', { name: 'CNN Fear & Greed' });
             await fngCard.waitFor();
             assert.match(await fngCard.innerText(), /31\s*\/\s*100/);
-            await page.getByRole('heading', { name: /market condition score/i }).waitFor();
+            await page.getByRole('heading', { name: 'Score history', exact: true }).waitFor();
             assert.ok(await page.getByRole('slider', { name: /market condition score/i }).count(), 'score chart');
             await page.getByTestId('benchmark-overlay-path').waitFor();
             const benchmarkColour = theme === 'dark' ? 'rgb(96, 165, 250)' : 'rgb(37, 99, 235)';
@@ -688,7 +694,7 @@ async function runWorkspace() {
     });
     await scenario('market actions remain in V9', async () => {
         await page.goto(`${base}/v9?market=US&view=market`, { waitUntil: 'domcontentloaded' });
-        await page.getByRole('heading', { name: /market condition score/i }).waitFor();
+        await page.getByRole('heading', { name: 'Score history', exact: true }).waitFor();
         await page.getByText(/VIX is above 25/).first().waitFor();
         const body = await page.locator('main:visible').innerText();
         assert.match(body, /47%|52%/); assert.match(body, /40%|47%/);
@@ -751,15 +757,15 @@ async function runWorkspace() {
             const exactDaily = score.getByRole('button', { name: 'Daily scores', exact: true });
             await smoothTrend.waitFor();
             assert.equal(await smoothTrend.getAttribute('aria-pressed'), 'true', 'V9 defaults to a smoother trend');
-            await score.getByText(/14-day trailing average/).waitFor();
-            await score.getByText('Rolling averages use recent daily scores and can lag sudden changes.').waitFor();
+            await score.getByTitle('14-day trailing average').waitFor();
+            await score.getByText(/Rolling averages use recent daily scores and can lag sudden changes/).waitFor();
             const chartOutput = score.locator('output');
-            assert.match(await chartOutput.innerText(), new RegExp(`Daily score\\s*${us.composite_score}\\s*/100`));
-            assert.match(await chartOutput.innerText(), new RegExp(`14-day trailing average\\s*${((42 + us.composite_score) / 2).toFixed(1)}\\s*/100`));
+            assert.match(await chartOutput.innerText(), new RegExp(`Daily\\s*${us.composite_score}\\s*/100`));
+            assert.match(await chartOutput.innerText(), new RegExp(`14d avg\\s*${((42 + us.composite_score) / 2).toFixed(1)}\\s*/100`));
             assert.ok(await score.getByTestId('v9-score-trend-path').count() > 0, 'trend is drawn for contiguous readings');
             await exactDaily.click();
             assert.equal(await exactDaily.getAttribute('aria-pressed'), 'true', 'exact daily view is available');
-            assert.doesNotMatch(await chartOutput.innerText(), /trailing average/, 'daily view omits smoothed value');
+            assert.doesNotMatch(await chartOutput.innerText(), /\dd avg/, 'daily view omits smoothed value');
             await historyPage.reload();
             await exactDaily.waitFor();
             assert.equal(await exactDaily.getAttribute('aria-pressed'), 'true', 'saved daily view survives reload');
@@ -790,7 +796,7 @@ async function runWorkspace() {
             await score.getByRole('button', { name: '1M', exact: true }).click();
             assert.equal(await groups.count(), 3, '1M uses the same cutoff in both views');
             await score.getByRole('button', { name: '6M', exact: true }).click();
-            await score.getByText(/28-day trailing average/).waitFor();
+            await score.getByTitle('28-day trailing average').waitFor();
             assert.equal(await groups.count(), 5, '6M includes 1 Apr 2026 in recalculated view');
             await score.getByRole('button', { name: '1Y', exact: true }).click();
             await score.getByRole('button', { name: '3Y', exact: true }).click();

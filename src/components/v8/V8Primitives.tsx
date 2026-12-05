@@ -16,6 +16,10 @@ export function V8EmptyState({ message, action, ...props }: Omit<ComponentPropsW
     return <p {...props}>{message}{action != null && <> {action}</>}</p>;
 }
 
+export function MarketUnscored() {
+    return <span className={base.unscoredPill}>Unscored</span>;
+}
+
 /** Callers retain provenance, formatting and missing-time wording. Never infer a clock here. */
 export function V8FreshnessLine({ as: Element = 'span', label, value, separator = ': ', ...props }: Omit<HTMLAttributes<HTMLElement>, 'children'> & {
     as?: 'span' | 'small';

@@ -1,18 +1,19 @@
 .callouts {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-    gap: 8px;
-    margin: 10px 0 0;
+    gap: 6px;
+    margin: 6px 0 0;
     padding: 0;
     list-style: none;
 }
 
 .callouts button {
     display: grid;
-    gap: 4px;
+    gap: 2px;
     width: 100%;
     height: 100%;
-    padding: 8px 10px;
+    min-height: 44px;
+    padding: 4px 8px;
     border: 1px solid var(--line);
     border-inline-start: 3px solid var(--brand);
     border-radius: 6px;
@@ -41,7 +42,6 @@
 }
 
 .label {
-    display: block;
     color: var(--muted);
 }
 

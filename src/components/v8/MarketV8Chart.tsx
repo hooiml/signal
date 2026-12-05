@@ -195,7 +195,9 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
     const position = locations[at];
     const path = smoothPath(locations);
     const active = points[at];
-    const origin = historyView ? historyPointLabel(active, historyView) : `Origin: ${active.origin ?? 'unavailable'}`;
+    const origin = historyView ? historyPointLabel(active, historyView)
+        : compactLegend ? active.origin === 'observed' ? 'Observed' : active.origin === 'reconstructed' ? 'Reconstructed' : 'Origin unavailable'
+            : `Origin: ${active.origin ?? 'unavailable'}`;
     const missingInputs = historyView === 'recalculated' ? active.recalculatedV220?.missing_inputs ?? [] : [];
     const missing = missingInputs.length > 0 ? `Partial · Neutral fallback for ${missingInputs.map(getIndicatorDisplayName).join(', ')}` : null;
     // V9's v2.2.0 recalculated scores share one scoring scale even when their input
@@ -333,37 +335,40 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
         };
     })();
 
-    return <div className={styles.chart}>
+    const compact = sourced && !raw && compactLegend;
+    const date = <time dateTime={active.date}>{fullDate(active.date)}</time>;
+    const daily = <span className={styles.chartReading}>{trendAvailable && (compact ? 'Daily' : 'Daily score')} <b>{active.value.toFixed(raw ? 2 : 0)}{raw ? '' : ' /100'}</b></span>;
+    const trend = trendReading !== undefined && <span className={styles.chartReading}>
+        {compact ? <abbr title={trendLabel}>{trendWindowDays}d avg</abbr> : trendLabel} <b>{trendReading} /100</b>
+    </span>;
+    const overlayReading = overlayData?.matched && <span>{overlayData.shortLabel} {overlayData.unitPrefix}{overlayData.matched.close.toFixed(overlayData.matched.close >= 1000 ? 0 : 2)} ({overlayData.matched.pct >= 0 ? '+' : ''}{overlayData.matched.pct.toFixed(1)}%)</span>;
+    return <div className={styles.chart} data-compact={compact || undefined}>
+        {compact && <div className={styles.chartPresentation}>
+            {trendAvailable && <div className={styles.chartPresentationToggle} role="group" aria-label="Score chart presentation">
+                <button type="button" aria-pressed={trendActive} onClick={() => saveShowTrend(true)}>Smooth trend</button>
+                <button type="button" aria-pressed={!trendActive} onClick={() => saveShowTrend(false)}>Daily scores</button>
+            </div>}
+            <ul className={styles.compactChartLegend} aria-label="Chart legend">
+                <li><span aria-hidden="true">━</span> {trendActive ? 'Trend' : historyView === 'recalculated' ? 'Observed inputs' : 'Observed'}</li>
+                <li><span aria-hidden="true">┄</span> {trendActive ? 'Daily · dashed backfill' : historyView === 'recalculated' ? 'Backfilled inputs' : historyView ? 'Backfilled' : 'Reconstructed'}</li>
+                <li><span aria-hidden="true" className={styles.neutralLegendSwatch} /> Neutral {MARKET_SCORE_TIER_THRESHOLDS.neutralLower}–{MARKET_SCORE_TIER_THRESHOLDS.neutralUpper - 1}</li>
+                {overlayData && <li><span aria-hidden="true" data-testid="benchmark-overlay-legend" className={styles.benchmarkLegendLine} /> {overlayData.shortLabel} (right, %)</li>}
+            </ul>
+        </div>}
         <div className={styles.chartTopline}>
-            <span>{sourced ? raw ? 'Raw readings from archived snapshots' : `0–100 composite · axis ${minimum}–${maximum}` : raw ? 'Raw observations · illustrative' : '0–100 composite · illustrative history'}</span>
+            {!compact && <span>{sourced ? raw ? 'Raw readings from archived snapshots' : `0–100 composite · axis ${minimum}–${maximum}` : raw ? 'Raw observations · illustrative' : '0–100 composite · illustrative history'}</span>}
             <output aria-live="polite">
-                <time dateTime={active.date}>{fullDate(active.date)}</time>
-                <span className={styles.chartReading}>{trendAvailable && 'Daily score'} <b>{active.value.toFixed(raw ? 2 : 0)}{raw ? '' : ' /100'}</b></span>
-                {trendReading !== undefined && <span className={styles.chartReading}>{trendLabel} <b>{trendReading} /100</b></span>}
+                {compact ? <span className={styles.chartActiveReading}>{date}{daily}{trend}</span> : <>{date}{daily}{trend}</>}
                 {sourced && !raw && <span>{origin}</span>}
-                {overlayData?.matched && <span>· {overlayData.shortLabel} {overlayData.unitPrefix}{overlayData.matched.close.toFixed(overlayData.matched.close >= 1000 ? 0 : 2)} ({overlayData.matched.pct >= 0 ? '+' : ''}{overlayData.matched.pct.toFixed(1)}%)</span>}
+                {overlayReading}
                 {missing && <span>{missing}</span>}
             </output>
         </div>
-        {trendAvailable && (
-            <div className={styles.chartPresentation}>
-                <div className={styles.chartPresentationToggle} role="group" aria-label="Score chart presentation">
-                    <button type="button" aria-pressed={trendActive} onClick={() => saveShowTrend(true)}>Smooth trend</button>
-                    <button type="button" aria-pressed={!trendActive} onClick={() => saveShowTrend(false)}>Daily scores</button>
-                </div>
-                {trendActive && <span>Rolling averages use recent daily scores and can lag sudden changes.</span>}
-            </div>
-        )}
-        {sourced && !raw && (compactLegend ? <ul className={styles.compactChartLegend} aria-label="Chart legend">
-            <li><span aria-hidden="true">━</span> {trendActive ? 'Rolling average' : historyView === 'recalculated' ? 'Observed inputs' : 'Observed'}</li>
-            <li><span aria-hidden="true">┄</span> {trendActive ? 'Daily scores (faint; backfilled dashed)' : historyView === 'recalculated' ? 'Backfilled inputs' : historyView ? 'Backfilled' : 'Reconstructed'}</li>
-            <li><span aria-hidden="true" className={styles.neutralLegendSwatch} /> Neutral {MARKET_SCORE_TIER_THRESHOLDS.neutralLower}–{MARKET_SCORE_TIER_THRESHOLDS.neutralUpper - 1}</li>
-            {overlayData && <li><span aria-hidden="true" data-testid="benchmark-overlay-legend" className={styles.benchmarkLegendLine} /> {overlayData.label} (right axis %)</li>}
-        </ul> : <p className={styles.chartLegend}>{comparableRecalculated ? 'Comparable recalculated scores connect across input origins; missing-history gaps remain. ' : '━━ Observed · ┄┄ Reconstructed · breaks separate origins · ' }Shaded band = neutral score tier {MARKET_SCORE_TIER_THRESHOLDS.neutralLower}–{MARKET_SCORE_TIER_THRESHOLDS.neutralUpper - 1}</p>)}
+        {sourced && !raw && !compact && <p className={styles.chartLegend}>{comparableRecalculated ? 'Comparable recalculated scores connect across input origins; missing-history gaps remain. ' : '━━ Observed · ┄┄ Reconstructed · breaks separate origins · ' }Shaded band = neutral score tier {MARKET_SCORE_TIER_THRESHOLDS.neutralLower}–{MARKET_SCORE_TIER_THRESHOLDS.neutralUpper - 1}</p>}
         <div className={styles.chartPlot}>
             <div className={styles.axis}>{[maximum, (maximum + minimum) / 2, minimum].map(value => <span key={value}>{value.toFixed(0)}</span>)}</div>
             <div className={styles.chartSvgWrap}>
-                <svg viewBox="-8 -8 816 242" preserveAspectRatio="none" role={onSelect ? 'slider' : 'img'} tabIndex={onSelect ? 0 : undefined} aria-label={name} aria-valuemin={onSelect ? 0 : undefined} aria-valuemax={onSelect ? points.length - 1 : undefined} aria-valuenow={onSelect ? at : undefined} aria-valuetext={onSelect ? `${fullDate(active.date)}, score ${active.value}.${historyView ? ` ${origin}.${missing ? ` ${missing}.` : ''}` : ''}${trendReading !== undefined ? ` ${trendLabel} ${trendReading} out of 100.` : ''} Arrow keys preview, Enter selects a preview.` : undefined}
+                <svg viewBox="-8 -8 816 242" preserveAspectRatio="none" role={onSelect ? 'slider' : 'img'} tabIndex={onSelect ? 0 : undefined} aria-label={name} aria-valuemin={onSelect ? 0 : undefined} aria-valuemax={onSelect ? points.length - 1 : undefined} aria-valuenow={onSelect ? at : undefined} aria-valuetext={onSelect ? `${fullDate(active.date)}, score ${active.value}.${historyView || compact ? ` ${origin}.${missing ? ` ${missing}.` : ''}` : ''}${trendReading !== undefined ? ` ${trendLabel} ${trendReading} out of 100.` : ''} Arrow keys preview, Enter selects a preview.` : undefined}
                     onKeyDown={event => {
                         if (!onSelect) return;
                         if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
@@ -517,6 +522,8 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
             {overlayData && <div className={styles.axisRight} data-testid="benchmark-overlay-axis" aria-hidden="true">{overlayData.ticks.map((tick, index) => <span key={index}>{tick}</span>)}</div>}
         </div>
         <div className={overlayData ? `${styles.chartDates} ${styles.chartDatesWithRight}` : styles.chartDates}><span>{fullDate(firstDate)}</span><span>{fullDate(middleDate)}</span><span>{fullDate(lastDate)}</span></div>
-        {onSelect && <span className={styles.chartHint}>{onRewind ? 'Hover or use the arrow keys to inspect a date. Click or press Enter to rewind.' : historyView === 'recalculated' ? 'Hover, click or use arrow keys to inspect a recalculated score.' : sourced ? replayAvailable ? 'Hover, click or use arrow keys to preview. Use Open historical snapshot to enter replay.' : 'Hover, click or use arrow keys to inspect a stored score.' : 'Select a date to investigate · keyboard: ← → then Enter'}</span>}
+        {onSelect && <span className={styles.chartHint}>{compact
+            ? onRewind ? 'Hover or use ← → to preview. Click or press Enter to rewind.' : 'Hover, click or use ← → to inspect.'
+            : historyView === 'recalculated' ? 'Hover, click or use arrow keys to inspect a recalculated score.' : sourced ? replayAvailable ? 'Hover, click or use arrow keys to preview. Use Open historical snapshot to enter replay.' : 'Hover, click or use arrow keys to inspect a stored score.' : 'Select a date to investigate · keyboard: ← → then Enter'}</span>}
     </div>;
 }

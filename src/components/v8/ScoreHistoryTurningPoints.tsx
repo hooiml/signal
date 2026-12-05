@@ -93,7 +93,7 @@ export function ScoreHistoryTurningPointCallouts({ turningPoints, onSelect, unav
                 <li key={point.date}>
                     <button type="button" onClick={() => onSelect(point.date)} data-date={point.date} data-testid="score-history-turning-point">
                         <span className={styles.date}><time dateTime={point.date}>{marketTimestampLabel(point.date)}</time> <b>{signed(point.scoreDelta, 0)} score pts</b></span>
-                        <span><span className={styles.label}>Archived contribution</span> {point.driverName} {signed(point.driverDelta)} pts</span>
+                        <span><span className={styles.label}>Archived contribution · </span>{point.driverName} {signed(point.driverDelta)} pts</span>
                     </button>
                 </li>
             ))}
