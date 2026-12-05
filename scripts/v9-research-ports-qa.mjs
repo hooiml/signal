@@ -120,7 +120,10 @@ async function setup(width, theme, owner = false, options = {}) {
         if (url.pathname.startsWith('/api/research/benchmark/')) return route.fulfill({ json: { success: true, data: researchSnapshotFixture.data.benchmark } });
         if (url.pathname.startsWith('/api/research/filings/')) return route.fulfill({ json: { success: true, data: { symbol: 'AAPL', cik: '0000320193', issuer: 'Fixture Apple', filings: [] } } });
         if (url.pathname === '/api/research/quotes' && req.method() === 'POST') return route.fulfill({ json: { success: true, data: { fetchedAt: '2026-09-12T10:00:00.000Z', items: [] } } });
-        if (url.pathname === '/api/research/calendar' && req.method() === 'POST') return route.fulfill({ json: emptyEarningsCalendarFixture(req, url) });
+        if (url.pathname === '/api/research/calendar' && req.method() === 'POST') {
+            const calendar = emptyEarningsCalendarFixture(req, url);
+            return route.fulfill({ json: options.calendar ? options.calendar(calendar, url) : calendar });
+        }
         if (isMutation({ method: req.method(), path: url.pathname }) && options.mutation) return options.mutation(route, req, url);
         if (isMutation({ method: req.method(), path: url.pathname })) report.failures.push({ name: 'unexpected mutation', error: `${req.method()} ${url.pathname}` });
         return route.fulfill({ json: { success: false, error: 'Not in fixture' } });
@@ -278,6 +281,27 @@ async function checkWeeklySession() {
         await session.getByRole('heading', { name: /US · MSFT/ }).waitFor();
         await session.getByRole('button', { name: 'Finish' }).click();
         await page.getByRole('button', { name: 'Start weekly review' }).waitFor();
+        const recap = page.getByRole('region', { name: 'Weekly review recap' });
+        await recap.waitFor();
+        assert.match(await recap.innerText(), /1 saved/);
+        assert.match(await recap.innerText(), /1 skipped/);
+        assert.match(await recap.innerText(), /2 remaining due/);
+        assert.match(await recap.innerText(), /Finished early/);
+        const skippedLink = recap.getByRole('link', { name: /MY.*AAPL/ });
+        const skippedUrl = new URL(await skippedLink.getAttribute('href'), base);
+        assert.equal(skippedUrl.pathname, '/v9');
+        assert.equal(skippedUrl.searchParams.get('view'), 'research');
+        assert.equal(skippedUrl.searchParams.get('ticker'), 'AAPL');
+        assert.equal(skippedUrl.searchParams.get('market'), 'MY');
+        assert.equal(skippedUrl.searchParams.get('tab'), 'review');
+        const insightsUrl = new URL(await recap.getByRole('link', { name: /Watchlist Insights/ }).getAttribute('href'), base);
+        assert.equal(insightsUrl.pathname, '/v9');
+        assert.equal(insightsUrl.searchParams.get('tab'), 'watchlist');
+        assert.equal(insightsUrl.searchParams.get('health'), 'changes');
+        assert.equal(await recap.getByRole('heading', { name: 'Weekly review recap' }).evaluate(node => node === document.activeElement), true);
+        await recap.screenshot({ path: `${output}/weekly-recap-1280.png` });
+        assert.equal(dueRecords[1].decisionJournal.nextReviewAt, originalDueRecords[1].decisionJournal.nextReviewAt);
+        assert.equal(dueRecords[2].decisionJournal.nextReviewAt, originalDueRecords[2].decisionJournal.nextReviewAt);
         assert.equal(await page.getByTestId('watchlist-row').count(), 2);
         assert.equal(weekly.requests.filter(isMutation).length, 2);
         for (const request of weekly.requests.filter(isMutation)) {
@@ -288,6 +312,7 @@ async function checkWeeklySession() {
             assert.equal(request.body.revision, dueRecords.find(record => record.symbol === 'AAPL' && record.market === 'MY').revision);
         }
         await page.getByRole('button', { name: 'Start weekly review' }).click();
+        assert.equal(await recap.count(), 0);
         await progress.filter({ hasText: '1 of 2' }).waitFor();
         await session.getByRole('heading', { name: /MY · AAPL/ }).waitFor();
         await session.getByRole('button', { name: 'Skip for now' }).click();
@@ -299,6 +324,8 @@ async function checkWeeklySession() {
         await session.getByLabel('Next review date').fill('2099-01-01');
         await session.getByRole('button', { name: 'Save and continue' }).click();
         await page.getByRole('button', { name: 'Start weekly review' }).waitFor();
+        assert.match(await recap.innerText(), /1 saved.*1 skipped.*1 remaining due/s);
+        assert.doesNotMatch(await recap.innerText(), /Finished early/);
         assert.equal(await page.getByTestId('watchlist-row').count(), 1);
         assert.deepEqual(weekly.requests.filter(isMutation).map(r => [r.method, r.path, r.body.market, r.body.mode]), [
             ['PATCH', '/api/research/watchlist/AAPL', 'US', 'review'], ['PATCH', '/api/research/watchlist/AAPL', 'US', 'review'], ['PATCH', '/api/research/watchlist/MSFT', 'US', 'review'],
@@ -309,6 +336,8 @@ async function checkWeeklySession() {
         await session.getByRole('heading', { name: /MY · AAPL/ }).waitFor();
         await session.getByRole('button', { name: 'Skip for now' }).click();
         await page.getByRole('button', { name: 'Start weekly review' }).waitFor();
+        assert.match(await recap.innerText(), /0 saved.*1 skipped.*1 remaining due/s);
+        assert.doesNotMatch(await recap.innerText(), /Finished early/);
         assert.equal(await page.getByTestId('watchlist-row').count(), 1);
         assert.equal(weekly.requests.filter(isMutation).length, 3);
         await page.screenshot({ path: `${output}/weekly-session-due.png` });
@@ -343,6 +372,10 @@ async function checkWeeklySession() {
             await next.click();
             await session.getByRole('heading', { name: /Step 2 of 3/ }).waitFor();
             await session.getByRole('button', { name: 'Finish' }).click();
+            const recap = page.getByRole('region', { name: 'Weekly review recap' });
+            await recap.waitFor();
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            await recap.screenshot({ path: `${output}/weekly-recap-${width}.png` });
             assert.equal(await page.getByTestId('watchlist-row').count(), 1);
             assert.ok(!responsive.requests.some(isMutation));
         });
@@ -354,9 +387,80 @@ async function checkWeeklySession() {
         await weeklyGuest.page.getByTestId('watchlist-row').first().waitFor();
         assert.equal(await weeklyGuest.page.getByRole('button', { name: 'Start weekly review' }).count(), 0);
         assert.equal(await weeklyGuest.page.getByRole('region', { name: 'Weekly review session' }).count(), 0);
+        await weeklyGuest.page.goto(`${base}/v9?view=research&ticker=AAPL&market=US&tab=review`, { waitUntil: 'domcontentloaded' });
+        await weeklyGuest.page.getByRole('link', { name: 'Unlock Signal' }).waitFor();
+        assert.equal(await weeklyGuest.page.getByRole('button', { name: 'Use day after earnings' }).count(), 0);
+        assert.equal(await weeklyGuest.page.getByLabel('Next review date').count(), 0);
         assert.ok(!weeklyGuest.requests.some(isMutation));
     });
     await weeklyGuest.context.close();
+    const cadenceRecords = structuredClone(originalDueRecords);
+    const cadence = await setup(1280, 'light', true, {
+        records: cadenceRecords,
+        calendar: (calendar, url) => {
+            calendar.data.generatedAt = '2026-12-30T23:59:00.000Z';
+            const symbol = url.searchParams.get('ticker');
+            if (symbol === 'AAPL') calendar.data.events.push({
+                id: 'AAPL-earnings-2026-12-31', symbol, market: 'US', type: 'earnings',
+                title: 'Earnings announcement', detail: 'Fixture', source: 'Nasdaq earnings calendar',
+                sourceDate: '2026-12-31', displayDate: '2026-12-31', timezone: 'UTC',
+                freshness: 'scheduled', urgency: 'upcoming', targetHref: '/research?ticker=AAPL&market=US&tab=events',
+                earningsTiming: 'time-not-supplied',
+            });
+            return calendar;
+        },
+        mutation: async (route, req) => {
+            const body = req.postDataJSON();
+            assert.equal(body.decisionJournal.nextReviewAt, '2027-01-01');
+            const stored = prepareStoredResearchRecord(cadenceRecords[0], body, 'review');
+            cadenceRecords[0] = { ...stored, revision: stored.revision + 1 };
+            return route.fulfill({ json: { success: true, data: cadenceRecords[0] } });
+        },
+    });
+    await check('earnings preset UTC year boundary, cancellation and missing coverage', async () => {
+        const page = cadence.page;
+        await page.clock.setFixedTime(new Date('2026-12-30T23:59:00Z'));
+        await page.goto(`${base}/v9?view=research&tab=watchlist&market=US`, { waitUntil: 'domcontentloaded' });
+        await page.getByRole('button', { name: /Due this week/ }).click();
+        await page.getByRole('button', { name: 'Start weekly review' }).click();
+        const session = page.getByRole('region', { name: 'Weekly review session' });
+        const decision = async () => {
+            await session.getByRole('button', { name: 'Continue to Evidence' }).click();
+            await session.getByRole('button', { name: 'Continue to Decision' }).click();
+            await session.getByText('Optional decision tracking').click();
+        };
+        await decision();
+        await session.getByText('Estimated earnings: 2026-12-31 UTC').waitFor();
+        await session.getByText('Review date: 2027-01-01 UTC').waitFor();
+        await page.screenshot({ path: `${output}/weekly-earnings-preset-1280.png`, fullPage: true });
+        await session.getByRole('button', { name: 'Use day after earnings' }).click();
+        assert.equal(await session.getByLabel('Next review date').inputValue(), '2027-01-01');
+        await session.getByRole('button', { name: 'Cancel', exact: true }).click();
+        assert.ok(!cadence.requests.some(isMutation));
+        assert.equal(cadenceRecords[0].decisionJournal.nextReviewAt, originalDueRecords[0].decisionJournal.nextReviewAt);
+        await session.getByTestId('submit-research-review').click();
+        await decision();
+        assert.notEqual(await session.getByLabel('Next review date').inputValue(), '2027-01-01');
+        await session.getByRole('button', { name: 'Use day after earnings' }).click();
+        await session.getByRole('button', { name: 'Save and continue' }).click();
+        await session.getByRole('heading', { name: /MY · AAPL/ }).waitFor();
+        await decision();
+        await session.getByText('Calendar earnings dates are unavailable for MY listings.').waitFor();
+        assert.equal(await session.getByRole('button', { name: 'Use day after earnings' }).count(), 0);
+        await session.getByRole('button', { name: 'Skip for now' }).click();
+        await session.getByRole('heading', { name: /US · MSFT/ }).waitFor();
+        await decision();
+        await session.getByText('No earnings date in Calendar for the next 30 days.').waitFor();
+        assert.equal(await session.getByRole('button', { name: 'Use day after earnings' }).count(), 0);
+        await session.getByRole('button', { name: 'Finish' }).click();
+        const cadenceRecap = page.getByRole('region', { name: 'Weekly review recap' });
+        await cadenceRecap.waitFor();
+        assert.match(await cadenceRecap.innerText(), /1 saved.*1 skipped.*3 remaining due/s);
+        assert.match(await cadenceRecap.innerText(), /Finished early/);
+        assert.equal(cadence.requests.filter(isMutation).length, 1);
+        assert.ok(cadence.requests.filter(r => r.path === '/api/research/calendar').every(r => new URLSearchParams(r.query).get('market') === 'US'));
+    });
+    await cadence.context.close();
     let releaseWatchlist;
     const watchlistGate = new Promise(resolve => { releaseWatchlist = resolve; });
     const delayedFilter = await setup(375, 'light', true, { records: originalDueRecords, watchlistGate });

@@ -72,7 +72,7 @@ export function V9ReviewPanel({ record, snapshot, theme, writer, stagedEvidence 
         : record;
     return <OverviewPanel ticker={ticker} action={getResearchActionV6(ticker)} theme={theme} record={initial}
         benchmark={benchmark.loading ? null : comparison ?? null} observedCurrency={snapshot?.quote.currency ?? null}
-        startReview={editing} stagedEvidence={stagedEvidence} workflowTemplateId={null} saving={writer.saving}
+        startReview={editing} showEarningsReviewPreset stagedEvidence={stagedEvidence} workflowTemplateId={null} saving={writer.saving}
         saveLabel={saveLabel} saveError={writer.error} saveAccessIssue={writer.accessIssue} onReviewChange={next => {
             setEditing(next);
             if (!next && stagedEvidence) onClearStagedEvidence?.();

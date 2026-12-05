@@ -20,6 +20,7 @@ import {
     type ResearchStrategyTemplateId,
 } from '@/lib/research/research-strategy-templates';
 import { ResearchAssistantV6 } from './ResearchAssistantV6';
+import { ResearchEarningsReviewPreset } from './ResearchEarningsReviewPreset';
 import { checklistLabelsV6, getThemeV6, type ResearchActionV6, type ResearchThemeV6 } from './research-v6';
 
 const checklistKeys = [
@@ -62,6 +63,7 @@ type ResearchEditorV6Props = {
     readonly observedCurrency?: string | null;
     readonly benchmark: ResearchBenchmark | null;
     readonly startEditing?: boolean;
+    readonly showEarningsReviewPreset?: boolean;
     readonly stagedEvidence?: AcceptedResearchEvidence | null;
     readonly workflowTemplateId?: ResearchWorkflowTemplateId | null;
     readonly onEditingChange: (editing: boolean) => void;
@@ -85,7 +87,7 @@ const prepareReviewDraft = (initial: ResearchRecord, decision: ResearchActionV6,
     },
 });
 
-export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssue = null, saveLabel = 'Save review', onSave, decision, observedPrice, observedCurrency = null, benchmark, startEditing = false, stagedEvidence = null, workflowTemplateId = null, onEditingChange }: ResearchEditorV6Props) => {
+export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssue = null, saveLabel = 'Save review', onSave, decision, observedPrice, observedCurrency = null, benchmark, startEditing = false, showEarningsReviewPreset, stagedEvidence = null, workflowTemplateId = null, onEditingChange }: ResearchEditorV6Props) => {
     const [draft, setDraft] = useState(() => startEditing ? prepareReviewDraft(initial, decision, observedPrice, observedCurrency, benchmark, stagedEvidence) : initial);
     const [isEditing, setIsEditing] = useState(startEditing);
     const [reviewStep, setReviewStep] = useState(0);
@@ -114,6 +116,9 @@ export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssu
     const suggestedPlanCurrency = positionPlanPriceFields.every((key) => initial.positionPlan[key] === null) ? researchPriceCurrency(observedCurrency) : null;
     const field = 'w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-emerald-500 ' + (theme === 'light' ? 'border-slate-300 bg-white text-slate-950' : 'border-[#334354] bg-[#0b1118] text-[#eef2f7]');
     const updateText = (key: 'whyInterested' | 'bullCase' | 'bearCase' | 'buyTrigger' | 'sellTrigger' | 'thesisBreak' | 'targetBuyZone' | 'notes', value: string) => setDraft((current) => ({ ...current, [key]: value }));
+    const setNextReviewDate = (date: string) => setDraft((current) => ({
+        ...current, decisionJournal: { ...current.decisionJournal, nextReviewAt: date || null },
+    }));
 
     const applyFinding: ComponentProps<typeof ResearchAssistantV6>['onApply'] = ({ finding, sources, mode }) => setDraft((current) => {
         const id = `${current.symbol}:${finding.target}:${finding.id}`;
@@ -415,9 +420,13 @@ export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssu
                 <label className={'text-xs font-medium ' + styles.textMuted}>Observed price
                     <input value={draft.decisionJournal.observedPrice ?? ''} readOnly className={'mt-1 ' + field} />
                 </label>
-                <label className={'text-xs font-medium ' + styles.textMuted}>Next review date
-                    <input type="date" value={draft.decisionJournal.nextReviewAt ?? ''} onChange={(event) => setDraft((current) => ({ ...current, decisionJournal: { ...current.decisionJournal, nextReviewAt: event.target.value || null } }))} className={'mt-1 ' + field} />
-                </label>
+                <div className="min-w-0">
+                    <label className={'block text-xs font-medium ' + styles.textMuted}>Next review date
+                        <input type="date" value={draft.decisionJournal.nextReviewAt ?? ''} onChange={(event) => setNextReviewDate(event.target.value)} className={'mt-1 ' + field} />
+                    </label>
+                    {showEarningsReviewPreset && reviewStep === 2 && <ResearchEarningsReviewPreset
+                        symbol={draft.symbol} market={draft.market} styles={styles} onApply={setNextReviewDate} />}
+                </div>
                 {draft.decisionJournal.priorReviewId ? <>
                     <label className={'text-xs font-medium ' + styles.textMuted}>Prior decision outcome
                         <select value={draft.decisionJournal.priorOutcome} onChange={(event) => setDraft((current) => ({ ...current, decisionJournal: { ...current.decisionJournal, priorOutcome: event.target.value === 'correct' ? 'correct' : event.target.value === 'mixed' ? 'mixed' : event.target.value === 'incorrect' ? 'incorrect' : 'unresolved' } }))} className={'mt-1 ' + field}>
