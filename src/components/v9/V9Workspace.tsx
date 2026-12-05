@@ -33,6 +33,7 @@ import { useV9GuestDrafts } from './useV9GuestDrafts';
 import { useV9QuoteBatch } from './useV9QuoteBatch';
 import { useV9AlertsScan } from './useV9AlertsScan';
 import { V9WorkspaceFrame } from './V9WorkspaceFrame';
+import { V9ShortcutPreference } from './V9ShortcutPreference';
 import styles from './v9-workspace.module.css';
 
 const LearnWorkspace = dynamic(() => import('@/components/learn/LearnWorkspaceV9').then(module => module.LearnWorkspaceV9));
@@ -203,8 +204,9 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
         });
     }, [market, mode, social, view, ticker, returnsToToday, searchParams, returnScan]);
 
-    const switchView = useCallback((next: V9View) => {
-        const target = next === 'research' ? href(next, { ticker, market: tickerMarket }) : href(next);
+    const switchView = useCallback((next: V9View | 'watchlist') => {
+        const target = next === 'watchlist' ? href('research', { tab: 'watchlist' })
+            : next === 'research' ? href(next, { ticker, market: tickerMarket }) : href(next);
         window.history.pushState(null, '', target);
         window.scrollTo(0, 0);
     }, [href, ticker, tickerMarket]);
@@ -303,7 +305,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                 switchView={switchView}
                 openStock={openStock}
                 settings={
-                    <V8Settings hasUnsavedGuestNotes={guestDrafts.hasUnsaved} ownerBackup={workspace === 'owner' && loadedRecords && !refreshingWatchlist
+                    <V8Settings workspacePreferences={<V9ShortcutPreference />} hasUnsavedGuestNotes={guestDrafts.hasUnsaved} ownerBackup={workspace === 'owner' && loadedRecords && !refreshingWatchlist
                         ? { records: loadedRecords, theme: isDark ? 'dark' : 'light', onRestored: applyRestoredRecords } : undefined} />
                 }
             >

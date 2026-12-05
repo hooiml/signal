@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useId, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
@@ -16,8 +16,9 @@ const EncryptedBackup = dynamic(() => import('@/components/v6/EncryptedResearchB
     { loading: () => <p role="status">Loading encrypted backup…</p> });
 
 /** Shared modal stays beside the page, so opening it never unmounts an editor. */
-export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, ownerBackup }: {
+export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, ownerBackup, workspacePreferences }: {
     hasUnsavedGuestNotes?: boolean;
+    workspacePreferences?: ReactNode;
     onDefaultsSaved?: () => void;
     ownerBackup?: {
         records: readonly ResearchRecord[];
@@ -116,6 +117,7 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
                 <h3>Appearance</h3><p>Auto follows your device.</p>
                 <V8ThemeControl />
             </section>
+            {workspacePreferences}
             <section className={styles.section} aria-label="Market defaults">
                 <h3>Market defaults</h3><p>Used when Market opens in this browser. A market in the link takes priority.</p>
                 <div className={styles.fields}>

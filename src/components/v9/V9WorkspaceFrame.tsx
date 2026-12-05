@@ -7,6 +7,7 @@ import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { V8CommandPalette } from '@/components/v8/V8CommandPalette';
 import { setV8ThemeChoice } from '@/components/v8/V8ThemeControl';
 import { V9AttentionPopover } from './V9AttentionPopover';
+import { V9KeyboardShortcuts } from './V9KeyboardShortcuts';
 import type { V9AlertsScanState } from './useV9AlertsScan';
 import { V9Navigation, type V9View } from './v9-navigation';
 import base from '@/components/v8/market-v8.module.css';
@@ -31,7 +32,7 @@ type WorkspaceFrameProps = {
     utcDay: string;
     alertsScan: V9AlertsScanState;
     isDark: boolean;
-    switchView: (next: V9View) => void;
+    switchView: (next: V9View | 'watchlist') => void;
     openStock: (symbol: string, market: ResearchMarket) => void;
     settings: ReactNode;
     children: ReactNode;
@@ -166,7 +167,7 @@ export function V9WorkspaceFrame({
             <div className={styles.mainCol}>
                 <header className={styles.topbar}>
                     <div className={styles.topLead}>
-                        <button type="button" className={styles.mobileBrand} onClick={() => switchView('market')}>
+                        <button type="button" className={styles.mobileBrand} aria-label="Signal" onClick={() => switchView('market')}>
                             <span className={styles.brandMark} aria-hidden="true" style={{ width: 28, height: 28 }}>
                                 <svg viewBox="0 0 28 24" style={{ width: 15, height: 15 }}><path d="M2 12c3.5-8 7.5-8 12 0s8.5 8 12 0" /></svg>
                             </span>
@@ -182,6 +183,7 @@ export function V9WorkspaceFrame({
                     </div>
 
                     <div className={styles.topActions}>
+                        <V9KeyboardShortcuts navigate={switchView} />
                         <V9AttentionPopover
                             records={records}
                             workspace={workspace}

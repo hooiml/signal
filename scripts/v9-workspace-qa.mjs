@@ -8,6 +8,7 @@ import { chromium } from 'playwright';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
 import { emptyEarningsCalendarFixture, researchSnapshotFixture } from './harness/research-read-fixture.mjs';
 import { fulfillEarningsCalendarRead } from './qa-earnings-calendar-fixture.mjs';
+import { runShortcuts } from './v9-shortcuts-qa.mjs';
 
 // Local fixture only: block external requests and unexpected writes.
 const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000';
@@ -16,6 +17,7 @@ const output = '.tmp/v9-workspace';
 const coverageBefore = process.argv.includes('--coverage-before');
 const coverageOnly = coverageBefore || process.argv.includes('--coverage-only');
 const assessmentOnly = process.argv.includes('--assessment-only');
+const shortcutsOnly = process.argv.includes('--shortcuts-only');
 await mkdir(output, { recursive: true });
 function intradayFixture(url) {
     const day = new Date().toISOString().slice(0, 10);
@@ -1146,14 +1148,15 @@ async function runWorkspace() {
     await owned.context.close();
 }
 try {
-    if (assessmentOnly) await runAssessment();
+    if (shortcutsOnly) await runShortcuts({ setup, scenario, base, output });
+    else if (assessmentOnly) await runAssessment();
     else {
         await runCoverage();
         if (!coverageOnly) await runWorkspace();
     }
 } finally {
     await browser.close();
-    const reportName = assessmentOnly ? 'assessment-report' : coverageBefore ? 'coverage-before-report' : coverageOnly ? 'coverage-report' : 'report';
+    const reportName = shortcutsOnly ? 'shortcuts-report' : assessmentOnly ? 'assessment-report' : coverageBefore ? 'coverage-before-report' : coverageOnly ? 'coverage-report' : 'report';
     await writeFile(`${output}/${reportName}.json`, JSON.stringify(report, null, 2));
 }
 if (report.failures.length || report.errors.length) process.exitCode = 1;
