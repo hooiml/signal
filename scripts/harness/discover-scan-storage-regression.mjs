@@ -45,7 +45,9 @@ const quote = async (symbol, market) => {
     return {
         name: symbol, price: availableCloses.at(-1), currency: gap && symbol === 'GOOGL' ? 'EUR' : 'USD', observedAt: now,
         splitDates: [],
-        splitCoverage: { startDate: gap && symbol === 'META' ? '2026-10-01' : '2026-08-01', endDate: now.slice(0, 10) },
+        splitCoverage: riskGaps && symbol === 'MSFT' ? undefined : {
+            startDate: gap && symbol === 'META' ? '2026-10-01' : '2026-08-01', endDate: now.slice(0, 10),
+        },
         technicals: { ma50: shortHistory && symbol === 'AAPL' ? 180 : 100, ma200: 90, averageVolume20: gap && symbol === 'AAPL' ? null : riskGaps && symbol === 'GOOGL' ? 0 : volume },
         history: { closes: availableCloses, volumes: availableCloses.map(() => volume).slice(riskGaps && symbol === 'AAPL' ? 1 : 0),
             observations: availableCloses.map((close, index) => ({ date: `session-${index}`, close: riskGaps && symbol === 'MSFT' && index === 209 ? null : close })) },
@@ -181,6 +183,10 @@ assert.deepEqual(compressedVolume.riskMissingChecks, ['averageDollarVolume', 'vo
 assert.equal(compressedVolume.discoveryScore, candidate(restored, 'AAPL').discoveryScore, 'coverage metadata does not change the recorded score');
 assert.equal(technicalGaps.scanComparison.currentScannedSymbols.includes('AAPL'), false, 'v3 coverage still excludes the missing recent volume bar');
 assert.deepEqual(candidate(technicalGaps, 'MSFT').riskMissingChecks, ['distanceFromMa50Percent', 'maxDailyMovePercent', 'annualizedVolatilityPercent'], 'a missing dated close exposes each affected check');
+const uncoveredValuation = candidate(technicalGaps, 'MSFT').valuation;
+assert.ok(candidate(restored, 'MSFT').valuation.priceEarnings > 0);
+assert.deepEqual([uncoveredValuation.priceEarnings, uncoveredValuation.priceSales, uncoveredValuation.freeCashFlowYieldPercent],
+    [null, null, null], 'Discover withholds all SEC share-based ratios when Yahoo supplies no split coverage.');
 assert.equal(technicalGaps.scanComparison.currentScannedSymbols.includes('MSFT'), true, 'new close evidence disclosure does not change v3 ranking coverage');
 assert.deepEqual(candidate(technicalGaps, 'NVDA').riskMissingChecks, ['averageDollarVolume', 'volumeSpikeRatio', 'distanceFromMa50Percent'], 'a missing OHLC chart bar cannot be hidden by older backfilled bars');
 assert.equal(technicalGaps.scanComparison.currentScannedSymbols.includes('NVDA'), true, 'an omitted OHLC bar leaves the existing v3 coverage rule unchanged');
