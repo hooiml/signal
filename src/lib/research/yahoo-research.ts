@@ -1,3 +1,4 @@
+import { parseMarketReportDate } from '../market-observation-date';
 import type { ResearchMarket } from '../types/research';
 import type { ResearchChart, ResearchChartPoint } from '../types/research-snapshot';
 import { readResearchChartProvenance } from './chart-provenance';
@@ -115,8 +116,8 @@ export const parseYahooResearchChart = (payload: unknown, splitEventsRequested =
     const splits = objectValue(events?.splits);
     const splitEntries = Object.values(splits ?? {});
     const splitDates = splitEntries.flatMap((event) => {
-        const time = providerTimestamp(objectValue(event)?.date);
-        return time === null ? [] : [time.slice(0, 10)];
+        const date = parseMarketReportDate(providerTimestamp(objectValue(event)?.date)?.slice(0, 10));
+        return date === null ? [] : [date];
     }).sort();
     const observations = rawArray(result.timestamp).flatMap((timestamp, index) => {
         const seconds = numberValue(timestamp);
@@ -124,9 +125,8 @@ export const parseYahooResearchChart = (payload: unknown, splitEventsRequested =
         return [{ date: new Date(seconds * 1000).toISOString().slice(0, 10), close: numberValue(rawArray(quote.close)[index]), adjustedClose: numberValue(rawArray(adjustedClose?.adjclose)[index]) }];
     });
     // The requested range can exceed the dates returned, including for recent listings.
-    // Only claim split coverage for dated closes in a response requested with split events.
-    const coveredDates = splitEventsRequested && (result.events == null || events !== null)
-        && (events?.splits == null || splits !== null) && splitDates.length === splitEntries.length
+    // Only an explicit map with a usable date for every entry establishes split coverage.
+    const coveredDates = splitEventsRequested && splits !== null && splitDates.length === splitEntries.length
         ? observations.filter(({ close }) => close !== null && close > 0).map(({ date }) => date).sort()
         : [];
     const startDate = coveredDates[0];
@@ -145,9 +145,7 @@ export const parseYahooResearchChart = (payload: unknown, splitEventsRequested =
         currency: meta.currency,
         exchangeTimezone: meta.exchangeTimezoneName,
         regularSession,
-        // A split-enabled request can still return no split map. Only an explicit
-        // map establishes coverage for the chart disclosure.
-        splits: { dates: splitDates, coverage: splits ? splitCoverage : null },
+        splits: { dates: splitDates, coverage: splitCoverage },
     }, points);
     const raw52High = numberValue(meta.fiftyTwoWeekHigh);
     const fiftyTwoWeekHigh = raw52High !== null && raw52High > 0 ? raw52High : null;

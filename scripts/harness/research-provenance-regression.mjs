@@ -337,30 +337,38 @@ assert.match(formatResearchTimestamp(payload.data.quote.observedAt), /20 Oct 202
 
     const { parseYahooResearchChart } = load('src/lib/research/yahoo-research.ts');
     const seconds = day => Date.parse(`${day}T20:00:00Z`) / 1000;
-    const chartQuote = ({ start = '2026-07-24', end = '2026-08-03', observed = end, currency = 'USD', splits, withSplits = true } = {}) =>
-        parseYahooResearchChart({ chart: { result: [{
+    const chartPayload = ({ start = '2026-07-24', end = '2026-08-03', observed = end, currency = 'USD', events = { splits: {} }, closes = [10, 10] } = {}) =>
+        ({ chart: { result: [{
             meta: { shortName: 'Share fixture', regularMarketPrice: 10, currency, ...(observed && { regularMarketTime: seconds(observed) }) },
-            timestamp: [seconds(start), seconds(end)], indicators: { quote: [{ open: [10, 10], close: [10, 10], high: [10, 10], low: [10, 10] }] },
-            ...(splits && { events: { splits } }),
-        }] } }, withSplits);
-    const baseQuote = chartQuote();
+            timestamp: [seconds(start), seconds(end)], indicators: { quote: [{ open: [10, 10], close: closes, high: [10, 10], low: [10, 10] }] },
+            events,
+        }] } });
+    const basePayload = chartPayload();
+    const baseQuote = parseYahooResearchChart(basePayload, true);
     assert.deepEqual(baseQuote.splitCoverage, { startDate: '2026-07-24', endDate: '2026-08-03' },
         'The actual split-enabled response provides bounds even when a recent listing returns short history.');
-    assert.equal(chartQuote({ withSplits: false }).splitCoverage, undefined, 'A chart without requested split events cannot establish coverage.');
-    let quote = baseQuote;
+    assert.equal(parseYahooResearchChart(basePayload).splitCoverage, undefined, 'A chart without requested split events cannot establish coverage.');
+    let providerPayload = basePayload;
     let availableFacts = financials;
     const providerOverrides = {
         'sec-edgar.ts': { fetchSecFundamentals: async () => availableFacts },
         'security-classification.ts': { getSecurityClassification: async () => null },
-        'yahoo-research.ts': { fetchYahooResearch: async () => quote },
     };
     const stubbedPaths = Object.keys(providerOverrides).map(name => path.resolve('src/lib/research', name));
     stubbedPaths.forEach((providerPath, index) => moduleOverrides.set(providerPath, Object.values(providerOverrides)[index]));
+    const originalFetch = globalThis.fetch;
     try {
-        const { getResearchSnapshot } = load('src/lib/research/snapshot.ts');
-        const read = async () => parseResearchSnapshotResponse(JSON.parse(JSON.stringify({ success: true,
-            data: await getResearchSnapshot('SHAR', 'US', undefined, false),
-        })));
+        globalThis.fetch = async url => {
+            assert.equal(String(url), 'https://query1.finance.yahoo.com/v8/finance/chart/SHAR?interval=1d&range=1y&events=splits');
+            return Response.json(providerPayload);
+        };
+        const { GET } = load('src/app/api/research/symbol/[symbol]/route.ts');
+        const read = async () => {
+            const response = await GET(new Request('http://localhost/api/research/symbol/SHAR?market=US&benchmark=defer'),
+                { params: Promise.resolve({ symbol: 'SHAR' }) });
+            assert.equal(response.status, 200);
+            return parseResearchSnapshotResponse(await response.json());
+        };
         const snapshot = await read();
         assert.deepEqual(snapshot.valuation.secShare, selected);
         const ratios = snapshot => [
@@ -378,24 +386,52 @@ assert.match(formatResearchTimestamp(payload.data.quote.observedAt), /20 Oct 202
             corrupt(invalid);
             assert.throws(() => parseResearchSnapshotResponse({ success: true, data: invalid }));
         }
-        quote = chartQuote({ currency: 'CAD' });
+        const noEvents = chartPayload();
+        delete noEvents.chart.result[0].events;
+        const invalidEvents = [
+            {}, null, { splits: null }, { splits: [] },
+            { splits: { bad: { date: 'unknown' } } },
+            { splits: { bad: { date: 1_800_000_000_000 } } }, // Milliseconds in a Unix-seconds field.
+        ];
+        for (const payload of [noEvents, ...invalidEvents.map(events => chartPayload({ events }))]) {
+            providerPayload = payload;
+            const uncovered = await read();
+            assert.deepEqual(ratios(uncovered), [null, null, null, null]);
+            assert.equal(uncovered.fundamentals.shares, 120);
+            assert.equal(uncovered.valuation.shareCount, null);
+            assert.equal(uncovered.chart.provenance.splits.coverage, null);
+            assert.match(uncovered.warnings.join(' '), /split coverage does not span/);
+        }
+        providerPayload = chartPayload({ currency: 'CAD' });
         assert.deepEqual(ratios(await read()), [1200, null, null, null], 'Market capitalization uses the quote currency while USD SEC ratios require a USD quote.');
-        const splitSeconds = seconds('2026-07-26');
-        quote = chartQuote({ splits: { [splitSeconds]: { date: splitSeconds, numerator: 2, denominator: 1 } } });
+        const splitOn = day => ({ [seconds(day)]: { date: seconds(day), numerator: 2, denominator: 1 } });
+        providerPayload = chartPayload({ events: { splits: splitOn(amendment.end) } });
+        assert.deepEqual(ratios(await read()), [1200, 10, 1, 10], 'Only splits after the share reporting date invalidate that count.');
+        providerPayload = chartPayload({ events: { splits: splitOn('2026-08-03') } });
+        assert.deepEqual(ratios(await read()), [null, null, null, null], 'The quote day is included in the split check.');
+        const split = splitOn('2026-07-26');
+        providerPayload = chartPayload({ events: { splits: split } });
         assert.deepEqual(ratios(await read()), [null, null, null, null], 'A split between the share date and quote withholds share-based valuation.');
-        quote = chartQuote({ observed: '2026-07-10' });
+        providerPayload = chartPayload({ events: { splits: { ...split, bad: {} } } });
+        const partial = await read();
+        assert.deepEqual(ratios(partial), [null, null, null, null]);
+        assert.match(partial.warnings.join(' '), /A chart split occurred/);
+        assert.deepEqual(partial.chart.provenance.splits, { dates: ['2026-07-26'], coverage: null });
+        providerPayload = chartPayload({ observed: '2026-07-10' });
         assert.deepEqual(ratios(await read()), [null, null, null, null], 'A quote before the dated share observation cannot use it.');
-        quote = chartQuote({ observed: '2026-07-28' });
+        providerPayload = chartPayload({ observed: '2026-07-28' });
         assert.deepEqual(ratios(await read()), [null, null, null, null], 'A quote before a selected amendment cannot use its unpublished share value.');
-        quote = chartQuote({ observed: null });
+        providerPayload = chartPayload({ observed: null });
         const undated = await read();
         assert.deepEqual(ratios(undated), [null, null, null, null], 'Undated quotes cannot establish split coverage.');
         assert.match(undated.warnings.join(' '), /quote observation date is unavailable/);
-        quote = chartQuote({ end: '2026-08-02', observed: '2026-08-03' });
+        providerPayload = chartPayload({ end: '2026-08-02', observed: '2026-08-03' });
         assert.deepEqual(ratios(await read()), [null, null, null, null], 'Split coverage must extend through the quote day.');
-        quote = chartQuote({ splits: { malformed: { date: '2026-07-26' } } });
-        assert.deepEqual(ratios(await read()), [null, null, null, null], 'Malformed event dates cannot establish an uninterrupted share basis.');
-        quote = chartQuote({ start: '2025-08-04' });
+        providerPayload = chartPayload({ closes: [null, 10] });
+        const short = await read();
+        assert.deepEqual(short.chart.provenance.splits.coverage, { startDate: '2026-08-03', endDate: '2026-08-03' });
+        assert.deepEqual(ratios(short), [null, null, null, null], 'A timestamp without a positive close cannot extend coverage to the share date.');
+        providerPayload = chartPayload({ start: '2025-08-04' });
         availableFacts = parseShares({ EntityCommonStockSharesOutstanding: shares(
             source(55, '2025-07-01', '2025-07-28', '0001111111-25-000008'),
         ) }, annualOnly);
@@ -403,7 +439,7 @@ assert.match(formatResearchTimestamp(payload.data.quote.observedAt), /20 Oct 202
         assert.equal(stale.fundamentals.shares, 55, 'Keep the older dated count inspectable.');
         assert.deepEqual(ratios(stale), [null, null, null, null], 'An SEC share date before the returned 1Y chart cannot rule out missed splits.');
         assert.match(stale.warnings.join(' '), /split coverage does not span the SEC share reporting date/);
-        quote = baseQuote;
+        providerPayload = basePayload;
         availableFacts = parseShares(ambiguous);
         assert.deepEqual(ratios(await read()), [null, null, null, null], 'Ambiguity is not repaired with the annual weighted average.');
         availableFacts = parseShares({ EntityCommonStockSharesOutstanding: shares({ ...amendment, val: 0 }) });
@@ -413,6 +449,7 @@ assert.match(formatResearchTimestamp(payload.data.quote.observedAt), /20 Oct 202
         availableFacts = parseShares({ EntityCommonStockSharesOutstanding: shares({ ...amendment, val: 120.5 }) });
         assert.equal((await read()).valuation.marketCap, 1205, 'Retain precision for a decimal SEC share value.');
     } finally {
+        globalThis.fetch = originalFetch;
         stubbedPaths.forEach(providerPath => moduleOverrides.delete(providerPath));
         modules.delete(path.resolve('src/lib/research/snapshot.ts'));
     }
