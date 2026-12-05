@@ -1,4 +1,4 @@
-import type { DiscoveryCatalyst, QualityDiscoveryResult } from '../../lib/types/research-discovery';
+import { DISCOVERY_EARNINGS_UNAVAILABLE_WARNING, type DiscoveryCatalyst, type DiscoveryResponse, type InstitutionalOwnershipEvidence, type QualityDiscoveryResult } from '../../lib/types/research-discovery';
 import { discoveryValuationEvidence } from '../../lib/research/discovery-opportunity';
 
 export function valuationScreenText(valuation: QualityDiscoveryResult['valuation']) {
@@ -16,3 +16,15 @@ export const discoveryTrendText = (value: number, available: boolean | undefined
 
 export const earningsTimingText = (timing: DiscoveryCatalyst['timing']) =>
     timing === 'pre-market' ? 'before open' : timing === 'after-hours' ? 'after close' : 'time not supplied';
+
+export const discoveryEarningsUnavailable = (scan: DiscoveryResponse | null) =>
+    scan?.warnings.includes(DISCOVERY_EARNINGS_UNAVAILABLE_WARNING) ?? false;
+
+// Quarterly holder filings describe reported positions.
+export function holderFilingsText(ownership: InstitutionalOwnershipEvidence | null, pending: boolean) {
+    if (pending) return 'Holder filings loading…';
+    if (!ownership) return 'Holder filings unavailable';
+    const activity = ownership.activity === 'increases-led' ? 'increases led' : ownership.activity === 'decreases-led' ? 'decreases led' : 'mixed';
+    const percent = ownership.institutionalOwnershipPercent;
+    return `Holder filings: ${activity}${percent === null ? '' : ` · ${percent.toFixed(0)}% institutional`}`;
+}

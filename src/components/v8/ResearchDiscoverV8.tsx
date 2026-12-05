@@ -1,8 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { parseDiscoveryResponseV6 } from '@/components/v6/research-discovery-response-v6';
-import type { DiscoveryResponse } from '@/lib/types/research-discovery';
+import { DISCOVERY_NDJSON_TYPE, type DiscoveryResponse, type QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { ResearchAlertsV8 } from './ResearchAlertsV8';
 import { ResearchCalendarV8 } from './ResearchCalendarV8';
@@ -10,6 +9,7 @@ import { ResearchEarlyTrendsV8 } from './ResearchEarlyTrendsV8';
 import { ResearchPickerV8 } from './ResearchPickerV8';
 import { ResearchTrendingV8, ScanStatus } from './ResearchTrendingV8';
 import { discoverViews, type DiscoverView } from './discover-view';
+import { readDiscoveryScan } from './discovery-scan-response';
 import { retrievedAt } from './research-v8-connected-data';
 import styles from './research-discover-v8.module.css';
 import type { EarningsCalendarTarget } from '@/lib/research/earnings-ticket';
@@ -17,13 +17,19 @@ import type { ScanParams } from '@/components/v9/discover-scan-navigation';
 
 const labels: Record<DiscoverView, string> = { trending: 'Trending', early: 'Early trends', picker: 'Stock Picker', calendar: 'Calendar', alerts: 'Alerts' };
 
-export type DiscoveryScan = { data: DiscoveryResponse | null; error: string; retry: () => void };
+export type DiscoveryScan = { data: DiscoveryResponse | null; enrichmentPending: boolean; error: string; retry: () => void };
 
 // Retain one validated public scan across client-side navigation in this document.
 let lastCompletedScan: DiscoveryResponse | null = null;
-type ScanState = Omit<DiscoveryScan, 'retry'> & { status: 'checking' | 'ready' | 'unchanged' | 'newer' | 'failed' };
+type ScanState = Omit<DiscoveryScan, 'retry' | 'enrichmentPending'> & {
+    ranked?: DiscoveryResponse;
+    status: 'checking' | 'ready' | 'unchanged' | 'newer' | 'failed';
+};
 
-function useDiscoveryScan(enabled: boolean) {
+const newerThan = (scan: DiscoveryResponse, completed: DiscoveryResponse | null) =>
+    !completed || Date.parse(scan.generatedAt) > Date.parse(completed.generatedAt);
+
+function useDiscoveryScan(enabled: boolean, progressive: boolean) {
     const [scan, setScan] = useState<ScanState>(() => ({ data: lastCompletedScan, status: 'checking', error: '' }));
     const request = useRef<AbortController | null>(null);
     const check = useCallback(async () => {
@@ -31,51 +37,73 @@ function useDiscoveryScan(enabled: boolean) {
         const controller = new AbortController();
         request.current = controller;
         const previous = lastCompletedScan;
+        const isCurrent = () => !controller.signal.aborted && request.current === controller;
         setScan({ data: previous, status: 'checking', error: '' });
         try {
-            const response = await fetch('/api/research/discovery', { signal: controller.signal });
-            const payload: unknown = await response.json();
-            if (!response.ok) {
-                const message = payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'string'
-                    ? payload.error : 'The trend scan is unavailable.';
-                throw new Error(message || 'The trend scan is unavailable.');
-            }
-            const incoming = parseDiscoveryResponseV6(payload);
-            const generated = Date.parse(incoming.generatedAt);
-            if (!Number.isFinite(generated)) throw new Error('The scan date is unavailable.');
-            if (controller.signal.aborted) return;
-            if (!lastCompletedScan || generated > Date.parse(lastCompletedScan.generatedAt)) lastCompletedScan = incoming;
+            const response = await fetch('/api/research/discovery', {
+                signal: controller.signal,
+                ...(progressive && { headers: { Accept: DISCOVERY_NDJSON_TYPE } }),
+            });
+            if (!isCurrent()) return;
+            const incoming = await readDiscoveryScan(response, controller.signal, ranked => {
+                if (progressive && isCurrent() && newerThan(ranked, lastCompletedScan)) {
+                    setScan({ data: lastCompletedScan, ranked, status: 'checking', error: '' });
+                }
+            });
+            if (!isCurrent()) return;
+            if (newerThan(incoming, lastCompletedScan)) lastCompletedScan = incoming;
             const data = lastCompletedScan;
             const status = previous === null ? 'ready' : data === previous ? 'unchanged' : 'newer';
             setScan({ data, status, error: '' });
         } catch (cause) {
-            if (!controller.signal.aborted) setScan({
+            if (isCurrent()) setScan({
                 data: lastCompletedScan, status: 'failed',
                 error: cause instanceof Error ? cause.message : 'The trend scan is unavailable.',
             });
         } finally {
             if (request.current === controller) request.current = null;
         }
-    }, []);
+    }, [progressive]);
     useEffect(() => {
         if (!enabled) return;
         void check();
         return () => {
             request.current?.abort();
             request.current = null;
+            setScan(current => current.ranked ? { data: lastCompletedScan, status: 'checking', error: '' } : current);
         };
     }, [enabled, check]);
     return { ...scan, retry: check };
 }
 
-export function ResearchDiscoverV8({ initialView, activeView, scanParams, onViewChange, calendarTarget, defaultOpen, embedded = false, records, workspace, onSelect, onSaveToWatchlist }: { initialView?: DiscoverView; activeView?: DiscoverView; scanParams?: ScanParams; onViewChange?: (view: DiscoverView) => void; calendarTarget?: EarningsCalendarTarget; defaultOpen: boolean; embedded?: boolean; records: readonly ResearchRecord[] | null; workspace: 'checking' | 'guest' | 'owner'; onSelect: (symbol: string, market: ResearchMarket) => void; onSaveToWatchlist?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }> }) {
+function RankedRefreshPreview({ scan, view }: { scan: DiscoveryResponse; view: 'trending' | 'early' }) {
+    const rows = view === 'trending' ? [...scan.candidates.slice(0, 10), ...scan.contenders.slice(0, 10)] : scan.emergingCandidates;
+    const visibleCount = 3;
+    function rankRow(row: QualityDiscoveryResult, index: number) {
+        return <li key={row.symbol}><span className={styles.rank}>#{index + 1}</span> <b>{row.symbol}</b> · {row.name} · Score {row.discoveryScore}</li>;
+    }
+    return <section className={styles.newerRankings} aria-label="Preview newer rankings" data-testid="discover-newer-rankings">
+        <h3>Preview newer rankings</h3>
+        <p className={styles.meta}>Unfiltered {labels[view]} rankings · <time dateTime={scan.generatedAt}>{retrievedAt(scan.generatedAt)}</time></p>
+        <p className={styles.meta} role="status">Holder filings and earnings are loading.</p>
+        {rows.length > 0 ? <ul>{rows.slice(0, visibleCount).map(rankRow)}</ul> : <p>No ranked candidates in this list.</p>}
+        {rows.length > visibleCount && <details>
+            <summary>Show {rows.length - visibleCount} more rankings</summary>
+            <ul>{rows.slice(visibleCount).map((row, index) => rankRow(row, index + visibleCount))}</ul>
+        </details>}
+    </section>;
+}
+
+export function ResearchDiscoverV8({ initialView, activeView, scanParams, onViewChange, calendarTarget, defaultOpen, embedded = false, progressive = false, records, workspace, onSelect, onSaveToWatchlist }: { initialView?: DiscoverView; activeView?: DiscoverView; scanParams?: ScanParams; onViewChange?: (view: DiscoverView) => void; calendarTarget?: EarningsCalendarTarget; defaultOpen: boolean; embedded?: boolean; progressive?: boolean; records: readonly ResearchRecord[] | null; workspace: 'checking' | 'guest' | 'owner'; onSelect: (symbol: string, market: ResearchMarket) => void; onSaveToWatchlist?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }> }) {
     const [expanded, setOpen] = useState(defaultOpen || !!initialView);
     // On the Research home, Discover is a tab beside the watchlist and is always open.
     const open = embedded || expanded;
     const [localView, setView] = useState<DiscoverView>(initialView ?? 'trending');
     const view = activeView ?? localView;
     const scanEnabled = open && view !== 'alerts' && !(view === 'calendar' && calendarTarget);
-    const scan = useDiscoveryScan(scanEnabled);
+    const { ranked, data: completed, status, error, retry } = useDiscoveryScan(scanEnabled, progressive);
+    const scan: DiscoveryScan = { data: completed ?? ranked ?? null, enrichmentPending: !completed && Boolean(ranked), error, retry };
+    const listKey = status === 'failed' && !completed ? 'failed' : 'current';
     const ref = useRef<HTMLDetailsElement>(null);
     useEffect(() => { if (initialView) ref.current?.scrollIntoView({ block: 'start' }); }, [initialView]);
     function changeView(next: DiscoverView) {
@@ -98,23 +126,28 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
     const content = <>
         <div className={styles.views} role="tablist" aria-label="Discover views">{discoverViews.map(value => <button key={value} role="tab" id={`discover-tab-${value}`} aria-selected={view === value} aria-controls="discover-panel" onClick={() => changeView(value)}>{labels[value]}</button>)}</div>
         <div id="discover-panel" role="tabpanel" aria-labelledby={`discover-tab-${view}`} className={styles.body}>
-            {scanEnabled && scan.data && <div className={styles.scanRefresh}>
+            {scanEnabled && completed && <div className={styles.scanRefresh}>
                 <div>
-                    <span>Scan from <time dateTime={scan.data.generatedAt}>{retrievedAt(scan.data.generatedAt)}</time></span>
+                    <span>Scan from <time dateTime={completed.generatedAt}>{retrievedAt(completed.generatedAt)}</time></span>
                     <small>Checks use the one-hour scan cache.</small>
-                    <span role={scan.status === 'failed' ? 'alert' : 'status'}>{scan.status === 'checking' && 'Checking for a newer scan…'}
-                        {scan.status === 'unchanged' && 'No newer scan is available.'}
-                        {scan.status === 'newer' && 'Showing a newer scan.'}
-                        {scan.status === 'failed' && <>Could not check for a newer scan. <span>{scan.error}</span></>}
+                    <span role={status === 'failed' ? 'alert' : 'status'}>{status === 'checking' && 'Checking for a newer scan…'}
+                        {status === 'unchanged' && 'No newer scan is available.'}
+                        {status === 'newer' && 'Showing a newer scan.'}
+                        {progressive && status === 'ready' && 'Scan complete.'}
+                        {status === 'failed' && <>Could not check for a newer scan. <span>{error}</span></>}
                     </span>
                 </div>
-                <button className={styles.secondary} disabled={scan.status === 'checking'} onClick={scan.retry}>Check for a newer scan</button>
+                <button className={styles.secondary} disabled={status === 'checking'} onClick={retry}>Check for a newer scan</button>
             </div>}
-            {scanEnabled && view === 'calendar' && !scan.data && scan.error && <ScanStatus scan={scan} />}
-            {view === 'trending' && <ResearchTrendingV8 scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
-            {view === 'early' && <ResearchEarlyTrendsV8 scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
+            {scanEnabled && completed && ranked && (view === 'trending' || view === 'early') && <RankedRefreshPreview scan={ranked} view={view} />}
+            {scanEnabled && scan.enrichmentPending && (view === 'trending' || view === 'early') &&
+                <p role="status" className={styles.meta}>Ranked results are ready. Holder filings and earnings are loading.</p>}
+            {scanEnabled && view === 'calendar' && !completed && scan.error && <ScanStatus scan={scan} />}
+            {view === 'trending' && <ResearchTrendingV8 key={listKey} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
+            {view === 'early' && <ResearchEarlyTrendsV8 key={listKey} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'picker' && <ResearchPickerV8 scan={scan} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
-            {view === 'calendar' && <ResearchCalendarV8 key={calendarTarget ? `${calendarTarget.market}:${calendarTarget.symbol}:${calendarTarget.date}` : 'watchlist'} target={calendarTarget} records={records} trending={scan.data} onSelect={select} />}
+            {view === 'calendar' && <ResearchCalendarV8 key={calendarTarget ? `${calendarTarget.market}:${calendarTarget.symbol}:${calendarTarget.date}` : 'watchlist'} target={calendarTarget} records={records} trending={completed}
+                trendingPending={progressive && scanEnabled && !completed && !scan.error} onSelect={select} />}
             {view === 'alerts' && <ResearchAlertsV8 records={records} workspace={workspace} onSelect={select} />}
         </div>
     </>;

@@ -1410,13 +1410,17 @@ try {
             await page.getByRole('button', { name: /Show .* contenders/ }).click();
             await row('COST').getByText('Moved up', { exact: true }).waitFor();
             await page.getByTestId('discover-filter-bar').getByLabel('Filter by sector').selectOption('Technology');
+            await row('LLY').waitFor({ state: 'detached' });
+            await row('OLD').waitFor({ state: 'detached' });
             assert.equal(await row('LLY').count(), 0);
             assert.equal(await row('OLD').count(), 0);
             await row('AAPL').waitFor();
             await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'No technical flags' }).click();
+            await row('AAPL').waitFor({ state: 'detached' });
             assert.equal(await row('AAPL').count(), 0);
             await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'Reset' }).click();
             await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'Hide saved' }).click();
+            await row('AAPL').waitFor({ state: 'detached' });
             assert.equal(await row('AAPL').count(), 0);
             await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
             await page.getByTestId('research-early-trends').waitFor();

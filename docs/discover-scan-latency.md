@@ -1,8 +1,30 @@
 # PR-38b Discover scan latency
 
-**Decision — keep the current delivery contract.** Three local cold scans with real Yahoo and Nasdaq responses spent 0.36, 0.48 and 2.65 seconds in ownership and earnings after Trending order was known. That is enough to justify a separate prototype for earlier ranked delivery on cache misses. It does not establish a production speedup or justify shipping a second response path yet. The median first visible rank was 1.63 seconds on a miss and 0.27 seconds on a hit.
+**Baseline decision.** Three local cold scans with real Yahoo and Nasdaq responses spent 0.36, 0.48 and 2.65 seconds in ownership and earnings after Trending order was known. The median first visible rank was 1.63 seconds on a miss and 0.27 seconds on a hit. Those measurements justified a [local progressive prototype](#local-progressive-prototype). Production delivery remains a separate decision.
 
 Before adopting the split, compare a prototype against this baseline across representative cold and warm traffic with configured SEC and history storage. Measure the actual earlier visible row, final completion, cache-hit frequency and identical final ranks. A prototype would need one scan identity, an explicit pending enrichment state distinct from unavailable evidence, and a single completed snapshot eligible for history. A cached read or an older in-flight response must never advance that identity.
+
+## Local progressive prototype
+
+The prototype branches from the merged measurement at `f6ae0c4`. It uses a single request to deliver the existing rank order and then fill in holder filings and upcoming earnings. With a deliberately delayed fixture on the normal production-build route, ten leaders were visible at 3.22 seconds from navigation. Browser Resource Timing recorded the full response at 8.26 seconds. This run used a 4.5-second artificial ownership delay to make both states easy to inspect. Use the provider measurements below for latency comparisons.
+
+AAPL stayed first with a price of $216.04 and a score of 97. Its two loading labels settled to the fixture earnings date of December 7 and 65% institutional ownership. MSFT remained second and settled to “No earnings date supplied.” All 10 leaders, 10 contenders and 8 Early trends rows kept their order and scores. Both frames carried `2026-12-05T11:06:31.028Z` and the isolated storage adapter recorded one save for that identity after enrichment. The local replay serves these same captured frames five seconds apart on each reload. [Reproduction steps](TESTING.md#standard-verification)
+
+With the original fixture delays, overlapping streaming and JSON clients received ranks at 2.824 seconds and the full result at 3.890 seconds from request start. Disconnecting one streaming client did not interrupt the others. The one-hour cache then returned the completed identity without another scan. In a separate test, two reads of a deliberately aged local cache entry returned only the old completed snapshot while one background refresh computed and saved the newer scan. The subsequent JSON and stream responses agreed on its identity.
+
+### Public-provider observations
+
+Each pair used a clean local Next data cache, followed by a new browser context reading the same cached scan. Times below are milliseconds from document navigation in a 1440 × 1000 viewport. “First row” is the first animation frame that found the leading row in the viewport. “Complete” is the visible completion status. Pair 1 preceded the final refresh-preview and stream-reader refinements. Pairs 2 and 3 used the handoff build.
+
+| Provider pair | Fresh first row | Fresh complete | Row visible before completion | Cached first row |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 1,063 | 1,390 | 326 | 232 |
+| 2 | 1,112 | 2,270 | 1,158 | 266 |
+| 3 | 1,065 | 1,791 | 726 | 263 |
+
+The median fresh first row was 1.07 seconds, compared with 1.63 seconds in the earlier completed-only sample. The stronger comparison is within each new scan: ranks were actually visible 0.33–1.16 seconds before the same scan completed. A cached response contained only its completed frame. Its first-row median was 0.26 seconds, compared with 0.27 seconds previously.
+
+Each fresh scan made 40 Yahoo price, 20 Nasdaq ownership and 21 Nasdaq earnings requests, all HTTP 200. The leading PANW row stayed first from pending through completion. SEC was unconfigured, so the shortlist used the existing unconfirmed path and made zero SEC network calls. The fixture-only database address exercised the history serializer and returned a successful write to an in-memory adapter. These small local samples establish the order of delivery and show its possible benefit. Representative SEC, database, cache-hit mix, hosting timeouts, multi-instance operation and proxy buffering remain production rollout questions.
 
 ## Measurements on December 5, 2026
 

@@ -6,7 +6,7 @@ import type { DiscoveryContender, DiscoveryRankHistoryEntry, QualityDiscoveryRes
 import { DiscoveryRankHistory } from './DiscoveryRankHistory';
 import { ScoreContributions, TechnicalRiskEvidence, ValuationEvidence, valuationScreenScope } from './DiscoveryCandidateEvidence';
 import { QualityCoverage } from './DiscoveryQualityCoverage';
-import { discoveryTrendText, earningsTimingText, hasDiscoveryTrend, signedPercent } from './discovery-evidence-text';
+import { discoveryTrendText, earningsTimingText, hasDiscoveryTrend, holderFilingsText, signedPercent } from './discovery-evidence-text';
 import styles from './v9-workspace.module.css';
 
 function TrendStat({ label, value, available }: { label: string; value: number; available?: boolean }) {
@@ -17,6 +17,8 @@ function TrendStat({ label, value, available }: { label: string; value: number; 
 export function V9DiscoverQuickPeekDrawer({
     row,
     history,
+    enrichmentPending,
+    earningsUnavailable,
     isSaved,
     saving,
     saveError,
@@ -27,6 +29,8 @@ export function V9DiscoverQuickPeekDrawer({
 }: {
     readonly row: QualityDiscoveryResult | DiscoveryContender | null;
     readonly history: readonly DiscoveryRankHistoryEntry[];
+    readonly enrichmentPending: boolean;
+    readonly earningsUnavailable: boolean;
     readonly isSaved: boolean;
     readonly saving: boolean;
     readonly saveError: string;
@@ -141,17 +145,24 @@ export function V9DiscoverQuickPeekDrawer({
 
                     <section className={styles.quickPeekSection} aria-label="Catalyst date">
                         <h3>Upcoming Catalyst</h3>
-                        {row.catalyst ? (
+                        {enrichmentPending ? <p className={styles.quickPeekMeta}>Earnings loading…</p> : row.catalyst ? (
                             <p className={styles.quickPeekCatalyst}>
                                 <strong>Earnings · {row.catalyst.date}</strong> · {earningsTimingText(row.catalyst.timing)}
                                 <span>Unconfirmed · {row.catalyst.source}</span>
                             </p>
                         ) : (
-                            <p className={styles.quickPeekMeta}>No upcoming earnings date supplied.</p>
+                            <p className={styles.quickPeekMeta}>{earningsUnavailable ? 'Earnings coverage unavailable' : 'No upcoming earnings date supplied.'}</p>
                         )}
                     </section>
 
-                    <DiscoveryRankHistory columns={[{ symbol: row.symbol, entries: history }]} />
+                    <section className={styles.quickPeekSection} aria-label="Institutional ownership">
+                        <h3>Institutional ownership</h3>
+                        <p className={styles.quickPeekMeta}>{holderFilingsText(row.ownership, enrichmentPending)}
+                            {row.ownership?.reportPeriod && <> · Latest listed holder report {row.ownership.reportPeriod}</>}
+                        </p>
+                    </section>
+
+                    {!enrichmentPending && <DiscoveryRankHistory columns={[{ symbol: row.symbol, entries: history }]} />}
                     {'contenderReason' in row && (
                         <p className={styles.quickPeekMeta}>Contender note: {row.contenderReason}</p>
                     )}

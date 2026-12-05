@@ -5,7 +5,7 @@ const delays = {
     'yahoo-chart': 60,
     'sec-tickers': 100,
     'sec-companyfacts': 120,
-    'nasdaq-holdings': 500,
+    'nasdaq-holdings': process.env.SIGNAL_DISCOVERY_SLOW_FIXTURE === '1' ? 4500 : 500,
     'nasdaq-earnings': 180,
 };
 
@@ -93,12 +93,31 @@ function fixtureResponse(provider, url) {
 
 if (mode === 'fixture' || mode === 'provider') {
     const originalFetch = globalThis.fetch;
+    const history = new Map();
     globalThis.fetch = async function measuredFetch(input, init) {
         let url;
         try {
             url = new URL(input instanceof Request ? input.url : input);
         } catch {
             return originalFetch(input, init);
+        }
+        // Local preview DB only. Exercise the normal Neon wire call and snapshot serializer.
+        if (url.href === 'https://api.discovery.invalid/sql') {
+            const { query, params } = await new Request(input, init).json();
+            const statement = query.trim().replace(/\s+/g, ' ');
+            if (statement.startsWith('SELECT generated_at, candidates FROM discovery_snapshots ')) {
+                console.log('SIGNAL_DISCOVERY_HISTORY read', history.size);
+                return Response.json({ fields: [{ name: 'generated_at', dataTypeID: 25 }, { name: 'candidates', dataTypeID: 3802 }],
+                    rows: [...history.values()].sort((a, b) => b[0].localeCompare(a[0])) });
+            }
+            if (statement.startsWith('INSERT INTO discovery_snapshots ')) {
+                const [hour, generatedAt, snapshot] = params;
+                if (!history.has(hour) || history.get(hour)[0] < generatedAt) history.set(hour, [generatedAt, snapshot]);
+                console.log('SIGNAL_DISCOVERY_HISTORY save', generatedAt);
+            } else if (!/^(CREATE TABLE IF NOT EXISTS discovery_snapshots |CREATE INDEX IF NOT EXISTS idx_discovery_snapshots_generated |DELETE FROM discovery_snapshots )/.test(statement)) {
+                throw new Error('Query outside the preview discovery history fixture.');
+            }
+            return Response.json({ fields: [], rows: [] });
         }
         const provider = providerFor(url);
         if (!provider) {

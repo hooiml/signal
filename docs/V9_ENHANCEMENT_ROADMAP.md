@@ -465,6 +465,8 @@ The combinations above follow shared components, data contracts or one user flow
 
 **PR-38b measurement.** In three local cold scans with live Yahoo and Nasdaq reads and unconfigured SEC, ownership and earnings added 0.36–2.65 seconds after Trending order was known. Cached reads reused the completed scan. Keep PR-38 delivery as shipped and scope any earlier delivery as a separate prototype with representative SEC, storage and cache conditions. [Measurements and reproduction](discover-scan-latency.md)
 
+**PR-38b local prototype.** The V9 screen now requests ranked and completed frames on the normal route. The prototype retains the one-hour completed scan cache, one history save and the existing JSON response for other clients. See the [prototype results](discover-scan-latency.md#local-progressive-prototype) and [loopback reproduction steps](TESTING.md#standard-verification). Production rollout is a separate decision.
+
 **Acceptance:** initial load, cached success, same cached response after checking, actual newer scan, refresh failure retaining the old result, partial enrichment, cancellation and late-response races. Measure first useful result and completion time before claiming a speed improvement.
 
 **Owning files:** [ResearchDiscoverV8](../src/components/v8/ResearchDiscoverV8.tsx), [discovery](../src/lib/research/discovery.ts), [discovery route](../src/app/api/research/discovery/route.ts).

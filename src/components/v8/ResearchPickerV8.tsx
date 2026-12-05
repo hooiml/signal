@@ -140,7 +140,7 @@ export function ResearchPickerV8({
     function persist(next: readonly PickerRun[]) { setRuns(next); return savePickerRuns(next); }
 
     async function startBasket() {
-        if (!scan.data || !trace?.selected.length) return;
+        if (scan.enrichmentPending || !scan.data || !trace?.selected.length) return;
         setStarting(true);
         const batch = await fetchUsQuoteBatch(['VOO']).catch(() => new Map<string, number>());
         const benchmarkEntryPrice = batch.get('VOO') ?? null;
@@ -244,8 +244,9 @@ export function ResearchPickerV8({
         {!scan.data || !trace ? <ScanStatus scan={scan} /> : <section aria-label="Picker shortlist">
             <div className={styles.resultHead}>
                 <p className={styles.meta}>{trace.selected.length} of {trace.counts.scanned} scanned stocks selected</p>
-                <button className={styles.primary} disabled={!trace.selected.length || starting} onClick={() => void startBasket()}>{starting ? 'Capturing entry prices…' : 'Start paper basket'}</button>
+                <button className={styles.primary} disabled={scan.enrichmentPending || !trace.selected.length || starting} onClick={() => void startBasket()}>{starting ? 'Capturing entry prices…' : 'Start paper basket'}</button>
             </div>
+            {scan.enrichmentPending && <p role="status" className={styles.meta}>Ranked picks are ready. Start a paper basket once the scan completes.</p>}
             <p role="status" className={styles.meta}>{message}</p>
             {rowSaveError && <p role="alert" className={styles.meta}>{rowSaveError}</p>}
             {trace.selected.length === 0 ? <p>No stocks meet this rule. Lower the minimum score, switch to Balanced, raise the sector cap, or include saved securities.</p>
@@ -298,7 +299,7 @@ export function ResearchPickerV8({
                     );
                 })}</ol>}
             {rejections.length > 0 && <details className={styles.small}><summary>Why other stocks were left out</summary><ul>{rejections.map(item => <li key={item.code}><b>{item.label}</b> · {item.count}{item.exampleSymbols.length ? ` (${item.exampleSymbols.join(', ')})` : ''}</li>)}</ul></details>}
-            <p className={styles.meta}>Past Top-10 cohort over {config.horizon}: {cohort.averageReturnPercent === null ? 'still collecting' : `${signedPercent(cohort.averageReturnPercent)} average, ${cohort.positiveRatePercent ?? '—'}% positive across ${cohort.trackedCount} names`}. Observational history, excludes fees, not a forecast.</p>
+            {!scan.enrichmentPending && <p className={styles.meta}>Past Top-10 cohort over {config.horizon}: {cohort.averageReturnPercent === null ? 'still collecting' : `${signedPercent(cohort.averageReturnPercent)} average, ${cohort.positiveRatePercent ?? '—'}% positive across ${cohort.trackedCount} names`}. Observational history, excludes fees, not a forecast.</p>}
         </section>}
         <section aria-label="Paper baskets" className={styles.baskets}>
             <h3>Paper baskets</h3>
