@@ -1,0 +1,140 @@
+import Link from 'next/link';
+import { useMemo } from 'react';
+import { OwnerAccessNotice } from '@/components/OwnerAccessNotice';
+import type { dueReviewReasons } from '@/lib/research/due-review';
+import type { ResearchRecord } from '@/lib/types/research';
+import type { useV9OwnerResearch } from './useV9OwnerResearch';
+import styles from './v9-workspace.module.css';
+
+export function V9ResearchThesis({
+    workspace, symbol, savedRecord, equity, loading, recordsLoaded,
+    dueReasons, todayUtc, panelHref, writer, saveOwnerStock, guestNote,
+}: {
+    readonly workspace: 'checking' | 'guest' | 'owner';
+    readonly symbol: string;
+    readonly savedRecord: ResearchRecord | null;
+    readonly equity: boolean;
+    readonly loading: boolean;
+    readonly recordsLoaded: boolean;
+    readonly dueReasons: ReturnType<typeof dueReviewReasons>;
+    readonly todayUtc: string;
+    readonly panelHref: (tab: 'review' | 'evidence' | 'monitoring' | 'valuation') => string;
+    readonly writer: Pick<ReturnType<typeof useV9OwnerResearch>, 'saving' | 'error' | 'accessIssue'>;
+    readonly saveOwnerStock: () => Promise<void>;
+    readonly guestNote: {
+        readonly noteDraft: string;
+        readonly dirtyNote: boolean;
+        readonly saving: boolean;
+        readonly conflictingNote: string | null;
+        readonly saveError: string;
+        readonly saveStatus: string;
+        readonly editNote: (text: string) => void;
+        readonly handleSaveNote: () => Promise<void>;
+        readonly keepNoteDraft: () => Promise<void>;
+        readonly discardNote: () => Promise<void>;
+    };
+}) {
+    const owner = workspace === 'owner';
+    const ownerRecord = owner ? savedRecord : null;
+    const readinessItems = useMemo(() => {
+        if (!ownerRecord) return [];
+        const hasThesis = Boolean(ownerRecord.whyInterested.trim() || ownerRecord.notes.trim());
+        const citationCount = ownerRecord.documentEvidence.citations.length + ownerRecord.acceptedEvidence.length;
+        const triggerCount = ownerRecord.monitoringRules.structuredTriggers.rules.filter(rule => rule.enabled).length;
+        const hasPlan = ownerRecord.positionPlan.plannedEntryPrice !== null || ownerRecord.positionPlan.invalidationPrice !== null;
+        const reviewStatus = dueReasons.length > 0
+            ? (dueReasons.some(r => r.date < todayUtc) ? 'Overdue' : 'Due today')
+            : ownerRecord.decisionJournal.nextReviewAt
+                ? `Next ${ownerRecord.decisionJournal.nextReviewAt.slice(0, 10)}`
+                : 'Unscheduled';
+        return [
+            { label: 'Thesis', value: hasThesis ? 'Recorded' : 'Not written', tone: hasThesis ? 'up' : 'neutral', tab: 'review' as const },
+            { label: 'Cited evidence', value: citationCount > 0 ? `${citationCount} saved` : 'None yet', tone: citationCount > 0 ? 'up' : 'neutral', tab: 'evidence' as const },
+            { label: 'Monitoring rules', value: triggerCount > 0 ? `${triggerCount} active` : 'None active', tone: triggerCount > 0 ? 'up' : 'neutral', tab: 'monitoring' as const },
+            { label: 'Position plan', value: hasPlan ? 'Entry / stop set' : 'Not set', tone: hasPlan ? 'up' : 'neutral', tab: 'review' as const },
+            { label: 'Review cadence', value: reviewStatus, tone: dueReasons.length > 0 ? 'down' : ownerRecord.decisionJournal.nextReviewAt ? 'up' : 'neutral', tab: 'review' as const },
+        ];
+    }, [dueReasons, ownerRecord, todayUtc]);
+    const {
+        noteDraft, dirtyNote, saving, conflictingNote, saveError, saveStatus,
+        editNote, handleSaveNote, keepNoteDraft, discardNote,
+    } = guestNote;
+    const showNoteConflict = dirtyNote && conflictingNote !== null;
+
+    return (
+        <section className={styles.card} aria-label="Thesis and note">
+            <div className={styles.sectionHead}>
+                <div>
+                    <h2>Your Thesis & Note</h2>
+                    <p>{owner ? 'Owner workspace record' : workspace === 'guest' ? 'Saved locally in this browser' : 'Loading saved research…'}</p>
+                </div>
+                {savedRecord && <span className={styles.toneBadge} data-tone="up">Saved</span>}
+            </div>
+            {owner ? (
+                <div style={{ display: 'grid', gap: 12 }}>
+                    <p style={{ margin: 0, color: 'var(--muted)', fontSize: 13 }}>
+                        {savedRecord?.notes?.trim() || 'No thesis note written yet for this stock.'}
+                    </p>
+                    {readinessItems.length > 0 && (
+                        <div className={styles.readinessList} aria-label="Research readiness summary" data-testid="v9-research-readiness">
+                            {readinessItems.map(item => (
+                                <Link key={item.label} href={panelHref(item.tab)} className={styles.readinessRow}>
+                                    <span>{item.label}</span>
+                                    <strong data-tone={item.tone}>{item.value} →</strong>
+                                </Link>
+                            ))}
+                        </div>
+                    )}
+                    {savedRecord
+                        ? <Link className={styles.primaryBtn} href={panelHref('review')}>Edit saved research</Link>
+                        : <button type="button" className={styles.primaryBtn} disabled={!recordsLoaded || writer.saving || loading} onClick={() => void saveOwnerStock()}>{writer.saving ? 'Saving…' : 'Save stock'}</button>}
+                    {savedRecord && !equity && <Link className={styles.textLink} href={panelHref('valuation')}>Your valuation assumptions</Link>}
+                    {!savedRecord && writer.error && <p role="alert">{writer.error}</p>}
+                    {!savedRecord && writer.accessIssue && <OwnerAccessNotice issue={writer.accessIssue} resource="Saved research" />}
+                </div>
+            ) : workspace === 'guest' && (
+                <div style={{ display: 'grid', gap: 10 }}>
+                    <textarea
+                        rows={5}
+                        maxLength={5000}
+                        aria-label="Research note"
+                        value={noteDraft}
+                        onChange={event => editNote(event.target.value)}
+                        placeholder={`Write your calm investment thesis for ${symbol}…`}
+                        style={{
+                            width: '100%',
+                            padding: 12,
+                            borderRadius: 10,
+                            border: '1px solid var(--line)',
+                            background: 'var(--surface-subtle)',
+                            color: 'var(--ink)',
+                            font: 'inherit',
+                            resize: 'vertical',
+                        }}
+                    />
+                    {showNoteConflict && (
+                        <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
+                            <span role="alert">The saved note changed in another tab. Keep your draft to edit or save it, or reload the saved note.</span>
+                            <strong>Saved note</strong>
+                            <p style={{ margin: 0, maxHeight: 160, overflowY: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: 'var(--muted)' }}>
+                                {conflictingNote || 'No note saved.'}
+                            </p>
+                        </div>
+                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                        <span role={saveError ? 'alert' : 'status'} style={{ fontSize: 12, color: saveError ? 'var(--down)' : 'var(--muted)' }}>
+                            {saveError || (dirtyNote ? `Unsaved changes · ${noteDraft.length}/5000` : saveStatus || `${noteDraft.length}/5000`)}
+                        </span>
+                        {showNoteConflict && <button type="button" className={styles.ghostBtn} disabled={saving} onClick={keepNoteDraft}>Keep my draft</button>}
+                        {dirtyNote && <button type="button" className={styles.ghostBtn} disabled={saving} onClick={discardNote}>
+                            {showNoteConflict ? 'Reload saved note' : 'Discard changes'}
+                        </button>}
+                        <button type="button" className={styles.primaryBtn} disabled={saving || showNoteConflict || (!!savedRecord && !dirtyNote)} onClick={handleSaveNote}>
+                            {saving ? 'Saving…' : savedRecord ? 'Update note' : 'Save to watchlist'}
+                        </button>
+                    </div>
+                </div>
+            )}
+        </section>
+    );
+}

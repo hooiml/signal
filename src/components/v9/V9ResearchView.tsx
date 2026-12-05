@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useId, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -9,40 +9,35 @@ import { ChartProvenance } from '@/components/ResearchChartProvenance';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
 import { ResearchFilingsV8 } from '@/components/v8/ResearchFilingsV8';
 import { ResearchPeersV8 } from '@/components/v8/ResearchPeersV8';
-import { ResearchEarningsTicket } from '@/components/v8/ResearchEarningsTicket';
 import { FirstVisitCallout, useFirstVisit } from '@/components/v8/V8FirstVisit';
 import { ownerUnlockHref } from '@/lib/owner-access-client';
-import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord, ResearchReviewSnapshot } from '@/lib/types/research';
+import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { SignalConfig } from '@/lib/signal-config';
-import type { ResearchChartPoint, ResearchSnapshot } from '@/lib/types/research-snapshot';
-import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
-import { researchInstrumentLabel, verifiedResearchInstrument } from '@/lib/research/instrument-classification';
+import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
+import { verifiedResearchInstrument } from '@/lib/research/instrument-classification';
 import { GuestWorkspaceConflictError } from '@/lib/research/guest-workspace';
 import { dueReviewReasons } from '@/lib/research/due-review';
-import { buildRebasedPeerOverlay } from '@/lib/research/peer-overlay';
-import { researchOverlaySymbols, type PeerSuggestionMatch } from '@/lib/research/peer-suggestions';
-import { largestClosingDecline, priceSpanChange, researchPanelCoverage } from '@/lib/research/reading-display';
+import { researchOverlaySymbols } from '@/lib/research/peer-suggestions';
 import { isSecAccessionNumber } from '@/lib/research/sec-filing-selection';
 import { toYahooSymbol } from '@/lib/research/yahoo-research';
 import { useReviewDay } from '@/lib/research/use-review-day';
 import { readResearchChart } from '@/components/v8/read-research-chart';
 import { readResearchSnapshot } from '@/components/v8/read-research-snapshot';
-import { useV9PeerCharts, type PeerCharts } from './useV9PeerCharts';
+import { useV9PeerCharts } from './useV9PeerCharts';
 import { useV9PeerSuggestions } from './useV9PeerSuggestions';
 import { useV9OwnerResearch } from './useV9OwnerResearch';
 import type { V9GuestDrafts } from './useV9GuestDrafts';
 import { V9GuestResearchRecovery } from './V9GuestResearchRecovery';
 import { V9DecisionPacketExport } from './V9DecisionPacketExport';
 import type { V9ResearchDetail } from './V9ResearchDetails';
-import { V9ResearchEvidenceSummary } from './V9ResearchEvidenceSummary';
-import { V9ResearchKeyMetrics } from './V9ResearchKeyMetrics';
-import { V9AnnualFinancialsCard, V9EntryGuardrailCard } from './V9ResearchOverviewCards';
-import { fmtPrice, V9DueComparison, V9ReviewPanel } from './V9ResearchReview';
+import { V9DueComparison, V9ReviewPanel } from './V9ResearchReview';
 import { V9Navigation } from './v9-navigation';
-import { smoothSplinePath, V9SegmentedPill } from './V9Primitives';
+import { V9ResearchOverview } from './V9ResearchOverview';
+import { V9ResearchPriceChart } from './V9ResearchPriceChart';
+import { V9ResearchThesis } from './V9ResearchThesis';
+import type { ChartRange } from './V9PriceChartPlot';
 import styles from './v9-workspace.module.css';
 
-type ChartRange = '1M' | '3M' | '1Y' | '5Y';
 const FilingEvidence = dynamic(() => import('./V9FilingEvidence').then(module => module.V9FilingEvidence), {
     loading: () => <p role="status">Loading cited evidence…</p>,
 });
@@ -79,599 +74,6 @@ const defaultTickers: readonly { symbol: string; market: ResearchMarket }[] = [
     { symbol: '1295', market: 'MY' },
     { symbol: '5347', market: 'MY' },
 ];
-
-const fmtCompact = (value: number | null, currency?: string | null): string => {
-    if (value === null || !Number.isFinite(value)) return 'Unavailable';
-    const abs = Math.abs(value);
-    const sign = value < 0 ? '−' : '';
-    const prefix = currency ? `${currency} ` : '';
-    if (abs >= 1e12) return `${sign}${prefix}${(abs / 1e12).toFixed(2)}T`;
-    if (abs >= 1e9) return `${sign}${prefix}${(abs / 1e9).toFixed(2)}B`;
-    if (abs >= 1e6) return `${sign}${prefix}${(abs / 1e6).toFixed(1)}M`;
-    return `${sign}${prefix}${abs.toFixed(2)}`;
-};
-
-const PEER_COLORS = ['var(--caution-mark)', 'var(--subtle)'] as const;
-
-function PriceChart({
-    symbol,
-    points,
-    currency,
-    range,
-    reviewHistory,
-    peerSuggestions,
-    peerMatches,
-    selectedPeers,
-    peerCharts,
-    onOverlayChange,
-    onRangeChange,
-}: {
-    readonly symbol: string;
-    readonly points: readonly ResearchChartPoint[];
-    readonly currency: string | null;
-    readonly range: ChartRange;
-    readonly reviewHistory?: readonly ResearchReviewSnapshot[];
-    readonly peerSuggestions: readonly string[];
-    readonly peerMatches: ReadonlyMap<string, PeerSuggestionMatch>;
-    readonly selectedPeers: readonly string[];
-    readonly peerCharts: PeerCharts;
-    readonly onOverlayChange: (peers: readonly string[]) => void;
-    readonly onRangeChange: (next: ChartRange) => void;
-}) {
-    const gradId = `v9-price-grad-${useId().replace(/:/g, '')}`;
-    const [hoverIndex, setHoverIndex] = useState<number | null>(null);
-    const [focusIndex, setFocusIndex] = useState<number | null>(null);
-    const [measureMode, setMeasureMode] = useState(false);
-    const [spanStart, setSpanStart] = useState<number | null>(null);
-    const [spanEnd, setSpanEnd] = useState<number | null>(null);
-    const [draggingPointer, setDraggingPointer] = useState<number | null>(null);
-    const [activeReviewId, setActiveReviewId] = useState<string | null>(null);
-
-    const sliced = useMemo(() => {
-        if (!points.length) return [];
-        const counts: Record<ChartRange, number> = { '1M': 22, '3M': 66, '1Y': 252, '5Y': 1260 };
-        return points.slice(-counts[range]);
-    }, [points, range]);
-
-    const drawdown = useMemo(() => largestClosingDecline(sliced), [sliced]);
-    const milestones = drawdown?.kind === 'decline' ? [
-        { label: 'Peak', index: drawdown.peak, glyph: '▲', path: 'M 0 -5 L 5 4 H -5 Z' },
-        { label: 'Trough', index: drawdown.trough, glyph: '▼', path: 'M 0 5 L 5 -4 H -5 Z' },
-        { label: 'Recovery', index: drawdown.recovery, glyph: '■', path: 'M -4 -4 H 4 V 4 H -4 Z' },
-    ].flatMap(mark => mark.index === null ? [] : [{ ...mark, point: sliced[mark.index], index: mark.index }]) : [];
-
-    const togglePeerOverlay = (peer: string) => {
-        onOverlayChange(selectedPeers.includes(peer)
-            ? selectedPeers.filter(item => item !== peer)
-            : [...selectedPeers.slice(-1), peer]);
-        clearMeasurement();
-    };
-
-    const overlayActive = selectedPeers.length > 0;
-    const loadedPeerInputs = useMemo(() => selectedPeers.flatMap(peer => {
-        const entry = peerCharts[peer];
-        return Array.isArray(entry) ? [{ symbol: peer, points: entry }] : [];
-    }), [peerCharts, selectedPeers]);
-    const rebased = useMemo(
-        () => (overlayActive ? buildRebasedPeerOverlay(sliced, loadedPeerInputs) : null),
-        [loadedPeerInputs, overlayActive, sliced],
-    );
-
-    const bounds = useMemo(() => {
-        if (!sliced.length) return { min: 0, max: 1 };
-        const closes = sliced.map(p => p.close);
-        const min = Math.min(...closes);
-        const max = Math.max(...closes);
-        return { min, max: max === min ? min + 1 : max };
-    }, [sliced]);
-
-    const reviewPins = useMemo(() => {
-        if (!sliced.length || !reviewHistory?.length || overlayActive) return [];
-        const firstDay = sliced[0].time.slice(0, 10);
-        const lastDay = sliced[sliced.length - 1].time.slice(0, 10);
-        const byDay = new Map<string, ResearchReviewSnapshot>();
-        for (const entry of reviewHistory) {
-            const day = entry.reviewedAt.slice(0, 10);
-            if (day >= firstDay && day <= lastDay) byDay.set(day, entry);
-        }
-        const pins: { readonly id: string; readonly index: number; readonly day: string; readonly entry: ResearchReviewSnapshot }[] = [];
-        byDay.forEach((entry, day) => {
-            let bestIdx = 0;
-            let bestGap = Infinity;
-            const targetMs = Date.parse(`${day}T00:00:00Z`);
-            if (!Number.isFinite(targetMs)) return;
-            sliced.forEach((pt, idx) => {
-                const gap = Math.abs(Date.parse(pt.time) - targetMs);
-                if (Number.isFinite(gap) && gap < bestGap) { bestGap = gap; bestIdx = idx; }
-            });
-            pins.push({ id: entry.id, index: bestIdx, day, entry });
-        });
-        return pins.sort((a, b) => a.index - b.index);
-    }, [overlayActive, reviewHistory, sliced]);
-
-    const hasPins = reviewPins.length > 0;
-    const w = 640;
-    const h = hasPins ? 210 : 196;
-    const padTop = hasPins ? 30 : 14;
-    const padBottom = 14;
-    const plotRight = overlayActive ? w - 58 : w;
-
-    const coords = useMemo(() => {
-        if (!sliced.length) return [];
-        const plotH = h - padTop - padBottom;
-        if (rebased) {
-            const pctSpan = rebased.maxPct - rebased.minPct || 1;
-            return rebased.subject.map((pt, index) => {
-                const x = rebased.subject.length === 1 ? plotRight / 2 : (index / (rebased.subject.length - 1)) * plotRight;
-                const y = padTop + ((rebased.maxPct - pt.pct) / pctSpan) * plotH;
-                return { x, y, point: sliced[index]!, pct: pt.pct };
-            });
-        }
-        return sliced.map((point, index) => {
-            const x = sliced.length === 1 ? plotRight / 2 : (index / (sliced.length - 1)) * plotRight;
-            const y = padTop + ((bounds.max - point.close) / (bounds.max - bounds.min)) * plotH;
-            return { x, y, point, pct: null as number | null };
-        });
-    }, [bounds.max, bounds.min, h, padTop, plotRight, rebased, sliced]);
-
-    const rebasedPeerPaths = useMemo(() => {
-        if (!rebased || !coords.length) return [];
-        const plotH = h - padTop - padBottom;
-        const pctSpan = rebased.maxPct - rebased.minPct || 1;
-        const denom = Math.max(1, rebased.subject.length - 1);
-        return rebased.peers.map((series, idx) => {
-            const pts = series.points.map(pt => ({
-                x: (pt.index / denom) * plotRight,
-                y: padTop + ((rebased.maxPct - pt.pct) / pctSpan) * plotH,
-                pct: pt.pct,
-                index: pt.index,
-            }));
-            const d = smoothSplinePath(pts);
-            return {
-                symbol: series.symbol,
-                available: series.available,
-                latestPct: series.latestPct,
-                pts,
-                d,
-                color: PEER_COLORS[idx % PEER_COLORS.length],
-                dashed: idx === 1,
-            };
-        });
-    }, [coords.length, h, padTop, plotRight, rebased]);
-
-    const zeroBaselineY = rebased
-        ? padTop + ((rebased.maxPct - 0) / (rebased.maxPct - rebased.minPct || 1)) * (h - padTop - padBottom)
-        : null;
-
-    const clearMeasurement = () => {
-        setSpanStart(null);
-        setSpanEnd(null);
-        setMeasureMode(false);
-        setDraggingPointer(null);
-    };
-
-    const validSpan = !overlayActive && spanStart !== null && spanEnd !== null && spanStart !== spanEnd
-        && spanStart < sliced.length && spanEnd < sliced.length;
-    const measured = useMemo(
-        () => (validSpan ? priceSpanChange(sliced, spanStart!, spanEnd!) : null),
-        [sliced, spanEnd, spanStart, validSpan],
-    );
-
-    const activeIdx = hoverIndex !== null && hoverIndex < sliced.length
-        ? hoverIndex
-        : focusIndex !== null && focusIndex < sliced.length
-            ? focusIndex
-            : sliced.length - 1;
-    const active = sliced[activeIdx] ?? null;
-    const first = sliced[0] ?? null;
-    const periodPct = active && first && first.close > 0 ? ((active.close - first.close) / first.close) * 100 : null;
-    const isUp = (periodPct ?? 0) >= 0;
-    const stroke = overlayActive ? 'var(--brand)' : isUp ? 'var(--up-mark)' : 'var(--down-mark)';
-
-    const linePath = smoothSplinePath(coords);
-    const areaPath = !overlayActive && coords.length > 1 ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${h} L ${coords[0].x.toFixed(1)} ${h} Z` : '';
-    const activeCoord = coords[activeIdx] ?? null;
-    const spanLeftIdx = validSpan ? Math.min(spanStart!, spanEnd!) : null;
-    const spanRightIdx = validSpan ? Math.max(spanStart!, spanEnd!) : null;
-    const spanLeft = spanLeftIdx !== null ? coords[spanLeftIdx] : null;
-    const spanRight = spanRightIdx !== null ? coords[spanRightIdx] : null;
-    const activePin = activeReviewId ? reviewPins.find(pin => pin.id === activeReviewId) ?? null : null;
-
-    const indexFromClientX = (clientX: number, svg: SVGSVGElement): number => {
-        const rect = svg.getBoundingClientRect();
-        if (!rect.width || !coords.length) return 0;
-        const scaledX = ((clientX - rect.left) / rect.width) * w;
-        const ratio = Math.min(1, Math.max(0, scaledX / plotRight));
-        return Math.round(ratio * (coords.length - 1));
-    };
-
-    const rebasedReadout = activeCoord?.pct == null ? null : `${symbol} ${activeCoord.pct >= 0 ? '+' : ''}${activeCoord.pct.toFixed(1)}%`;
-    const peerReadouts = overlayActive ? selectedPeers.map(peer => {
-        const status = peerCharts[peer];
-        if (!status || status === 'loading') return `${peer} loading`;
-        const matched = rebased?.peers.find(series => series.symbol === peer)?.points.find(point => point.date === active?.time.slice(0, 10));
-        return matched ? `${peer} ${matched.pct >= 0 ? '+' : ''}${matched.pct.toFixed(1)}%` : `${peer} unavailable for this date`;
-    }) : [];
-    const selectedPriceValue = active ? [
-        active.time.slice(0, 10),
-        overlayActive ? rebasedReadout ?? `${symbol} rebased return unavailable` : fmtPrice(active.close, currency),
-        ...peerReadouts,
-    ].join(', ') : undefined;
-
-    return (
-        <div id="research-price-chart" className={styles.chartBox}>
-            <div className={styles.chartControls}>
-                <div className={styles.chartControlLeft}>
-                    <V9SegmentedPill
-                        ariaLabel="Chart range"
-                        size="sm"
-                        value={range}
-                        onChange={item => {
-                            setHoverIndex(null);
-                            setFocusIndex(null);
-                            clearMeasurement();
-                            setActiveReviewId(null);
-                            onRangeChange(item);
-                        }}
-                        options={[
-                            { value: '1M', label: '1M' },
-                            { value: '3M', label: '3M' },
-                            { value: '1Y', label: '1Y' },
-                            { value: '5Y', label: '5Y' },
-                        ]}
-                    />
-                    {coords.length > 1 && !overlayActive && (
-                        <button
-                            type="button"
-                            className={styles.measureBtn}
-                            aria-pressed={measureMode || validSpan}
-                            onClick={() => {
-                                if (measureMode || validSpan) { clearMeasurement(); }
-                                else { setMeasureMode(true); setSpanStart(null); setSpanEnd(null); }
-                            }}
-                        >
-                            {validSpan ? 'Clear measure' : measureMode ? 'Cancel measure' : 'Measure'}
-                        </button>
-                    )}
-                </div>
-                <span className={styles.chartMeta}>
-                    {overlayActive && active ? (
-                        <>
-                            <strong>{rebasedReadout ?? `${symbol} rebased return unavailable`}</strong>
-                            {peerReadouts.map(readout => ` · ${readout}`)}
-                            {` · ${active.time.slice(0, 10)}`}
-                        </>
-                    ) : activePin ? (
-                        <>
-                            <strong>Review · {activePin.day}</strong> · {activePin.entry.decisionJournal.decision}
-                            {activePin.entry.decisionJournal.observedPrice !== null
-                                ? ` at ${fmtPrice(activePin.entry.decisionJournal.observedPrice, activePin.entry.decisionJournal.observedCurrency ?? currency)}`
-                                : ''}
-                        </>
-                    ) : active ? (
-                        <>
-                            <strong>{fmtPrice(active.close, currency)}</strong> · {active.time.slice(0, 10)}
-                            {periodPct !== null && ` (${periodPct >= 0 ? '+' : ''}${periodPct.toFixed(2)}% over ${range})`}
-                        </>
-                    ) : (
-                        'Price series unavailable'
-                    )}
-                </span>
-            </div>
-
-            {coords.length > 1 && peerSuggestions.length > 0 && (
-                <div className={styles.peerOverlayBar} role="group" aria-label="Overlay peer comparison" data-testid="v9-peer-overlay-bar">
-                    <span className={styles.peerOverlayLabel}>Compare on chart</span>
-                    <div className={styles.peerOverlayPills}>
-                        {peerSuggestions.map(peer => {
-                            const selectedIdx = selectedPeers.indexOf(peer);
-                            const activePeer = selectedIdx !== -1;
-                            const status = peerCharts[peer];
-                            return (
-                                <button
-                                    key={peer}
-                                    type="button"
-                                    className={styles.peerChip}
-                                    aria-pressed={activePeer}
-                                    title={peerMatches.get(peer)}
-                                    onClick={() => togglePeerOverlay(peer)}
-                                >
-                                    {activePeer && (
-                                        <span
-                                            className={styles.peerSwatch}
-                                            style={{ background: PEER_COLORS[selectedIdx % PEER_COLORS.length] }}
-                                            aria-hidden="true"
-                                        />
-                                    )}
-                                    <span>{activePeer ? peer : `+ ${peer}`}</span>
-                                    {activePeer && status === 'loading' && <small>…</small>}
-                                    {activePeer && status === 'error' && <small>err</small>}
-                                </button>
-                            );
-                        })}
-                        {selectedPeers.length > 0 && (
-                            <button type="button" className={styles.peerClearBtn} onClick={() => onOverlayChange([])}>
-                                Clear overlay
-                            </button>
-                        )}
-                    </div>
-                </div>
-            )}
-
-            {(measureMode || measured) && !overlayActive && (
-                <div className={styles.measureReadout} role="status" data-testid="v9-chart-measurement">
-                    {measured ? (
-                        <>
-                            <span>
-                                <strong>{measured.start.slice(0, 10)} → {measured.end.slice(0, 10)}</strong>
-                                {' · '}
-                                <span className={styles.measureDelta} data-direction={measured.amount >= 0 ? 'up' : 'down'}>
-                                    {measured.amount >= 0 ? '+' : '−'}{fmtPrice(Math.abs(measured.amount), currency)}
-                                    {measured.percentage !== null ? ` (${measured.percentage >= 0 ? '+' : ''}${measured.percentage.toFixed(2)}%)` : ''}
-                                </span>
-                                {' · '}
-                                {measured.observations} returned {measured.observations === 1 ? 'observation' : 'observations'}
-                            </span>
-                            <span className={styles.measureNote}>Exploring · not saved · Price change only</span>
-                        </>
-                    ) : (
-                        <span>
-                            {spanStart !== null && sliced[spanStart]
-                                ? `Start: ${sliced[spanStart].time.slice(0, 10)} — tap or click a second date to finish.`
-                                : 'Tap or click a start date on the chart, or drag across two dates.'}
-                        </span>
-                    )}
-                </div>
-            )}
-
-            {coords.length > 1 && (
-                <div className={styles.chartSvgStage}>
-                <svg
-                    className={styles.chartSvg}
-                    viewBox={`0 0 ${w} ${h}`}
-                    role="slider"
-                    tabIndex={0}
-                    aria-label={overlayActive
-                        ? `Rebased percentage price history over ${range} for ${symbol} and ${selectedPeers.join(', ')}`
-                        : `Price history over ${range}. Drag or use Shift plus arrow keys to measure between two dates.`}
-                    aria-valuemin={0}
-                    aria-valuemax={coords.length - 1}
-                    aria-valuenow={activeIdx}
-                    aria-valuetext={selectedPriceValue}
-                    onKeyDown={event => {
-                        if (event.key === 'Escape') {
-                            if (measureMode || validSpan || spanStart !== null) { event.preventDefault(); clearMeasurement(); }
-                            return;
-                        }
-                        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
-                        event.preventDefault();
-                        const current = focusIndex ?? activeIdx;
-                        const step = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 1 : -1;
-                        const next = event.key === 'Home'
-                            ? 0
-                            : event.key === 'End'
-                                ? coords.length - 1
-                                : Math.max(0, Math.min(coords.length - 1, current + step));
-                        setHoverIndex(null);
-                        setFocusIndex(next);
-                        if (event.shiftKey && !overlayActive) {
-                            if (spanStart === null) setSpanStart(current);
-                            setSpanEnd(next);
-                        }
-                    }}
-                    onPointerDown={event => {
-                        if (overlayActive) return;
-                        if (event.button !== 0 && event.pointerType === 'mouse') return;
-                        const idx = indexFromClientX(event.clientX, event.currentTarget);
-                        if (measureMode) {
-                            if (spanStart === null || spanEnd !== null) {
-                                setSpanStart(idx);
-                                setSpanEnd(null);
-                            } else {
-                                setSpanEnd(idx);
-                                setMeasureMode(false);
-                            }
-                            return;
-                        }
-                        if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
-                            setDraggingPointer(event.pointerId);
-                            setSpanStart(idx);
-                            setSpanEnd(idx);
-                            event.currentTarget.setPointerCapture?.(event.pointerId);
-                        }
-                    }}
-                    onPointerMove={event => {
-                        const idx = indexFromClientX(event.clientX, event.currentTarget);
-                        setHoverIndex(idx);
-                        if (!overlayActive && draggingPointer === event.pointerId) setSpanEnd(idx);
-                    }}
-                    onPointerUp={event => {
-                        if (draggingPointer !== event.pointerId) return;
-                        const idx = indexFromClientX(event.clientX, event.currentTarget);
-                        setDraggingPointer(null);
-                        event.currentTarget.releasePointerCapture?.(event.pointerId);
-                        if (spanStart === idx) { setSpanStart(null); setSpanEnd(null); }
-                        else setSpanEnd(idx);
-                    }}
-                    onPointerCancel={event => {
-                        if (draggingPointer !== event.pointerId) return;
-                        setDraggingPointer(null);
-                        setSpanStart(null);
-                        setSpanEnd(null);
-                    }}
-                    onPointerLeave={() => {
-                        setHoverIndex(null);
-                        setActiveReviewId(null);
-                    }}
-                >
-                    <defs>
-                        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor={stroke} stopOpacity="0.22" />
-                            <stop offset="100%" stopColor={stroke} stopOpacity="0" />
-                        </linearGradient>
-                    </defs>
-                    {zeroBaselineY !== null && (
-                        <>
-                            <line x1="0" y1={zeroBaselineY.toFixed(1)} x2={plotRight.toFixed(1)} y2={zeroBaselineY.toFixed(1)} stroke="var(--line-strong)" strokeWidth="1" strokeDasharray="4 4" />
-                            <text x={(plotRight + 6).toFixed(1)} y={(zeroBaselineY + 4).toFixed(1)} fill="var(--muted)" fontSize="11">0%</text>
-                        </>
-                    )}
-                    {spanLeft && spanRight && (
-                        <>
-                            <rect
-                                x={spanLeft.x.toFixed(1)}
-                                y={padTop - 4}
-                                width={Math.max(2, spanRight.x - spanLeft.x).toFixed(1)}
-                                height={h - padTop + 4}
-                                fill="var(--brand)"
-                                fillOpacity="0.14"
-                            />
-                            <line x1={spanLeft.x.toFixed(1)} y1={padTop - 4} x2={spanLeft.x.toFixed(1)} y2={h} stroke="var(--brand)" strokeWidth="1.5" strokeDasharray="3 3" />
-                            <line x1={spanRight.x.toFixed(1)} y1={padTop - 4} x2={spanRight.x.toFixed(1)} y2={h} stroke="var(--brand)" strokeWidth="1.5" strokeDasharray="3 3" />
-                        </>
-                    )}
-                    {areaPath && <path d={areaPath} fill={`url(#${gradId})`} />}
-                    {rebasedPeerPaths.map(peer => peer.available && peer.d ? (
-                        <g key={peer.symbol} data-testid={`v9-peer-overlay-line-${peer.symbol}`}>
-                            <path
-                                d={peer.d}
-                                fill="none"
-                                stroke={peer.color}
-                                strokeWidth="2"
-                                strokeDasharray={peer.dashed ? '5 4' : undefined}
-                                strokeLinejoin="round"
-                                strokeLinecap="round"
-                            />
-                            {peer.pts.at(-1) && (
-                                <text
-                                    x={(plotRight + 6).toFixed(1)}
-                                    y={(peer.pts.at(-1)!.y + 4).toFixed(1)}
-                                    fill={peer.color}
-                                    fontSize="11"
-                                    fontWeight="700"
-                                >
-                                    {peer.symbol}
-                                </text>
-                            )}
-                        </g>
-                    ) : null)}
-                    <path key={`${range}-${overlayActive ? 'ov' : 'px'}`} d={linePath} fill="none" stroke={stroke} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" className={styles.chartLineReveal} />
-                    {overlayActive && coords.at(-1) && (
-                        <text
-                            x={(plotRight + 6).toFixed(1)}
-                            y={(coords.at(-1)!.y + 4).toFixed(1)}
-                            fill="var(--brand)"
-                            fontSize="11"
-                            fontWeight="700"
-                        >
-                            {symbol}
-                        </text>
-                    )}
-                    {spanLeft && spanRight && (
-                        <>
-                            <circle cx={spanLeft.x.toFixed(1)} cy={spanLeft.y.toFixed(1)} r="4.5" fill="var(--surface)" stroke="var(--brand)" strokeWidth="2.5" />
-                            <circle cx={spanRight.x.toFixed(1)} cy={spanRight.y.toFixed(1)} r="4.5" fill="var(--surface)" stroke="var(--brand)" strokeWidth="2.5" />
-                        </>
-                    )}
-                    {hasPins && (
-                        <g aria-label="Saved review markers">
-                            <line x1="0" y1="14" x2={w} y2="14" stroke="var(--line)" strokeWidth="1" />
-                            {reviewPins.map(pin => {
-                                const pt = coords[pin.index];
-                                if (!pt) return null;
-                                const isSelected = activeReviewId === pin.id;
-                                const cx = pt.x;
-                                const cy = 14;
-                                return (
-                                    <g
-                                        key={pin.id}
-                                        style={{ cursor: 'pointer' }}
-                                        onPointerEnter={() => setActiveReviewId(pin.id)}
-                                        onPointerLeave={() => setActiveReviewId(null)}
-                                        onClick={event => { event.stopPropagation(); setActiveReviewId(current => current === pin.id ? null : pin.id); }}
-                                    >
-                                        <line x1={cx.toFixed(1)} y1={cy + 6} x2={cx.toFixed(1)} y2={pt.y.toFixed(1)} stroke="var(--brand)" strokeDasharray="2 3" opacity={isSelected ? '0.9' : '0.45'} />
-                                        <polygon
-                                            points={`${cx.toFixed(1)},${cy - 6} ${(cx + 6).toFixed(1)},${cy} ${cx.toFixed(1)},${cy + 6} ${(cx - 6).toFixed(1)},${cy}`}
-                                            fill={isSelected ? 'var(--brand)' : 'var(--surface)'}
-                                            stroke="var(--brand)"
-                                            strokeWidth="2"
-                                        >
-                                            <title>{`Saved review ${pin.day} · ${pin.entry.decisionJournal.decision}`}</title>
-                                        </polygon>
-                                    </g>
-                                );
-                            })}
-                        </g>
-                    )}
-                    {activeCoord && !validSpan && (
-                        <>
-                            <line x1={activeCoord.x.toFixed(1)} y1={padTop - 4} x2={activeCoord.x.toFixed(1)} y2={h - 4} stroke="var(--line-strong)" strokeDasharray="3 4" />
-                            <circle cx={activeCoord.x.toFixed(1)} cy={activeCoord.y.toFixed(1)} r="8" fill={stroke} opacity="0.2" />
-                            <circle cx={activeCoord.x.toFixed(1)} cy={activeCoord.y.toFixed(1)} r="4.5" fill="var(--surface)" stroke={stroke} strokeWidth="2.5" />
-                        </>
-                    )}
-                    <g aria-hidden="true" pointerEvents="none" fill="var(--ink)" stroke="var(--surface)" strokeWidth="1.5">
-                        {milestones.map(mark => {
-                            // The overlay can omit a zero close when rebasing the subject.
-                            const index = rebased ? rebased.subject.findIndex(point => point.date === mark.point.time) : mark.index;
-                            const coord = coords[index];
-                            return coord && <path key={mark.label} data-drawdown-point={mark.label} d={mark.path} transform={`translate(${coord.x} ${coord.y})`} />;
-                        })}
-                    </g>
-                </svg>
-                {hoverIndex !== null && !validSpan && active && activeCoord && (
-                    <div
-                        className={styles.v9PriceTooltip}
-                        data-flip={activeCoord.x > plotRight * 0.6 ? 'true' : 'false'}
-                        style={{ left: `${(activeCoord.x / w) * 100}%` }}
-                        aria-hidden="true"
-                    >
-                        <span className={styles.v9PriceTooltipDate}>{active.time.slice(0, 10)}</span>
-                        {overlayActive && activeCoord.pct !== null ? (
-                            <strong className={styles.v9PriceTooltipVal}>
-                                {symbol} {activeCoord.pct >= 0 ? '+' : ''}{activeCoord.pct.toFixed(1)}%
-                            </strong>
-                        ) : (
-                            <strong className={styles.v9PriceTooltipVal}>
-                                {fmtPrice(active.close, currency)}
-                                {periodPct !== null && (
-                                    <span data-direction={periodPct >= 0 ? 'up' : 'down'}>
-                                        {periodPct >= 0 ? '+' : ''}{periodPct.toFixed(1)}%
-                                    </span>
-                                )}
-                            </strong>
-                        )}
-                    </div>
-                )}
-                </div>
-            )}
-            <div className={styles.drawdownSummary} data-testid="v9-chart-drawdown">
-                <strong>Largest closing decline{drawdown?.kind === 'decline' && ` · ${drawdown.percentage < 0.005 ? '<0.01' : drawdown.percentage.toFixed(2)}%`}</strong>
-                {drawdown?.kind === 'decline' ? <>
-                    <span>{symbol}</span>
-                    {milestones.map(mark => <span key={mark.label}>
-                        <span aria-hidden="true">{mark.glyph} </span>{mark.label} {mark.point.time} · {fmtPrice(mark.point.close, currency)}
-                    </span>)}
-                    {drawdown.recovery === null && <span>Unrecovered within this window</span>}
-                </> : <span>{drawdown ? 'No closing decline in this window.' : sliced.length < 2
-                    ? 'At least two closing prices are needed.' : 'Chronological closing prices are unavailable.'}</span>}
-            </div>
-            {overlayActive && (
-                <p className={styles.pinLegend} data-testid="v9-peer-overlay-note">
-                    Rebased to 0% at range start · Price return only · Currencies are not combined.
-                    {rebasedPeerPaths.some(p => !p.available) && ` Unavailable in range: ${rebasedPeerPaths.filter(p => !p.available).map(p => p.symbol).join(', ')}.`}
-                </p>
-            )}
-            {hasPins && (
-                <p className={styles.pinLegend}>
-                    <span className={styles.pinDiamond} aria-hidden="true" />
-                    {reviewPins.length} saved {reviewPins.length === 1 ? 'review' : 'reviews'} in this range · hover or tap a marker for context
-                </p>
-            )}
-        </div>
-    );
-}
 
 export function V9ResearchView({
     symbol,
@@ -749,7 +151,6 @@ export function V9ResearchView({
     const activeDraft = guestDrafts.drafts[draftKey];
     const noteDraft = activeDraft?.text ?? savedNote ?? '';
     const dirtyNote = !!activeDraft && activeDraft.text !== activeDraft.expectedNote;
-    const showNoteConflict = dirtyNote && conflictingNote !== null;
     const saving = !!guestDrafts.saving[draftKey];
 
     useEffect(() => {
@@ -797,6 +198,13 @@ export function V9ResearchView({
 
     const livePrice = snapshot?.quote.price ?? null;
     const ready = !loading && !error && livePrice !== null && Number.isFinite(livePrice) && livePrice > 0;
+
+    function editNote(text: string) {
+        guestDrafts.edit(symbol, market, text, savedNote);
+        setSaveError('');
+        setSaveStatus('');
+        if (!activeDraft || text === activeDraft.expectedNote) setConflictingNote(null);
+    }
 
     async function handleSaveNote() {
         if (workspace !== 'guest' || saving || !snapshot) return;
@@ -879,25 +287,6 @@ export function V9ResearchView({
     );
     const dueVisitKey = ownerRecord ? `${ownerRecord.revision}:${dueReasons.map(r => `${r.kind}:${r.date}`).join(',')}` : '';
     const showDueReview = panel === 'overview' && !!ownerRecord && dueReasons.length > 0 && dismissedDueVisit !== dueVisitKey;
-    const readinessItems = useMemo(() => {
-        if (!ownerRecord) return [];
-        const hasThesis = Boolean(ownerRecord.whyInterested.trim() || ownerRecord.notes.trim());
-        const citationCount = ownerRecord.documentEvidence.citations.length + ownerRecord.acceptedEvidence.length;
-        const triggerCount = ownerRecord.monitoringRules.structuredTriggers.rules.filter(rule => rule.enabled).length;
-        const hasPlan = ownerRecord.positionPlan.plannedEntryPrice !== null || ownerRecord.positionPlan.invalidationPrice !== null;
-        const reviewStatus = dueReasons.length > 0
-            ? (dueReasons.some(r => r.date < todayUtc) ? 'Overdue' : 'Due today')
-            : ownerRecord.decisionJournal.nextReviewAt
-                ? `Next ${ownerRecord.decisionJournal.nextReviewAt.slice(0, 10)}`
-                : 'Unscheduled';
-        return [
-            { label: 'Thesis', value: hasThesis ? 'Recorded' : 'Not written', tone: hasThesis ? 'up' : 'neutral', tab: 'review' as const },
-            { label: 'Cited evidence', value: citationCount > 0 ? `${citationCount} saved` : 'None yet', tone: citationCount > 0 ? 'up' : 'neutral', tab: 'evidence' as const },
-            { label: 'Monitoring rules', value: triggerCount > 0 ? `${triggerCount} active` : 'None active', tone: triggerCount > 0 ? 'up' : 'neutral', tab: 'monitoring' as const },
-            { label: 'Position plan', value: hasPlan ? 'Entry / stop set' : 'Not set', tone: hasPlan ? 'up' : 'neutral', tab: 'review' as const },
-            { label: 'Review cadence', value: reviewStatus, tone: dueReasons.length > 0 ? 'down' : ownerRecord.decisionJournal.nextReviewAt ? 'up' : 'neutral', tab: 'review' as const },
-        ];
-    }, [dueReasons, ownerRecord, todayUtc]);
 
     return (
         <>
@@ -999,51 +388,26 @@ export function V9ResearchView({
 
             {panel === 'overview' && snapshot && (
                 <>
-                {showDueReview && ownerRecord && (
-                    <V9DueComparison record={ownerRecord} snapshot={snapshot}
-                        title={dueReasons.some(r => r.date < todayUtc) ? 'Review overdue · Then vs now' : 'Review due today · Then vs now'}
-                        detail={dueReasons.map(r => r.kind === 'scheduled' ? `Scheduled ${r.date} UTC` : `Age deadline passed ${r.date} UTC`).join(' · ')}
-                        actions={<>
-                            <Link className={styles.primaryBtn} href={panelHref('review')}>Start review →</Link>
-                            <button type="button" className={styles.ghostBtn} onClick={() => setDismissedDueVisit(dueVisitKey)}>Later</button>
-                        </>} />
-                )}
-                <div className={styles.researchLayout}>
-                    <div className={styles.researchStack}>
-                        <section className={styles.card} aria-label="Security price and key metrics">
-                            <div className={styles.quoteHead}>
-                                <div className={styles.quoteTitle}>
-                                    <h1>{snapshot.quote.name || snapshot.symbol}</h1>
-                                    <p>
-                                        {snapshot.market} · {snapshot.symbol} · <span>{researchInstrumentLabel[instrument]}</span>
-                                        {equity && snapshot.quote.classification?.sector ? ` · ${snapshot.quote.classification.sector}` : ''}
-                                        {equity && snapshot.valuation.marketCap ? ` · Mkt Cap ${fmtCompact(snapshot.valuation.marketCap, snapshot.quote.currency)}` : ''}
-                                    </p>
-                                    {equity && (researchPanelCoverage(snapshot.market).earningsDates
-                                        ? <ResearchEarningsTicket symbol={snapshot.symbol} market={snapshot.market} />
-                                        : <p className={styles.quoteCoverageNote} data-testid="v9-earnings-coverage-note">Earnings · Unavailable for Malaysia listings (US Nasdaq calendar only)</p>)}
-                                </div>
-                                <div className={styles.quotePrice}>
-                                    <strong>{fmtPrice(snapshot.quote.price, snapshot.quote.currency)}</strong>
-                                    {typeof snapshot.quote.dailyChangePercent === 'number' && (
-                                        <span
-                                            className={styles.toneBadge}
-                                            data-tone={snapshot.quote.dailyChangePercent >= 0 ? 'up' : 'down'}
-                                        >
-                                            {snapshot.quote.dailyChangePercent >= 0 ? '+' : ''}
-                                            {snapshot.quote.dailyChangePercent.toFixed(2)}% latest session
-                                        </span>
-                                    )}
-                                    <div style={{ marginTop: 6, fontSize: 13, color: 'var(--muted)' }}>
-                                        Observed {formatResearchTimestamp(snapshot.quote.observedAt)} · Retrieved {formatResearchTimestamp(snapshot.fetchedAt)} · <Link className={styles.textLink} href={panelHref('sources')}>Sources &amp; coverage →</Link>
-                                    </div>
-                                    {showTour && workspace === 'guest' && !savedRecord && ready && (
-                                        <button type="button" className={styles.ghostBtn} disabled={saving} onClick={handleSaveNote}>Save stock</button>
-                                    )}
-                                </div>
-                            </div>
-
-                            <PriceChart
+                    {showDueReview && ownerRecord && (
+                        <V9DueComparison record={ownerRecord} snapshot={snapshot}
+                            title={dueReasons.some(r => r.date < todayUtc) ? 'Review overdue · Then vs now' : 'Review due today · Then vs now'}
+                            detail={dueReasons.map(r => r.kind === 'scheduled' ? `Scheduled ${r.date} UTC` : `Age deadline passed ${r.date} UTC`).join(' · ')}
+                            actions={<>
+                                <Link className={styles.primaryBtn} href={panelHref('review')}>Start review →</Link>
+                                <button type="button" className={styles.ghostBtn} onClick={() => setDismissedDueVisit(dueVisitKey)}>Later</button>
+                            </>} />
+                    )}
+                    <V9ResearchOverview
+                        snapshot={snapshot}
+                        instrument={instrument}
+                        assessmentTime={assessmentTime}
+                        ownerRecord={ownerRecord}
+                        panelHref={panelHref}
+                        tourSave={showTour && workspace === 'guest' && !savedRecord && ready && (
+                            <button type="button" className={styles.ghostBtn} disabled={saving} onClick={handleSaveNote}>Save stock</button>
+                        )}
+                        chart={<>
+                            <V9ResearchPriceChart
                                 symbol={snapshot.symbol}
                                 points={chartPoints}
                                 currency={displayedChart?.provenance ? displayedChart.provenance.currency : snapshot.quote.currency}
@@ -1061,119 +425,18 @@ export function V9ResearchView({
                                 ? <div role="alert"><p>Five-year history is unavailable.{snapshot.chart.points.length > 0 ? ' Showing the daily closes supplied with the snapshot.' : ''}</p>
                                     <button type="button" className={styles.ghostBtn} onClick={() => { setHistoryError(false); setHistoryAttempt(value => value + 1); }}>Retry chart history</button></div>
                                 : <p role="status">Loading five-year history…</p>)}
-
-                            <V9ResearchKeyMetrics snapshot={snapshot} instrument={instrument} />
-                        </section>
-
-                        {equity && <V9AnnualFinancialsCard
-                            snapshot={snapshot}
-                            financialsHref={panelHref('financials')}
-                            fmtCompact={fmtCompact}
-                        />}
-                    </div>
-
-                    <div className={styles.researchStack}>
-                        <V9ResearchEvidenceSummary
-                            key={snapshot.fetchedAt}
-                            snapshot={snapshot}
-                            instrument={instrument}
-                            now={assessmentTime}
-                            technicalsHref={panelHref('technicals')}
-                            financialsHref={panelHref('financials')}
-                            valuationHref={panelHref('valuation')}
-                            sourcesHref={panelHref('sources')}
-                            filingsHref={panelHref('filings')}
+                        </>}
+                    >
+                        <V9ResearchThesis
+                            workspace={workspace} symbol={snapshot.symbol} savedRecord={savedRecord} equity={equity}
+                            loading={loading} recordsLoaded={!!records} dueReasons={dueReasons} todayUtc={todayUtc}
+                            panelHref={panelHref} writer={writer} saveOwnerStock={saveOwnerStock}
+                            guestNote={{
+                                noteDraft, dirtyNote, saving, conflictingNote, saveError, saveStatus,
+                                editNote, handleSaveNote, keepNoteDraft, discardNote,
+                            }}
                         />
-
-                        <V9EntryGuardrailCard
-                            snapshot={snapshot}
-                            ownerRecord={ownerRecord}
-                            reviewHref={panelHref('review')}
-                            fmtPrice={fmtPrice}
-                        />
-
-                        <section className={styles.card} aria-label="Thesis and note">
-                            <div className={styles.sectionHead}>
-                                <div>
-                                    <h2>Your Thesis & Note</h2>
-                                    <p>{owner ? 'Owner workspace record' : workspace === 'guest' ? 'Saved locally in this browser' : 'Loading saved research…'}</p>
-                                </div>
-                                {savedRecord && <span className={styles.toneBadge} data-tone="up">Saved</span>}
-                            </div>
-                            {owner ? (
-                                <div style={{ display: 'grid', gap: 12 }}>
-                                    <p style={{ margin: 0, color: 'var(--muted)', fontSize: 13 }}>
-                                        {savedRecord?.notes?.trim() || 'No thesis note written yet for this stock.'}
-                                    </p>
-                                    {ownerRecord && readinessItems.length > 0 && (
-                                        <div className={styles.readinessList} aria-label="Research readiness summary" data-testid="v9-research-readiness">
-                                            {readinessItems.map(item => (
-                                                <Link key={item.label} href={panelHref(item.tab)} className={styles.readinessRow}>
-                                                    <span>{item.label}</span>
-                                                    <strong data-tone={item.tone}>{item.value} →</strong>
-                                                </Link>
-                                            ))}
-                                        </div>
-                                    )}
-                                    {savedRecord
-                                        ? <Link className={styles.primaryBtn} href={panelHref('review')}>Edit saved research</Link>
-                                        : <button type="button" className={styles.primaryBtn} disabled={!records || writer.saving || loading} onClick={() => void saveOwnerStock()}>{writer.saving ? 'Saving…' : 'Save stock'}</button>}
-                                    {ownerRecord && !equity && <Link className={styles.textLink} href={panelHref('valuation')}>Your valuation assumptions</Link>}
-                                    {!savedRecord && writer.error && <p role="alert">{writer.error}</p>}
-                                    {!savedRecord && writer.accessIssue && <OwnerAccessNotice issue={writer.accessIssue} resource="Saved research" />}
-                                </div>
-                            ) : workspace === 'guest' && (
-                                <div style={{ display: 'grid', gap: 10 }}>
-                                    <textarea
-                                        rows={5}
-                                        maxLength={5000}
-                                        aria-label="Research note"
-                                        value={noteDraft}
-                                        onChange={event => {
-                                            const text = event.target.value;
-                                            guestDrafts.edit(symbol, market, text, savedNote);
-                                            setSaveError('');
-                                            setSaveStatus('');
-                                            if (!activeDraft || text === activeDraft.expectedNote) setConflictingNote(null);
-                                        }}
-                                        placeholder={`Write your calm investment thesis for ${snapshot.symbol}…`}
-                                        style={{
-                                            width: '100%',
-                                            padding: 12,
-                                            borderRadius: 10,
-                                            border: '1px solid var(--line)',
-                                            background: 'var(--surface-subtle)',
-                                            color: 'var(--ink)',
-                                            font: 'inherit',
-                                            resize: 'vertical',
-                                        }}
-                                    />
-                                    {showNoteConflict && (
-                                        <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
-                                            <span role="alert">The saved note changed in another tab. Keep your draft to edit or save it, or reload the saved note.</span>
-                                            <strong>Saved note</strong>
-                                            <p style={{ margin: 0, maxHeight: 160, overflowY: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: 'var(--muted)' }}>
-                                                {conflictingNote || 'No note saved.'}
-                                            </p>
-                                        </div>
-                                    )}
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                                        <span role={saveError ? 'alert' : 'status'} style={{ fontSize: 12, color: saveError ? 'var(--down)' : 'var(--muted)' }}>
-                                            {saveError || (dirtyNote ? `Unsaved changes · ${noteDraft.length}/5000` : saveStatus || `${noteDraft.length}/5000`)}
-                                        </span>
-                                        {showNoteConflict && <button type="button" className={styles.ghostBtn} disabled={saving} onClick={keepNoteDraft}>Keep my draft</button>}
-                                        {dirtyNote && <button type="button" className={styles.ghostBtn} disabled={saving} onClick={discardNote}>
-                                            {showNoteConflict ? 'Reload saved note' : 'Discard changes'}
-                                        </button>}
-                                        <button type="button" className={styles.primaryBtn} disabled={saving || showNoteConflict || (!!savedRecord && !dirtyNote)} onClick={handleSaveNote}>
-                                            {saving ? 'Saving…' : savedRecord ? 'Update note' : 'Save to watchlist'}
-                                        </button>
-                                    </div>
-                                </div>
-                            )}
-                        </section>
-                    </div>
-                </div>
+                    </V9ResearchOverview>
                 </>
             )}
         </>
