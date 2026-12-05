@@ -19,7 +19,6 @@ import {
 import type { DiscoveryRankHistoryEntry, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { DiscoveryScan } from './ResearchDiscoverV8';
 import { direction, ScanStatus, signedPercent } from './ResearchTrendingV8';
-import { retrievedAt } from './research-v8-connected-data';
 import styles from './research-discover-v8.module.css';
 
 const stageLabel = (row: QualityDiscoveryResult) => row.earlyTrendStage === 'emerging' ? 'Emerging' : 'Confirmed';
@@ -76,7 +75,7 @@ export function ResearchEarlyTrendsV8({
     const peekRow = peek?.row ?? null;
 
     return <>
-        <p className={styles.meta}>Trends that are starting, before the move is extended · {retrievedAt(data.generatedAt)}</p>
+        <p className={styles.meta}>Trends that are starting, before the move is extended</p>
         {isV9 && <p className={styles.meta}>Emerging first, then Confirmed. Within each stage, highest score first.</p>}
         <details className={styles.method}>
             <summary>How early trends are found</summary>

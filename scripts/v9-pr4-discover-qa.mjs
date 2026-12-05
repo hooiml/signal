@@ -450,7 +450,7 @@ async function runCheck(name, fn) {
     }
 }
 
-async function setupContext({ width, height = 900, theme, owner = false, seedGuest = true, seedDividends = true, blockPickerPresetWrite = false, corruptPickerPresets = false, dual = false, noScanBaseline = false, partialScan = false, unknownMembership = false, incompleteList = false, sparseHistory = false, partialEvidence = false, qualityCases = false, screenCases = false, rankUniverseCases = false, ownerSaveFailsOnce = false }) {
+async function setupContext({ width, height = 900, theme, owner = false, seedGuest = true, seedDividends = true, blockPickerPresetWrite = false, corruptPickerPresets = false, dual = false, noScanBaseline = false, partialScan = false, unknownMembership = false, incompleteList = false, sparseHistory = false, partialEvidence = false, qualityCases = false, screenCases = false, rankUniverseCases = false, ownerSaveFailsOnce = false, discoveryHandler, delayedDiscoveryJsonAt }) {
     const context = await browser.newContext({
         viewport: { width, height },
         colorScheme: theme,
@@ -495,6 +495,27 @@ async function setupContext({ width, height = 900, theme, owner = false, seedGue
         corruptPresets: corruptPickerPresets,
     });
 
+    if (delayedDiscoveryJsonAt) await context.addInitScript(target => {
+        const nativeFetch = window.fetch;
+        let discoveryCalls = 0;
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        window.__pr38LateJson = { received: false, aborted: false, released: false, release: () => { window.__pr38LateJson.released = true; release(); } };
+        window.fetch = async (input, init) => {
+            const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+            if (new URL(url, location.href).pathname !== '/api/research/discovery' || ++discoveryCalls !== target) return nativeFetch(input, init);
+            const response = await nativeFetch(input, init);
+            const payload = await response.json();
+            window.__pr38LateJson.received = true;
+            init?.signal?.addEventListener('abort', () => { window.__pr38LateJson.aborted = true; }, { once: true });
+            return new Proxy(response, { get(original, key) {
+                if (key === 'json') return async () => { await gate; window.__pr38LateJson.returned = true; return payload; };
+                const value = Reflect.get(original, key, original);
+                return typeof value === 'function' ? value.bind(original) : value;
+            } });
+        };
+    }, delayedDiscoveryJsonAt);
+
     await context.route('**/*', async route => {
         const req = route.request();
         const url = new URL(req.url());
@@ -510,6 +531,7 @@ async function setupContext({ width, height = 900, theme, owner = false, seedGue
         }
         if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: owner ? (dual ? dualRecords : [aaplRecord, maybankRecord]) : [], archivedSymbols: [] } });
         if (url.pathname === '/api/research/discovery') {
+            if (discoveryHandler) return discoveryHandler(route);
             const fixture = structuredClone(discoveryFixture);
             if (screenCases) {
                 for (const row of [...fixture.data.candidates, ...fixture.data.emergingCandidates]) {
@@ -644,7 +666,11 @@ async function setupContext({ width, height = 900, theme, owner = false, seedGue
     page.setDefaultTimeout(12000);
     await page.clock.install({ time: fixtureTime });
     page.on('pageerror', error => report.errors.push(error.message));
-    page.on('console', msg => { if (msg.type() === 'error') report.errors.push(msg.text()); });
+    page.on('console', msg => {
+        const expectedFixtureFailure = discoveryHandler && msg.location().url.includes('/api/research/discovery')
+            && /^Failed to load resource: the server responded with a status of 503/.test(msg.text());
+        if (msg.type() === 'error' && !expectedFixtureFailure) report.errors.push(msg.text());
+    });
     page.on('requestfailed', request => {
         if (new URL(request.url()).origin === new URL(base).origin && !request.failure()?.errorText.includes('ABORTED')) {
             report.errors.push(`Failed request ${request.url()}: ${request.failure()?.errorText}`);
@@ -741,6 +767,133 @@ async function assertComparisonScores(page, expected) {
 }
 
 try {
+    if (process.argv.includes('--refresh-only')) {
+        for (const width of [1280, 768, 375]) {
+            await runCheck(`V9-E65 scan refresh lifecycle ${width}px`, async () => {
+                const pending = [];
+                const ctx = await setupContext({ width, theme: 'light', delayedDiscoveryJsonAt: 9, discoveryHandler: route => new Promise(resolve => pending.push({ route, resolve })) });
+                const { page, requests } = ctx;
+                const requestCount = () => requests.filter(r => r.path === '/api/research/discovery').length;
+                const waitRequest = async count => {
+                    const deadline = Date.now() + 12000;
+                    while (pending.length < count && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
+                    assert.ok(pending.length >= count, `Expected discovery request ${count}`);
+                    assert.equal(requestCount(), count);
+                };
+                const respond = async (index, response) => {
+                    const item = pending[index];
+                    try { await item.route.fulfill(response); } catch (error) {
+                        if (!/closed|handled|aborted/i.test(String(error))) throw error;
+                    } finally { item.resolve(); }
+                };
+                const scan = (date, symbol = 'AAPL') => {
+                    const fixture = structuredClone(discoveryFixture);
+                    fixture.data.generatedAt = date;
+                    fixture.data.candidates[0].symbol = symbol;
+                    fixture.data.candidates[0].ownership = null;
+                    fixture.data.candidates[0].catalyst = null;
+                    return fixture;
+                };
+                try {
+                    await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'domcontentloaded' });
+                    await waitRequest(1);
+                    await page.getByRole('status').filter({ hasText: /scan/i }).waitFor();
+                    assert.equal(await page.getByTestId('research-trending').count(), 0);
+                    await respond(0, { status: 503, json: { success: false, error: 'Fixture scan unavailable' } });
+                    await page.getByText('No completed scan is available.').waitFor();
+                    await page.getByRole('alert').filter({ hasText: /Fixture scan unavailable/ }).waitFor();
+                    await page.getByRole('button', { name: /Retry scan/i }).click();
+                    await waitRequest(2);
+                    await respond(1, { json: scan('2026-11-26T02:00:00.000Z') });
+                    const list = page.getByTestId('research-trending');
+                    await list.getByTestId('discover-peek-AAPL').waitFor();
+                    const initialDate = await page.locator('#discover time[datetime]').first().getAttribute('datetime');
+                    assert.equal(initialDate, '2026-11-26T02:00:00.000Z');
+                    await list.getByTitle('Latest listed holder report 2026-09-30').first().waitFor();
+                    const refresh = page.getByRole('button', { name: 'Check for a newer scan' });
+                    await refresh.click();
+                    await waitRequest(3);
+                    assert.equal(await refresh.isDisabled(), true);
+                    await page.getByText('Checking for a newer scan…').waitFor();
+                    await list.getByTestId('discover-peek-AAPL').waitFor();
+                    await list.getByText('Holder filings unavailable').first().waitFor();
+                    await assertNoOverflow(page, `refresh-pending-${width}`);
+                    await respond(2, { json: scan('2026-11-26T02:00:00.000Z') });
+                    await page.getByText(/unchanged|no newer scan/i).first().waitFor();
+                    assert.equal(await page.locator('#discover time[datetime]').first().getAttribute('datetime'), initialDate);
+                    await list.getByTitle('Latest listed holder report 2026-09-30').first().waitFor();
+                    await refresh.click();
+                    await waitRequest(4);
+                    await respond(3, { json: scan('2026-11-25T02:00:00.000Z', 'OLDER') });
+                    await page.getByText(/unchanged|no newer scan/i).first().waitFor();
+                    assert.equal(await list.getByTestId('discover-peek-OLDER').count(), 0);
+                    await refresh.click();
+                    await waitRequest(5);
+                    await respond(4, { json: scan('2026-11-27T02:00:00.000Z', 'NEWER') });
+                    await list.getByTestId('discover-peek-NEWER').waitFor();
+                    await page.getByText('Showing a newer scan.').waitFor();
+                    const newerDate = await page.locator('#discover time[datetime]').first().getAttribute('datetime');
+                    assert.equal(newerDate, '2026-11-27T02:00:00.000Z');
+                    await refresh.click();
+                    await waitRequest(6);
+                    await respond(5, { status: 503, json: { success: false, error: 'Fixture refresh failed' } });
+                    await page.getByRole('alert').filter({ hasText: /Fixture refresh failed/ }).waitFor();
+                    await list.getByTestId('discover-peek-NEWER').waitFor();
+                    assert.equal(await page.locator('#discover time[datetime]').first().getAttribute('datetime'), newerDate);
+                    await list.getByTitle('Latest listed holder report 2026-09-30').first().waitFor();
+                    await assertNoOverflow(page, `refresh-failed-${width}`);
+                    await refresh.click();
+                    await waitRequest(7);
+                    await page.getByRole('tab', { name: 'Alerts', exact: true }).click();
+                    await page.getByRole('tab', { name: 'Trending', exact: true }).click();
+                    await waitRequest(8);
+                    await list.getByTestId('discover-peek-NEWER').waitFor();
+                    await respond(7, { json: scan('2026-11-27T02:00:00.000Z', 'NEWER') });
+                    await page.getByText('No newer scan is available.').waitFor();
+                    await respond(6, { json: scan('2026-11-28T02:00:00.000Z', 'LATE') });
+                    assert.equal(await list.getByTestId('discover-peek-LATE').count(), 0, 'Canceled response cannot replace the retained scan');
+                    assert.equal(await page.locator('#discover time[datetime]').first().getAttribute('datetime'), newerDate);
+                    await refresh.click();
+                    await waitRequest(9);
+                    await respond(8, { json: scan('2026-11-29T02:00:00.000Z', 'LATEJSON') });
+                    await page.waitForFunction(() => window.__pr38LateJson.received);
+                    await page.getByRole('tab', { name: 'Alerts', exact: true }).click();
+                    await page.waitForFunction(() => window.__pr38LateJson.aborted);
+                    await page.getByRole('tab', { name: 'Trending', exact: true }).click();
+                    await waitRequest(10);
+                    await respond(9, { json: scan('2026-11-27T02:00:00.000Z', 'NEWER') });
+                    await page.getByText('No newer scan is available.').waitFor();
+                    await page.evaluate(async () => {
+                        window.__pr38LateJson.release();
+                        await new Promise(resolve => setTimeout(resolve, 0));
+                    });
+                    assert.equal(await page.evaluate(() => window.__pr38LateJson.returned), true, 'Delayed JSON actually completed');
+                    await list.getByTestId('discover-peek-NEWER').waitFor();
+                    assert.equal(await list.getByTestId('discover-peek-LATEJSON').count(), 0, 'Late JSON must not replace the completed scan after abort');
+                    assert.equal(await page.locator('#discover time[datetime]').first().getAttribute('datetime'), newerDate);
+                    const primaryNav = page.getByRole('navigation', { name: 'Primary navigation' });
+                    const nav = await primaryNav.isVisible() ? primaryNav : page.getByRole('navigation', { name: 'Mobile navigation' });
+                    await nav.getByRole('button', { name: /^Market/ }).click();
+                    await nav.getByRole('button', { name: /^Market/ }).and(page.locator('[aria-current="page"]')).waitFor();
+                    await nav.getByRole('button', { name: 'Discover', exact: true }).click();
+                    await page.waitForURL(/view=discover/, { waitUntil: 'commit' });
+                    await waitRequest(11);
+                    await page.getByTestId('research-trending').getByTestId('discover-peek-NEWER').waitFor();
+                    assert.equal(await page.locator('#discover time[datetime]').first().getAttribute('datetime'), newerDate);
+                    await respond(10, { json: scan('2026-11-27T02:00:00.000Z', 'NEWER') });
+                    await page.getByText('No newer scan is available.').waitFor();
+                } finally {
+                    for (const item of pending) item.resolve();
+                    await ctx.context.close();
+                }
+            });
+        }
+        assert.deepEqual(report.errors, []);
+        assert.deepEqual(report.failures, []);
+        await writeFile(`${output}/refresh-summary.json`, JSON.stringify(report, null, 2));
+        await browser.close();
+        process.exit(0);
+    }
     if (process.argv.includes('--comparison-only')) {
         for (const width of [1280, 375]) {
             await runCheck(`Comparison footer visibility ${width}px`, async () => {

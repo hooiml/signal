@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseDiscoveryResponseV6 } from '@/components/v6/research-discovery-response-v6';
 import type { DiscoveryResponse } from '@/lib/types/research-discovery';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
@@ -8,8 +8,9 @@ import { ResearchAlertsV8 } from './ResearchAlertsV8';
 import { ResearchCalendarV8 } from './ResearchCalendarV8';
 import { ResearchEarlyTrendsV8 } from './ResearchEarlyTrendsV8';
 import { ResearchPickerV8 } from './ResearchPickerV8';
-import { ResearchTrendingV8 } from './ResearchTrendingV8';
+import { ResearchTrendingV8, ScanStatus } from './ResearchTrendingV8';
 import { discoverViews, type DiscoverView } from './discover-view';
+import { retrievedAt } from './research-v8-connected-data';
 import styles from './research-discover-v8.module.css';
 import type { EarningsCalendarTarget } from '@/lib/research/earnings-ticket';
 
@@ -17,25 +18,53 @@ const labels: Record<DiscoverView, string> = { trending: 'Trending', early: 'Ear
 
 export type DiscoveryScan = { data: DiscoveryResponse | null; error: string; retry: () => void };
 
-// One bounded US Trend Discovery scan feeds Trending, Early trends and Picker; it is requested only once the panel opens.
-function useDiscoveryScan(enabled: boolean): DiscoveryScan {
-    const [data, setData] = useState<DiscoveryResponse | null>(null);
-    const [error, setError] = useState('');
-    const [attempt, setAttempt] = useState(0);
-    useEffect(() => {
-        if (!enabled || data) return;
+// Retain one validated public scan across client-side navigation in this document.
+let lastCompletedScan: DiscoveryResponse | null = null;
+type ScanState = Omit<DiscoveryScan, 'retry'> & { status: 'checking' | 'ready' | 'unchanged' | 'newer' | 'failed' };
+
+function useDiscoveryScan(enabled: boolean) {
+    const [scan, setScan] = useState<ScanState>(() => ({ data: lastCompletedScan, status: 'checking', error: '' }));
+    const request = useRef<AbortController | null>(null);
+    const check = useCallback(async () => {
+        if (request.current) return;
         const controller = new AbortController();
-        fetch('/api/research/discovery', { signal: controller.signal })
-            .then(async response => {
-                const payload: unknown = await response.json();
-                if (!response.ok) throw new Error(payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'string' ? payload.error : 'The trend scan is unavailable.');
-                return parseDiscoveryResponseV6(payload);
-            })
-            .then(setData)
-            .catch(cause => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'The trend scan is unavailable.'); });
-        return () => controller.abort();
-    }, [enabled, data, attempt]);
-    return { data, error, retry: () => { setError(''); setAttempt(value => value + 1); } };
+        request.current = controller;
+        const previous = lastCompletedScan;
+        setScan({ data: previous, status: 'checking', error: '' });
+        try {
+            const response = await fetch('/api/research/discovery', { signal: controller.signal });
+            const payload: unknown = await response.json();
+            if (!response.ok) {
+                const message = payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'string'
+                    ? payload.error : 'The trend scan is unavailable.';
+                throw new Error(message || 'The trend scan is unavailable.');
+            }
+            const incoming = parseDiscoveryResponseV6(payload);
+            const generated = Date.parse(incoming.generatedAt);
+            if (!Number.isFinite(generated)) throw new Error('The scan date is unavailable.');
+            if (controller.signal.aborted) return;
+            if (!lastCompletedScan || generated > Date.parse(lastCompletedScan.generatedAt)) lastCompletedScan = incoming;
+            const data = lastCompletedScan;
+            const status = previous === null ? 'ready' : data === previous ? 'unchanged' : 'newer';
+            setScan({ data, status, error: '' });
+        } catch (cause) {
+            if (!controller.signal.aborted) setScan({
+                data: lastCompletedScan, status: 'failed',
+                error: cause instanceof Error ? cause.message : 'The trend scan is unavailable.',
+            });
+        } finally {
+            if (request.current === controller) request.current = null;
+        }
+    }, []);
+    useEffect(() => {
+        if (!enabled) return;
+        void check();
+        return () => {
+            request.current?.abort();
+            request.current = null;
+        };
+    }, [enabled, check]);
+    return { ...scan, retry: check };
 }
 
 export function ResearchDiscoverV8({ initialView, activeView, onViewChange, calendarTarget, defaultOpen, embedded = false, records, workspace, onSelect, onSaveToWatchlist }: { initialView?: DiscoverView; activeView?: DiscoverView; onViewChange?: (view: DiscoverView) => void; calendarTarget?: EarningsCalendarTarget; defaultOpen: boolean; embedded?: boolean; records: readonly ResearchRecord[] | null; workspace: 'checking' | 'guest' | 'owner'; onSelect: (symbol: string, market: ResearchMarket) => void; onSaveToWatchlist?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }> }) {
@@ -44,7 +73,8 @@ export function ResearchDiscoverV8({ initialView, activeView, onViewChange, cale
     const open = embedded || expanded;
     const [localView, setView] = useState<DiscoverView>(initialView ?? 'trending');
     const view = activeView ?? localView;
-    const scan = useDiscoveryScan(open && view !== 'alerts' && !(view === 'calendar' && calendarTarget));
+    const scanEnabled = open && view !== 'alerts' && !(view === 'calendar' && calendarTarget);
+    const scan = useDiscoveryScan(scanEnabled);
     const ref = useRef<HTMLDetailsElement>(null);
     useEffect(() => { if (initialView) ref.current?.scrollIntoView({ block: 'start' }); }, [initialView]);
     function changeView(next: DiscoverView) {
@@ -67,6 +97,19 @@ export function ResearchDiscoverV8({ initialView, activeView, onViewChange, cale
     const content = <>
         <div className={styles.views} role="tablist" aria-label="Discover views">{discoverViews.map(value => <button key={value} role="tab" id={`discover-tab-${value}`} aria-selected={view === value} aria-controls="discover-panel" onClick={() => changeView(value)}>{labels[value]}</button>)}</div>
         <div id="discover-panel" role="tabpanel" aria-labelledby={`discover-tab-${view}`} className={styles.body}>
+            {scanEnabled && scan.data && <div className={styles.scanRefresh}>
+                <div>
+                    <span>Scan from <time dateTime={scan.data.generatedAt}>{retrievedAt(scan.data.generatedAt)}</time></span>
+                    <small>Checks use the one-hour scan cache.</small>
+                    <span role={scan.status === 'failed' ? 'alert' : 'status'}>{scan.status === 'checking' && 'Checking for a newer scan…'}
+                        {scan.status === 'unchanged' && 'No newer scan is available.'}
+                        {scan.status === 'newer' && 'Showing a newer scan.'}
+                        {scan.status === 'failed' && <>Could not check for a newer scan. <span>{scan.error}</span></>}
+                    </span>
+                </div>
+                <button className={styles.secondary} disabled={scan.status === 'checking'} onClick={scan.retry}>Check for a newer scan</button>
+            </div>}
+            {scanEnabled && view === 'calendar' && !scan.data && scan.error && <ScanStatus scan={scan} />}
             {view === 'trending' && <ResearchTrendingV8 scan={scan} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'early' && <ResearchEarlyTrendsV8 scan={scan} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'picker' && <ResearchPickerV8 scan={scan} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
