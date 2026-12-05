@@ -59,6 +59,8 @@ The V8 Research page (`/research-v8`) has a `Discover` disclosure (`src/componen
 - `Calendar`: `/api/research/calendar` for the current workspace's saved securities (guest or owner), plus earnings dates already present on Top 20 candidates and the macro watch.
 - `Alerts`: `/api/research/alerts` for up to 50 saved securities of the current workspace. Market-condition alerts apply to every workspace; numeric review triggers exist only on owner records and are listed for owners, with editing left to the Research workspace.
 
+In V9 Stock Picker, open **Rule audit** on a shortlisted listing or under **Why other stocks were left out** for an excluded listing. The audit follows the active checks in selection order and marks the checks after the first rejection as **Not evaluated**. When a reached rule has unavailable input and the existing selection allows the candidate to continue, the audit shows **Missing input**. The measurement horizon sets the paper-basket outcome period.
+
 The disclosure is open when no security is selected or when the URL has `discover=trending|early|picker|calendar|alerts`, fetches the scan only once opened, and choosing a stock opens its V8 reading and removes `discover` from the URL. While a security is being read, the closed `Change security` and `Discover` toggles share one row. The V8 Market page links to each view. Filters, saved views, strategies, and add-to-research remain in the Discovery workspace.
 
 The Discovery workspace filters the current scan instantly by sector, risk, trend stage, and valuation guardrail. Filters use AND semantics, retain each ticker's original scan rank, apply to both Leaders and Contenders, and can be reset without fetching the upstream providers again.

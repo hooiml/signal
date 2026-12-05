@@ -4550,6 +4550,33 @@ const runPickerTests = () => {
     assertEqual(detailedTrace.exclusionCounts['conservative-profile'], 1, 'picker trace explains conservative-profile exclusions');
     assertEqual(detailedTrace.exclusionCounts['minimum-score'], 1, 'picker trace explains minimum-score exclusions');
     assertEqual(detailedTrace.exclusionCounts['high-risk'], 1, 'picker trace explains high-risk exclusions');
+    const ruleMatrix = {
+        SELECT_A: 'passed,passed,passed,passed,passed,passed,passed',
+        CUTOFF: 'passed,passed,passed,passed,passed,passed,failed',
+        SECTOR_CAP: 'passed,passed,passed,passed,passed,failed,not-evaluated',
+        SAVED: 'passed,passed,passed,passed,failed,not-evaluated,not-evaluated',
+        CONSERVATIVE: 'passed,passed,failed,not-evaluated,not-evaluated,not-evaluated,not-evaluated',
+        MINIMUM: 'passed,passed,passed,failed,not-evaluated,not-evaluated,not-evaluated',
+        HIGH_RISK: 'passed,failed,not-evaluated,not-evaluated,not-evaluated,not-evaluated,not-evaluated',
+        LIMITED: 'passed,passed,missing-input,passed,passed,passed,failed',
+    };
+    for (const [symbol, expected] of Object.entries(ruleMatrix)) {
+        const decision = detailedTrace.decisions.find(item => item.symbol === symbol);
+        assertEqual(decision?.rules.map(rule => rule.status).join(','), expected, `picker evaluates ${symbol} in selection order`);
+    }
+    const missingValuation = { ...high, valuation: { ...high.valuation, guardrail: 'unavailable' as const } };
+    const withMissingInputs = explainPickerSelection({ candidates: [missingValuation], contenders: [] }, {
+        ...balanced, riskProfile: 'conservative', excludeSavedSymbols: true,
+    });
+    assertEqual(withMissingInputs.selected[0]?.symbol, 'HIGH', 'missing optional inputs preserve selection');
+    assertEqual(
+        withMissingInputs.decisions[0]?.rules.filter(rule => rule.status === 'missing-input').map(rule => rule.code).join(','),
+        'conservative-profile,saved-symbol',
+        'picker reports unavailable valuation and absent saved list after reaching the active rules',
+    );
+    const withEmptyWatchlist = explainPickerSelection(data, { ...balanced, excludeSavedSymbols: true }, { savedSymbols: [] });
+    assertEqual(withEmptyWatchlist.decisions.find(item => item.symbol === 'HIGH')?.rules.find(rule => rule.code === 'saved-symbol')?.status, 'passed', 'the supplied empty watchlist is a known input');
+    assertEqual(baselineTrace.decisions[0]?.rules.some(rule => rule.code === 'saved-symbol' || rule.code === 'conservative-profile'), false, 'disabled gates do not appear as evaluated checks');
     assertEqual(
         detailedTrace.decisions.find((decision) => decision.symbol === 'LIMITED')?.evidenceLimitations.join(','),
         'quality-unavailable,valuation-unavailable',
@@ -4600,6 +4627,8 @@ const runPickerTests = () => {
     for (const testCase of policyReasonCases) {
         const trace = explainPickerSelection({ candidates: [testCase.candidate], contenders: [] }, balanced, { policy: testCase.policy });
         assertEqual(trace.decisions[0]?.exclusionReason, testCase.expected, `picker trace exposes fixed ${testCase.expected} reason`);
+        assertEqual(trace.decisions[0]?.rules.find(rule => rule.status === 'failed')?.code, testCase.expected, `picker identifies ${testCase.expected} as the failed gate`);
+        assertEqual(trace.decisions[0]?.rules.at(-1)?.status, 'not-evaluated', 'policy rejection skips the shortlist cutoff');
     }
     assertEqual(pickerCohortEvidence([{ period: '1M', averageReturnPercent: 2.4, trackedCount: 4, winnerCount: 3 }], '1M').positiveRatePercent, 75, 'picker derives observational positive coverage');
     assertEqual(pickerCohortEvidence([], '1W').state, 'collecting', 'picker withholds unavailable history');
