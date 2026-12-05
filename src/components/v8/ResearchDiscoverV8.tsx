@@ -13,6 +13,7 @@ import { discoverViews, type DiscoverView } from './discover-view';
 import { retrievedAt } from './research-v8-connected-data';
 import styles from './research-discover-v8.module.css';
 import type { EarningsCalendarTarget } from '@/lib/research/earnings-ticket';
+import type { ScanParams } from '@/components/v9/discover-scan-navigation';
 
 const labels: Record<DiscoverView, string> = { trending: 'Trending', early: 'Early trends', picker: 'Stock Picker', calendar: 'Calendar', alerts: 'Alerts' };
 
@@ -67,7 +68,7 @@ function useDiscoveryScan(enabled: boolean) {
     return { ...scan, retry: check };
 }
 
-export function ResearchDiscoverV8({ initialView, activeView, onViewChange, calendarTarget, defaultOpen, embedded = false, records, workspace, onSelect, onSaveToWatchlist }: { initialView?: DiscoverView; activeView?: DiscoverView; onViewChange?: (view: DiscoverView) => void; calendarTarget?: EarningsCalendarTarget; defaultOpen: boolean; embedded?: boolean; records: readonly ResearchRecord[] | null; workspace: 'checking' | 'guest' | 'owner'; onSelect: (symbol: string, market: ResearchMarket) => void; onSaveToWatchlist?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }> }) {
+export function ResearchDiscoverV8({ initialView, activeView, scanParams, onViewChange, calendarTarget, defaultOpen, embedded = false, records, workspace, onSelect, onSaveToWatchlist }: { initialView?: DiscoverView; activeView?: DiscoverView; scanParams?: ScanParams; onViewChange?: (view: DiscoverView) => void; calendarTarget?: EarningsCalendarTarget; defaultOpen: boolean; embedded?: boolean; records: readonly ResearchRecord[] | null; workspace: 'checking' | 'guest' | 'owner'; onSelect: (symbol: string, market: ResearchMarket) => void; onSaveToWatchlist?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }> }) {
     const [expanded, setOpen] = useState(defaultOpen || !!initialView);
     // On the Research home, Discover is a tab beside the watchlist and is always open.
     const open = embedded || expanded;
@@ -110,8 +111,8 @@ export function ResearchDiscoverV8({ initialView, activeView, onViewChange, cale
                 <button className={styles.secondary} disabled={scan.status === 'checking'} onClick={scan.retry}>Check for a newer scan</button>
             </div>}
             {scanEnabled && view === 'calendar' && !scan.data && scan.error && <ScanStatus scan={scan} />}
-            {view === 'trending' && <ResearchTrendingV8 scan={scan} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
-            {view === 'early' && <ResearchEarlyTrendsV8 scan={scan} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
+            {view === 'trending' && <ResearchTrendingV8 scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
+            {view === 'early' && <ResearchEarlyTrendsV8 scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'picker' && <ResearchPickerV8 scan={scan} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'calendar' && <ResearchCalendarV8 key={calendarTarget ? `${calendarTarget.market}:${calendarTarget.symbol}:${calendarTarget.date}` : 'watchlist'} target={calendarTarget} records={records} trending={scan.data} onSelect={select} />}
             {view === 'alerts' && <ResearchAlertsV8 records={records} workspace={workspace} onSelect={select} />}

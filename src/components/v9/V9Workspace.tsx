@@ -23,6 +23,7 @@ import { V8Settings } from '@/components/v8/V8Settings';
 import { V8CommandPalette } from '@/components/v8/V8CommandPalette';
 import { setV8ThemeChoice } from '@/components/v8/V8ThemeControl';
 import { V9Navigation, workspaceHref, type V9View, type V9Href } from './v9-navigation';
+import { scanControls, scanReturn } from './discover-scan-navigation';
 import { useV9MarketSignal } from './useV9MarketSignal';
 import { V9MarketView } from './V9MarketView';
 import { V9ResearchView } from './V9ResearchView';
@@ -180,13 +181,30 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
         writeRecentTicker(requestedTicker, tickerMarket, saved?.companyName);
     }, [view, showingWatchlist, requestedTicker, tickerMarket, records]);
 
-    const href = useCallback<V9Href>((next, params) =>
-        workspaceHref(next, { market, mode, enableSocial: social }, {
+    const returnScan = useMemo(() => view === 'research' && requestedTicker
+        ? scanReturn(searchParams, market, requestedTicker) : null, [view, requestedTicker, market, searchParams]);
+    const href = useCallback<V9Href>((next, params) => {
+        let scan: Record<string, string> = {};
+        if (next === 'discover' && view === 'discover') scan = scanControls(searchParams);
+        if (returnScan && next === 'discover' && !params?.discover) scan = returnScan.discover;
+        if (returnScan && next === 'research' && params?.market === market && params.ticker === ticker) {
+            scan = returnScan.research;
+        }
+        if (view === 'discover' && next === 'research' && params?.market && params.ticker) {
+            const list = searchParams.get('discover') ?? 'trending';
+            if (list === 'trending' || list === 'early') {
+                scan = { ...scanControls(searchParams), fromScan: list, scanMarket: market };
+                if (!params.scanRow) scan.scanFor = `${params.market}:${params.ticker}`;
+            }
+        }
+        return workspaceHref(next, { market, mode, enableSocial: social }, {
+            ...scan,
             ...(view === 'research' && next === 'learn' && (params?.concept || params?.term) ? { ticker } : {}),
             ...(returnsToToday ? { returnTo: 'today' } : {}),
             ...(searchParams.get('tour') === '1' && (next === 'market' || next === 'research') ? { tour: '1' } : {}),
             ...params,
-        }), [market, mode, social, view, ticker, returnsToToday, searchParams]);
+        });
+    }, [market, mode, social, view, ticker, returnsToToday, searchParams, returnScan]);
 
     const switchView = useCallback((next: V9View) => {
         const target = next === 'research' ? href(next, { ticker, market: tickerMarket }) : href(next);
@@ -194,14 +212,25 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
         window.scrollTo(0, 0);
     }, [href, ticker, tickerMarket]);
 
-    const openStock = useCallback((sym: string, mkt: ResearchMarket) => {
+    const openStock = useCallback((sym: string, mkt: ResearchMarket, fromRankedRow = false) => {
         const clean = sym.trim().toUpperCase();
         const saved = records?.find(item => item.market === mkt && item.symbol.toUpperCase() === clean);
         writeRecentTicker(clean, mkt, saved?.companyName);
         setLastStock({ symbol: clean, market: mkt });
-        window.history.pushState(null, '', href('research', { market: mkt, ticker: clean }));
+        window.history.pushState(null, '', href('research', { market: mkt, ticker: clean, ...(fromRankedRow ? { scanRow: clean } : {}) }));
         window.scrollTo(0, 0);
     }, [href, records]);
+
+    function openDiscoverStock(symbol: string, listingMarket: ResearchMarket) {
+        const url = new URL(window.location.href);
+        const list = url.searchParams.get('discover') ?? 'trending';
+        if (listingMarket === 'US' && (list === 'trending' || list === 'early')) {
+            // Mark the history entry we are leaving so Back and the return link focus the same row.
+            url.searchParams.set('scanRow', symbol);
+            window.history.replaceState(null, '', url);
+            openStock(symbol, listingMarket, true);
+        } else openStock(symbol, listingMarket);
+    }
 
     function openListing(symbol: string, listingMarket: ResearchMarket) {
         if (listingMarket === 'MY') {
@@ -476,11 +505,12 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                             workspace={workspace}
                             onSavedOwner={mergeSavedOwner}
                             onSavedGuest={() => setGuestTick(v => v + 1)}
-                            onOpenStock={openStock}
+                            onOpenStock={openDiscoverStock}
                         />
                     )}
 
                     {view === 'research' && <div className={styles.securityLookup}>
+                        {returnScan && <Link className={styles.textLink} href={href('discover')} scroll={false}>Return to filtered scan</Link>}
                         <ResearchSecurityLookup key={market} initialMarket={market} onSelect={openListing} inferBursaTicker />
                     </div>}
                     {showingWatchlist && <V9WatchlistView records={records} owner={workspace === 'owner'} onSavedOwner={mergeSavedOwner}

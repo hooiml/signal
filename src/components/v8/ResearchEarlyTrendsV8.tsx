@@ -8,13 +8,14 @@ import { hasDiscoveryTrend, valuationScreenText } from '@/components/v9/discover
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { V9Navigation } from '@/components/v9/v9-navigation';
+import type { ScanParams } from '@/components/v9/discover-scan-navigation';
+import { useDiscoverScanList } from '@/components/v9/useDiscoverScanList';
 import {
     defaultDiscoveryFilterState,
     discoveryCandidateRankHistory,
     extractDiscoverySectors,
     filterDiscoveryRows,
     formatDiscoveryBadges,
-    type DiscoveryFilterState,
 } from '@/lib/research/discover-v9';
 import type { DiscoveryRankHistoryEntry, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { DiscoveryScan } from './ResearchDiscoverV8';
@@ -26,18 +27,19 @@ const stageLabel = (row: QualityDiscoveryResult) => row.earlyTrendStage === 'eme
 // Controlled moves from the same scan that have not yet become extended; emerging stages rank first.
 export function ResearchEarlyTrendsV8({
     scan,
+    scanParams,
     savedSymbols = [],
     onSelect,
     onSaveToWatchlist,
 }: {
     scan: DiscoveryScan;
+    scanParams?: ScanParams;
     savedSymbols?: readonly string[];
     onSelect: (symbol: string) => void;
     onSaveToWatchlist?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }>;
 }) {
     const isV9 = Boolean(useContext(V9Navigation));
     const listId = useId();
-    const [filters, setFilters] = useState<DiscoveryFilterState>(defaultDiscoveryFilterState);
     const [peek, setPeek] = useState<{ row: QualityDiscoveryResult; history: readonly DiscoveryRankHistoryEntry[] } | null>(null);
     const [savingSymbol, setSavingSymbol] = useState<string | null>(null);
     const [saveError, setSaveError] = useState('');
@@ -50,6 +52,9 @@ export function ResearchEarlyTrendsV8({
 
     const rows = useMemo(() => (data?.emergingCandidates ?? []).map((row, index) => ({ ...row, rank: index + 1 })), [data]);
     const sectors = useMemo(() => extractDiscoverySectors([...rows, ...(data?.scanComparison?.earlyCandidates ?? [])]), [rows, data]);
+
+    const { filters, setFilters, selected, selectedRef } =
+        useDiscoverScanList('early', scanParams, sectors, !!data);
 
     const closePeek = useCallback(() => {
         setPeek(null);
@@ -88,7 +93,7 @@ export function ResearchEarlyTrendsV8({
                     <select
                         aria-label="Filter by sector"
                         value={filters.sector}
-                        onChange={event => setFilters(current => ({ ...current, sector: event.target.value }))}
+                        onChange={event => setFilters({ ...filters, sector: event.target.value })}
                     >
                         <option value="all">All sectors</option>
                         {sectors.map(sector => <option key={sector} value={sector}>{sector}</option>)}
@@ -98,7 +103,7 @@ export function ResearchEarlyTrendsV8({
                     type="button"
                     className={styles.filterChip}
                     aria-pressed={filters.lowRiskOnly}
-                    onClick={() => setFilters(current => ({ ...current, lowRiskOnly: !current.lowRiskOnly }))}
+                    onClick={() => setFilters({ ...filters, lowRiskOnly: !filters.lowRiskOnly })}
                 >
                     No technical flags
                 </button>
@@ -106,7 +111,7 @@ export function ResearchEarlyTrendsV8({
                     type="button"
                     className={styles.filterChip}
                     aria-pressed={filters.hideSaved}
-                    onClick={() => setFilters(current => ({ ...current, hideSaved: !current.hideSaved }))}
+                    onClick={() => setFilters({ ...filters, hideSaved: !filters.hideSaved })}
                 >
                     Hide saved
                 </button>
@@ -176,6 +181,7 @@ export function ResearchEarlyTrendsV8({
                         <button
                             type="button"
                             className={styles.peekBtn}
+                            ref={row.symbol === selected ? selectedRef : undefined}
                             data-testid={`discover-peek-${row.symbol}`}
                             aria-label={`Quick peek ${row.symbol}`}
                             onClick={() => {

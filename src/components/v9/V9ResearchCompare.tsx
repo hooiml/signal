@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { readResearchSnapshot } from '@/components/v8/read-research-snapshot';
 import { annualMarginChangeAt, balanceGapDetail, balanceSheetCushion, compactFinancialAmount, financialPercentage } from '@/lib/research/financial-display';
-import { researchListingKey } from '@/lib/research/listing-identity';
+import { normalizeResearchListingSymbol, researchListingKey } from '@/lib/research/listing-identity';
 import { annualReportingDates, financialPeriodLabel, formatResearchTimestamp, researchMetricPeriodLabel } from '@/lib/research/metric-provenance';
 import { researchPriceCurrency } from '@/lib/research/price-format';
 import { toYahooSymbol } from '@/lib/research/yahoo-research';
@@ -18,13 +19,24 @@ type Reading = {
     readonly error: string;
     readonly onRetry: () => void;
 };
+type SelectionParam = 'compareFirst' | 'comparePeer';
+
+const listingKey = ({ market, symbol }: Listing) => researchListingKey(market, symbol);
+const providerListingKey = ({ market, symbol }: Listing) =>
+    researchListingKey(market, toYahooSymbol(normalizeResearchListingSymbol(symbol), market));
+
+function changeSelection(param: SelectionParam, value: string) {
+    const url = new URL(window.location.href);
+    if (value) url.searchParams.set(param, value);
+    else url.searchParams.delete(param);
+    window.history.replaceState(null, '', url);
+}
 
 function useCompareReading(listing: Listing | undefined, subject: Listing & Reading): Reading {
     const symbol = listing?.symbol;
     const market = listing?.market;
     const [attempt, setAttempt] = useState(0);
-    const isSubject = symbol !== undefined && market === subject.market
-        && toYahooSymbol(symbol, market) === toYahooSymbol(subject.symbol, market);
+    const isSubject = listing && providerListingKey(listing) === providerListingKey(subject);
     const key = symbol && market && !isSubject ? `${researchListingKey(market, symbol)}:${attempt}` : '';
     const [result, setResult] = useState<{ key: string; snapshot: ResearchSnapshot | null; error: string } | null>(null);
 
@@ -124,71 +136,77 @@ function AnnualOperatingMarginRows({ readings }: { readonly readings: readonly R
     </tbody>;
 }
 
-export function V9ResearchCompare({ records, subject }: {
+export function V9ResearchCompare({ records, subject, suggestions, firstChoice, peerChoice, overviewHref }: {
     readonly records: readonly ResearchRecord[] | null;
     readonly subject: Listing & Reading;
+    readonly suggestions: readonly string[];
+    readonly firstChoice?: Listing;
+    readonly peerChoice?: Listing;
+    readonly overviewHref: string;
 }) {
-    const listed = new Set<string>();
-    const options = new Map((records ?? []).filter(record => {
-        const identity = researchListingKey(record.market, toYahooSymbol(record.symbol, record.market));
-        if (listed.has(identity)) return false;
-        listed.add(identity);
-        return true;
-    }).map(record => [researchListingKey(record.market, record.symbol), record]));
-    const [chosenFirst, setFirst] = useState<string | null>(null);
-    const [chosenSecond, setSecond] = useState('');
-    const subjectListing = toYahooSymbol(subject.symbol, subject.market);
-    const subjectRecord = [...options.values()].find(record => record.market === subject.market && toYahooSymbol(record.symbol, record.market) === subjectListing);
-    const subjectKey = subjectRecord ? researchListingKey(subjectRecord.market, subjectRecord.symbol) : '';
-    const alternatives = [...options.keys()].filter(key => key !== chosenSecond);
-    const firstKey = chosenFirst !== null && alternatives.includes(chosenFirst) ? chosenFirst
-        : alternatives.includes(subjectKey) ? subjectKey : alternatives[0] ?? '';
-    const secondKey = chosenSecond !== firstKey && options.has(chosenSecond) ? chosenSecond : '';
-    const canCompare = options.size >= 2;
-    const first = useCompareReading(canCompare ? options.get(firstKey) : undefined, subject);
-    const second = useCompareReading(canCompare ? options.get(secondKey) : undefined, subject);
+    const subjectIdentity = providerListingKey(subject);
+    const firstListing = firstChoice && providerListingKey(firstChoice) !== subjectIdentity ? firstChoice : subject;
+    const otherListing = peerChoice && providerListingKey(peerChoice) === subjectIdentity ? subject : peerChoice;
+    const secondListing = otherListing && providerListingKey(otherListing) !== providerListingKey(firstListing) ? otherListing : undefined;
+    const firstKey = listingKey(firstListing);
+    const secondKey = secondListing ? listingKey(secondListing) : '';
+    const suggested = suggestions.map(symbol => ({ symbol, market: subject.market }));
+    const suggestedIdentities = new Set(suggested.map(providerListingKey));
+    const savedNames = new Map<string, string>();
+    for (const record of records ?? []) {
+        const identity = providerListingKey(record);
+        if (!savedNames.has(identity)) savedNames.set(identity, record.companyName);
+    }
+    const options = new Map<string, Listing>();
+    for (const listing of [subject, firstListing, secondListing, ...(records ?? []), ...suggested]) {
+        if (!listing) continue;
+        const identity = providerListingKey(listing);
+        if (!options.has(identity)) options.set(identity, listing);
+    }
+    const first = useCompareReading(firstListing, subject);
+    const second = useCompareReading(secondListing, subject);
     const columns = [
-        { label: 'First stock', key: firstKey, other: secondKey, setSelected: setFirst, reading: first },
-        { label: 'Second stock', key: secondKey, other: firstKey, setSelected: setSecond, reading: second },
-    ];
+        { label: 'First stock', param: 'compareFirst', listing: firstListing, key: firstKey, other: secondKey, reading: first },
+        { label: 'Second stock', param: 'comparePeer', listing: secondListing, key: secondKey, other: firstKey, reading: second },
+    ] as const;
 
     return <section aria-labelledby="v9-compare-title">
-        <h2 id="v9-compare-title">Compare saved stocks</h2>
+        <h2 id="v9-compare-title">Compare stocks</h2>
+        <p className={styles.meta}>Amounts stay in each stock’s reported currency. Reporting dates can differ.</p>
         {!records && <p role="status">Loading saved stocks…</p>}
-        {records && !canCompare && <p className={styles.meta}>Save at least two stocks to your watchlist to compare them here.</p>}
-        {canCompare && <>
-            <p className={styles.meta}>Amounts stay in each stock’s reported currency. Reporting dates can differ.</p>
-            <div className={styles.pickers}>
-                {columns.map(({ label, key, other, setSelected, reading }) => <div key={label}>
-                    <label>{label}<select value={key} onChange={event => setSelected(event.target.value)}>
-                        <option value="" disabled={label === 'First stock'}>Choose a saved stock</option>
-                        {[...options].map(([value, record]) => <option key={value} value={value} disabled={value === other}>
-                            {record.symbol} ({record.market}) · {record.companyName}
-                        </option>)}
-                    </select></label>
-                    {reading.loading && <p className={styles.meta} role="status">Loading {options.get(key)?.symbol}…</p>}
-                    {reading.error && <p className={styles.meta} role="status">{reading.error} <button type="button" onClick={reading.onRetry}>Retry</button></p>}
-                </div>)}
-            </div>
-            {!secondKey && <p className={styles.meta}>Choose a second saved stock to see the comparison.</p>}
-            {secondKey && <div className={styles.tableScroll} role="region" aria-label="Stock comparison table" tabIndex={0}>
-                <table aria-label="Saved stock comparison">
-                    <thead><tr><th scope="col">Metric</th>{columns.map(({ label, key }) => {
-                        const record = options.get(key);
-                        return <th key={label} scope="col">{record?.symbol} ({record?.market})</th>;
-                    })}</tr></thead>
-                    <AnnualOperatingMarginRows readings={[first, second]} />
-                    {groups.map(({ title, metrics }) => <tbody key={title}>
-                        <tr><th scope="rowgroup" colSpan={3}>{title}</th></tr>
-                        {metrics.map(([label, read]) => <tr key={label}>
-                            <th scope="row">{label}</th>
-                            {columns.map(({ label, reading }) => <td key={label}>
-                                {reading.loading ? 'Loading…' : reading.snapshot ? read(reading.snapshot) : 'Unavailable'}
-                            </td>)}
-                        </tr>)}
-                    </tbody>)}
-                </table>
-            </div>}
-        </>}
+        <div className={styles.pickers}>
+            {columns.map(({ label, param, listing, key, other, reading }) => <div key={label}>
+                <label>{label}<select value={key} onChange={event => changeSelection(param, event.target.value)}>
+                    {param === 'comparePeer' && <option value="">Choose a stock</option>}
+                    {[...options].map(([identity, option]) => {
+                        const value = listingKey(option);
+                        const name = savedNames.get(identity) ?? (identity === subjectIdentity ? subject.snapshot?.quote.name : null);
+                        const isSuggestion = identity !== subjectIdentity && !savedNames.has(identity) && suggestedIdentities.has(identity);
+                        return <option key={value} value={value} disabled={value === other}>
+                            {option.symbol} ({option.market}){name && name !== option.symbol ? ` · ${name}` : ''}{isSuggestion ? ' · Suggested' : ''}
+                        </option>;
+                    })}
+                </select></label>
+                {reading.loading && <p className={styles.meta} role="status">Loading {listing?.symbol}…</p>}
+                {reading.error && <p className={styles.meta} role="status">{reading.error} <button type="button" onClick={reading.onRetry}>Retry</button></p>}
+            </div>)}
+        </div>
+        {!secondListing && <p className={styles.meta}>Choose a second stock from your saved stocks or the suggested listings.</p>}
+        {records && !savedNames.has(subjectIdentity) && <p className={styles.meta}><Link href={overviewHref}>Save {subject.symbol} from Overview</Link></p>}
+        {secondListing && <div className={styles.tableScroll} role="region" aria-label="Stock comparison table" tabIndex={0}>
+            <table aria-label="Stock comparison">
+                <thead><tr><th scope="col">Metric</th><th scope="col">{firstListing.symbol} ({firstListing.market})</th><th scope="col">{secondListing.symbol} ({secondListing.market})</th></tr></thead>
+                <AnnualOperatingMarginRows readings={[first, second]} />
+                {groups.map(({ title, metrics }) => <tbody key={title}>
+                    <tr><th scope="rowgroup" colSpan={3}>{title}</th></tr>
+                    {metrics.map(([label, read]) => <tr key={label}>
+                        <th scope="row">{label}</th>
+                        {columns.map(({ label, reading }) => <td key={label}>
+                            {reading.loading ? 'Loading…' : reading.snapshot ? read(reading.snapshot) : 'Unavailable'}
+                        </td>)}
+                    </tr>)}
+                </tbody>)}
+            </table>
+        </div>}
     </section>;
 }

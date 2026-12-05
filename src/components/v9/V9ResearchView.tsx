@@ -62,6 +62,13 @@ const ownerPreview = {
 const panels = [...readingPanels.map(([id]) => id), 'valuation', 'sources', ...ownerPanels.map(([id]) => id)] as const;
 const detailPanels = ['technicals', 'financials', 'valuation', 'sources'] as const satisfies readonly V9ResearchDetail[];
 
+function compareListing(value: string | null): { readonly market: ResearchMarket; readonly symbol: string } | undefined {
+    const [market, symbol, extra] = value?.split(':', 3) ?? [];
+    if ((market === 'US' || market === 'MY') && symbol && extra === undefined && /^[A-Z0-9.-]{1,20}$/.test(symbol)) {
+        return { market, symbol };
+    }
+}
+
 const defaultTickers: readonly { symbol: string; market: ResearchMarket }[] = [
     { symbol: 'AAPL', market: 'US' },
     { symbol: 'MSFT', market: 'US' },
@@ -704,9 +711,13 @@ export function V9ResearchView({
     const activeReadingPanel = panel === 'valuation' ? 'financials' : panel;
     const overlayParam = searchParams.get('overlay');
     const selectedPeers = useMemo(() => researchOverlaySymbols(overlayParam, market, symbol), [market, overlayParam, symbol]);
+    const compareFirst = compareListing(searchParams.get('compareFirst'));
+    const comparePeer = compareListing(searchParams.get('comparePeer'));
     const panelHref = (tab: typeof panel, overlays = selectedPeers) => v9Href('research', {
         ticker: symbol, market, ...(tab === 'overview' ? {} : { tab }), ...(showTour ? { tour: '1' } : {}),
         ...(overlays.length ? { overlay: overlays.join(',') } : {}),
+        ...(compareFirst ? { compareFirst: `${compareFirst.market}:${compareFirst.symbol}` } : {}),
+        ...(comparePeer ? { comparePeer: `${comparePeer.market}:${comparePeer.symbol}` } : {}),
     });
     const filingParam = panel === 'evidence' && market === 'US' ? searchParams.get('filing') : null;
     const filingAccession = isSecAccessionNumber(filingParam) ? filingParam : null;
@@ -935,7 +946,10 @@ export function V9ResearchView({
             {panel === 'peers' && !error && <div className={styles.card}><ResearchPeersV8 symbol={symbol} market={market} snapshot={snapshot} saved={noteRecords ?? []}
                 suggestions={peers.suggested} defaultPeers={peers.pending || !snapshot ? [] : peers.saved} classificationCoverage={peers.coverage} matches={peers.matches}
                 overlaidPeers={selectedPeers} overlayHref={peerOverlayHref} onOpen={onSelectStock} /></div>}
-            {panel === 'compare' && <div className={styles.card}><ResearchCompare records={noteRecords} subject={{ symbol, market, snapshot, loading, error, onRetry: retryReading }} /></div>}
+            {panel === 'compare' && <div className={styles.card}>
+                <ResearchCompare records={noteRecords} subject={{ symbol, market, snapshot, loading, error, onRetry: retryReading }}
+                    suggestions={peers.suggested} firstChoice={compareFirst} peerChoice={comparePeer} overviewHref={panelHref('overview')} />
+            </div>}
             {detail && <ResearchDetails key={detail} detail={detail} symbol={symbol} market={market} snapshot={snapshot} ownerRecord={ownerRecord}
                 loading={loading} error={error} href={panelHref} onRetry={retryReading} />}
 

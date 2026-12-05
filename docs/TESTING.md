@@ -9,6 +9,8 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+For PR-39, run `node scripts/v9-pr4-discover-qa.mjs` and `node scripts/v9-pr7-qa.mjs peers` with `SIGNAL_QA_URL` pointing to the local production server. Use `--continuity-only` on the Discover suite for a focused rerun. From a filtered Trending or Early trends scan, open a listing in Research, compare it with a peer, and use **Return to filtered scan**. Check the original tab, filters, contender expansion and keyboard focus through Back, Forward and reload. Direct Research entry should start Compare on the requested market and ticker. Verify that guest records stay intact and that exploration sends no stock, note or plan mutations.
+
 For PR-38, run `node scripts/v9-pr4-discover-qa.mjs --refresh-only` against the local production server at `SIGNAL_QA_URL`. At 1280, 768 and 375 pixels, check initial loading, a first failure and retry, and the last completed public scan while a check is pending or fails. Only a later `generatedAt` replaces the displayed scan. Check a result with missing enrichment, an older response, and a canceled request when leaving Discover. Within the open document, returning to a scan view restores the last result while the existing one-hour server cache is checked.
 
 Run `node scripts/v9-pr4-discover-qa.mjs --contenders-only` against the local production server for the E63 Trending filter regression. Its partial scan covers hidden matches, original ranks, comparison after reveal, and a ranked shortlist with zero matches.
