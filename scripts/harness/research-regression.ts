@@ -1935,6 +1935,33 @@ const runOutcomeAnalyticsTests = () => {
     assertEqual(summary.scheduledAssessments, 1, 'only one schedule contributes per original');
     assertEqual(summary.onTimeAssessments, 0, 'schedule uses the latest resolved review even when an earlier review was on time');
 
+    const checklistGroup = summary.byChecklist.find(group => group.label === 'Complete')!;
+    assertEqual(checklistGroup.total, 1, 'three reassessments represent a single original checklist');
+    assertEqual(checklistGroup.correctPercent, null, 'suppress small-sample percentages');
+    const legacyEvidence = parseResearchRecord({ ...second, reviewHistory: [
+        { ...original, checklist: { understandBusiness: true }, documentEvidence: undefined },
+        { ...review, checklist: undefined, documentEvidence: { broken: true } },
+    ] });
+    const unknown = buildResearchOutcomeAnalytics([parseResearchRecord(legacyEvidence)]);
+    assertEqual(unknown.byChecklist.find(group => group.label === 'Unknown')?.total, 2, 'absent and incomplete legacy checklists remain unknown after a second parse');
+    assertEqual(unknown.bySecCitation.find(group => group.label === 'Unknown')?.total, 2, 'absent and malformed citation evidence stay unknown after a second parse');
+    const cite = { id: 'source', market: 'US' as const, symbol: 'MSFT', sourceKind: '10-K' as const, publicationDate: '2025-01-01',
+        reportingPeriod: '2024-12-31', title: 'Frozen filing', sourceUrl: 'https://www.sec.gov/Archives/edgar/data/1/test.htm',
+        providerLabel: 'SEC EDGAR', location: 'Item 1', excerpt: 'Original', capturedAt: '2025-02-01T10:00:00Z', captureMethod: 'sec-official' as const };
+    const documents = { ...original.documentEvidence, citations: [{ ...cite, contentDigest: researchDocumentContentDigest(cite) }] };
+    const resolvedRecords = Array.from({ length: 5 }, (_, index) => {
+        const id = 'original-' + index;
+        return { ...first, checklist: base.checklist, documentEvidence: base.documentEvidence,
+            reviewHistory: [{ ...original, id, documentEvidence: documents },
+                { ...late, id: 'review-' + index, checklist: base.checklist, decisionJournal: {
+                    ...late.decisionJournal, priorReviewId: id, priorOutcome: index === 0 ? 'mixed' as const : 'correct' as const } }] };
+    });
+    const sampled = buildResearchOutcomeAnalytics(resolvedRecords);
+    assertEqual(sampled.byChecklist[0]?.correctPercent, 80, 'use frozen original checklists across five usable decisions');
+    assertEqual(sampled.bySecCitation[0]?.correctPercent, 80, 'removing a citation after save leaves its original classification unchanged');
+    assertEqual(buildResearchOutcomeAnalytics(resolvedRecords.slice(1)).bySecCitation[0]?.correctPercent, null, 'four usable judgments withhold percentages');
+    assertEqual(unresolved.byChecklist[0]?.pending, 1, 'count pending originals separately');
+    assertEqual(unresolved.byChecklist[0]?.unresolved, 1, 'linked unresolved outcomes remain visible');
     const tied = { ...late, reviewedAt: '2026-02-05T20:00:00+08:00' };
     const tiedHistory = [tied, original, early];
     for (const history of [tiedHistory, [...tiedHistory].reverse()]) {

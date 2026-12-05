@@ -157,7 +157,7 @@ export const appendResearchReview = (record: ResearchRecord, reviewedAt = new Da
         })),
         documentEvidence: {
             version: 1,
-            migrationState: 'current',
+            migrationState: record.documentEvidence.migrationState,
             citations: record.documentEvidence.citations.map((citation) => ({ ...citation })),
         },
         factorAssumptions: {

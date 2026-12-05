@@ -6,6 +6,7 @@ import { buildResearchOutcomeAnalytics, type ResearchOutcomeGroup } from '@/lib/
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { getThemeV6, type ResearchThemeV6 } from './research-v6';
 import { trackProductAnalyticsEvent } from '@/lib/product-analytics-client';
+import { minimumDecisionCohortSize } from '@/lib/research/paper-decisions';
 import { PaperDecisionTrackerV6 } from './PaperDecisionTrackerV6';
 
 const formatDate = (value: string) => new Intl.DateTimeFormat(undefined, {
@@ -56,12 +57,13 @@ const OutcomeTable = ({ title, rows, theme }: {
     );
 };
 
-export const ResearchOutcomeAnalyticsV6 = ({ records, theme, onOpen, reviewHref, children }: {
+export const ResearchOutcomeAnalyticsV6 = ({ records, theme, onOpen, reviewHref, children, showDecisionEvidence }: {
     readonly records: readonly ResearchRecord[];
     readonly theme: ResearchThemeV6;
     readonly onOpen: (symbol: string, market: ResearchMarket) => void;
     readonly reviewHref?: (symbol: string, market: ResearchMarket) => string;
     readonly children?: ReactNode;
+    readonly showDecisionEvidence?: boolean;
 }) => {
     const [breakdown, setBreakdown] = useState<'decision' | 'confidence' | 'market'>('decision');
     const analytics = useMemo(() => buildResearchOutcomeAnalytics(records), [records]);
@@ -104,6 +106,35 @@ export const ResearchOutcomeAnalyticsV6 = ({ records, theme, onOpen, reviewHref,
 
             {children}
 
+            {showDecisionEvidence && <details className={'mt-5 rounded-lg border p-4 ' + styles.panelSecondary}>
+                <summary className={'cursor-pointer text-sm font-bold ' + styles.textPrimary}>Decision journal breakdown</summary>
+                <p className={'mt-3 text-xs leading-5 ' + styles.textMuted}>
+                    Your recorded assessments use each decision’s original checklist and citations.
+                    The correct share uses the latest resolved judgment for each decision and appears at {minimumDecisionCohortSize} resolved decisions per known group.
+                    Pending decisions have no linked assessment. Unresolved decisions have a linked review without a resolved judgment.
+                </p>
+                {analytics.unlinkedAssessmentRecords > 0 && <p className={'mt-2 text-xs ' + styles.textMuted}>
+                    Assessment records excluded because the original decision is unavailable or the link is invalid: {analytics.unlinkedAssessmentRecords}.
+                </p>}
+                {([['Checklist at decision', analytics.byChecklist], ['SEC filing citations at decision', analytics.bySecCitation]] as const).map(([title, groups]) =>
+                    <div key={title} className="research-scrollbar mt-4 overflow-x-auto">
+                        <table className={'w-full min-w-[460px] text-right text-xs ' + styles.textSecondary}>
+                            <caption className="pb-2 text-left font-bold">{title}</caption>
+                            <thead><tr>
+                                {['Group', 'Decisions', 'Resolved', 'Pending', 'Unresolved', 'Correct / mixed / incorrect', 'Correct share'].map((column, i) =>
+                                    <th key={column} scope="col" className={i === 0 ? 'text-left' : ''}>{column}</th>)}
+                            </tr></thead>
+                            <tbody>{groups.map(group => <tr key={group.label} className={'border-t ' + styles.divider}>
+                                <th scope="row" className="py-2 text-left">{group.label}</th>
+                                <td>{group.total}</td><td>{group.resolved}</td><td>{group.pending}</td><td>{group.unresolved}</td>
+                                <td>{group.correct} / {group.mixed} / {group.incorrect}</td>
+                                <td>{group.correctPercent === null ? '—' : group.correctPercent + '%'}</td>
+                            </tr>)}</tbody>
+                        </table>
+                    </div>)}
+                <p className={'mt-3 text-xs ' + styles.textMuted}>Unknown means the original snapshot lacks usable evidence for that attribute.</p>
+            </details>}
+
             {analytics.reviewedDecisions === 0 ? (
                 <div className={'mt-5 rounded-lg border p-8 text-center ' + styles.panel}>
                     <h2 className={'text-base font-bold ' + styles.textPrimary}>No decisions are ready for outcome analysis</h2>
@@ -145,7 +176,7 @@ export const ResearchOutcomeAnalyticsV6 = ({ records, theme, onOpen, reviewHref,
                                     : <button type="button" onClick={() => onOpen(assessment.symbol, assessment.market)} className={'min-h-10 text-left font-mono text-sm font-bold ' + styles.textPrimary}>{assessment.symbol}</button>}
                                 <div>
                                     <p className={'text-sm font-semibold ' + styles.textSecondary}>{assessment.decision} · {titleCase(assessment.confidence)} confidence · <span className={assessment.outcome === 'correct' ? styles.positive : assessment.outcome === 'incorrect' ? styles.risk : styles.textSecondary}>{titleCase(assessment.outcome)}</span></p>
-                                    <p className={'mt-1 text-xs leading-5 ' + styles.textMuted}>Decision {formatDate(assessment.reviewedAt)} · assessed {formatDate(assessment.assessedAt)} after {assessment.daysToAssessment} days · checklist {assessment.checklistCompletionPercent}%{assessment.assessedOnTime === null ? '' : assessment.assessedOnTime ? ' · on time' : ' · after scheduled date'}</p>
+                                    <p className={'mt-1 text-xs leading-5 ' + styles.textMuted}>Decision {formatDate(assessment.reviewedAt)} · assessed {formatDate(assessment.assessedAt)} after {assessment.daysToAssessment} days · checklist {assessment.checklistCompletionPercent === null ? 'unavailable' : assessment.checklistCompletionPercent + '%'}{assessment.assessedOnTime === null ? '' : assessment.assessedOnTime ? ' · on time' : ' · after scheduled date'}</p>
                                 </div>
                                 <div className={'font-mono text-xs font-semibold tabular-nums ' + styles.textSecondary}>
                                     {assessment.priceChangePercent === null ? 'Price change unavailable' : `${assessment.priceChangePercent >= 0 ? '+' : ''}${assessment.priceChangePercent.toFixed(2)}%`}

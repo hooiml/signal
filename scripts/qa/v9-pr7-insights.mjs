@@ -469,6 +469,41 @@ export async function checkInsights({ page, base, records, requests, output, wid
     await timeline.getByText('No original decision snapshot is available for a timeline.').waitFor();
 }
 
+export async function checkJournal({ page, base, owner, records, requests }) {
+    const [record] = records;
+    const prior = { ...record, id: 'original', reviewedAt: '2026-01-01T00:00:00Z',
+        checklist: Object.fromEntries(Object.keys(record.checklist).map(key => [key, true])),
+        documentEvidence: { version: 1, migrationState: 'current', citations: [] },
+        decisionJournal: { ...record.decisionJournal, decision: 'Watch', priorReviewId: null, priorOutcome: 'unresolved' } };
+    const assessment = { ...prior, id: 'later', reviewedAt: '2026-02-01T00:00:00Z',
+        decisionJournal: { ...prior.decisionJournal, priorReviewId: prior.id, decision: 'Not recorded', priorOutcome: 'correct' } };
+    for (const item of records) item.reviewHistory = [];
+    record.reviewHistory = [assessment, prior, { ...prior, id: 'legacy', checklist: undefined, documentEvidence: undefined }];
+    await page.goto(`${base}/v9?view=research&tab=watchlist&health=evidence&market=US`);
+    await page.getByRole('link', { name: 'Decision Outcomes' }).click();
+    const toggle = page.getByText('Decision journal breakdown', { exact: true });
+    if (!owner) {
+        await page.getByText(/Unlock the owner workspace to check changes/).waitFor();
+        assert.equal(await toggle.count(), 0);
+        assert.equal(requests.filter(r => r.path.startsWith('/api/research/watchlist')).length, 0);
+        return;
+    }
+    await page.getByRole('button', { name: 'View timeline and outcomes' }).click();
+    const checklist = page.getByRole('table', { name: 'Checklist at decision' });
+    assert.equal(await checklist.isVisible(), false);
+    await toggle.press('Enter');
+    const cells = (table, label) => table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: label, exact: true }) }).getByRole('cell').allTextContents();
+    assert.deepEqual(await cells(checklist, 'Complete'), ['1', '1', '0', '0', '1 / 0 / 0', '—']);
+    assert.deepEqual(await cells(checklist, 'Unknown'), ['1', '0', '1', '0', '0 / 0 / 0', '—']);
+    const citations = page.getByRole('table', { name: 'SEC filing citations at decision' });
+    assert.deepEqual(await cells(citations, 'None'), ['1', '1', '0', '0', '1 / 0 / 0', '—']);
+    assert.deepEqual(await cells(citations, 'Unknown'), ['1', '0', '1', '0', '0 / 0 / 0', '—']);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Open journal fits viewport');
+    await toggle.press('Enter');
+    assert.equal(await checklist.isVisible(), false);
+    assert.equal(requests.filter(r => r.path.startsWith('/api/research/watchlist') && r.method !== 'GET').length, 0);
+}
+
 export async function checkGuestPacket({ page, base, requests }) {
     const saved = { symbol: 'AAPL', market: 'US', companyName: 'Browser-local fixture', notes: 'First saved line.\nSecond saved line.' };
     await page.addInitScript(record => {

@@ -165,7 +165,13 @@ export const migrateResearchDocumentEvidenceSet = (
 ): ResearchDocumentEvidenceSet => {
     if (value === undefined) return { version: 1, migrationState: 'migrated-empty', citations: [] };
     try {
-        return parseResearchDocumentEvidenceSet(value, owner);
+        const parsed = parseResearchDocumentEvidenceSet(value, owner);
+        // An empty migrated set can pass through storage, export and a second client parse.
+        if (!parsed.citations.length && isObject(value)
+            && (value.migrationState === 'migrated-empty' || value.migrationState === 'invalid-recovered')) {
+            return { ...parsed, migrationState: value.migrationState };
+        }
+        return parsed;
     } catch {
         return { version: 1, migrationState: 'invalid-recovered', citations: [] };
     }

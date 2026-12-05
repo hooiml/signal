@@ -289,6 +289,7 @@ const parseReviewHistory = (value: unknown): readonly ResearchReviewSnapshot[] =
         if (typeof inBuyZone !== 'boolean') throw new ResearchInputError(`${label}.inBuyZone must be boolean.`);
         const acceptedEvidence = parseAcceptedEvidence(review.acceptedEvidence, `${label}.acceptedEvidence`);
         const documentEvidence = migrateResearchDocumentEvidenceSet(review.documentEvidence);
+        const checklist = parseChecklist(review.checklist ?? {}, `${label}.checklist`);
         return {
             id: stringValue(review.id, `${label}.id`, 80),
             reviewedAt: timestampValue(review.reviewedAt, `${label}.reviewedAt`),
@@ -305,7 +306,9 @@ const parseReviewHistory = (value: unknown): readonly ResearchReviewSnapshot[] =
             sellTrigger: boundedString(review.sellTrigger, `${label}.sellTrigger`, 2000),
             thesisBreak: boundedString(review.thesisBreak, `${label}.thesisBreak`, 2000),
             notes: boundedString(review.notes, `${label}.notes`, 5000),
-            checklist: { ...emptyChecklist, ...parseChecklist(review.checklist, `${label}.checklist`) },
+            checklist: { ...emptyChecklist, ...checklist },
+            ...(review.checklistEvidenceIncomplete === true || checklistKeys.some(key => checklist[key] === undefined)
+                ? { checklistEvidenceIncomplete: true as const } : {}),
             monitoringRules: review.monitoringRules === undefined
                 ? { ...defaultResearchMonitoringRules, structuredTriggers: { version: 1, migrationState: 'migrated-empty', rules: [] } }
                 : parsePersistedResearchMonitoringRules(review.monitoringRules),
