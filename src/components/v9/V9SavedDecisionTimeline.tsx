@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { reviewUtcDate, savedDecisionTimelines, type SavedDecisionTimeline } from '@/lib/research/outcome-analytics';
 import type { ResearchRecord, ResearchReviewSnapshot } from '@/lib/types/research';
 import { DecisionTimelineDetails, Reasoning } from './DecisionTimelineDetails';
@@ -28,12 +28,12 @@ type ReplayDecision = SavedDecisionTimeline & { original: ResearchReviewSnapshot
 
 // A decision can have several linked reviews. Give it one blind choice, independent
 // of the number, dates and outcomes of those reviews.
-function replayOptions(choices: SavedDecisionTimeline[], initial: SavedDecisionTimeline) {
+function replayOptions(choices: SavedDecisionTimeline[], initial?: SavedDecisionTimeline) {
     const originals = new Map<string, ReplayDecision>();
     for (const item of choices) {
         if (!item.original) continue;
         const id = JSON.stringify([item.market, item.symbol, item.original.id]);
-        if (!originals.has(id) || item.key === initial.key) originals.set(id, { ...item, original: item.original });
+        if (!originals.has(id) || item.key === initial?.key) originals.set(id, { ...item, original: item.original });
     }
     return [...originals.values()].sort((a, b) => a.symbol.localeCompare(b.symbol) || a.market.localeCompare(b.market)
         || Date.parse(a.original.reviewedAt) - Date.parse(b.original.reviewedAt) || a.original.id.localeCompare(b.original.id));
@@ -62,10 +62,10 @@ function ReplayAnswer({ decision, record }: { decision: ReplayDecision; record?:
 }
 
 function DecisionReplay({ choices, initial, records, onClose }: {
-    choices: SavedDecisionTimeline[]; initial: SavedDecisionTimeline; records: readonly ResearchRecord[]; onClose: () => void;
+    choices: SavedDecisionTimeline[]; initial?: SavedDecisionTimeline; records: readonly ResearchRecord[]; onClose: () => void;
 }) {
     const options = useMemo(() => replayOptions(choices, initial), [choices, initial]);
-    const [key, setKey] = useState(initial.key);
+    const [key, setKey] = useState(initial?.key);
     const selected = options.find(item => item.key === key);
     const dialog = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => {
@@ -85,8 +85,28 @@ function DecisionReplay({ choices, initial, records, onClose }: {
         </select></label>
         {selected ? <ReplayAnswer key={selected.key} decision={selected}
             record={records.find(record => record.market === selected.market && record.symbol === selected.symbol)} />
-            : <p>The original snapshot for this decision is unavailable. Choose another saved decision to replay.</p>}
+            : initial && <p>The original snapshot for this decision is unavailable. Choose another saved decision to replay.</p>}
     </dialog>;
+}
+
+export function DecisionOutcomesEntry({ records, children }: { records: readonly ResearchRecord[]; children: ReactNode }) {
+    const choices = useMemo(() => savedDecisionTimelines(records), [records]);
+    const [reading, setReading] = useState(false);
+    const [replaying, setReplaying] = useState(false);
+    return <>
+        <section className={styles.timeline} aria-label="Saved decisions">
+            <div className={styles.header}>
+                {!reading && (choices.some(item => item.original)
+                    ? <button className={styles.action} type="button" onClick={() => setReplaying(true)}>Blind replay</button>
+                    : <p>No original decisions are available to replay.</p>)}
+                <button className={styles.action} type="button" aria-expanded={reading} onClick={() => setReading(!reading)}>
+                    {reading ? 'Hide timeline and outcomes' : 'View timeline and outcomes'}
+                </button>
+            </div>
+            {replaying && <DecisionReplay choices={choices} records={records} onClose={() => setReplaying(false)} />}
+        </section>
+        {reading && children}
+    </>;
 }
 
 export function V9SavedDecisionTimeline({ records }: { records: readonly ResearchRecord[] }) {

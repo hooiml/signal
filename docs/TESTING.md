@@ -31,6 +31,13 @@ returns at all three widths. The comparison uses stock and benchmark closing
 prices on both UTC dates (VOO for US listings and FBM KLCI for MY). Missing
 history, a missing close and a decision awaiting review have explicit gaps.
 
+For V9-E68, enter **Decision Outcomes** and open **Blind replay** with the keyboard.
+Check the page accessibility tree and markup before opening replay, after selecting an
+original, and after closing. The ordinary timeline and analytics appear only after
+**View timeline and outcomes**. Verify original-only choice ordering across multiple
+assessments, focus on reveal and return, and zero comparison requests before reveal.
+Switching and reopening clear the answer. Browser storage and saved records stay intact.
+
 The same `insights` scenario checks V9-E34. Open **Replay decision**, read the
 reasoning and evidence captured by the original decision date, and enter an
 answer before choosing **Reveal outcome**. Check every replay option and the

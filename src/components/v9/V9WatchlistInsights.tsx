@@ -7,7 +7,7 @@ import { ownerUnlockHref } from '@/lib/owner-access-client';
 import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
 import { V9Navigation } from './v9-navigation';
-import { V9SavedDecisionTimeline } from './V9SavedDecisionTimeline';
+import { DecisionOutcomesEntry, V9SavedDecisionTimeline } from './V9SavedDecisionTimeline';
 import styles from './v9-workspace.module.css';
 
 const loading = () => <p role="status">Loading Watchlist Insights…</p>;
@@ -46,8 +46,10 @@ export function V9WatchlistInsights({ active, records, owner, theme, onStageEvid
             : active === 'changes' ? <Changes records={records} theme={theme} reviewHref={reviewHref}
                 onStage={(symbol, evidence, market) => onStageEvidence(symbol, market, evidence)} />
                 : active === 'evidence' ? <Evidence records={records} theme={theme} onOpen={onOpenStock} evidenceHref={evidenceHref} />
-                    : <Outcomes records={records} theme={theme} onOpen={onOpenStock} reviewHref={reviewHref}>
-                        <V9SavedDecisionTimeline records={records} />
-                    </Outcomes>}
+                    : <DecisionOutcomesEntry records={records}>
+                        <Outcomes records={records} theme={theme} onOpen={onOpenStock} reviewHref={reviewHref}>
+                            <V9SavedDecisionTimeline records={records} />
+                        </Outcomes>
+                    </DecisionOutcomesEntry>}
     </div>;
 }

@@ -18,6 +18,77 @@ function assertV9StockLink(href, base, ticker, market, tab) {
     for (const [key, value] of Object.entries({ ticker, market, tab, view: 'research' })) assert.equal(url.searchParams.get(key), value);
 }
 
+async function checkBlindEntry(page, mySymbol, chartRequests, chartsBeforeEntry, requests) {
+    const entry = page.getByRole('button', { name: 'Blind replay' });
+    const dialog = page.getByRole('dialog', { name: 'Decision replay' });
+    const choice = dialog.getByLabel('Replay decision');
+    const answer = dialog.getByLabel('What would you decide, and why?');
+    const reveal = dialog.getByRole('button', { name: 'Reveal outcome' });
+    const outcomes = page.getByRole('region', { name: 'Decision outcome analytics', includeHidden: true });
+    const forbidden = /Recent assessments|Linked review|Later outcome note|Recorded assessment|Later edit:|Updated margins|Poisoned future|Pending review|2026-09-15|\+12\.00%|\+6\.00%/i;
+    const storage = () => page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
+    await entry.waitFor();
+    const initialStorage = await storage();
+    const writes = requests.filter(request => request.method !== 'GET').length;
+    async function assertBlind() {
+        assert.equal(await outcomes.count(), 0);
+        assert.doesNotMatch(await page.getByTestId('v9-watchlist-insights').innerHTML(), forbidden);
+        assert.doesNotMatch(await page.locator('body').ariaSnapshot(), forbidden);
+    }
+    await assertBlind();
+    await page.getByRole('link', { name: 'Decision Outcomes' }).focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await entry.evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press('Enter');
+    await dialog.waitFor();
+    assert.equal(await dialog.getByRole('button', { name: 'Close replay' }).evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press('Tab');
+    assert.equal(await choice.evaluate(el => el === document.activeElement), true);
+    assert.equal(await choice.inputValue(), '', 'Blind entry does not preselect the most recently reviewed decision');
+    const labels = await choice.locator('option').allTextContents();
+    assert.deepEqual(labels, ['Choose a decision', ...[mySymbol, mySymbol, 'AAPL', 'AAPL', 'MSFT', 'NVDA']
+        .map((symbol, i) => `${symbol} · ${symbol === mySymbol ? 'MY' : 'US'} · Decision ${i + 1}`)]);
+    await page.keyboard.press('ArrowDown');
+    await dialog.getByText('Original reasoning: stable earnings.', { exact: true }).waitFor();
+    await assertBlind();
+    await page.keyboard.press('Tab');
+    assert.equal(await answer.evaluate(el => el === document.activeElement), true);
+    await page.keyboard.type('Wait for stronger evidence.');
+    await page.keyboard.press('Tab');
+    assert.equal(await reveal.evaluate(el => el === document.activeElement), true);
+    assert.equal(chartRequests.length, chartsBeforeEntry, 'No price comparison from entry through answer');
+    await page.keyboard.press('Enter');
+    const heading = dialog.getByRole('heading', { name: 'Your answer' });
+    await heading.waitFor();
+    assert.equal(await heading.evaluate(el => el === document.activeElement), true);
+    await dialog.getByText('Later outcome note.', { exact: true }).waitFor();
+    await dialog.getByText(/FBM KLCI.*\+6\.00%/).waitFor();
+    await choice.press('End');
+    await dialog.getByText('Saved reasoning unavailable.', { exact: true }).waitFor();
+    assert.equal(await answer.inputValue(), '');
+    assert.equal(await reveal.isDisabled(), true);
+    await assertBlind();
+    // Switching before reveal also discards the draft.
+    await answer.fill('Temporary draft');
+    await choice.press('ArrowUp');
+    assert.equal(await answer.inputValue(), '');
+    await answer.fill('Discard this on close');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await entry.evaluate(el => el === document.activeElement), true);
+    await assertBlind();
+    await entry.press('Space');
+    await choice.waitFor();
+    assert.equal(await choice.inputValue(), '');
+    await choice.press('ArrowDown');
+    assert.equal(await answer.inputValue(), '');
+    assert.equal(await reveal.isDisabled(), true);
+    await dialog.getByRole('button', { name: 'Close replay' }).press('Enter');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await storage(), initialStorage);
+    assert.equal(requests.filter(request => request.method !== 'GET').length, writes);
+}
+
 export async function checkInsights({ page, base, records, requests, output, width }) {
     await page.clock.setFixedTime(new Date('2026-09-16T12:00:00Z'));
     const us = records.find(record => record.symbol === 'AAPL');
@@ -46,7 +117,10 @@ export async function checkInsights({ page, base, records, requests, output, wid
         acceptedEvidence: [{ id: 'review-evidence', title: 'Updated margins', summary: 'Margins improved.',
             target: 'whyInterested', tone: 'positive', mode: 'evidence', acceptedAt: '2026-09-15T00:00:00Z', sources: [evidence] }],
         decisionJournal: { ...prior.decisionJournal, priorReviewId: 'earlier', priorOutcome: 'correct', outcomeNote: 'Later outcome note.', observedPrice: 112 } };
-    my.reviewHistory = [later, prior];
+    // An additional assessment of the same original must not add or reorder a blind choice.
+    const reassessment = { ...later, id: 'another-assessment', reviewedAt: '2026-09-12T00:00:00Z',
+        decisionJournal: { ...later.decisionJournal, decision: 'Not recorded', priorOutcome: 'unresolved' } };
+    my.reviewHistory = [later, reassessment, prior];
     us.reviewHistory = [
         { ...prior, id: 'us-later', reviewedAt: '2026-09-15T00:00:00Z', decisionJournal: { ...prior.decisionJournal, priorReviewId: 'us-earlier', priorOutcome: 'mixed', observedCurrency: 'USD' } },
         { ...prior, id: 'us-earlier', decisionJournal: { ...prior.decisionJournal, observedCurrency: 'USD' } },
@@ -147,7 +221,10 @@ export async function checkInsights({ page, base, records, requests, output, wid
     assert.equal(await quality.getByRole('listitem').count(), 7);
     await quality.getByLabel('Ticker').selectOption(`MY:${my.symbol}`);
     assertV9StockLink(await quality.getByRole('link', { name: 'Open cited evidence' }).getAttribute('href'), base, my.symbol, 'MY', 'evidence');
-    await page.getByRole('link', { name: 'Decision Outcomes' }).click();
+    const chartsBeforeEntry = chartRequests.length;
+    await page.getByRole('link', { name: 'Decision Outcomes' }).press('Enter');
+    await checkBlindEntry(page, my.symbol, chartRequests, chartsBeforeEntry, requests);
+    await page.getByRole('button', { name: 'View timeline and outcomes' }).press('Enter');
     const outcomes = page.getByRole('region', { name: 'Decision outcome analytics' });
     const timeline = page.getByRole('region', { name: 'Saved decision timeline' });
     const selection = timeline.getByLabel('Saved decision');
@@ -318,6 +395,13 @@ export async function checkInsights({ page, base, records, requests, output, wid
     await page.getByRole('heading', { name: 'Fixture TSLA' }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Export decision packet' }).count(), 0);
     if (requests) assert.equal(requests.filter(request => request.path.startsWith('/api/research/watchlist') && request.method !== 'GET').length, 0);
+
+    for (const record of records) record.reviewHistory = [];
+    await page.goto(`${base}/v9?view=research&tab=watchlist&health=outcomes&market=US`);
+    await page.getByText('No original decisions are available to replay.').waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Blind replay' }).count(), 0);
+    await page.getByRole('button', { name: 'View timeline and outcomes' }).click();
+    await timeline.getByText('No original decision snapshot is available for a timeline.').waitFor();
 }
 
 export async function checkGuestPacket({ page, base, requests }) {
