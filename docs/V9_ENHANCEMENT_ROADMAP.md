@@ -11,7 +11,7 @@ This document is the canonical, value-ranked reference for enhancements, workflo
 5. **Learn & Glossary** (`?view=learn`)
 6. **Workspace Shell, Navigation & Platform** (`V9Workspace.tsx`, `⌘K`, `Settings`, PWA, Performance)
 
-- **Original planning baseline** `d6cd648` (PR #95, 2026-11-27), updated on 2026-12-02 (`f42b628`) and synced on 2026-12-05 against `main` at [`6a7a809`](https://github.com/hooiml/signal/commit/6a7a809de2771b87e5681fbde34d20bd678c2c95) (PR #154). See [delivery and active work](#delivery-and-active-work) for PR-17 through PR-29, [the prior deliveries](#delivered-roadmap-pr-11-through-pr-16) for PR-11 through PR-16, [the post-PR-29 delivery status](#post-pr-29-delivery-status) for PR-30 through PR-43, and [the post-PR-43 candidate refinements](#post-pr-43-candidate-refinements-pr-44-through-pr-56) for proposed next bundles.
+- **Original planning baseline** `d6cd648` (PR #95, 2026-11-27), updated on 2026-12-02 (`f42b628`) and synced on 2026-12-05 against `main` at [`6a7a809`](https://github.com/hooiml/signal/commit/6a7a809de2771b87e5681fbde34d20bd678c2c95) (PR #154). See [delivery and active work](#delivery-and-active-work) for PR-17 through PR-29, [the prior deliveries](#delivered-roadmap-pr-11-through-pr-16) for PR-11 through PR-16, [the post-PR-29 delivery status](#post-pr-29-delivery-status) for PR-30 through PR-43, and [the post-PR-43 candidate refinements](#post-pr-43-candidate-refinements-pr-44-through-pr-56b) for delivery status and remaining scope.
 - **V9 Entry Point & Shell:** [`src/app/v9/page.tsx`](../src/app/v9/page.tsx) and [`src/components/v9/V9Workspace.tsx`](../src/components/v9/V9Workspace.tsx).
 - **Related Roadmaps:**
   - [`ENHANCEMENT_ROADMAP.md`](ENHANCEMENT_ROADMAP.md) — classic V8 `E1`–`E28` history and platform-wide `E3`–`E7` gates.
@@ -332,7 +332,7 @@ Status checked on 2026-12-02 against `main` at [`f42b628`](https://github.com/ho
 
 ### Scope and evidence
 
-Status checked on 2026-12-05 against `main` at [`6a7a809`](https://github.com/hooiml/signal/commit/6a7a809de2771b87e5681fbde34d20bd678c2c95). All 14 post-PR-29 implementation bundles (**PR-30 through PR-43**, covering **V9-E43 through V9-E70**), along with the **PR-38b** latency baseline (`#153`) and local progressive prototype (`#154`), and the **PR-22** source feasibility study (`#152`), have merged into `main`. See [Post-PR-43 candidate refinements](#post-pr-43-candidate-refinements-pr-44-through-pr-56) for proposed work beyond `6a7a809`. The original 2026-12-02 scope notes and detailed bundle specs below are retained as the historical reference record.
+Status checked on 2026-12-05 against `main` at [`6a7a809`](https://github.com/hooiml/signal/commit/6a7a809de2771b87e5681fbde34d20bd678c2c95). All 14 post-PR-29 implementation bundles (**PR-30 through PR-43**, covering **V9-E43 through V9-E70**), along with the **PR-38b** latency baseline (`#153`) and local progressive prototype (`#154`), and the **PR-22** source feasibility study (`#152`), have merged into `main`. See [Post-PR-43 candidate refinements](#post-pr-43-candidate-refinements-pr-44-through-pr-56b) for progress since that release. The original 2026-12-02 scope notes and detailed bundle specs below are retained as the historical reference record.
 
 The reviewed baseline for this wave was `f42b628`. Evidence consisted of source inspection, targeted synthetic checks, and desktop / 390px mobile spot checks of `/v9`. **Reproduced** below means a deterministic fixture exposed the behavior; it does not establish its frequency across production companies. **Observed** identifies inspected code or UI behavior. **[Inference]** marks an integration consequence that was not reproduced end to end. **Proposal** identifies a product refinement rather than a demonstrated defect. These reviews were not a full regression run, a performance benchmark or a usability study.
 
@@ -569,25 +569,26 @@ The combinations above follow shared components, data contracts or one user flow
 
 ---
 
-## Post-PR-43 candidate refinements (`PR-44` through `PR-56`)
+## Post-PR-43 candidate refinements (`PR-44` through `PR-56b`)
 
-These thirteen bundles (**V9-E71 through V9-E93**) are **proposed work** scoped against `main` at [`6a7a809`](https://github.com/hooiml/signal/commit/6a7a809de2771b87e5681fbde34d20bd678c2c95), not delivered changes. Every bundle must preserve the nine product rules in [`NEXT_PRODUCT_ROADMAP.md`](NEXT_PRODUCT_ROADMAP.md#product-direction-to-preserve) (zero silent mutations, explicit provenance, strict USD/MYR separation, browser-local vs. owner clarity) and respect existing gates (`E5` Forward-Validation Lab, `E6` Corporate Actions, Malaysia primary-source parity, `PR-22` verified publication times, and `PR-38b` production rollout).
+Delivery status as of [`2bd6282`](https://github.com/hooiml/signal/commit/2bd62821a2e283cda4da6421cc000cb664c928b7) for **V9-E71 through V9-E93**. The nine [product rules](NEXT_PRODUCT_ROADMAP.md#product-direction-to-preserve) apply throughout. E5 Forward-Validation Lab, E6 Corporate Actions, Malaysia primary-source parity, PR-22 verified publication times and PR-38b production rollout retain their existing gates.
 
-| Roadmap PR | Priority / effort | Items | Scope & owning files | QA lane |
-| --- | --- | --- | --- | --- |
-| **PR-44 · Chart response provenance & session metadata** | P1 / Small–Medium | V9-E71 | Preserve provider currency, exchange timezone, regular-session completion, and split/corporate-action metadata in [yahoo-research](../src/lib/research/yahoo-research.ts) and [chart route](../src/app/api/research/chart/%5Bsymbol%5D/route.ts). | Standard |
-| **PR-45 · Bidirectional factor stress & What-if guardrail preview** | P1 / Medium | V9-E72, V9-E73 | Shock-direction toggle (`Factor falls` / `Factor rises`) and before/after policy & factor-exposure preview inside [V9PortfolioScenarios](../src/components/v9/V9PortfolioScenarios.tsx). | Standard |
-| **PR-46 · Portfolio research-readiness rollup** | P2 / Small–Medium | V9-E74 | Per-currency breakdown of priced holdings backed by current research vs. due/stale reviews vs. unsaved positions on [ResearchHoldingsV8](../src/components/v8/ResearchHoldingsV8.tsx). | Standard |
-| **PR-47 · Richer Decision Packet export & invalidation-rule handoff** | P2 / Small–Medium | V9-E75, V9-E76 | Copy Markdown, sensitivity/plan/EPS provenance inclusion, and revision diff in [V9DecisionPacketExport](../src/components/v9/V9DecisionPacketExport.tsx); explicit invalidation-to-rule draft handoff across [V9ResearchView](../src/components/v9/V9ResearchView.tsx) and [V9ResearchReview](../src/components/v9/V9ResearchReview.tsx). | Standard |
-| **PR-48 · Watchlist multi-facet filters & direct 2-stock Compare** | P2 / Small–Medium | V9-E77 | Local filter chips (`US / MY`, `Due for review`, `Held in portfolio`) and 2-row Compare launcher in [V9WatchlistView](../src/components/v9/V9WatchlistView.tsx). | Standard |
-| **PR-49 · Discover Calendar/Alerts portfolio scope & Stock Picker rule audit** | P2 / Medium | V9-E78, V9-E79 | `All saved \| Held in portfolio \| Watchlist only` local filter in [ResearchCalendarV8](../src/components/v8/ResearchCalendarV8.tsx) and [ResearchAlertsV8](../src/components/v8/ResearchAlertsV8.tsx); per-rule audit & Markdown basket export in [ResearchPickerV8](../src/components/v8/ResearchPickerV8.tsx). | Standard |
-| **PR-50 · Workspace keyboard navigation & shortcut sheet** | P3 / Small | V9-E80 | Non-intrusive global shortcuts (`?` help modal, `g m`/`g p`/`g d`/`g r`/`g w`/`g l` module jumps when no input is focused) in [V9Workspace](../src/components/v9/V9Workspace.tsx). | UI-LIGHT / Standard |
-| **PR-51 · Market Pulse copy & visual density cleanup** | P1 / Small–Medium | V9-E81, V9-E82, V9-E83 | Reduce pre-chart chrome & toolbar wrapping, tighten Historical Outcomes prose into compact stat rows, and deduplicate unscored/freshness/social micro-copy across [V9MarketView](../src/components/v9/V9MarketView.tsx), [V9MarketSummaryRail](../src/components/v9/V9MarketSummaryRail.tsx), [MarketV8Connected](../src/components/v8/MarketV8Connected.tsx), and [MarketV8Outcomes](../src/components/v8/MarketV8Outcomes.tsx). | Standard |
-| **PR-52 · Market Pulse divergence view & brief export** | P2 / Small–Medium | V9-E84, V9-E85 | Date-aligned Signal vs. CNN Fear & Greed divergence view in [V9FearGreedCard](../src/components/v9/V9FearGreedCard.tsx) / [V9MarketCompareStrip](../src/components/v9/V9MarketCompareStrip.tsx), plus one-click Markdown Market Brief copy in [V9MarketView](../src/components/v9/V9MarketView.tsx). | Standard |
-| **PR-53 · Weekly review recap & earnings-aware review cadence** | P2 / Small–Medium | V9-E86, V9-E87 | Completion recap with saved/skipped/due links in [V9WeeklyReview](../src/components/v9/V9WeeklyReview.tsx) and an explicit post-earnings next-review date preset in [V9ResearchReview](../src/components/v9/V9ResearchReview.tsx). | Standard |
-| **PR-54 · Pinned comparison pairs & Learn live metric bridge** | P2 / Small–Medium | V9-E88, V9-E89 | Browser-local pinned 2-stock pairs in [V9ResearchCompare](../src/components/v9/V9ResearchCompare.tsx) and contextual return + read-only metric bridge from [V9ResearchView](../src/components/v9/V9ResearchView.tsx) into [LearnDashboardV1](../src/components/learn/LearnDashboardV1.tsx). | Standard |
-| **PR-55 · Guest-to-owner import & browser-local storage inspector** | P2 / Medium | V9-E90, V9-E91 | Guided guest-notes import (with conflict preview & add-only default) and selective per-category browser-local storage inspector in [V8Settings](../src/components/v8/V8Settings.tsx). | Standard |
-| **PR-56 · V9 file decomposition & worktree-safe harness `tsc`** | P3 / Medium | V9-E92, V9-E93 | Behavior-preserving decomposition of [V9ResearchView](../src/components/v9/V9ResearchView.tsx), [V9ResearchOverviewCards](../src/components/v9/V9ResearchOverviewCards.tsx), and [V9Workspace](../src/components/v9/V9Workspace.tsx); explicit local `tsc` resolution in [check-learn-v0.2.ps1](../scripts/harness/check-learn-v0.2.ps1) (and v0.3/v0.4). | LIGHT / Standard |
+| Roadmap PR | Priority / effort | Items | Scope | QA lane | Status |
+| --- | --- | --- | --- | --- | --- |
+| PR-44 · Chart provenance | P1 / Small–Medium | V9-E71 | Carry provider and session metadata through to Research chart consumers. | Standard | On main |
+| PR-45 · Factor stress and What-if | P1 / Medium | V9-E72, V9-E73 | Model both shock directions and extend the existing policy and factor preview. | Standard | On main |
+| PR-46 · Portfolio research readiness | P2 / Small–Medium | V9-E74 | Weight review status by priced market value within each currency. Count excluded listings separately. | Standard | On main |
+| PR-47 · Decision Packet and monitoring rule draft | P2 / Small–Medium | V9-E75, V9-E76 | Enrich the frozen packet, copy Markdown, compare exports and draft a currency-checked rule. | Standard | Packet in progress |
+| PR-48 · Watchlist holdings filter and Compare | P2 / Small–Medium | V9-E77 | Add Held to existing filters and open two selected listings in Compare. | Standard | In progress |
+| PR-49 · Calendar, Alerts and Picker | P2 / Medium | V9-E78, V9-E79 | Filter checked listings locally, explain Picker rules and export a paper basket. | Standard | Picker audit on main. Scopes and basket export in progress |
+| PR-50 · Keyboard navigation | P3 / Small | V9-E80 | Add module shortcuts, a help sheet and a Settings switch to disable character shortcuts. | Standard | Planned |
+| PR-51 · Market Pulse layout and copy | P1 / Small–Medium | V9-E81, V9-E82, V9-E83 | Condense chart and outcome copy while preserving each market’s benchmark and baseline. | Standard | On main |
+| PR-52 · Market divergence and brief | P2 / Small–Medium | V9-E84, V9-E85 | Compare matched US observations and copy the displayed Market snapshot. | Standard | In progress |
+| PR-53 · Weekly review | P2 / Small–Medium | V9-E86, V9-E87 | Track saves, skips and early finish in Watchlist and offer an earnings-date preset in the review draft. | Standard | Planned |
+| PR-54 · Pinned pairs and Learn | P2 / Small–Medium | V9-E88, V9-E89 | Pin comparison pairs on this device and carry metric context to lessons and glossary terms. | Standard | Pinned pairs on main. Learn links planned |
+| PR-55 · Guest notes and device storage | P2 / Medium | V9-E90, V9-E91 | Import saved guest notes with conflict protection and clear confirmed device-local categories. | High | Planned |
+| PR-56a · Worktree-local TypeScript compiler | P3 / Small | V9-E93 | Resolve the local compiler in the three Learn harness scripts. Can ship first. | LIGHT | On main |
+| PR-56b · V9 component extraction | P3 / Medium | V9-E92 | Extract each oversized component immediately before the feature that needs to change it. | Standard | Research View in progress |
 
 ### PR-44 · Chart response provenance & session metadata
 
@@ -597,79 +598,95 @@ These thirteen bundles (**V9-E71 through V9-E93**) are **proposed work** scoped 
 
 ### PR-45 · Bidirectional factor stress & What-if guardrail preview
 
-**Items: V9-E72, V9-E73.** Add a shock-direction toggle in [V9PortfolioScenarios](../src/components/v9/V9PortfolioScenarios.tsx) (`Factor falls` → hits `Benefits` holdings; `Factor rises` → hits `Harmed` holdings; `Mixed` explicitly listed as unmodeled rather than assuming an automatic hedge). Add a read-only before/after preview of policy concentration limits and declared factor exposure inside the session-only What-if sandbox.
+**V9-E72, V9-E73.** Add a direction control to [factor stress](../src/components/v9/V9PortfolioScenarios.tsx). A falling factor applies the hypothetical loss to holdings tagged Benefits when the factor rises. A rising factor applies it to holdings tagged Harmed when the factor rises. List Mixed as unmodeled. Extend the existing [What-if summary](../src/components/v6/PortfolioWhatIfSandboxV6.tsx) to show which policy limits a hypothetical trade crosses or clears and how declared factor exposure changes.
 
-**Acceptance:** reconcile per-currency priced denominators across both shock directions, preserve USD/MYR separation, and keep What-if edits strictly session-only.
+**Acceptance.** In each direction, verify the listings hit and the loss against the priced holdings denominator for that currency. Mixed and opposite declarations contribute no hedge offset. Compare before/after results for the same hypothetical legs and policy, keep USD and MYR separate, and discard edits when the session ends.
 
 ### PR-46 · Portfolio research-readiness rollup
 
-**Item: V9-E74.** On [ResearchHoldingsV8](../src/components/v8/ResearchHoldingsV8.tsx), show per-currency share of priced holdings backed by up-to-date saved research versus due/stale reviews versus unsaved positions, reusing [due-review](../src/lib/research/due-review.ts) and [evidence-coverage](../src/lib/research/evidence-coverage.ts) helpers with zero new network fetches.
+**V9-E74.** In [Holdings](../src/components/v8/ResearchHoldingsV8.tsx), divide each bucket’s priced market value by the total priced market value of saved holdings **in the same currency**. Use the existing [quote reconciliation](../src/lib/portfolio/holdings.ts), [completed-review marker](../src/lib/research/review-lifecycle.ts) and [due/stale rules](../src/lib/research/due-review.ts), with zero new fetches.
 
-**Acceptance:** verify reconciled per-currency weights, unpriced-holding exclusions, and zero-saved-research states in both owner and guest sessions.
+| Bucket | Assignment |
+| --- | --- |
+| Never reviewed | No completed personal review, including a listing with a scheduled first review. |
+| Reviewed and due/stale | A completed review exists and at least one scheduled or age-based reason is due. |
+| Reviewed and current | A completed review exists and neither reason is due. |
+
+**Acceptance.** Follow PR-19’s stock grouping: sum account positions once per `(market, symbol, currency)`. Assign each priced listing to one bucket, even when both due reasons apply. Show separate listing counts for **unsaved** and **saved but unpriced**. Exclude both groups and cash from the denominator. For example, two accounts holding USD 600 and USD 300 of the same current listing plus a USD 100 due listing must give 90% current and 10% due. Reconcile MYR independently. Show **No priced holdings** for a zero denominator. Check owner, guest, empty and saved-record loading/failure states before classifying a listing as unsaved.
 
 ### PR-47 · Richer Decision Packet export & invalidation-rule handoff
 
-**Items: V9-E75, V9-E76.** Extend [V9DecisionPacketExport](../src/components/v9/V9DecisionPacketExport.tsx) with a **Copy Markdown** action, inclusion of the Valuation 3×3 sensitivity table, Position Plan / Entry Guardrail distances, and PR-36 EPS provenance, plus a concise diff against the prior revision when re-exporting. Across [V9ResearchView](../src/components/v9/V9ResearchView.tsx) and [V9ResearchReview](../src/components/v9/V9ResearchReview.tsx), add an explicit `"Draft monitoring rule →"` button from position-plan invalidation into Monitoring rules requiring intentional Save.
+**V9-E75, V9-E76.** Extend the shared [packet builder](../src/lib/research/decision-packet.ts) with the valuation 3×3 sensitivity table, available Position Plan / Entry Guardrail distances, and PR-36 EPS provenance. Freeze their sources, units and applicable dates at generation. [Packet export](../src/components/v9/V9DecisionPacketExport.tsx) uses that same packet for Copy Markdown, download and print. On re-export, compare against the previous frozen export for the same listing and workspace in this session. The first export has no comparison.
 
-**Acceptance:** verify Markdown/Print parity, missing-plan omissions without fake defaults, and zero silent monitoring-rule mutations.
+**Acceptance.** Check copy/download/print parity after the underlying inputs change and preserve missing-input and guest-record limits. In [Research](../src/components/v9/V9ResearchView.tsx), offer **Draft monitoring rule** only for a valid invalidation price with a known plan currency matching the listing’s price currency. Opening or canceling the draft leaves monitoring rules untouched. Only an explicit Save writes the rule.
 
-### PR-48 · Watchlist multi-facet filters & direct 2-stock Compare
+### PR-48 · Watchlist holdings filter & direct two-stock Compare
 
-**Item: V9-E77.** Add local filter chips (`US / MY`, `Due for review`, `Held in portfolio` matched locally from accepted holdings) and a 2-row selection shortcut straight into Research Compare inside [V9WatchlistView](../src/components/v9/V9WatchlistView.tsx).
+**V9-E77.** Add **Held in portfolio** to the existing [Watchlist](../src/components/v9/V9WatchlistView.tsx) market, due-review and Triggered rules filters. Match accepted holdings locally. Add a two-row launcher using the existing Research Compare route parameters `compareFirst` and `comparePeer`.
 
-**Acceptance:** preserve `(market, symbol)` identity across same-ticker US/MY listings, keep filter state composable with `Triggered rules`, and perform zero automatic saves.
+**Acceptance.** Combine Held with each existing filter, then clear it independently. Select same-symbol US and MY listings and verify that both `(market, symbol)` identities reach the intended Compare columns. Filtering and comparison perform zero saves.
 
 ### PR-49 · Discover Calendar/Alerts portfolio scope & Stock Picker rule audit
 
-**Items: V9-E78, V9-E79.** Add a local `All saved | Held in portfolio | Watchlist only` scope filter to [ResearchCalendarV8](../src/components/v8/ResearchCalendarV8.tsx) and [ResearchAlertsV8](../src/components/v8/ResearchAlertsV8.tsx). In [ResearchPickerV8](../src/components/v8/ResearchPickerV8.tsx), mirror PR-35 explanation clarity by showing rule-by-rule pass/fail/missing-data breakdowns per row plus a timestamped Markdown export for browser-local paper baskets.
+**V9-E78, V9-E79.** Apply the new scopes to the saved listings already checked by [Calendar](../src/components/v8/ResearchCalendarV8.tsx) and [Alerts](../src/components/v8/ResearchAlertsV8.tsx), up to 50 distinct listings. **All saved** includes that checked set, **Held in portfolio** intersects it with accepted holdings by `(market, symbol)`, and **Watchlist only** shows the checked listings outside that intersection. Keep the existing request scope. Label the coverage limit so a portfolio-only or 51st listing is never reported as checked and clear.
 
-**Acceptance:** match accepted holdings strictly by `(market, symbol)`, distinguish missing rule inputs from failed thresholds, and label exported baskets as browser-local snapshots.
+**Acceptance.** Exercise the 50th and 51st listings, an unsaved holding, and a same-symbol listing from the other market. Extend the [Picker selection trace](../src/lib/research/picker.ts) to report passed, failed, missing input or not evaluated when an earlier rule stopped selection. Verify [Picker](../src/components/v8/ResearchPickerV8.tsx) preserves the shortlist and exports a timestamped Markdown basket labeled as a browser-local snapshot.
 
 ### PR-50 · Workspace keyboard navigation & shortcut sheet
 
-**Item: V9-E80.** Add non-intrusive global keyboard shortcuts (`?` shortcut help modal, `g m` / `g p` / `g d` / `g r` / `g w` / `g l` module jumps) in [V9Workspace](../src/components/v9/V9Workspace.tsx), active only when no input/textarea/select/contenteditable element is focused and no modal traps focus.
+**V9-E80.** In [Workspace](../src/components/v9/V9Workspace.tsx), add `?` for help and `g m/p/d/r/w/l` for module navigation. Add a [Settings](../src/components/v8/V8Settings.tsx) switch that disables all these printable-character shortcuts, including sequences, in line with [WCAG 2.1.4](https://www.w3.org/WAI/WCAG22/Understanding/character-key-shortcuts.html). Keep the help sheet reachable through a visible control.
 
-**Acceptance:** verify focus restoration, screen-reader announcement, zero conflict with `⌘K` or browser shortcuts, and clean mobile behavior.
+**Acceptance.** Test shortcuts enabled and disabled, with focus in inputs, textareas, selects and editable content, and with a modal open. Verify help announces itself and restores focus on close. Ctrl/Cmd+K, browser shortcuts and mobile navigation retain their existing behavior.
 
 ### PR-51 · Market Pulse copy & visual density cleanup
 
-**Items: V9-E81, V9-E82, V9-E83.** Scoped from the 2026-12-05 desktop (`1440×900`) and mobile (`390×844`) live audit of `/v9`:
+**V9-E81, V9-E82, V9-E83.** The 2026-12-05 audit covered desktop (1440×900) and mobile (390×844) on `/v9`. Include the shared [chart](../src/components/v8/MarketV8Chart.tsx) and [turning-point cards](../src/components/v8/ScoreHistoryTurningPoints.tsx) in the layout checks.
 
 - **V9-E81 · Chart chrome & single-row toolbar:** Keep the top toolbar to one row by moving the 2-line social fallback sentence into `About these settings` or an `unavailable` popover; collapse the 5 stacked pre-chart rows to 2–3 (remove redundant `0–100 composite · axis 10–80`, move smoothing-lag prose into the `i` tooltip, shorten legend labels and single-line active-date readout); tighten the post-chart interaction hint and turning-point cards so hero + chart + turning points fit cleanly above the desktop fold.
-- **V9-E82 · Compact Historical Outcomes:** Replace repeated 1W/1M prose paragraphs and triple-repeated ETF naming in [MarketV8Outcomes](../src/components/v8/MarketV8Outcomes.tsx) with compact stat rows (`Up rate`, `Median`, `Sample`), naming `VOO (Vanguard S&P 500 ETF)` once in the header and moving overlapping-period/transaction-cost boilerplate to a short footnote or the `Individual period returns` disclosure while keeping historical-frequency, observed/reconstructed counts, and not-forward-validated labels visible.
+- **V9-E82 · Compact Historical Outcomes.** Show the active benchmark once in the [outcomes header](../src/components/v8/MarketV8Outcomes.tsx): VOO for US, FBM KLCI for MY. Keep the up rate, median return and comparable sample count alongside the all-score baseline and its sample size. Keep historical-frequency, observed/reconstructed counts and the not-forward-validated label visible. Move overlapping-period and transaction-cost detail into the footnote or disclosure.
 - **V9-E83 · Deduplicate indicator, `What changed`, and unscored micro-copy:** Remove the duplicate missing-social sentence above the hero gauge (keeping `Limited evidence` + `Evidence coverage`), tuck `What changed`'s 28-word `"Since last visit"` explainer into `Complete accounting` when that mode is not active, shorten `"Within freshness limit · Next expected..."` on indicator cards to a compact freshness line with schedule details in a tooltip, and standardize external-context labels onto a uniform `"Unscored"` pill or shared section divider.
 
 **Acceptance:** preserve all numeric scores, weights, coverage counts, observed/reconstructed sample disclosures, not-forward-validated wording, keyboard access, and both themes at desktop (`1440px`, `1280px`) and mobile (`390px`) widths; verify no overflow and increased SVG chart share of card height without hiding required provenance.
 
 ### PR-52 · Market Pulse divergence view & brief export
 
-**Items: V9-E84, V9-E85.** Add a read-only, date-aligned comparison between Signal’s US composite score and CNN Fear & Greed inside [V9FearGreedCard](../src/components/v9/V9FearGreedCard.tsx) (or [V9MarketCompareStrip](../src/components/v9/V9MarketCompareStrip.tsx)) highlighting notable historical divergences without blending the two indices. Add a one-click **Copy Market Brief (Markdown)** action in [V9MarketView](../src/components/v9/V9MarketView.tsx) capturing assessment availability, score, coverage %, active mode, top drivers, and Cross-Market Internals with exact timestamps.
+**V9-E84.** Compare the US Momentum composite with social excluded, using observed **As recorded** scores and CNN Fear & Greed readings on matching UTC dates. Show the model basis and signed gap (Signal minus CNN). The proposed display threshold for a notable divergence is an absolute gap of at least 20 points on the 0–100 scales. CNN remains unscored context. Skip unmatched dates, leave gaps visible and report when no comparable observations exist. Never interpolate or carry either value forward.
 
-**Acceptance:** keep external Fear & Greed explicitly separated as unscored context, handle missing/sparse overlapping dates cleanly, and verify copied Markdown reflects the active snapshot, market, and mode.
+**V9-E85.** Build **Copy Market Brief (Markdown)** from the snapshot actually displayed by [Market Pulse](../src/components/v8/MarketV8Connected.tsx). Capture its date, market, mode, score, assessment availability, coverage and top drivers with their available timestamps. Missing historical fields stay unavailable. Include dated Cross-Market Internals only for the current live brief. Omit current-only internals from archived and saved briefs.
+
+**Acceptance.** Rewind to date A while live data is on date B, then copy. Every exported assessment field must match A, including unavailable fields. Repeat with a saved snapshot and after returning to live B. Test a sparse date intersection, no overlap and gaps just below and at 20 points in both directions. A MY score never enters the US comparison.
 
 ### PR-53 · Weekly review recap & earnings-aware review cadence
 
-**Items: V9-E86, V9-E87.** In [V9WeeklyReview](../src/components/v9/V9WeeklyReview.tsx), show a session completion recap (counts saved, skipped, and remaining due, with direct links to skipped listings or `Watchlist → Insights`). Across [V9ResearchReview](../src/components/v9/V9ResearchReview.tsx) and [V9WeeklyReview](../src/components/v9/V9WeeklyReview.tsx), add an explicit `"Set next review after upcoming earnings"` preset that populates the review date field from Calendar (warning when the earnings date is an unconfirmed estimate) and requires intentional Save.
+**V9-E86, V9-E87.** Track successful saves, skips and early finish in [Watchlist](../src/components/v9/V9WatchlistView.tsx), which owns the session across listings. [Weekly Review](../src/components/v9/V9WeeklyReview.tsx) reports each action separately. On completion, show saved, skipped and remaining-due counts with links to skipped listings or Watchlist Insights. In the [review editor](../src/components/v6/ResearchEditorV6.tsx), offer an explicit preset for the UTC calendar day after the upcoming Calendar earnings date. Label an estimated earnings date and preview the resulting review date before Save.
 
-**Acceptance:** verify skipped/unfinished stocks remain due, missing/MY earnings coverage disables or explains the preset cleanly, and no review date is mutated without Save.
+**Acceptance.** Save one listing, skip another and finish before the last. A failed save leaves the listing pending. Skipped and unfinished listings retain their schedules. Check an estimated US date, missing or unsupported MY coverage, and canceling the populated draft. Only Save changes the recorded review date.
 
 ### PR-54 · Pinned comparison pairs & Learn live metric bridge
 
-**Items: V9-E88, V9-E89.** Add browser-local pinned 2-stock comparison pairs (`"Saved on this device"`, keyed by `(market, symbol)`) in [V9ResearchCompare](../src/components/v9/V9ResearchCompare.tsx) for recurring peer checks. When navigating from a metric tile (`P/E`, `FCF Yield`, `Operating Margin`) in [V9ResearchView](../src/components/v9/V9ResearchView.tsx) into [LearnDashboardV1](../src/components/learn/LearnDashboardV1.tsx), preserve a `"Back to <TICKER>"` link and display that listing’s read-only metric value and date beside the glossary explanation.
+**V9-E88, V9-E89.** Pin both market-qualified listings in [Research Compare](../src/components/v9/V9ResearchCompare.tsx) and label the pair **Saved on this device**. Carry the selected [Research metric tile](../src/components/v9/V9ResearchKeyMetrics.tsx) to both Learn destinations: P/E and FCF Yield open [lessons](../src/components/learn/LearnDashboardV1.tsx), while Operating Margin opens a [glossary term](../src/components/learn/LearnWorkspaceV9.tsx). Show the clicked reading, its unit and relevant observation or reporting date alongside the explanation.
 
-**Acceptance:** preserve `(market, symbol)` separation for pinned pairs, keep pinned state explicitly browser-local, and keep metric context read-only with unavailable/N/A states intact.
+**Acceptance.** Reopen a pinned pair with the same symbol in different markets. Follow both Learn paths and return to the originating listing with the `Back to <TICKER>` link. Preserve unavailable and not-applicable states. Viewing metric context leaves saved research untouched.
 
-### PR-55 · Guest-to-owner import & browser-local storage inspector
+### PR-55 · Guest-to-owner notes import & browser-local storage inspector
 
-**Items: V9-E90, V9-E91.** Add a guided guest-to-owner import flow in [V8Settings](../src/components/v8/V8Settings.tsx) allowing unlocked owners to preview local guest notes against existing owner records and import them with an add-only default and explicit conflict handling. Add a read-only browser-local storage inspector in [V8Settings](../src/components/v8/V8Settings.tsx) listing local datasets (guest notes, holdings snapshot, Picker presets/baskets, Discover scan history, recent tickers, signal defaults) with item counts, timestamps, and selective per-category clear.
+**V9-E90.** In [Settings](../src/components/v8/V8Settings.tsx), let an unlocked owner preview **saved guest notes** by `(market, symbol)`. Add-only creates missing listings with their saved notes and skips existing listings. For an existing listing, preview its owner note and require explicit confirmation to update **only that note** against the owner revision seen in the preview. If the revision changed, show the new conflict and require a fresh decision. Preserve all other owner fields, including thesis, monitoring rules, plan and review history. Keep the guest copy and unimported drafts after every outcome.
 
-**Acceptance:** preserve owner-vs-browser-local boundaries, require confirmation before clearing any category or overwriting owner records, and keep zero holdings/authored text in analytics.
+**V9-E91.** List device-local guest research, holdings snapshots, Picker presets/baskets, recent tickers and signal defaults. Show category counts and timestamps where recorded. Clearing requires per-category confirmation and the category’s own clear operation. Ranked Discover scan history lives in [PostgreSQL](../src/lib/research/discovery-store.ts) and is outside the device inspector.
 
-### PR-56 · V9 file decomposition & worktree-safe harness `tsc`
+**Acceptance (High).** Check add-only and retry, a confirmed note update, a concurrent owner edit after preview, partial failure and loss of owner access. Verify unchanged owner fields and intact guest data after each case. Exercise cancel and confirmed clear for one device category while preserving the others and server records. Check that analytics contains no holdings or authored text.
 
-**Items: V9-E92, V9-E93.** Perform behavior-preserving extraction of focused subcomponents/hooks from [V9ResearchView](../src/components/v9/V9ResearchView.tsx), [V9ResearchOverviewCards](../src/components/v9/V9ResearchOverviewCards.tsx), and [V9Workspace](../src/components/v9/V9Workspace.tsx) to bring them under the harness file-size warning threshold before larger feature diffs. Update [check-learn-v0.2.ps1](../scripts/harness/check-learn-v0.2.ps1), [check-learn-v0.3.ps1](../scripts/harness/check-learn-v0.3.ps1), and [check-learn-v0.4.ps1](../scripts/harness/check-learn-v0.4.ps1) to resolve `./node_modules/.bin/tsc` explicitly and fail fast with an install hint when `node_modules` is absent rather than falling back to an incompatible global `tsc`.
+### PR-56a · Worktree-local TypeScript compiler
 
-**Acceptance:** preserve all existing component props, routes, `data-testid` hooks, and behaviors across existing QA suites; verify harness scripts report a clear message when `node_modules` is missing and pass normally when installed.
+**V9-E93 · LIGHT.** This small harness change can ship first, independently of UI extraction. Resolve TypeScript from the current worktree’s installed dependencies in [Learn v0.2](../scripts/harness/check-learn-v0.2.ps1), [v0.3](../scripts/harness/check-learn-v0.3.ps1) and [v0.4](../scripts/harness/check-learn-v0.4.ps1).
+
+**Acceptance.** Invoke the scripts from outside the worktree with dependencies installed, then with the local compiler missing. The first case runs the local compiler. A missing or partial install exits early with an install hint, even if a global compiler is available.
+
+### PR-56b · V9 component extraction
+
+**V9-E92 · Standard.** Extract each oversized component immediately before the feature PR that needs to touch it. Treat [Research View](../src/components/v9/V9ResearchView.tsx), [Research Overview Cards](../src/components/v9/V9ResearchOverviewCards.tsx) and [Workspace](../src/components/v9/V9Workspace.tsx) as separate steps. Keep each extraction behavior-preserving and bring its owner within the [450-line harness warning threshold](../scripts/harness/check-file-size.ps1).
+
+**Acceptance.** Preserve component props, routes, test IDs, draft lifetime and navigation behavior. Run the affected suites after each extraction. The [market social-toggle regression](../scripts/harness/market-social-toggle-regression.mjs) reads `V9Workspace.tsx` and `V9MarketView.tsx` directly. When ownership moves, keep its route-backed toggle and request-setting assertions effective at the new owner.
 
 ### Implementation verification and release boundaries
 
