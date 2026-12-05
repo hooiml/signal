@@ -349,6 +349,16 @@ production server at `SIGNAL_QA_URL` (default `http://127.0.0.1:3000`). It exerc
 workspace navigation with fixture data and captures Market Pulse and its intraday timeline at 1280, 768
 and 375 pixels in both themes under `.tmp/v9-workspace/`.
 
+For the PR-56b Workspace extraction, the same suite collapses the desktop sidebar
+and opens Portfolio by keyboard. It checks focus on the active navigation button,
+the market, mode and social setting in the URL, and the collapsed state after Back.
+Reloading starts with the sidebar expanded.
+
+The 200% keyboard audit waits for Quick Jump to report closed before opening
+Attention. On both `243bce3` and the extracted workspace, opening Attention
+before Quick Jump's close handler finishes can move focus from the close button
+back to the Attention trigger.
+
 Run `node scripts/v9-pr10-qa.mjs` against the same production server for initial score request counts, market and lens comparison, retry, the Home alias and offline reading. The offline scenario allows the service worker and checks the fallback and its exact cache contents after reload.
 
 Run `node scripts/v9-enhancements-qa.mjs --accessibility` for the PR-10 keyboard and chart audit. It uses native Chromium zoom from a 1280px viewport. At 200%, verify mobile navigation, visible keyboard focus, and return focus from Quick Jump, Attention, Quick Peek and glossary controls. The chart checks cover dated Market and Fear & Greed readings, price and same-date peer returns, annual financial tables, and factor cells with missing assessments. Inspect screen-reader announcements separately from the browser accessibility tree.

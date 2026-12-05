@@ -588,7 +588,7 @@ The first seven workstreams landed by [`2bd6282`](https://github.com/hooiml/sign
 | PR-54 · Pinned pairs and Learn | P2 / Small–Medium | V9-E88, V9-E89 | Pin comparison pairs on this device and carry metric context to lessons and glossary terms. | Standard | On main |
 | PR-55 · Guest notes and device storage | P2 / Medium | V9-E90, V9-E91 | Import saved guest notes with conflict protection and clear confirmed device-local categories. | High | Planned |
 | PR-56a · Worktree-local TypeScript compiler | P3 / Small | V9-E93 | Resolve the local compiler in the three Learn harness scripts. Can ship first. | LIGHT | On main |
-| PR-56b · V9 component extraction | P3 / Medium | V9-E92 | Extract each oversized component immediately before the feature that needs to change it. | Standard | Research View on main. Overview Cards and Workspace extractions planned |
+| PR-56b · V9 component extraction | P3 / Medium | V9-E92 | Extract each oversized component immediately before the feature that needs to change it. | Standard | Research View and Workspace on main. Overview Cards extraction planned |
 
 ### PR-44 · Chart response provenance & session metadata
 
