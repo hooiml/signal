@@ -87,11 +87,16 @@ export async function checkPaletteActions({ page, context, base, records, owner,
     assert.deepEqual(await positionTable.getByRole('rowheader').allTextContents(), ['MSFTUS']);
     await runCommand('stress');
     const stress = page.getByRole('heading', { name: 'Factor stress test' });
-    await stress.waitFor();
-    await page.waitForFunction(() => {
-        const rect = document.getElementById('factor-stress-title')?.getBoundingClientRect();
-        return rect && rect.bottom > 0 && rect.top < innerHeight;
-    });
+    async function assertStressInView() {
+        await stress.waitFor();
+        await page.waitForFunction(() => {
+            const rect = document.getElementById('factor-stress-title')?.getBoundingClientRect();
+            return rect && rect.bottom > 0 && rect.top < innerHeight;
+        });
+    }
+    await assertStressInView();
+    await page.reload();
+    await assertStressInView();
     await page.goBack();
     await page.getByRole('heading', { name: 'Unpriced holdings' }).waitFor();
     allPriced = true;

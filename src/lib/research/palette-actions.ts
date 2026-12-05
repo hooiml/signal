@@ -1,4 +1,4 @@
-import type { ResearchMarket, ResearchRecord } from '../types/research';
+import type { ResearchRecord } from '../types/research';
 import { comparisonListingKey } from './comparison-pins';
 import { researchListingKey } from './listing-identity';
 

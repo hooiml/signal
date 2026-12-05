@@ -967,7 +967,7 @@ async function runWorkspace() {
         assert.equal(new URL(page.url()).pathname, '/v9');
         assert.equal(new URL(page.url()).searchParams.get('view'), 'discover');
         await page.getByLabel('Quick jump (Ctrl+K)').click();
-        await page.getByPlaceholder(/Jump to US/).fill('MSFT');
+        await page.getByRole('dialog', { name: /Quick jump/ }).getByRole('textbox').fill('MSFT');
         await page.getByRole('link', { name: /MSFT/i }).first().click();
         assert.equal(new URL(page.url()).pathname, '/v9');
         assert.equal(new URL(page.url()).searchParams.get('ticker'), 'MSFT');
