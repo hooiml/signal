@@ -3,6 +3,7 @@ import type {
     DiscoveryRisk,
     QualityDiscoveryResult,
 } from '../types/research-discovery';
+import type { ResearchChart } from '../types/research-snapshot';
 import {
     applyDiscoveryUniversePolicy,
     defaultDiscoveryUniversePolicy,
@@ -73,6 +74,7 @@ export type PickerRun = {
     readonly id: string;
     readonly createdAt: string;
     readonly discoveryGeneratedAt: string;
+    readonly entrySessionDate?: string;
     readonly config: PickerConfig;
     readonly strategy: PickerStrategySnapshot | null;
     readonly benchmark: {
@@ -458,11 +460,13 @@ export const createPickerRun = (
     options: {
         readonly strategy?: PickerStrategySnapshot | null;
         readonly benchmarkEntryPrice?: number | null;
+        readonly entrySessionDate?: string;
     } = {},
 ): PickerRun => ({
     id: `picker:${createdAt}`,
     createdAt,
     discoveryGeneratedAt,
+    ...(options.entrySessionDate && { entrySessionDate: options.entrySessionDate }),
     config,
     strategy: options.strategy ?? null,
     benchmark: {
@@ -569,6 +573,10 @@ const parsePickerRun = (value: unknown): PickerRun | null => {
         id: candidate.id.slice(0, 100),
         createdAt: new Date(candidate.createdAt).toISOString(),
         discoveryGeneratedAt: new Date(candidate.discoveryGeneratedAt).toISOString(),
+        ...(typeof candidate.entrySessionDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(candidate.entrySessionDate)
+            && !Number.isNaN(Date.parse(candidate.entrySessionDate))
+            && new Date(candidate.entrySessionDate).toISOString().slice(0, 10) === candidate.entrySessionDate
+            && { entrySessionDate: candidate.entrySessionDate }),
         config,
         strategy: parsedStrategy,
         benchmark: {
@@ -612,6 +620,59 @@ const horizonDays: Readonly<Record<PickerHorizon, number>> = { '1D': 1, '1W': 7,
 export const pickerRunDueAt = (run: PickerRun): string =>
     new Date(Date.parse(run.createdAt) + horizonDays[run.config.horizon] * 86_400_000).toISOString();
 
+const usSessionDate = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+export function pickerSessionPrices(charts: ReadonlyMap<string, ResearchChart>, symbols: readonly string[], cutoff: string) {
+    const at = Date.parse(cutoff);
+    if (!Number.isFinite(at)) return null;
+    const localDay = usSessionDate.format(at);
+    const earliest = new Date(Date.parse(localDay) - 4 * 86_400_000).toISOString().slice(0, 10);
+    // Use the benchmark session as the anchor even when one of the picks has a data gap.
+    const date = charts.get('VOO')?.points.reduce((latest, { time }) =>
+        time >= earliest && time < localDay && time > latest ? time : latest, '');
+    return date ? pickerPricesAtSession(charts, symbols, date) : null;
+}
+
+function pickerPricesAtSession(charts: ReadonlyMap<string, ResearchChart>, symbols: readonly string[], date: string) {
+    const prices = new Map<string, number>();
+    for (const symbol of new Set(['VOO', ...symbols])) {
+        const chart = charts.get(symbol);
+        const matching = chart?.points.filter(point => point.time === date);
+        if (chart?.provenance?.currency !== 'USD' || matching?.length !== 1 || !finitePositive(matching[0].close)) return null;
+        prices.set(symbol, matching[0].close);
+    }
+    return { date, prices };
+}
+
+export function resolvePickerSessionRun(run: PickerRun, charts: ReadonlyMap<string, ResearchChart>, now: string): PickerRun {
+    const dueAt = pickerRunDueAt(run);
+    if (!run.entrySessionDate || run.benchmark.outcome || !(Date.parse(now) >= Date.parse(dueAt))) return run;
+    const symbols = run.picks.map(pick => pick.symbol);
+    let close = pickerSessionPrices(charts, symbols, dueAt);
+    if (close?.date === run.entrySessionDate) {
+        const today = usSessionDate.format(Date.parse(now));
+        const entryDate = run.entrySessionDate;
+        // If no new session elapsed, wait for the first subsequent completed trading date.
+        const nextDate = charts.get('VOO')?.points.reduce((earliest, { time }) =>
+            time > entryDate && time < today && (!earliest || time < earliest) ? time : earliest, '');
+        close = nextDate ? pickerPricesAtSession(charts, symbols, nextDate) : null;
+    }
+    if (!close || close.date <= run.entrySessionDate) return run;
+    // A split can restate the entry candle in the provider history. Compare only unchanged prices.
+    const sameEntry = (symbol: string, price: number | null) =>
+        charts.get(symbol)?.points.some(point => point.time === run.entrySessionDate && point.close === price);
+    if (!sameEntry('VOO', run.benchmark.entryPrice) || run.picks.some(pick => !sameEntry(pick.symbol, pick.price))) return run;
+    const observedAt = new Date(close.date).toISOString();
+    const observations = new Map([...close.prices].map(([symbol, price]) => [symbol, { observedAt, price }]));
+    return {
+        ...run,
+        picks: run.picks.map(pick => ({ ...pick, outcome: observations.get(pick.symbol) ?? null })),
+        benchmark: { ...run.benchmark, outcome: observations.get('VOO') ?? null },
+    };
+}
+
 export const resolvePickerRuns = (
     current: readonly PickerRun[],
     observedPrices: ReadonlyMap<string, number>,
@@ -620,7 +681,7 @@ export const resolvePickerRuns = (
     const observationTime = Date.parse(observedAt);
     if (!Number.isFinite(observationTime)) return current;
     return current.map((run) => {
-        if (observationTime < Date.parse(pickerRunDueAt(run))) return run;
+        if (run.entrySessionDate || observationTime < Date.parse(pickerRunDueAt(run))) return run;
         const picks = run.picks.map((pick) => {
             if (pick.outcome) return pick;
             const price = observedPrices.get(pick.symbol);
@@ -645,11 +706,11 @@ export const pickerRunSummary = (
     const dueAt = pickerRunDueAt(run);
     const due = Date.parse(now) >= Date.parse(dueAt);
     const returns = run.picks.flatMap((pick) => {
-        const observedPrice = due ? pick.outcome?.price ?? null : livePrices.get(pick.symbol) ?? null;
+        const observedPrice = due ? pick.outcome?.price ?? null : run.entrySessionDate ? null : livePrices.get(pick.symbol) ?? null;
         const move = pickerObservedMovePercent(pick.price, observedPrice);
         return move === null ? [] : [move];
     });
-    const benchmarkObserved = due ? run.benchmark.outcome?.price ?? null : livePrices.get(run.benchmark.symbol) ?? null;
+    const benchmarkObserved = due ? run.benchmark.outcome?.price ?? null : run.entrySessionDate ? null : livePrices.get(run.benchmark.symbol) ?? null;
     const benchmarkReturnPercent = run.benchmark.entryPrice === null
         ? null
         : pickerObservedMovePercent(run.benchmark.entryPrice, benchmarkObserved);

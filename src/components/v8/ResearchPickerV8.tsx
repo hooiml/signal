@@ -10,15 +10,17 @@ import {
     explainPickerSelection,
     pickerCohortEvidence,
     pickerObservedMovePercent,
+    pickerRunDueAt,
     pickerRunSummary,
+    pickerSessionPrices,
     removePickerRun,
-    resolvePickerRuns,
+    resolvePickerSessionRun,
     type PickerConfig,
     type PickerRun,
     type PickerRuleCheck,
     type PickerSelectionDecision,
 } from '@/lib/research/picker';
-import { downloadPickerBasket, loadPickerRuns, onPickerRunsCleared, savePickerRuns } from '@/lib/research/picker-client';
+import { downloadPickerBasket, fetchPickerCharts, loadPickerRuns, onPickerRunsCleared, updatePickerRuns } from '@/lib/research/picker-client';
 import {
     addPickerPreset,
     loadPickerPresets,
@@ -28,7 +30,6 @@ import {
     savePickerPresets,
     type PickerPreset,
 } from '@/lib/research/picker-presets';
-import { parseResearchQuoteBatchResponse } from '@/lib/research/snapshot-input';
 import type { DiscoveryScan } from './ResearchDiscoverV8';
 import { direction, ScanStatus, signedPercent } from './ResearchTrendingV8';
 import { retrievedAt } from './research-v8-connected-data';
@@ -36,7 +37,7 @@ import styles from './research-discover-v8.module.css';
 
 const defaultConfig: PickerConfig = { horizon: '1M', riskProfile: 'balanced', minimumScore: 60, pickCount: 5, maximumPerSector: 2, excludeSavedSymbols: false };
 const outcome = (value: number | null) => value === null ? 'Unavailable' : signedPercent(value);
-const maxBatchQuotes = 50;
+const noLivePrices: ReadonlyMap<string, number> = new Map();
 const ruleStatusLabels: Record<PickerRuleCheck['status'], string> = {
     passed: 'Passed',
     failed: 'Failed',
@@ -44,28 +45,6 @@ const ruleStatusLabels: Record<PickerRuleCheck['status'], string> = {
     'not-evaluated': 'Not evaluated',
 };
 const inputGapLabels = { 'quality-unavailable': 'business quality', 'valuation-unavailable': 'valuation' } as const;
-
-async function fetchUsQuoteBatch(symbols: readonly string[], signal?: AbortSignal): Promise<Map<string, number>> {
-    const clean = [...new Set(symbols.map(symbol => symbol.trim().toUpperCase()).filter(Boolean))].sort();
-    const prices = new Map<string, number>();
-    for (let start = 0; start < clean.length; start += maxBatchQuotes) {
-        const chunk = clean.slice(start, start + maxBatchQuotes);
-        const response = await fetch('/api/research/quotes', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(chunk.map(symbol => ({ symbol, market: 'US' as const }))),
-            signal,
-        });
-        const payload: unknown = await response.json();
-        if (!response.ok) throw new Error('Live quotes are temporarily unavailable.');
-        for (const item of parseResearchQuoteBatchResponse(payload)) {
-            if (item.success && typeof item.data.quote.price === 'number' && Number.isFinite(item.data.quote.price) && item.data.quote.price > 0) {
-                prices.set(item.data.symbol.trim().toUpperCase(), item.data.quote.price);
-            }
-        }
-    }
-    return prices;
-}
 
 function Select<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
     return <label>{label}<select value={String(value)} onChange={event => { const next = options.find(([option]) => String(option) === event.target.value); if (next) onChange(next[0]); }}>{options.map(([option, text]) => <option key={String(option)} value={String(option)}>{text}</option>)}</select></label>;
@@ -105,11 +84,11 @@ export function ResearchPickerV8({
     const [presetMessage, setPresetMessage] = useState('');
     const [savingSymbol, setSavingSymbol] = useState<string | null>(null);
     const [rowSaveError, setRowSaveError] = useState('');
-    const [prices, setPrices] = useState<ReadonlyMap<string, number>>(new Map());
-    const [quoteState, setQuoteState] = useState<'idle' | 'loading' | 'ready' | 'partial'>('idle');
+    const [outcomeAttempt, setOutcomeAttempt] = useState(0);
     const [starting, setStarting] = useState(false);
     const [message, setMessage] = useState('');
     const basketClearRevision = useRef(0);
+    const startRequest = useRef<AbortController | null>(null);
     const update = <K extends keyof PickerConfig>(key: K) => (value: PickerConfig[K]) => setConfig(current => ({ ...current, [key]: value }));
 
     const savedSet = useMemo(
@@ -127,9 +106,8 @@ export function ResearchPickerV8({
         };
         const unsubscribeBaskets = onPickerRunsCleared(() => {
             basketClearRevision.current += 1;
+            startRequest.current?.abort();
             setRuns(loadPickerRuns());
-            setPrices(new Map());
-            setQuoteState('idle');
             setMessage('');
         });
         const onStorage = (event: StorageEvent) => {
@@ -146,6 +124,7 @@ export function ResearchPickerV8({
             unsubscribeBaskets();
             window.removeEventListener(PICKER_PRESETS_CLEARED_EVENT, refreshPresets);
             window.removeEventListener('storage', onStorage);
+            startRequest.current?.abort();
         };
     }, [isV9]);
 
@@ -153,47 +132,72 @@ export function ResearchPickerV8({
     const rejections = trace ? buildPickerRejectionSummary(trace) : [];
     const decisionsBySymbol = new Map(trace?.decisions.map(decision => [decision.symbol, decision]));
     const cohort = pickerCohortEvidence(scan.data?.performance ?? [], config.horizon);
-    const basketSymbols = useMemo(() => [...new Set(runs.flatMap(run => [...run.picks.map(pick => pick.symbol), run.benchmark.symbol]))].sort().join('|'), [runs]);
-
     useEffect(() => {
-        if (!basketSymbols) return;
+        const pending = runs.filter(run => run.entrySessionDate && !run.benchmark.outcome);
+        if (!pending.length) return;
         const controller = new AbortController();
         const revision = basketClearRevision.current;
-        const symbols = basketSymbols.split('|');
-        const timer = window.setTimeout(() => setQuoteState('loading'), 0);
-        fetchUsQuoteBatch(symbols, controller.signal)
-            .then(next => {
-                if (controller.signal.aborted || revision !== basketClearRevision.current) return;
-                setPrices(next);
-                setQuoteState(next.size === symbols.length ? 'ready' : 'partial');
-                setRuns(current => {
-                    if (revision !== basketClearRevision.current) return current;
-                    const resolved = resolvePickerRuns(current, next, new Date().toISOString());
-                    if (JSON.stringify(resolved) === JSON.stringify(current)) return current;
-                    savePickerRuns(resolved);
-                    return resolved;
-                });
-            })
-            .catch(() => {
-                if (controller.signal.aborted || revision !== basketClearRevision.current) return;
-                setPrices(new Map());
-                setQuoteState('partial');
+        const now = new Date().toISOString();
+        const due = pending.filter(run => pickerRunDueAt(run) <= now);
+        const future = pending.map(run => Date.parse(pickerRunDueAt(run))).filter(time => time > Date.parse(now));
+        const timer = future.length ? window.setTimeout(() => setOutcomeAttempt(value => value + 1),
+            Math.min(Math.min(...future) - Date.parse(now), 2_147_483_647)) : undefined;
+        if (due.length) {
+            const symbols = due.flatMap(run => run.picks.map(pick => pick.symbol));
+            void fetchPickerCharts(symbols, controller.signal).then(async charts => {
+                const isCurrent = () => !controller.signal.aborted && revision === basketClearRevision.current;
+                const result = await updatePickerRuns(current => current.map(run => resolvePickerSessionRun(run, charts, now)), isCurrent);
+                if (result && isCurrent()) setRuns(current =>
+                    JSON.stringify(result.runs) === JSON.stringify(current) ? current : result.runs);
             });
+        }
         return () => { window.clearTimeout(timer); controller.abort(); };
-    }, [basketSymbols]);
+    }, [runs, outcomeAttempt]);
 
-    function persist(next: readonly PickerRun[]) { setRuns(next); return savePickerRuns(next); }
+    async function removeBasket(id: string) {
+        const revision = basketClearRevision.current;
+        const isCurrent = () => revision === basketClearRevision.current;
+        const result = await updatePickerRuns(current => removePickerRun(current, id), isCurrent);
+        if (result && isCurrent()) setRuns(result.runs);
+    }
 
     async function startBasket() {
-        if (scan.enrichmentPending || !scan.data || !trace?.selected.length) return;
+        if (scan.enrichmentPending || !scan.data || !trace?.selected.length || startRequest.current) return;
         const revision = basketClearRevision.current;
+        const controller = new AbortController();
+        startRequest.current = controller;
         setStarting(true);
-        const batch = await fetchUsQuoteBatch(['VOO']).catch(() => new Map<string, number>());
+        setMessage('');
+        const createdAt = new Date().toISOString();
+        const symbols = trace.selected.map(pick => pick.symbol);
+        const charts = await fetchPickerCharts(symbols, controller.signal);
+        const isCurrent = () => !controller.signal.aborted && revision === basketClearRevision.current;
+        if (!isCurrent()) {
+            startRequest.current = null;
+            if (revision !== basketClearRevision.current) setStarting(false);
+            return;
+        }
+        const entry = pickerSessionPrices(charts, symbols, createdAt);
+        if (!entry) {
+            startRequest.current = null;
+            setStarting(false);
+            setMessage('A shared USD closing price is unavailable for one or more picks or VOO. Try again later.');
+            return;
+        }
+        const picks = trace.selected.flatMap(pick => {
+            const price = entry.prices.get(pick.symbol);
+            return price === undefined ? [] : [{ ...pick, price }];
+        });
+        const run = createPickerRun(createdAt, scan.data.generatedAt, config, picks, {
+            entrySessionDate: entry.date, benchmarkEntryPrice: entry.prices.get('VOO'),
+        });
+        const result = await updatePickerRuns(current => addPickerRun(current, run), isCurrent);
+        startRequest.current = null;
         setStarting(false);
-        if (revision !== basketClearRevision.current) return;
-        const benchmarkEntryPrice = batch.get('VOO') ?? null;
-        const saved = persist(addPickerRun(runs, createPickerRun(new Date().toISOString(), scan.data.generatedAt, config, trace.selected, { strategy: null, benchmarkEntryPrice })));
-        setMessage(saved ? `Paper basket started with ${trace.selected.length} ${trace.selected.length === 1 ? 'stock' : 'stocks'}${benchmarkEntryPrice === null ? '; the VOO entry price was unavailable.' : ' and a VOO entry price.'}` : 'Paper basket kept for this session only; browser storage is unavailable.');
+        if (!result || !isCurrent()) return;
+        setRuns(result.runs);
+        setMessage(result.saved ? `Paper basket started with ${picks.length} ${picks.length === 1 ? 'stock' : 'stocks'} and VOO at the ${entry.date} close.`
+            : 'Paper basket kept for this session only because browser storage is unavailable.');
     }
 
     function handleSavePreset() {
@@ -290,7 +294,7 @@ export function ResearchPickerV8({
         )}
         {!scan.data || !trace ? <ScanStatus scan={scan} /> : <section aria-label="Picker shortlist">
             <div className={styles.resultHead}>
-                <p className={styles.meta}>{trace.selected.length} of {trace.counts.scanned} scanned stocks selected</p>
+                <p className={styles.meta}>{trace.selected.length} of {trace.counts.scanned} ranked Trending candidates selected</p>
                 <button className={styles.primary} disabled={scan.enrichmentPending || !trace.selected.length || starting} onClick={() => void startBasket()}>{starting ? 'Capturing entry prices…' : 'Start paper basket'}</button>
             </div>
             {scan.enrichmentPending && <p role="status" className={styles.meta}>Ranked picks are ready. Start a paper basket once the scan completes.</p>}
@@ -357,20 +361,23 @@ export function ResearchPickerV8({
         </section>}
         <section aria-label="Paper baskets" className={styles.baskets}>
             <h3>Paper baskets</h3>
-            <p className={styles.meta}>Saved in this browser. Each basket records entry prices and is measured against VOO at the chosen horizon.{quoteState === 'loading' ? ' Refreshing prices…' : quoteState === 'partial' ? ' Some prices are unavailable right now.' : ''}</p>
+            <p className={styles.meta}>Saved in this browser. Picks and VOO use the same US closing date at each endpoint. Each endpoint uses the latest shared close before its New York calendar date. If no new session has closed by the deadline, the basket waits for the next completed session.</p>
             {runs.length === 0 ? <p className={styles.meta}>No paper basket yet.</p> : runs.map(run => {
-                const summary = pickerRunSummary(run, prices, new Date().toISOString());
-                const state = summary.state === 'resolved' ? 'Resolved' : summary.state === 'partial' ? 'Partly resolved' : summary.state === 'due' ? 'Outcome due' : `Measures ${retrievedAt(summary.dueAt)}`;
+                const summary = pickerRunSummary(run, noLivePrices, new Date().toISOString());
+                const state = !run.entrySessionDate ? 'Older basket' : summary.state === 'resolved' ? 'Resolved' : summary.state === 'due' ? 'Closing prices pending' : `Measures ${retrievedAt(summary.dueAt)}`;
                 return <details key={run.id} className={styles.basket}>
                     <summary><span><b>{run.picks.length} {run.picks.length === 1 ? 'pick' : 'picks'} ·{run.config.horizon} · {run.config.riskProfile}</b><small>Started {retrievedAt(run.createdAt)} · {state}</small></span><span className={styles.move} data-direction={summary.averageReturnPercent === null ? 'flat' : direction(summary.averageReturnPercent)}>{outcome(summary.averageReturnPercent)}</span></summary>
+                    {run.entrySessionDate ? <p className={styles.meta}>Entry close {run.entrySessionDate}{run.benchmark.outcome && ` · Exit close ${run.benchmark.outcome.observedAt.slice(0, 10)}`}</p>
+                        : <p className={styles.meta}>Older basket. Recorded prices can come from different dates.</p>}
+                    {run.entrySessionDate && summary.state === 'due' && <button type="button" className={styles.secondary} onClick={() => setOutcomeAttempt(value => value + 1)}>Retry closing prices</button>}
                     <p className={styles.meta}>VOO {outcome(summary.benchmarkReturnPercent)} · relative {outcome(summary.relativeReturnPercent)} · positive names {summary.positiveRatePercent === null ? '—' : `${summary.positiveRatePercent}%`}</p>
                     <ul className={styles.basketRows}>{run.picks.map(pick => {
-                        const observed = pick.outcome?.price ?? prices.get(pick.symbol) ?? null;
+                        const observed = pick.outcome?.price ?? null;
                         const move = pickerObservedMovePercent(pick.price, observed);
                         return <li key={pick.symbol}><button className={styles.link} onClick={() => onSelect(pick.symbol)}>{pick.symbol}</button><span>${pick.price.toFixed(2)} → {observed === null ? '—' : `$${observed.toFixed(2)}`}</span><span className={styles.move} data-direction={move === null ? 'flat' : direction(move)}>{outcome(move)}</span></li>;
                     })}</ul>
                     {isV9 && <button type="button" className={styles.secondary} onClick={() => downloadPickerBasket(run)}>Download Markdown</button>}
-                    <button className={styles.secondary} onClick={() => persist(removePickerRun(runs, run.id))}>Remove basket</button>
+                    <button type="button" className={styles.secondary} onClick={() => void removeBasket(run.id)}>Remove basket</button>
                 </details>;
             })}
         </section>

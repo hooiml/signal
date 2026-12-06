@@ -140,7 +140,7 @@ export function ResearchTrendingV8({
         {isV9 && <ScanUniverse coverage={data.scanCoverage} rows={allRows} />}
         <details className={styles.method}>
             <summary>How this list is built</summary>
-            <p>Ranked by sustained 3- and 6-month momentum and SEC-confirmed business quality. A research shortlist, not a buy recommendation or a forecast. Stocks with a high technical risk score or a fundamentally unsupported classification are excluded. Holder filings are delayed quarterly 13F disclosures, not evidence of current buying.</p>
+            <p>The list uses 3- and 6-month momentum and business quality from available SEC fundamentals. Stocks with unconfirmed quality can still rank on trend points. Stocks with high technical risk or a fundamentally unsupported classification are excluded. Holder filings describe past positions from delayed quarterly 13F disclosures. Use this shortlist for research.</p>
         </details>
         {isV9 && (
             <div className={styles.filterBar} data-testid="discover-filter-bar" role="group" aria-label="Filter trending candidates">

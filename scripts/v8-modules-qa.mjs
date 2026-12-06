@@ -36,7 +36,7 @@ const totalRows = leaderRows + Math.min(10, pinnedDiscovery.data.contenders.leng
 const pinnedEarly = [
     { ...structuredClone(first), earlyTrendStage: 'emerging', distanceFromMa50Percent: 3.2 },
     { ...structuredClone(second), earlyTrendStage: 'confirmed', distanceFromMa50Percent: 9.1 },
-    { ...structuredClone(third), symbol: 'QAEARLY', name: 'QA Early Trend Inc.', earlyTrendStage: 'emerging', distanceFromMa50Percent: -1.4 },
+    { ...structuredClone(third), symbol: 'QAEARLY', name: 'QA Early Trend Inc.', earlyTrendStage: 'emerging', distanceFromMa50Percent: 1.4 },
 ];
 pinnedDiscovery.data.emergingCandidates = pinnedEarly;
 
@@ -92,6 +92,7 @@ await context.route('**/api/**', async route => {
     if (path === '/api/owner/session') return route.fulfill({ json: { success: true, data: { configured: true, unlocked: false } } });
     if (path === '/api/research/discovery') return route.fulfill({ json: pinnedDiscovery });
     if (path.startsWith('/api/research/symbol/')) return route.fulfill({ json: snapshot(decodeURIComponent(path.split('/').pop())) });
+    if (path.startsWith('/api/research/chart/')) return route.fulfill({ json: { success: true, data: { chart: seedSnapshot.data.chart } } });
     if (path.startsWith('/api/research/quote/')) { const quote = structuredClone(seedQuote); quote.data.symbol = path.split('/').pop(); return route.fulfill({ json: quote }); }
     if (path === '/api/research/quotes' && request.method() === 'POST') {
         const items = (request.postDataJSON() ?? []).map(entry => ({

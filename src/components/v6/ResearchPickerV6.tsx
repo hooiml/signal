@@ -14,7 +14,7 @@ import {
     type PickerRun,
     type PickerStrategySnapshot,
 } from '@/lib/research/picker';
-import { loadPickerRuns, onPickerRunsCleared, savePickerRuns } from '@/lib/research/picker-client';
+import { loadPickerRuns, onPickerRunsCleared, updatePickerRuns } from '@/lib/research/picker-client';
 import {
     DISCOVERY_UNIVERSES_STORAGE_KEY,
     parseSavedDiscoveryUniverses,
@@ -123,9 +123,13 @@ export const ResearchPickerV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
         [runs],
     );
 
-    const persistRuns = (next: readonly PickerRun[]) => {
-        setRuns(next);
-        return savePickerRuns(next);
+    const persistRuns = async (update: (current: readonly PickerRun[]) => readonly PickerRun[]) => {
+        const revision = basketClearRevision.current;
+        const isCurrent = () => revision === basketClearRevision.current;
+        const result = await updatePickerRuns(update, isCurrent);
+        if (!result || !isCurrent()) return null;
+        setRuns(result.runs);
+        return result.saved;
     };
 
     useEffect(() => {
@@ -154,13 +158,9 @@ export const ResearchPickerV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
             }
             setBasketPrices(prices);
             setBasketQuoteState(prices.size === symbols.length ? 'ready' : 'partial');
-            setRuns((current) => {
-                if (revision !== basketClearRevision.current) return current;
-                const resolved = resolvePickerRuns(current, prices, observedAt);
-                if (JSON.stringify(resolved) === JSON.stringify(current)) return current;
-                savePickerRuns(resolved);
-                return resolved;
-            });
+            const isCurrent = () => !controller.signal.aborted && revision === basketClearRevision.current;
+            const result = await updatePickerRuns(current => resolvePickerRuns(current, prices, observedAt), isCurrent);
+            if (result && isCurrent()) setRuns(result.runs);
         };
         void load();
         return () => controller.abort();
@@ -193,21 +193,25 @@ export const ResearchPickerV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
         } catch {
             benchmarkEntryPrice = null;
         }
-        setStartingBasket(false);
-        if (revision !== basketClearRevision.current) return;
+        if (revision !== basketClearRevision.current) {
+            setStartingBasket(false);
+            return;
+        }
         const createdAt = new Date().toISOString();
         const strategy: PickerStrategySnapshot | null = activeStrategy ? {
             id: activeStrategy.id,
             name: activeStrategy.name,
             policy: activeStrategy.policy,
         } : null;
-        const persisted = persistRuns(addPickerRun(runs, createPickerRun(
+        const persisted = await persistRuns(current => addPickerRun(current, createPickerRun(
             createdAt,
             data.generatedAt,
             config,
             picks,
             { strategy, benchmarkEntryPrice },
         )));
+        setStartingBasket(false);
+        if (persisted === null) return;
         setSavedMessage(persisted
             ? `Paper basket started with ${picks.length} candidate${picks.length === 1 ? '' : 's'}${benchmarkEntryPrice === null ? '; VOO entry was unavailable.' : ' and a VOO observation.'}`
             : 'Paper basket is available for this session, but browser storage is unavailable.');
@@ -389,7 +393,7 @@ export const ResearchPickerV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
                                                 <thead><tr className={styles.textMuted}><th className="px-2 py-2">Ticker</th><th className="px-2 py-2">Sector</th><th className="px-2 py-2">Entry</th><th className="px-2 py-2">Score</th><th className="px-2 py-2">{summary.state === 'collecting' ? 'Current observed' : 'Horizon observed'}</th><th className="px-2 py-2">Move</th></tr></thead>
                                                 <tbody className={'divide-y ' + styles.divider}>
                                                     {run.picks.map((pick) => {
-                                                        const observedPrice = pick.outcome?.price ?? basketPrices.get(pick.symbol) ?? null;
+                                                        const observedPrice = pick.outcome?.price ?? (run.entrySessionDate ? null : basketPrices.get(pick.symbol) ?? null);
                                                         const move = pickerObservedMovePercent(pick.price, observedPrice);
                                                         return <tr key={pick.symbol}>
                                                             <td className="px-2 py-2"><button type="button" onClick={() => onOpen(pick.symbol)} className={'min-h-10 font-mono font-bold ' + styles.textPrimary}>{pick.symbol}</button></td>
@@ -403,7 +407,7 @@ export const ResearchPickerV6 = ({ theme, savedSymbols, adding, onAdd, onOpen }:
                                                 </tbody>
                                             </table>
                                         </div>
-                                        <button type="button" onClick={() => persistRuns(removePickerRun(runs, run.id))} className={'mt-3 min-h-10 text-xs font-semibold ' + styles.risk}>Remove basket</button>
+                                        <button type="button" onClick={() => void persistRuns(current => removePickerRun(current, run.id))} className={'mt-3 min-h-10 text-xs font-semibold ' + styles.risk}>Remove basket</button>
                                     </div>
                                 </details>
                             );

@@ -67,10 +67,10 @@ export function ResearchCalendarV8({ records, trending, trendingPending, target,
     const body = useMemo(() => JSON.stringify(target ? earningsCalendarInput(target.symbol, target.market)
         : buildResearchCalendarRequest(checkedRecords)), [checkedRecords, target]);
     const key = `${range}:${body}:${attempt}`;
-    const hasRecords = target ? target.market === 'US' : !!records?.length;
+    const shouldLoad = target ? target.market === 'US' : records !== null;
     const query = target ? `range=30&type=earnings&market=${target.market}&ticker=${encodeURIComponent(target.symbol)}` : `range=${range}`;
     useEffect(() => {
-        if (!hasRecords) return;
+        if (!shouldLoad) return;
         const controller = new AbortController();
         const timeout = setTimeout(() => { controller.abort(); setResult({ key, data: null, error: 'The calendar is unavailable.' }); }, 15_000);
         fetch(`/api/research/calendar?${query}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: controller.signal })
@@ -79,7 +79,7 @@ export function ResearchCalendarV8({ records, trending, trendingPending, target,
             .catch(cause => { if (!controller.signal.aborted) setResult({ key, data: null, error: cause instanceof Error ? cause.message : 'The calendar is unavailable.' }); })
             .finally(() => clearTimeout(timeout));
         return () => { clearTimeout(timeout); controller.abort(); };
-    }, [hasRecords, query, body, key, target, today]);
+    }, [shouldLoad, query, body, key, target, today]);
 
     useEffect(() => {
         if (!isV9 || target || !showDividends) return;
@@ -181,7 +181,7 @@ export function ResearchCalendarV8({ records, trending, trendingPending, target,
     const selectedItems = byDay.get(selectedDay) ?? [];
     const upcoming = items.filter(item => item.date >= today).length;
     const status = !target && !trending && !records ? 'Loading watchlist and trend scan…'
-        : hasRecords && !current ? 'Loading watchlist dates…'
+        : shouldLoad && !current ? 'Loading calendar dates…'
             : current?.error ? current.error : null;
 
     const filterOptions: readonly { readonly id: KindFilter; readonly label: string }[] = [
@@ -250,7 +250,7 @@ export function ResearchCalendarV8({ records, trending, trendingPending, target,
         )}
         {target && !targetInRange && <p className={styles.meta}>The linked date is outside the current 30-day window. Showing current dates.</p>}
         {target?.market === 'MY' && <p className={styles.meta}>Malaysia earnings coverage is unavailable.</p>}
-        {!target && !hasRecords && records && <p className={styles.meta}>Add stocks to your watchlist to see their earnings and review dates here.{trending && !trendingUnavailable && ' Trending earnings are shown meanwhile.'}</p>}
+        {!target && records?.length === 0 && <p className={styles.meta}>Add stocks to your watchlist to see their earnings and review dates here.</p>}
         {showsTrending && trendingPending && <p role="status" className={styles.meta}>Loading Trending earnings…</p>}
         {showsTrending && trendingUnavailable && <p className={styles.meta}>Trending earnings coverage unavailable for this scan.</p>}
         {status && <p role={current?.error ? 'alert' : 'status'} className={styles.meta}>{status}{current?.error && <> <button className={styles.link} onClick={() => setAttempt(value => value + 1)}>Retry calendar</button></>}</p>}
@@ -302,6 +302,6 @@ export function ResearchCalendarV8({ records, trending, trendingPending, target,
         </section>
         </>}
         {current?.data?.warnings.map(warning => <p key={warning} className={styles.meta}>{warning}</p>)}
-        {current?.data && <p className={styles.meta}>{target ? 'Earnings' : 'Watchlist'} dates retrieved {retrievedAt(current.data.generatedAt)}.</p>}
+        {current?.data && <p className={styles.meta}>{target ? 'Earnings' : 'Calendar'} dates retrieved {retrievedAt(current.data.generatedAt)}.</p>}
     </div>;
 }

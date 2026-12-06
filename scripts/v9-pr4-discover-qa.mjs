@@ -624,7 +624,12 @@ async function setupContext({ width, height = 900, theme, owner = false, seedGue
             }
             return route.fulfill({ json: fixture });
         }
-        if (url.pathname === '/api/research/calendar' && req.method() === 'POST') return route.fulfill({ json: dual ? dualCalendar : calendarFixture });
+        if (url.pathname === '/api/research/calendar' && req.method() === 'POST') {
+            const payload = structuredClone(dual ? dualCalendar : calendarFixture);
+            if (req.postDataJSON().length === 0) payload.data.events = [];
+            payload.data.rangeDays = Number(url.searchParams.get('range'));
+            return route.fulfill({ json: payload });
+        }
         if (url.pathname === '/api/research/alerts' && req.method() === 'POST') return route.fulfill({ json: dual ? dualAlerts : alertsFixture });
         if (url.pathname === '/api/signals/v2') return route.fulfill({ json: url.searchParams.get('market') === 'MY' ? mySignal : usSignal });
         if (url.pathname === '/api/signals/intraday') return route.fulfill({ json: { success: true, data: { market: 'US', mode: 'standard', enableSocial: false, day: dayOffset(0), entries: [], hasEarlierCaptures: false } } });
@@ -648,6 +653,22 @@ async function setupContext({ width, height = 900, theme, owner = false, seedGue
                 },
             }));
             return route.fulfill({ json: { success: true, data: { fetchedAt: fixtureTime.toISOString(), items } } });
+        }
+        if (url.pathname.startsWith('/api/research/chart/')) {
+            const symbol = decodeURIComponent(url.pathname.split('/').at(-1));
+            const price = symbol === 'VOO' ? 512.4 : symbol === 'AAPL' ? 231 : symbol === 'LLY' ? 819.5 : 430;
+            const chart = {
+                interval: '1d',
+                provenance: { source: 'Yahoo Finance', currency: 'USD', exchangeTimezone: 'America/New_York',
+                    regularSession: null, splits: { dates: [], coverage: null } },
+                points: [-2, -1, 4].map((day, index) => ({
+                    time: dayOffset(day), open: price, high: price + 10, low: price, close: price + index * 5,
+                    ...Object.fromEntries(['volume', 'ma50', 'ma200', 'ema20', 'ema50', 'sma200', 'averageVolume20', 'rsi14',
+                        'macd', 'macdSignal', 'macdHistogram', 'atr14', 'atrPercent14', 'anchoredVwap', 'adx14',
+                        'plusDi14', 'minusDi14', 'supertrend', 'supertrendDirection'].map(key => [key, null])),
+                })),
+            };
+            return route.fulfill({ json: { success: true, data: { symbol, market: 'US', chart } } });
         }
         if (url.pathname.startsWith('/api/research/symbol/')) {
             const sym = decodeURIComponent(url.pathname.split('/').at(-1) || 'AAPL').toUpperCase();
@@ -956,7 +977,74 @@ async function checkResearchContinuity() {
 }
 
 try {
+    if (process.argv.includes('--discover-audit-only')) {
+        await runCheck('Discover descriptions and macro dates with an empty watchlist', async () => {
+            const { page, context, requests } = await setupContext({ width: 1280, theme: 'light', seedGuest: false });
+            try {
+                await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'domcontentloaded' });
+                await page.getByText('How this list is built', { exact: true }).click();
+                await page.getByText(/Stocks with unconfirmed quality can still rank/).waitFor();
+                await page.getByRole('tab', { name: 'Early trends' }).click();
+                await page.getByText('How early trends are found', { exact: true }).click();
+                await page.getByText(/up to 6% above the 50-day average/).waitFor();
+                await page.getByRole('tab', { name: 'Stock Picker' }).click();
+                await page.getByText(/of \d+ ranked Trending candidates selected/).waitFor();
+                await page.getByRole('tab', { name: 'Calendar' }).click();
+                await page.getByText(/Add stocks to your watchlist/).waitFor();
+                await page.getByRole('button', { name: 'Macro', exact: true }).click();
+                await page.getByRole('button', { name: /FOMC Rate Decision/ }).waitFor();
+                assert.ok(requests.some(request => request.path === '/api/research/calendar' && request.body === '[]'));
+            } finally { await context.close(); }
+        });
+        assert.deepEqual(report.errors, []);
+        assert.deepEqual(report.failures, []);
+        await browser.close();
+        process.exit(0);
+    }
     if (process.argv.includes('--picker-basket-only')) {
+        await runCheck('Weekend baskets wait for a new session and survive a delayed legacy update', async () => {
+            const { addPickerRun, createPickerRun, resolvePickerRuns, resolvePickerSessionRun } = loadTs('src/lib/research/picker.ts');
+            const { loadPickerRuns, updatePickerRuns } = loadTs('src/lib/research/picker-client.ts');
+            const config = { horizon: '1D', riskProfile: 'balanced', minimumScore: 60, pickCount: 3, maximumPerSector: 2, excludeSavedSymbols: false };
+            const pick = { symbol: 'CAT', name: 'Caterpillar', price: 100, discoveryScore: 70, risk: 'low', category: 'momentum only', sector: 'Industrials', policyAdjustment: 0 };
+            const legacy = createPickerRun('2026-12-04T17:00:00Z', '2026-12-04T16:00:00Z', config, [pick], { benchmarkEntryPrice: 500 });
+            const modern = createPickerRun('2026-12-05T17:00:00Z', '2026-12-04T16:00:00Z', config, [pick],
+                { entrySessionDate: '2026-12-04', benchmarkEntryPrice: 500 });
+            const series = prices => ({ provenance: { currency: 'USD' }, points: Object.entries(prices).map(([time, close]) => ({ time, close })) });
+            const charts = new Map([
+                ['CAT', series({ '2026-12-04': 100, '2026-12-07': 110, '2026-12-08': 130 })],
+                ['VOO', series({ '2026-12-04': 500, '2026-12-07': 505, '2026-12-08': 510 })],
+            ]);
+            assert.equal(resolvePickerSessionRun(modern, charts, '2026-12-06T19:00:00Z'), modern);
+            const resolved = resolvePickerSessionRun(modern, charts, '2026-12-10T17:00:00Z');
+            assert.equal(resolved.benchmark.outcome.price, 505);
+            assert.equal(resolved.picks[0].outcome.price, 110);
+            assert.match(resolved.picks[0].outcome.observedAt, /^2026-12-07/);
+
+            const descriptors = ['navigator', 'localStorage'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+            let stored = JSON.stringify([legacy]);
+            let pendingLock = Promise.resolve();
+            Object.defineProperty(globalThis, 'localStorage', { configurable: true,
+                value: { getItem: () => stored, setItem: (_key, value) => { stored = value; } } });
+            Object.defineProperty(globalThis, 'navigator', { configurable: true,
+                value: { locks: { request: (_key, callback) => { pendingLock = pendingLock.then(callback); return pendingLock; } } } });
+            try {
+                const delayed = Promise.withResolvers();
+                const legacyRefresh = delayed.promise.then(() => updatePickerRuns(current =>
+                    resolvePickerRuns(current, new Map([['CAT', 150], ['VOO', 520]]), '2026-12-10T17:00:00Z'), () => true));
+                await updatePickerRuns(current => addPickerRun(current, resolved), () => true);
+                delayed.resolve();
+                await legacyRefresh;
+                const [savedModern, savedLegacy] = loadPickerRuns();
+                assert.deepEqual(savedModern.picks[0].outcome, resolved.picks[0].outcome);
+                assert.equal(savedLegacy.picks[0].outcome.price, 150);
+            } finally {
+                for (const [key, descriptor] of descriptors) {
+                    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+                    else delete globalThis[key];
+                }
+            }
+        });
         await runCheck('Picker basket export keeps recorded values and represents absent inputs', () => {
             const { buildPickerBasketExport } = loadTs('src/lib/research/picker-client.ts');
             const run = {
@@ -999,6 +1087,7 @@ try {
                     const shortlist = page.getByRole('region', { name: 'Picker shortlist' });
                     const readButtons = shortlist.getByRole('button', { name: /^Read / });
                     await readButtons.last().waitFor();
+                    await page.getByLabel('Measure over').selectOption('1D');
                     await page.getByLabel('Minimum score').selectOption('70');
                     await page.getByLabel('Picks').selectOption('3');
                     assert.equal(await readButtons.count(), 3);
@@ -1007,6 +1096,8 @@ try {
                     const originalStorage = await recorded();
                     const [run] = JSON.parse(originalStorage);
                     assert.deepEqual(run.picks.map(pick => pick.symbol), ['AAPL', 'LLY', 'NVDA']);
+                    assert.equal(run.entrySessionDate, dayOffset(-2));
+                    assert.deepEqual(run.picks.map(pick => pick.price), [231, 819.5, 430]);
 
                     await page.reload({ waitUntil: 'networkidle', timeout: 60000 });
                     await shortlist.getByRole('button', { name: /^Read CAT,/ }).waitFor();
@@ -1033,6 +1124,14 @@ try {
                     assert.equal(await recorded(), originalStorage);
                     assert.deepEqual(requests.slice(requestCount), []);
                     assert.deepEqual(requests.filter(request => request.method !== 'GET' && request.path !== '/api/research/quotes'), []);
+
+                    // Reopen after a one-day basket's deadline. Later candles must not set its result.
+                    await page.clock.setSystemTime(new Date('2026-12-02T10:00:00.000Z'));
+                    await page.reload({ waitUntil: 'domcontentloaded' });
+                    await baskets.getByText(/Resolved/).waitFor();
+                    const [resolved] = JSON.parse(await recorded());
+                    assert.deepEqual(resolved.picks.map(pick => pick.outcome.price), [236, 824.5, 435]);
+                    assert.ok([...resolved.picks, resolved.benchmark].every(item => item.outcome.observedAt.slice(0, 10) === dayOffset(-1)));
                 } finally { await context.close(); }
             });
         }
@@ -1727,7 +1826,7 @@ try {
         await page.getByTestId('discover-quick-peek-drawer').waitFor({ state: 'detached' });
     });
 
-    await runCheck('V9-E11 Stock Picker batched POST /api/research/quotes, zero GET /quote/, presets & row actions', async () => {
+    await runCheck('V9-E11 Stock Picker shared closing prices, presets & row actions', async () => {
         const page = guestDesktop.page;
         guestDesktop.requests.length = 0;
         await page.getByRole('tab', { name: 'Stock Picker', exact: true }).click();
@@ -1741,25 +1840,26 @@ try {
         await presetsBar.getByRole('button', { name: 'Save preset' }).click();
         await page.getByText('Preset saved on this device.').waitFor();
 
-        // Save CAT via row action, Start paper basket (triggers batched POST /api/research/quotes)
+        // Save CAT via row action and start a paper basket using daily charts.
         await page.getByLabel('Minimum score').selectOption('70');
         const shortlist = page.getByRole('region', { name: 'Picker shortlist' });
         const catRow = shortlist.locator('ol > li', { hasText: 'CAT' });
         await catRow.getByRole('button', { name: 'Save to Watchlist' }).click();
         await catRow.getByRole('button', { name: 'Saved ✓' }).waitFor();
+        const basketStart = guestDesktop.requests.length;
         await shortlist.getByRole('button', { name: 'Start paper basket' }).click();
         await page.getByText(/Paper basket started with/).waitFor();
+        const chartCalls = guestDesktop.requests.slice(basketStart).filter(request => request.path.startsWith('/api/research/chart/'));
+        assert.ok(chartCalls.some(request => request.path.endsWith('/VOO')));
+        assert.ok(chartCalls.some(request => request.path.endsWith('/CAT')));
 
-        // Reload and verify preset + basket refresh uses single POST /api/research/quotes and 0 GET /api/research/quote/*
+        // Reload before the measurement deadline without fetching another set of closing prices.
         guestDesktop.requests.length = 0;
         await page.reload({ waitUntil: 'networkidle' });
         await page.getByTestId('picker-presets-bar').getByRole('button', { name: 'High Conviction 80+', exact: true }).click();
         assert.equal(await page.getByLabel('Minimum score').inputValue(), '80');
 
-        const batchCalls = guestDesktop.requests.filter(r => r.method === 'POST' && r.path === '/api/research/quotes');
-        const singleCalls = guestDesktop.requests.filter(r => r.path.startsWith('/api/research/quote/'));
-        assert.ok(batchCalls.length >= 1, 'Expected at least 1 batched POST /api/research/quotes call');
-        assert.equal(singleCalls.length, 0, `Expected 0 GET /api/research/quote/* calls, got ${singleCalls.length}`);
+        assert.ok(!guestDesktop.requests.some(r => r.path.startsWith('/api/research/chart/') || r.path.startsWith('/api/research/quote')));
 
         // Delete preset and test row Open in Research
         await page.getByRole('button', { name: 'Delete preset High Conviction 80+' }).click();
