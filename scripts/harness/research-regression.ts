@@ -162,6 +162,7 @@ import {
     simulatePortfolioScenario,
     type PortfolioSimulationLegInput,
 } from '../../src/lib/portfolio/simulation';
+import { guardrailComparison, planFreshCash } from '../../src/lib/portfolio/fresh-cash';
 import { buildPortfolioSimulationPreviews } from '../../src/lib/portfolio/simulation-preview';
 import { isResearchNotificationQuietHour, parseResearchNotificationSettings } from '../../src/lib/types/research-notification-settings';
 import { buildPeerBenchmark } from '../../src/lib/research/peer-benchmark';
@@ -2790,6 +2791,29 @@ const runPortfolioSimulationTests = () => {
         { record: msft, sector: 'Technology', quote: { price: 120, currency: 'USD' } },
         { record: nvda, sector: 'Technology', quote: { price: null, currency: 'USD' } },
     ];
+    const cashRows = [
+        { listing: 'US:MSFT', amount: '600', price: '120' },
+        { listing: 'US:NVDA', amount: '300', price: '75' },
+    ];
+    const fresh = (deposit: string, rows = cashRows) => planFreshCash(imported, research, defaultInvestmentPolicy, 'Main', 'USD', deposit, rows);
+    const accepted = JSON.stringify(imported);
+    const deployed = fresh('1000');
+    assertEqual(deployed.remainder, 100, 'cash planner keeps unallocated new cash separate from earlier balances');
+    assertEqual(deployed.result?.before.buckets.find(b => b.accountLabel === 'Main')?.cashBalance, 1000, 'planner baseline uses the original cash');
+    assertEqual(deployed.result?.after.buckets.find(b => b.accountLabel === 'Main')?.cashBalance, 1100, 'deposit added and purchases deducted exactly once');
+    assertEqual(deployed.result?.after.buckets.find(b => b.currency === 'MYR')?.cashBalance, 500, 'unrelated account and currency stay separate');
+    assertEqual(deployed.result?.after.positions.find(p => p.symbol === 'NVDA')?.quantity, 8, 'explicit assumed price works despite missing quote');
+    assertEqual(fresh('899.99').result, null, 'existing cash cannot fund excess allocation');
+    assertEqual(fresh('1000', [cashRows[0]!, { ...cashRows[1]!, price: '' }]).result, null, 'absent assumed price blocks the basket');
+    assertEqual(fresh('1000', [cashRows[0]!, { ...cashRows[1]!, listing: 'MY:1155.KL' }]).result, null, 'planner rejects cross-currency funding');
+    assertEqual(fresh('1500', [cashRows[0]!, cashRows[0]!]).result, null, 'planner requires distinct listings');
+    assertEqual(fresh('0.30', [{ ...cashRows[0]!, amount: '0.10', price: '3' }, { ...cashRows[1]!, amount: '0.20', price: '3' }]).remainder, 0, 'fractional purchases use exact currency cents');
+    assertEqual(fresh('1000', [{ ...cashRows[0]!, amount: '0.001' }, cashRows[1]!]).result, null, 'sub-cent allocations are rejected');
+    assertEqual(JSON.stringify(imported), accepted, 'planner leaves the accepted holdings and cash untouched');
+    assertEqual(guardrailComparison(research[0], 'USD', 50), 'No saved target entry.', 'missing entry is disclosed');
+    const guarded = { ...research[0]!, record: { ...msft, positionPlan: { ...msft.positionPlan, plannedEntryPrice: 100 } } };
+    assertEqual(guardrailComparison(guarded, 'USD', 50).includes('50.0% below'), true, 'guardrail uses the saved entry denominator');
+    assertEqual(guardrailComparison(guarded, 'MYR', 50).includes('currency differs'), true, 'incompatible guardrail is not compared');
     const buy: PortfolioSimulationLegInput = {
         id: 'buy-msft', accountLabel: 'Main', symbol: 'msft', market: 'US', currency: 'USD',
         side: 'buy', quantity: 5, assumedPrice: 110,
