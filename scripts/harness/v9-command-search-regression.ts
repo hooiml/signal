@@ -5,6 +5,7 @@ import {
     parseRecentTickers,
     searchLocalResearchRecords,
 } from '../../src/lib/research/command-search';
+import { paletteComparePairs } from '../../src/lib/research/palette-actions';
 import { createResearchRecord } from '../../src/lib/research/records';
 import type { ResearchRecord } from '../../src/lib/types/research';
 
@@ -134,3 +135,16 @@ assert.equal(recent[0]?.symbol, 'SYM5');
 assert.equal(recent[0]?.companyName, 'Company 5');
 
 console.log('V9 command search regression checks passed.');
+
+const known = [
+    { market: 'US', symbol: 'DUAL' }, { market: 'MY', symbol: 'DUAL' },
+    { market: 'MY', symbol: 'DUAL' }, { market: 'MY', symbol: 'MAYBANK' },
+] as const;
+const pairs = (query: string) => paletteComparePairs(query, known).map(({ compareFirst, comparePeer }) => [compareFirst, comparePeer]);
+assert.deepEqual(pairs(' compare   aapl MSFT '), [['US:AAPL', 'US:MSFT']]);
+assert.deepEqual(pairs('compare DUAL 1155'), [['US:DUAL', 'MY:1155'], ['MY:DUAL', 'MY:1155']]);
+assert.deepEqual(pairs('compare my:dual US:DUAL'), [['MY:DUAL', 'US:DUAL']]);
+assert.deepEqual(pairs('compare MSFT 1155.KL'), [['US:MSFT', 'MY:1155.KL']]);
+for (const input of ['compare', 'compare AAPL', 'compare AAPL AAPL', 'compare MY:1155 MY:1155.KL', 'compare AAPL MSFT V',
+    'unknown AAPL MSFT', 'compare XX:AAPL MSFT', 'compare MY:X&Y US:Z']) assert.deepEqual(pairs(input), [], input);
+console.log('PASS palette comparison parsing, market ambiguity, qualified input, same-listing exclusion and ordinary search fallback');

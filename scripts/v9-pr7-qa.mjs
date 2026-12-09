@@ -7,6 +7,7 @@ import { emptyEarningsCalendarFixture, researchReadFixture, researchSnapshotFixt
 import { checkCitation } from './qa/v9-pr7-citation.mjs';
 import { checkPeers } from './qa/v9-pr7-peers.mjs';
 import { checkPins } from './qa/v9-pr54-pins.mjs';
+import { checkPaletteActions } from './qa/v9-palette-actions.mjs';
 import { checkWatchlistCompare } from './qa/v9-pr48-watchlist.mjs';
 import { checkOwnerPacket } from './qa/v9-pr47-packet.mjs';
 import { checkMonitoringHandoff } from './qa/v9-pr47-monitoring.mjs';
@@ -137,6 +138,7 @@ async function checkChartProvenance({ page, base }) {
 }
 
 const checks = [
+    ['palette-owner', true, checkPaletteActions], ['palette-guest', false, checkPaletteActions],
     ['filing-count-owner', true, checkFilingReviewCount], ['filing-count-guest', false, checkFilingReviewCount],
     ['review-confirmation', true, checkReviewConfirmation],
     ['citation-owner', true, checkCitation], ['citation-guest', false, checkCitation],

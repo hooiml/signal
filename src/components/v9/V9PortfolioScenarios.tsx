@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
 import { PortfolioWhatIfSandboxV6 } from '@/components/v6/PortfolioWhatIfSandboxV6';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
@@ -163,6 +164,8 @@ export function V9PortfolioScenarios({ records, items, quoteBatch, theme }: {
     readonly quoteBatch: V9QuoteBatchState;
     readonly theme: ResearchThemeV6;
 }) {
+    const stressRequested = useSearchParams().get('scenario') === 'factor-stress';
+    const stressRef = useRef<HTMLDivElement>(null);
     const [holdingsState, setHoldingsState] = useState<PortfolioHoldingsLoadResult | null>(null);
 
     useEffect(() => {
@@ -179,6 +182,10 @@ export function V9PortfolioScenarios({ records, items, quoteBatch, theme }: {
             window.removeEventListener('storage', onStorage);
         };
     }, []);
+
+    useEffect(() => {
+        if (stressRequested && holdingsState) stressRef.current?.scrollIntoView({ block: 'start' });
+    }, [stressRequested, holdingsState]);
 
     const snapshot = holdingsState?.status === 'ready' ? holdingsState.snapshot : null;
     const savedRecords = records ?? emptyRecords;
@@ -202,7 +209,14 @@ export function V9PortfolioScenarios({ records, items, quoteBatch, theme }: {
     return (
         <div className="grid min-w-0 gap-[18px] [&>section]:mt-0">
             <PortfolioWhatIfSandboxV6 records={savedRecords} recordsAvailable={records !== null} items={items} holdingsState={holdingsState} theme={theme} />
-            {snapshot && <V9FactorStressScenario groups={stressGroups} recordsAvailable={records !== null} pricingStatus={pricingStatus} />}
+            {(snapshot || stressRequested) && <div ref={stressRef} id="factor-stress" className="scroll-mt-20">
+                {snapshot ? <V9FactorStressScenario groups={stressGroups} recordsAvailable={records !== null} pricingStatus={pricingStatus} />
+                    : <section className={styles.card} aria-labelledby="factor-stress-title">
+                        <h2 id="factor-stress-title">Factor stress test</h2>
+                        <p role="status">{!holdingsState ? 'Loading holdings…' : holdingsState.status === 'empty'
+                            ? 'Import a holdings snapshot to run the factor stress test.' : 'message' in holdingsState ? holdingsState.message : 'Holdings unavailable.'}</p>
+                    </section>}
+            </div>}
             {snapshot && (
                 <section className={styles.card} aria-labelledby="v9-portfolio-stress-title" data-testid="v9-portfolio-stress">
                     <div className={styles.sectionHead}>
