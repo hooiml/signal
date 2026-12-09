@@ -392,6 +392,17 @@ Financials & valuation, exercise an optional benchmark, and check a missing quot
 observation against a known retrieval time in Sources & coverage. Use fixture data
 for both US and MY so these checks never need production records.
 
+On V9 Research Overview the owner can choose the earliest or latest retained completed
+review in **Chart baseline**. The selected range defines coverage. The first closing
+date on or after the UTC review date supplies the baseline. Earlier reviews and
+invalid baseline closes are unavailable. With a peer overlay, the first common
+observed close on or after the review supplies zero for every compared series.
+The view discloses any shift from the first trading close and excludes peers that
+lack adequate overlap. Switching listings resets the selection. Run
+`node scripts/harness/peer-overlay-regression.mjs` for the date and return
+calculations and `node scripts/v9-research-ports-qa.mjs --review-anchor-only`
+against a local server for the owner flow and zero-write assertion.
+
 On V9 Research Overview, **Largest closing decline** uses only the stock's daily
 closes in the selected window. For each close, the chart measures the percentage
 drop from the highest preceding close in that window. The largest drop wins,

@@ -39,11 +39,15 @@ const isValidClose = (value: number): boolean => typeof value === 'number' && Nu
 export function buildRebasedPeerOverlay(
     subjectPoints: readonly CloseSeriesPoint[],
     peers: readonly PeerOverlayInput[],
+    baselineDay?: string,
 ): RebasedOverlayResult | null {
     const validSubject = subjectPoints.filter(pt => isValidClose(pt.close));
-    if (validSubject.length < 2) return null;
+    if (!validSubject.length || (!baselineDay && validSubject.length < 2)) return null;
 
-    const subjectStart = validSubject[0].close;
+    const subjectStart = (baselineDay
+        ? validSubject.find(point => dayKey(point.time) === baselineDay)
+        : validSubject[0])?.close;
+    if (subjectStart === undefined) return null;
     const subject: RebasedPoint[] = validSubject.map((pt, index) => ({
         index,
         date: dayKey(pt.time),
@@ -63,11 +67,11 @@ export function buildRebasedPeerOverlay(
             if (close !== undefined) matched.push({ index: i, date: subject[i].date, close });
         }
 
-        if (matched.length < 2) {
+        const baseClose = baselineDay ? byDay.get(baselineDay) : matched[0]?.close;
+        if (matched.length < 2 || baseClose === undefined) {
             return { symbol: peer.symbol, points: [], latestPct: null, available: false };
         }
 
-        const baseClose = matched[0].close;
         const points: RebasedPoint[] = matched.map(row => ({
             index: row.index,
             date: row.date,
