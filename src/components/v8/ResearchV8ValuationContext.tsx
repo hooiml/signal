@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { financialPercentage, positionPlanPriceContext } from '@/lib/research/financial-display';
+import { historicalValuationWindow, type ValuationMetricKey, type ValuationWindow } from '@/lib/research/historical-valuation-window';
 import { parseHistoricalValuationResponse } from '@/lib/research/historical-valuation-input';
 import type {
     HistoricalValuationMetric,
-    HistoricalValuationObservation,
     HistoricalValuationReport,
 } from '@/lib/types/historical-valuation';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
@@ -17,10 +17,8 @@ import base from './market-v8.module.css';
 import connected from './research-v8-connected.module.css';
 import { V8EmptyState } from './V8Primitives';
 
-type MetricKey = 'priceEarnings' | 'priceSales' | 'freeCashFlowYield';
-
 const historicalMetrics: readonly {
-    readonly id: MetricKey;
+    readonly id: ValuationMetricKey;
     readonly label: string;
     readonly glossary?: LearnMetric;
     readonly suffix: string;
@@ -106,7 +104,8 @@ export function HistoricalValuationV8({
     const [report, setReport] = useState<HistoricalValuationReport | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [retryKey, setRetryKey] = useState(0);
-    const [metricKey, setMetricKey] = useState<MetricKey>('priceEarnings');
+    const [metricKey, setMetricKey] = useState<ValuationMetricKey>('priceEarnings');
+    const [years, setYears] = useState<ValuationWindow>('all');
 
     useEffect(() => {
         setReport(null);
@@ -149,26 +148,13 @@ export function HistoricalValuationV8({
     }, [open, retryKey, symbol, market]);
 
     const selectedMetric = historicalMetrics.find(item => item.id === metricKey) ?? historicalMetrics[0];
-    const chronological = useMemo(() => {
-        if (!report) return [];
-        return [...report.observations].reverse().flatMap((obs: HistoricalValuationObservation) => {
-            const val = obs[metricKey].value;
-            return val === null || !Number.isFinite(val) ? [] : [{ observation: obs, value: val }];
-        });
-    }, [metricKey, report]);
-
-    const stats = useMemo(() => {
-        if (chronological.length === 0) return null;
-        const sorted = [...chronological.map(item => item.value)].sort((a, b) => a - b);
-        const low = sorted[0];
-        const high = sorted[sorted.length - 1];
-        const mid = Math.floor(sorted.length / 2);
-        const median = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-        const maxMag = Math.max(...sorted.map(val => Math.abs(val)), 1);
-        return { low, median, high, maxMag };
-    }, [chronological]);
-
+    const comparison = useMemo(() => report && historicalValuationWindow(report, metricKey, years), [report, metricKey, years]);
+    const { chronological = [], stats } = comparison ?? {};
     const currentMultiple = snapshot?.valuation[selectedMetric.snapshotKey] ?? null;
+    const missingPeriodFacts = report?.observations.length === 0 && report.capabilities.periodCorrectFundamentals.status === 'unavailable';
+    const emptyWindowMessage = missingPeriodFacts
+        ? 'Filing-aligned valuation needs period-correct filing facts, which this response does not supply.'
+        : 'No retained filings fall within this window. Inspect coverage and source details.';
 
     return (
         <details
@@ -185,7 +171,7 @@ export function HistoricalValuationV8({
                         <button type="button" className={base.secondaryButton} onClick={() => setRetryKey(value => value + 1)}>Retry historical valuation</button>
                     </div>
                 )}
-                {state === 'ready' && report && (
+                {state === 'ready' && report && comparison && (
                     <>
                         <details open={report.observations.length > 0}>
                         <summary>Coverage and source details</summary>
@@ -211,10 +197,8 @@ export function HistoricalValuationV8({
                             </div>
                         )}
                         </details>
-                        {report.observations.length === 0 ? (
-                            <V8EmptyState data-testid="v8-historical-valuation-empty" message={report.capabilities.periodCorrectFundamentals.status === 'unavailable'
-                                ? 'Filing-aligned valuation needs period-correct filing facts, which this response does not supply.'
-                                : `No safe filing-aligned valuation observations were returned for ${symbol}; inspect coverage and source details.`} />
+                        {market === 'MY' ? (
+                            <V8EmptyState data-testid="v8-historical-valuation-empty" message={report.capabilities.periodCorrectFundamentals.detail} />
                         ) : (
                             <>
                                 <div className={connected.historicalControls}>
@@ -230,16 +214,28 @@ export function HistoricalValuationV8({
                                             </MetricGlossary>
                                         ))}
                                     </fieldset>
-                                    <small>{chronological.length} of {report.observations.length} {selectedMetric.label} filing observations calculable</small>
+                                    <fieldset className={base.segment}>
+                                        <legend className={base.visuallyHidden}>Filing date window</legend>
+                                        {(['all', 3, 5] as const).map(window => (
+                                            <button type="button" key={window} aria-pressed={years === window} onClick={() => setYears(window)}>
+                                                {window === 'all' ? 'All retained' : `${window} years`}
+                                            </button>
+                                        ))}
+                                    </fieldset>
                                 </div>
-                                {stats && (
-                                    <div className={connected.historicalSummaryStrip}>
-                                        <div><span>Current snapshot <MetricGlossary metric={selectedMetric.glossary}>{selectedMetric.label}</MetricGlossary></span><strong>{number(currentMultiple, selectedMetric.suffix)}</strong></div>
-                                        <div><span>Filing low</span><strong>{number(stats.low, selectedMetric.suffix)}</strong></div>
-                                        <div><span>Filing median</span><strong>{number(stats.median, selectedMetric.suffix)}</strong></div>
-                                        <div><span>Filing high</span><strong>{number(stats.high, selectedMetric.suffix)}</strong></div>
-                                    </div>
-                                )}
+                                <p>SEC filing dates {comparison.start ? `from ${date(comparison.start)}` : 'from earliest retained'} through {date(comparison.end)}, inclusive (report date, UTC).</p>
+                                <p>{chronological.length} of {comparison.filings.length} {selectedMetric.label} filing observations calculable.
+                                    {chronological.length > 0 && ` First usable filing: ${date(chronological[0].observation.filedAt)}. Last usable filing: ${date(chronological[chronological.length - 1].observation.filedAt)}.`}
+                                </p>
+                                <div className={connected.historicalSummaryStrip}>
+                                    <div><span>Current snapshot <MetricGlossary metric={selectedMetric.glossary}>{selectedMetric.label}</MetricGlossary></span><strong>{number(currentMultiple, selectedMetric.suffix)}</strong></div>
+                                    <div><span>Filing low</span><strong>{number(stats?.low ?? null, selectedMetric.suffix)}</strong></div>
+                                    <div><span>Filing median</span><strong>{number(stats?.median ?? null, selectedMetric.suffix)}</strong></div>
+                                    <div><span>Filing high</span><strong>{number(stats?.high ?? null, selectedMetric.suffix)}</strong></div>
+                                </div>
+                                {!stats && <V8EmptyState data-testid="v8-historical-valuation-empty" message={comparison.filings.length
+                                    ? `None of the retained filings in this window has a usable ${selectedMetric.label}.`
+                                    : emptyWindowMessage} />}
                                 {chronological.length > 0 && stats && (
                                     <div
                                         className={connected.historicalBars}
@@ -265,7 +261,7 @@ export function HistoricalValuationV8({
                                         })}
                                     </div>
                                 )}
-                                <div className={connected.tableScroll} tabIndex={0} role="region" aria-label="Historical filing valuation observations">
+                                {comparison.filings.length > 0 && <div className={connected.tableScroll} tabIndex={0} role="region" aria-label="Historical filing valuation observations">
                                     <table>
                                         <caption>Discrete post-filing observations · * indicates a 10-K/A amendment</caption>
                                         <thead>
@@ -279,7 +275,7 @@ export function HistoricalValuationV8({
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {report.observations.map(obs => (
+                                            {comparison.filings.map(obs => (
                                                 <tr key={obs.id}>
                                                     <th scope="row">{date(obs.fiscalPeriodEnd)}</th>
                                                     <td>
@@ -293,7 +289,7 @@ export function HistoricalValuationV8({
                                             ))}
                                         </tbody>
                                     </table>
-                                </div>
+                                </div>}
                             </>
                         )}
                     </>

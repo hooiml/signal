@@ -1,3 +1,4 @@
+import { checkValuationWindows } from './qa/valuation-windows.mjs';
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -117,11 +118,17 @@ const reportFixture = (mode) => {
     };
 };
 
-const browser = await chromium.launch({ headless: true });
+const windowsOnly = process.argv.includes('--windows-only');
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH });
 const failures = [];
 const summary = [];
 try {
-    for (const viewport of viewports) {
+    if (windowsOnly) {
+        for (const viewport of viewports) {
+            summary.push(await checkValuationWindows(browser, baseUrl, reportFixture('success'), structuredClone(snapshot), viewport));
+        }
+    }
+    for (const viewport of windowsOnly ? [] : viewports) {
         const context = await browser.newContext({ viewport });
         await context.addInitScript(() => {
             localStorage.setItem('signal-portfolio-holdings-v1', JSON.stringify({

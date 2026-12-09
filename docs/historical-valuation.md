@@ -84,3 +84,11 @@ Loading the workspace never mutates a research record, checklist, valuation stat
 - automatic Queue creation or research-decision mutation.
 
 Adding any of these requires a new feasibility gate, exact source/license contract, point-in-time rules, fixtures, and privacy review.
+
+## Research valuation windows
+
+In V9 Research → Valuation, open **Compare with filing-aligned historical valuation**. **All retained** is the default. **3 years** and **5 years** select calendar windows ending on the UTC date of the historical report's generation. Both endpoints are inclusive. For a February 29 as-of date, the earlier boundary is February 28 in a non-leap year.
+
+Inclusion uses the SEC filed date, including for a separately reported amendment. Fiscal period and post-filing close date remain visible for each filing. The comparison displays the first and last usable filing dates for the selected metric. Its low, median, and high use only finite values in the window, including zero and negative FCF yields. A missing value leaves the filing in the table and out of the usable count. A single usable filing supplies all three statistics. With none, all three are unavailable. The current snapshot is shown separately and never enters the distribution. Switching windows or metrics filters the report in memory. The existing limit of eight retained observations and the Malaysia coverage boundary still apply.
+
+Run `node scripts/harness/valuation-window-regression.mjs` for the calendar boundaries and metric calculations. Against a local server, run `SIGNAL_QA_URL=http://127.0.0.1:3000 npm run qa:historical-valuation -- --windows-only` for the fixture-backed V9 interaction, request counts, amendments and empty state.
