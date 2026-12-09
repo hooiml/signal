@@ -9,6 +9,7 @@ import type {
 import type { ResearchChart, ResearchChartPoint } from '../types/research-snapshot';
 import { researchListingKey } from './listing-identity';
 import { normalizeCurrencyCode } from './price-format';
+import { minimumDecisionCohortSize } from './paper-decisions';
 
 const checklistSize = 9;
 const dayMs = 24 * 60 * 60 * 1000;
@@ -25,7 +26,7 @@ export type ResearchOutcomeAssessment = {
     readonly assessedAt: string;
     readonly daysToAssessment: number;
     readonly priceChangePercent: number | null;
-    readonly checklistCompletionPercent: number;
+    readonly checklistCompletionPercent: number | null;
     readonly scheduledReviewAt: string | null;
     readonly assessedOnTime: boolean | null;
 };
@@ -55,6 +56,8 @@ export type ResearchOutcomeAnalytics = {
     readonly assessments: readonly ResearchOutcomeAssessment[];
     readonly byDecision: readonly ResearchOutcomeGroup[];
     readonly byConfidence: readonly ResearchOutcomeGroup[];
+    readonly byChecklist: readonly DecisionEvidenceGroup[];
+    readonly bySecCitation: readonly DecisionEvidenceGroup[];
     readonly byMarket: readonly ResearchOutcomeGroup[];
 };
 
@@ -70,7 +73,8 @@ const daysBetween = (from: string, to: string): number => {
     return Math.max(0, Math.round((end - start) / dayMs));
 };
 
-const checklistCompletion = (review: ResearchReviewSnapshot): number =>
+const checklistCompletion = (review: ResearchReviewSnapshot): number | null =>
+    review.checklistEvidenceIncomplete || Object.keys(review.checklist ?? {}).length !== checklistSize ? null :
     Math.round((Object.values(review.checklist).filter(Boolean).length / checklistSize) * 100);
 
 const priceChange = (from: number | null, to: number | null): number | null => {
@@ -228,10 +232,44 @@ const groupAssessments = (
     };
 }).filter((group) => group.assessed > 0);
 
+type DecisionEvidenceGroup = {
+    readonly label: string;
+    readonly total: number;
+    readonly resolved: number;
+    readonly pending: number;
+    readonly unresolved: number;
+    readonly correct: number;
+    readonly mixed: number;
+    readonly incorrect: number;
+    readonly correctPercent: number | null;
+};
+
+type DecisionEvidence = {
+    readonly checklist: string;
+    readonly citation: string;
+    readonly reviewed: boolean;
+    readonly outcome?: ResearchOutcomeAssessment['outcome'];
+};
+
+function evidenceGroups(decisions: DecisionEvidence[], attribute: 'checklist' | 'citation', labels: readonly string[]): DecisionEvidenceGroup[] {
+    return labels.map(label => {
+        const group = decisions.filter(decision => decision[attribute] === label);
+        const resolved = group.filter(decision => decision.outcome !== undefined);
+        const pending = group.filter(decision => !decision.reviewed).length;
+        const correct = resolved.filter(decision => decision.outcome === 'correct').length;
+        const mixed = resolved.filter(decision => decision.outcome === 'mixed').length;
+        return { label, total: group.length, resolved: resolved.length, pending, correct, mixed, incorrect: resolved.length - correct - mixed,
+            unresolved: group.length - resolved.length - pending,
+            correctPercent: label === 'Unknown' || resolved.length < minimumDecisionCohortSize ? null
+                : Math.round(100 * correct / resolved.length) };
+    });
+}
+
 export const buildResearchOutcomeAnalytics = (
     records: readonly ResearchRecord[],
 ): ResearchOutcomeAnalytics => {
     const assessments: ResearchOutcomeAssessment[] = [];
+    const originals = new Map<string, ResearchReviewSnapshot>();
     const reviewed = new Set<string>();
     const latestResolved = new Map<string, ResearchOutcomeAssessment>();
     let pendingDecisions = 0;
@@ -240,6 +278,7 @@ export const buildResearchOutcomeAnalytics = (
 
     // The timeline orders newest first, with assessment IDs descending at equal timestamps.
     for (const { status, symbol, market, original, review } of savedDecisionTimelines(records)) {
+        if (original) originals.set(`${researchListingKey(market, symbol)}:${original.id}`, original);
         if (status === 'pending') {
             pendingDecisions += 1;
             continue;
@@ -285,7 +324,17 @@ export const buildResearchOutcomeAnalytics = (
     const mixed = decisions.filter((assessment) => assessment.outcome === 'mixed').length;
     const incorrect = decisions.filter((assessment) => assessment.outcome === 'incorrect').length;
     const scheduled = decisions.filter((assessment) => assessment.assessedOnTime !== null);
-    const checklistTotal = decisions.reduce((sum, assessment) => sum + assessment.checklistCompletionPercent, 0);
+    const knownChecklists = decisions.map(item => item.checklistCompletionPercent).filter(value => value !== null);
+    const evidence: DecisionEvidence[] = Array.from(originals, ([key, original]) => {
+        const completeness = checklistCompletion(original);
+        const documents = original.documentEvidence;
+        const cutoff = Date.parse(original.reviewedAt);
+        const cited = documents?.citations.some(citation => ['10-K', '10-Q', '8-K'].includes(citation.sourceKind)
+            && Date.parse(citation.capturedAt) <= cutoff && Date.parse(citation.publicationDate) <= cutoff);
+        return { checklist: completeness === null ? 'Unknown' : completeness === 100 ? 'Complete' : 'Partial',
+            citation: documents?.migrationState !== 'current' ? 'Unknown' : cited ? 'At least one' : 'None',
+            reviewed: reviewed.has(key), outcome: latestResolved.get(key)?.outcome };
+    });
 
     return {
         recordedDecisions: reviewed.size + pendingDecisions,
@@ -300,9 +349,10 @@ export const buildResearchOutcomeAnalytics = (
         incorrect,
         scheduledAssessments: scheduled.length,
         onTimeAssessments: scheduled.filter((assessment) => assessment.assessedOnTime).length,
-        averageChecklistCompletionPercent: decisions.length === 0
-            ? null
-            : Math.round(checklistTotal / decisions.length),
+        averageChecklistCompletionPercent: knownChecklists.length === 0 ? null
+            : Math.round(knownChecklists.reduce((total, percent) => total + percent, 0) / knownChecklists.length),
+        byChecklist: evidenceGroups(evidence, 'checklist', ['Complete', 'Partial', 'Unknown']),
+        bySecCitation: evidenceGroups(evidence, 'citation', ['At least one', 'None', 'Unknown']),
         assessments,
         byDecision: groupAssessments(
             decisions,

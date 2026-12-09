@@ -10,7 +10,7 @@ import { checkPins } from './qa/v9-pr54-pins.mjs';
 import { checkWatchlistCompare } from './qa/v9-pr48-watchlist.mjs';
 import { checkOwnerPacket } from './qa/v9-pr47-packet.mjs';
 import { checkMonitoringHandoff } from './qa/v9-pr47-monitoring.mjs';
-import { checkGuestPacket, checkInsights } from './qa/v9-pr7-insights.mjs';
+import { checkGuestPacket, checkInsights, checkJournal } from './qa/v9-pr7-insights.mjs';
 import { checkBackup, checkGuestPreview } from './qa/v9-pr7-continuity.mjs';
 import { isolatedSnapshot } from './harness/research-improvements-regression.mjs';
 import { checkReviewConfirmation } from './qa/v9-review-confirmation.mjs';
@@ -141,6 +141,7 @@ const checks = [
     ['review-confirmation', true, checkReviewConfirmation],
     ['citation-owner', true, checkCitation], ['citation-guest', false, checkCitation],
     ['peers', true, checkPeers], ['insights', true, checkInsights],
+    ['journal-owner', true, checkJournal], ['journal-guest', false, checkJournal],
     ['chart-provenance', true, checkChartProvenance],
     ['pins-owner', true, checkPins], ['pins-guest', false, checkPins],
     ['watchlist-owner', true, checkWatchlistCompare], ['watchlist-guest', false, checkWatchlistCompare],
