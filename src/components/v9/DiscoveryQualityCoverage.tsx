@@ -20,13 +20,14 @@ const balanceGapReasons: Record<ResearchBalanceGap, string> = {
 };
 
 export function QualityCoverage({ coverage, compact }: { coverage?: DiscoveryQualityCoverage; compact?: boolean }) {
-    if (!coverage) return compact ? null : <small>Check coverage unavailable for this scan.</small>;
-    const count = `${coverage.availableCount}/${discoveryQualityKeys.length} checks`;
+    if (!coverage) return <small>SEC coverage unknown</small>;
+    const count = `${coverage.availableCount}/${discoveryQualityKeys.length} SEC inputs`;
     const coverageTone = coverage.availableCount <= 4 ? 'limited'
         : coverage.availableCount === discoveryQualityKeys.length ? 'complete' : 'partial';
-    if (compact) return <small className={styles.quality} data-coverage={coverageTone} title="Available SEC financial checks">{count}</small>;
+    if (compact) return <small className={styles.quality} data-coverage={coverageTone}>{count}</small>;
     return <details className={styles.qualityDetail} data-coverage={coverageTone}>
         <summary>{count} available</summary>
+        <small>Coverage counts reported figures, including zero. Missing figures earn no points. Cash and debt must be comparable to score together.</small>
         <dl>{coverage.checks.map(({ key, value, missingReason, reportingPeriods, currency }) => <div key={key}>
             <dt>{labels[key]}</dt>
             <dd>{value === null ? missingReason : key.endsWith('Percent') ? `${value}%`

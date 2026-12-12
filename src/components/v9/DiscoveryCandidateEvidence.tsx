@@ -1,6 +1,7 @@
 import { discoveryValuationEvidence } from '@/lib/research/discovery-opportunity';
 import { discoveryScoreBreakdown, discoveryScoreWeights, discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
-import type { QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import type { DiscoveryRankedList, QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import { discoveryTrendText, rankMovement, tradingRiskSummary } from './discovery-evidence-text';
 
 const points = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 
@@ -17,21 +18,59 @@ export function ScoreContributions({ row }: { row: QualityDiscoveryResult }) {
     </>;
 }
 
-const riskStatus = { flagged: 'Flagged', clear: 'Clear', missing: 'Evidence unavailable' } as const;
+export function RankingEvidence({ row, list }: { row: QualityDiscoveryResult; list: DiscoveryRankedList }) {
+    const early = list === 'earlyCandidates';
+    const { checks } = discoveryTechnicalRiskEvidence(row);
+    const liquidity = checks.find(check => check.key === 'averageDollarVolume')?.value;
+    const distance = checks.find(check => check.key === 'distanceFromMa50Percent')?.value;
+    const movement = rankMovement(row);
+    const emerging = row.earlyTrendStage === 'emerging';
+    return <div>
+        {early ? <>
+            <strong>{emerging ? 'Early uptrend' : 'Uptrend'}</strong>
+            <small>{row.symbol} · 3 months {discoveryTrendText(row.momentum3MonthPercent, row.momentum3MonthAvailable)},
+                {' '}6 months {discoveryTrendText(row.momentum6MonthPercent, row.momentum6MonthAvailable)}.
+                {' '}This stage requires a three-month gain of {emerging ? '5' : '8'}% to 35% and a positive six-month return.</small>
+            <small>{distance ? `Price was ${distance} above the 50-day average.` : 'Distance from the 50-day average is missing.'}
+                {' '}The stage requires a price {emerging ? 'up to 6%' : 'more than 6% and up to 12%'} above that average
+                {' '}and above the 200-day average ({row.aboveMa200 ? 'met' : 'unmet'}).</small>
+            <small>Early uptrends rank first, then each stage sorts by score.</small>
+        </> : <>
+            <strong>{row.symbol} · Trend {row.trendScore}/100</strong>
+            <small>Price ${row.price.toFixed(2)} (minimum $5). {liquidity ? `Average daily trading value ${liquidity}` : 'Trading value data incomplete'} (minimum $20 million).
+                {' '}The top 25 eligible trend scores advance to ranking by combined score.</small>
+        </>}
+        <small>Trading risk score {row.riskScore}/100. A score of 40 or more excludes a stock.</small>
+        <small>{row.qualityScore === null ? 'No quality score was available. The stock ranked on trend points alone.'
+            : `Quality ${row.qualityScore}/100. The scan excludes the weak financials profile.`}</small>
+        {movement && <small>{movement}</small>}
+    </div>;
+}
+
+const riskStatus = { flagged: 'Warning', clear: 'No warning', missing: 'Missing data' } as const;
+const riskReasons = {
+    averageDollarVolume: 'Thin trading can make it harder to buy or sell.',
+    maxDailyMovePercent: 'A sharp rise or fall shows how much the price can move in a day.',
+    volumeSpikeRatio: 'An unusual burst of trading may be short-lived.',
+    distanceFromMa50Percent: 'The price has pulled far ahead of its recent average.',
+    annualizedVolatilityPercent: 'Large daily swings make short-term prices less predictable.',
+};
 const valuationStatus = {
     matched: 'Matches', 'other-rule': 'Matches another threshold', conflicting: 'Conflicts with',
     'not-matched': 'Outside', missing: 'Unavailable',
 } as const;
 
 export function TechnicalRiskEvidence({ row }: { row: QualityDiscoveryResult }) {
-    const { summary, checks, coverageRecorded } = discoveryTechnicalRiskEvidence(row);
+    const evidence = discoveryTechnicalRiskEvidence(row);
+    const { checks, coverageRecorded } = evidence;
     return <div>
-        <strong>{summary}</strong>
-        <small>Technical risk score {row.riskScore}/100</small>
-        {!coverageRecorded && <small>This scan did not record input coverage.</small>}
+        <strong>{tradingRiskSummary(evidence)}</strong>
+        <small>Trading risk score {row.riskScore}/100. Zero warnings does not mean a stock is safe.</small>
+        {!coverageRecorded && <small>This scan did not record input coverage. Counts use the values supplied.</small>}
         {checks.map(check => <small key={check.key}>
             <b>{check.label}</b> · {check.value && `${check.value} · `}{riskStatus[check.status]}.
-            {' '}Flag threshold · {check.rule}.{check.status === 'missing' && check.countedAsFlag && ' Counted in the scan score.'}
+            {' '}Warning threshold · {check.rule}.{check.status === 'missing' && check.countedAsFlag && ' This missing input still added risk points.'}
+            {check.status === 'flagged' && ` ${riskReasons[check.key]}`}
         </small>)}
     </div>;
 }

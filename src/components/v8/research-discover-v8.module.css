@@ -255,6 +255,28 @@
 .peekBtn:hover { border-color: var(--line-strong); background: var(--surface-subtle); }
 .list[data-v9-peek="true"] .head, .list[data-v9-peek="true"] > li > button:first-child { column-gap: 12px; min-width: 0; }
 .list[data-v9-peek="true"] .score small { display: block; white-space: normal; overflow: visible; }
+.list[data-v9-peek] .category { text-transform: none; }
+.list[data-v9-peek] .stage small { white-space: normal; }
+.list[data-v9-peek] .risk { font-variant-numeric: tabular-nums; line-height: 1.4; text-wrap: balance; }
+@media (min-width: 961px) {
+    .list[data-v9-peek] .risk small { display: none; }
+}
+@media (max-width: 600px) {
+    .list[data-v9-peek="true"] > li > button:first-child {
+        grid-template-columns: 18px minmax(0, 1fr) 80px;
+        padding-inline: 8px;
+        gap: 8px;
+    }
+    .list[data-v9-peek="true"] > li > button:not(.earlyRow):first-child {
+        grid-template-columns: 18px minmax(0, 1fr) 80px;
+        grid-template-areas: "rank name score" "rank a b" "rank c c" "rank d d";
+    }
+    .list[data-v9-peek="true"] > li > button.earlyRow:first-child {
+        grid-template-areas: "rank name score" "rank a b" "rank stage stage" "rank risk risk";
+    }
+    .list[data-v9-peek] .peekBtn { margin: 0 0 12px 34px; min-height: 44px; }
+    .list[data-v9-peek] .rowWrap .risk { max-width: none; text-align: left; }
+}
 @media (max-width: 960px) {
     .list[data-v9-peek="true"] .score small span { display: block; }
     .list[data-v9-peek="true"] .score small span::before { content: none; }
@@ -264,21 +286,23 @@
 }
 @media (min-width: 961px) {
     .list[data-v9-peek="true"] {
-        --trending-columns: 32px minmax(140px, 1fr) 150px 64px 64px 96px minmax(160px, 1.4fr);
-        --early-columns: 32px minmax(140px, 1.3fr) minmax(120px, 1fr) minmax(100px, 0.9fr) 64px 64px 88px;
+        --trending-columns: 32px minmax(130px, 1fr) 122px 64px 64px 130px minmax(150px, 1.4fr);
+        --early-columns: 32px minmax(140px, 1.3fr) minmax(120px, 1fr) minmax(100px, 0.9fr) 64px 64px 130px;
     }
-    .list[data-v9-peek="true"] .head { grid-template-columns: var(--trending-columns) 72px; }
+    /* The Peek control occupies 72px outside the row grid. Allow for the extra header gap. */
+    .list[data-v9-peek="true"] .head { grid-template-columns: var(--trending-columns) 60px; }
     .list[data-v9-peek="true"] > li > button:first-child { grid-template-columns: var(--trending-columns); }
-    .list[data-v9-peek="true"] .head.earlyRow { grid-template-columns: var(--early-columns) 72px; }
+    .list[data-v9-peek="true"] .head.earlyRow { grid-template-columns: var(--early-columns) 60px; }
     .list[data-v9-peek="true"] > li > button.earlyRow:first-child { grid-template-columns: var(--early-columns); }
 
     /* An open sidebar can leave desktop rows with tablet-sized space. */
     @container (max-width: 900px) {
         .list[data-v9-peek="true"] {
-            --trending-columns: 20px minmax(0, 1fr) 76px 56px 56px 64px minmax(0, 1.4fr);
-            --early-columns: 20px minmax(0, 1.3fr) minmax(0, 1fr) 76px 56px 56px 64px;
+            --trending-columns: 32px minmax(0, 1fr) 76px 56px 56px 104px minmax(0, 1.4fr);
+            --early-columns: 32px minmax(0, 1.3fr) minmax(0, 1fr) 76px 56px 56px 104px;
         }
         .list[data-v9-peek="true"] .head, .list[data-v9-peek="true"] > li > button:first-child { column-gap: 6px; }
+        .list[data-v9-peek="true"] .head { padding-right: 22px; }
         .list[data-v9-peek="true"] .score small span { display: block; }
         .list[data-v9-peek="true"] .score small span::before { content: none; }
     }
