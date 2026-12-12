@@ -10,6 +10,7 @@ import { V9ResearchEvidenceSummary } from './V9ResearchEvidenceSummary';
 import { V9ResearchKeyMetrics } from './V9ResearchKeyMetrics';
 import { ResearchLoadingStatus, ResearchSkeletonLine } from './V9ResearchLoading';
 import { V9ResearchPriceLadder } from './V9ResearchPriceLadder';
+import { V9SinceReview } from './V9SinceReview';
 import { V9AnnualFinancialsCard, V9EntryGuardrailCard } from './V9ResearchOverviewCards';
 import { fmtPrice } from './V9ResearchReview';
 import styles from './v9-workspace.module.css';
@@ -141,6 +142,7 @@ export function V9ResearchOverview({
                 financialsHref={panelHref('financials')}
                 fmtCompact={fmtCompact}
             />}
+            {ownerRecord && <V9SinceReview record={ownerRecord} snapshot={snapshot} now={assessmentTime} equity={equity} />}
             <div className={researchStyles.planning}>
                 <V9EntryGuardrailCard snapshot={snapshot} ownerRecord={ownerRecord} reviewHref={panelHref('review')} fmtPrice={fmtPrice} />
                 {children}
