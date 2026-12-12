@@ -29,7 +29,19 @@ The complete preview shows valid holdings, valid cash rows, rejected rows, dupli
 - A cash identity is case-normalized account label + exact currency.
 - Unrelated holdings and cash balances are never deleted by an import.
 
-Only the validated version-1 snapshot is stored. Raw CSV contents, file names, broker credentials, and provider secrets are not persisted. The user supplies a non-sensitive provenance label; every accepted row retains that label and import timestamp.
+Each confirmed save writes the validated version-1 snapshot and at most one previous accepted snapshot in the same local storage entry. Older readers ignore the optional `previous` field. An invalid, equal-time or newer baseline is ignored. A failed write leaves the old entry intact. Clearing holdings removes both snapshots. Signal keeps each row’s provenance label and import time and discards the raw file and filename.
+
+## V9.9 Portfolio health
+
+Compare the two accepted states by normalized account and currency. Compare quantities within each market and symbol. New accounts and changed listing currencies have no comparable baseline. Omitted rows carry forward. The comparison describes the saved mix and cannot identify sales, trades or corporate actions.
+
+For each position, multiply both quantities by the **same** current matched price and round each amount to cents. Sum the differences once per position. The largest absolute difference leads. Each weight divides by the corresponding covered total in the same account and currency. Cash is separate. Missing or mismatched quotes, unknown or future observation times and observations older than four UTC days are excluded from both sides. This stricter subset can differ from the ordinary priced totals. Coverage counts describe both mixes at today's prices. Historical quote coverage was never recorded.
+
+The ledger shows recorded deposits less withdrawals on complete calendar days strictly between import dates, independently of cash balance changes. Transaction dates lack times. Planned cash flows, dividends, fees, buys and sells are excluded from external flows. Missing records do not establish zero flows. Import timestamps are save times. The current contracts supply neither verified opening and closing account valuations at statement boundaries nor a complete external-flow and transfer history. Signal therefore withholds performance net of contributions. Unrealized P/L remains a comparison against imported cost.
+
+The quote contract can identify a fund but supplies no dated constituent identifiers, weights, source or completeness evidence. Signal counts direct holdings only. It cannot report issuer overlap or treat a missing constituent as zero. Look-through would require replacing each fund’s covered allocation with its underlying positions at a common date, keeping residual coverage separate.
+
+Upcoming events uses the same earnings read as Holdings, scheduled and overdue journal reviews, and ex-dividend and payment dates in the local plan for matching positions. It links to Calendar, Review and the dividend plan. An explicit alert check reuses the workspace scan of up to 50 saved listings. Matching happens locally and a structured rule reported as both an alert and a match counts once. The check date describes that scan. A scan outside the current UTC day, undated, or more than one minute in the future needs a new check.
 
 ## Portfolio Meaning And Limits
 

@@ -48,6 +48,25 @@ export function recordedPriceChanges(timeline: readonly SavedDecisionTimeline[])
     return horizons;
 }
 
+// Input is a single market, currency and horizon, newest resolved reviews first.
+export function repeatedDirections(observations: readonly Observation[]) {
+    const samples = new Map<ResearchAction, Map<string, Observation>>();
+    for (const item of observations) {
+        const listings = samples.get(item.decision) ?? new Map<string, Observation>();
+        if (!listings.has(item.symbol)) listings.set(item.symbol, item);
+        samples.set(item.decision, listings);
+    }
+    return [...samples].flatMap(([decision, listings]) => {
+        const total = listings.size;
+        if (total < minimumDecisionCohortSize) return [];
+        const sample = [...listings.values()];
+        const up = sample.filter(item => item.change > 0).length;
+        const down = sample.filter(item => item.change < 0).length;
+        const count = Math.max(up, down);
+        return count / total >= 0.8 ? [{ decision, total, count, direction: up > down ? 'higher' : 'lower' }] : [];
+    });
+}
+
 export function summarizeChanges(observations: readonly Observation[]) {
     const summary = (label: string, sample: readonly Observation[]) => {
         const changes = sample.map(item => item.change).sort((a, b) => a - b);

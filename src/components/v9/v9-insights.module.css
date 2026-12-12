@@ -32,6 +32,9 @@
 }
 .panel summary { min-height: 44px; padding-block: 11px; cursor: pointer; color: var(--link); }
 .panel :is(summary, select):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.panel :is(a, button) { color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.panel button { min-height: 44px; cursor: pointer; }
+.panel button:disabled { color: var(--muted); cursor: wait; }
 .line { padding-block: 6px; color: var(--muted); }
 .line :is(strong, b) { color: var(--ink); }
 .line b.up { color: var(--up); }

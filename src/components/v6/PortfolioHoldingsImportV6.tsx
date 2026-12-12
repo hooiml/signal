@@ -184,7 +184,7 @@ export const PortfolioHoldingsImportV6 = ({ records, items, theme, onOpen }: {
                 policy,
                 replacementAcknowledged,
             );
-            savePortfolioHoldingsSnapshot(merged);
+            savePortfolioHoldingsSnapshot(merged, latest.result.snapshot);
             setDraft({ status: 'idle' });
             setConfirmed(false);
             setReplacementAcknowledged(false);
@@ -229,7 +229,7 @@ export const PortfolioHoldingsImportV6 = ({ records, items, theme, onOpen }: {
                     <p className={'text-xs font-semibold uppercase tracking-[0.12em] ' + styles.positive}>Imported holdings · local only</p>
                     <h2 id="portfolio-import-title" className={'mt-1 text-base font-bold ' + styles.textPrimary}>Read-only holdings snapshot</h2>
                     <p className={'mt-1 max-w-3xl text-xs leading-5 ' + styles.textMuted}>
-                        Import a bounded CSV for actual quantities, cost basis, and cash. Signal stores the accepted snapshot only in this browser; it never uploads the CSV, connects to a broker, or places orders.
+                        Import quantities, cost basis and cash. Signal keeps the current and previous snapshots only in this browser for comparison. Clearing holdings removes both. Signal never uploads the CSV, connects to a broker or places orders.
                     </p>
                 </div>
                 <button

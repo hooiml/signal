@@ -270,7 +270,7 @@ export function V9WatchlistView({
                 ) : null}
             </div>
         )}
-        {records === null && !error ? <V9WatchlistLoading message="Loading your watchlist…" layout="list" /> : <ResearchWatchlistV8
+        <ResearchWatchlistV8
             workspace="v9"
             records={records}
             isUnsaved={isUnsaved}
@@ -333,7 +333,7 @@ export function V9WatchlistView({
                 window.history.pushState(null, '', href('discover'));
                 window.scrollTo(0, 0);
             }}
-        />}
+        />
         </>}
     </section>;
 }

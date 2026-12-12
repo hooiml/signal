@@ -6,6 +6,7 @@ import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { reviewWeekEnd, sortWatchlist, watchlistHighProximity, watchlistReview, type WatchlistSort } from '@/lib/research/watchlist-review';
 import type { V9QuoteBatchStatus } from '@/components/v9/useV9QuoteBatch';
+import { V9WatchlistLoading } from '@/components/v9/V9WatchlistLoading';
 import { ResearchHoldingsV8 } from './ResearchHoldingsV8';
 import { researchHref } from './research-v8-connected-data';
 import styles from './research-v8-connected.module.css';
@@ -105,7 +106,7 @@ export function ResearchWatchlistV8({
                 </select></label>
                 <button type="button" className={actionClassName} disabled={loading} onClick={onReload}>Reload watchlist</button>
             </div>
-            <p id="watchlist-sort-note" className={styles.homeNote}>{sortNote}</p>
+            <p id="watchlist-sort-note" className={styles.homeNote}>{!records && workspace === 'v9' ? 'Price sorting needs loaded quotes.' : sortNote}</p>
             {owner ? <>
                 <V8SegmentedControl kind="pressed" label="Watchlist view" legendClassName={styles.homeLegend} className={styles.homeViews} value={view} onChange={onView} options={[
                     { value: 'all', label: 'All saved' },
@@ -161,7 +162,8 @@ export function ResearchWatchlistV8({
                 {rowAction?.(record)}
             </li>;
             })}</ul></>}
-            {!records && !status && <p role="status">Loading your watchlist…</p>}
+            {!records && !status && (workspace === 'v9' ? <V9WatchlistLoading message="Loading your watchlist…" layout="list" />
+                : <p role="status">Loading your watchlist…</p>)}
     </>;
 }
 
