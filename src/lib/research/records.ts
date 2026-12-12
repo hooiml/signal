@@ -126,8 +126,11 @@ export const applyResearchUpdate = (current: ResearchRecord, update: ResearchUpd
     positionPlan: update.positionPlan ?? current.positionPlan,
 });
 
-export const appendResearchReview = (record: ResearchRecord, reviewedAt = new Date().toISOString()): ResearchRecord => {
+export const appendResearchReview = (record: ResearchRecord, reviewedAt = new Date().toISOString(),
+    financials?: ResearchReviewSnapshot['reviewFinancials']): ResearchRecord => {
     const snapshot: ResearchReviewSnapshot = {
+        ...(financials && financials.symbol === record.symbol && financials.market === record.market
+            && Date.parse(financials.retrieved) <= Date.parse(reviewedAt) && { reviewFinancials: structuredClone(financials) }),
         id: reviewedAt,
         reviewedAt,
         positionState: record.positionState,
@@ -228,7 +231,7 @@ export const prepareStoredResearchRecord = (current: ResearchRecord, input: Rese
             outcomeNote: priorReviewId ? updated.decisionJournal.outcomeNote : '',
         },
     };
-    return appendResearchReview(updated);
+    return appendResearchReview(updated, undefined, input.reviewFinancials);
 };
 
 const reviewFields = [

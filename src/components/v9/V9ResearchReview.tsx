@@ -7,6 +7,7 @@ import { applyResearchSnapshotV6 } from '@/components/v6/research-snapshot-v6';
 import { getResearchActionV6, type ResearchThemeV6 } from '@/components/v6/research-v6';
 import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { savedReviewContext } from '@/lib/research/due-review';
+import { freezeReviewFinancials } from '@/lib/research/review-financials';
 import type { AcceptedResearchEvidence, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { useV9OwnerResearch } from './useV9OwnerResearch';
@@ -90,7 +91,11 @@ export function V9ReviewPanel({ record, snapshot, theme, writer, stagedEvidence 
             setEditing(next);
             if (!next && stagedEvidence) onClearStagedEvidence?.();
         }}
-        onSave={draft => writer.save(comparison?.baselineReturnPercent == null ? draft : {
-            ...draft, decisionJournal: { ...draft.decisionJournal, benchmarkLabel: comparison.baselineName, benchmarkReturnPercent: comparison.baselineReturnPercent },
+        onSave={draft => writer.save({
+            ...draft,
+            reviewFinancials: snapshot ? freezeReviewFinancials(snapshot, Date.now()) : undefined,
+            ...(comparison?.baselineReturnPercent != null && {
+                decisionJournal: { ...draft.decisionJournal, benchmarkLabel: comparison.baselineName, benchmarkReturnPercent: comparison.baselineReturnPercent },
+            }),
         })} />;
 }

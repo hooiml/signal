@@ -111,6 +111,24 @@ Results and restore screenshots are written to `.tmp/v9-pr7/`. For a focused rer
 append a scenario name (`citation-owner`, `citation-guest`, `peers`, `insights`,
 `backup`, `owner-preview` or `guest-export`).
 
+For V9.8 Stock Research, run `node scripts/harness/research-depth-regression.mjs`
+and the V9.4 checks below. Set `SIGNAL_QA_URL` to the loopback production server
+and run `node scripts/v9-pr7-qa.mjs depth-owner depth-guest review-confirmation`.
+Inspect the `depth-*.png` captures under `.tmp/v9-pr7/` at 1280, 768 and 375 pixels
+in both themes. Verify annual amounts and dates, disclosure by keyboard, the
+in-memory checklist reset, guest drafts and the explicit owner review PATCH.
+
+Business quality uses up to five consecutive annual rows from one provider and
+currency. Share change needs matching counts and Yahoo split coverage. Selecting
+5Y on the chart can extend coverage. Net debt uses the same annual balance sheet.
+The optional checks are independent of the saved investment checklist and reset
+on leaving Overview. Only explicit V9 owner review saves can add versioned
+`reviewFinancials` to that review in the existing history JSON. No earlier review
+is backfilled. P/E uses observed prices and annual net income. Earnings here means
+reported annual net income. Same-year differences can reflect revisions.
+SEC annual cash flow and income have no filing identifiers in the snapshot.
+Preserve available SEC balance and share accessions in the disclosure.
+
 For V9.4 Stock Research, run `node scripts/harness/since-review-regression.mjs` and
 `node scripts/v9-pr7-qa.mjs since-review-owner since-review-guest` with `SIGNAL_QA_URL`
 pointing to a local production build. Inspect **Since your review** on Overview

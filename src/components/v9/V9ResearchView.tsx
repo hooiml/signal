@@ -418,6 +418,8 @@ export function V9ResearchView({
                     )}
                     <V9ResearchOverview
                         snapshot={snapshot}
+                        splitChart={extendedChart ?? snapshot.chart}
+                        workspace={workspace}
                         instrument={instrument}
                         assessmentTime={assessmentTime}
                         ownerRecord={ownerRecord}

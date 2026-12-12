@@ -3,6 +3,7 @@ import { researchFactorDirectionLabels, researchFactorTaxonomy } from '@/lib/res
 import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { formatResearchPrice } from '@/lib/research/price-format';
 import { sinceReview } from '@/lib/research/since-review';
+import type { financialChanges } from '@/lib/research/financial-changes';
 import type { ResearchFactorAssumption, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import styles from './v9-workspace.module.css';
@@ -17,15 +18,51 @@ function assumptionText(item?: ResearchFactorAssumption) {
 const signed = (value: number, places: number) =>
     `${value > 0 ? '+' : ''}${value.toFixed(places)}`;
 
-export function V9SinceReview({ record, snapshot, now, equity }: {
+function FinancialChanges({ result }: { result: ReturnType<typeof financialChanges> }) {
+    if (result.reason !== null) return <div><h3>Financial changes</h3><p>{result.reason}</p></div>;
+    const { saved, current, same, metrics } = result;
+    const format = (value: number | null, unit: string) => value === null ? 'Unavailable'
+        : unit === '×' ? `${value.toFixed(2)}×` : unit === '%' ? `${value.toFixed(1)}%`
+            : value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    return <div>
+        <h3>Financial changes</h3>
+        <p>{saved.source} · {saved.currency} · {saved.period} → {current.period}</p>
+        <small>At review → now · {same ? 'Same fiscal year. Changes in reported figures may reflect revisions.' : 'Consecutive fiscal years.'}</small>
+        {metrics.map(({ label, before, after, unit, delta, reason }) => <div key={label} className={css.row}>
+            <div><strong>{label}</strong>{!(reason && before !== null && after !== null)
+                && <p>{format(before, unit)} → {format(after, unit)}</p>}</div>
+            <strong>{delta === null ? reason ?? 'Unavailable' : unit === '%' ? `${signed(delta, 1)} pp`
+                : `${delta > 0 ? '+' : ''}${format(delta, unit)}`}</strong>
+        </div>)}
+        <small>Retrieved {formatResearchTimestamp(saved.retrieved)} → {formatResearchTimestamp(current.retrieved)}</small>
+        <small>Debt · {saved.debtBasis} → {current.debtBasis}. Cash includes {saved.source === 'Yahoo Finance'
+            ? 'equivalents and short-term investments' : 'equivalents'}.</small>
+        {saved.shares && current.shares && <small>Annual share change · {saved.shares.basis} since {saved.shares.previous} → {current.shares.basis} since {current.shares.previous}.</small>}
+        {saved.valuation && current.valuation && <small>P/E uses annual net income and Yahoo quotes observed {formatResearchTimestamp(saved.valuation.observedAt)} → {formatResearchTimestamp(current.valuation.observedAt)}.
+            {' '}{saved.valuation.basis} ({saved.valuation.shareDate}) → {current.valuation.basis} ({current.valuation.shareDate}).</small>}
+        {saved.source === 'SEC EDGAR' && <details>
+            <summary>SEC filing numbers</summary>
+            <small>Annual cash flow and net income have reporting dates only. The snapshot does not identify their filings.</small>
+            {[saved, current].map(item => <div key={item.retrieved}>
+                <p>{item === saved ? 'At review' : 'Now'} · Year ended {item.period}</p>
+                <small>Debt {item.debtFiling ?? 'unavailable'} · Cash {item.cashFiling ?? 'unavailable'}</small>
+                {item.shares && <small>Share change {item.shares.previousFiling} → {item.shares.filing}</small>}
+                {item.valuation && <small>Shares for P/E {item.valuation.filing}</small>}
+            </div>)}
+        </details>}
+    </div>;
+}
+
+export function V9SinceReview({ record, snapshot, now, equity, splitChart }: {
     readonly record: ResearchRecord;
     readonly snapshot: ResearchSnapshot;
     readonly now: number;
     readonly equity: boolean;
+    readonly splitChart: ResearchSnapshot['chart'];
 }) {
     // Returning from a just-saved review can reopen Overview with an older snapshot.
     const [openedAt] = useState(() => Date.now());
-    const comparison = sinceReview(record, snapshot, Math.max(now, openedAt), equity);
+    const comparison = sinceReview(record, snapshot, Math.max(now, openedAt), equity, splitChart);
     if (!comparison) return null;
     const { review, price, anchor, facts, conditions, assumptions } = comparison;
     const journal = review?.decisionJournal;
@@ -65,6 +102,7 @@ export function V9SinceReview({ record, snapshot, now, equity }: {
                             ? `First chart date on or after review ${anchor.reviewClose.time}`
                             : anchor?.reason ?? 'Unavailable'}</small>
                     </div>
+                    {comparison.financials && <FinancialChanges result={comparison.financials} />}
                     {conditions.length > 0 && <div>
                         <h3>Invalidation conditions at review</h3>
                         {conditions.map(item => <div className={css.row} key={item.id}>

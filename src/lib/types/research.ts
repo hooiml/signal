@@ -215,6 +215,7 @@ export type InvestmentChecklist = {
 };
 
 export type ResearchReviewSnapshot = {
+    readonly reviewFinancials?: import('../research/review-financials').ReviewFinancials;
     readonly id: string;
     readonly reviewedAt: string;
     readonly positionState: PositionState;
@@ -273,6 +274,7 @@ export type ResearchRecord = {
 
 export type ResearchCreateInput = Pick<ResearchRecord, 'symbol' | 'market' | 'companyName'> & { readonly saveOnly?: boolean; readonly notes?: string };
 export type ResearchUpdateInput = Partial<Omit<ResearchRecord, 'symbol' | 'market' | 'companyName' | 'lastReviewedAt' | 'updatedAt' | 'revision' | 'checklist' | 'reviewHistory'>> & {
+    readonly reviewFinancials?: ResearchReviewSnapshot['reviewFinancials'];
     readonly companyName?: string;
     readonly checklist?: Partial<InvestmentChecklist>;
 };

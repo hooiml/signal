@@ -158,6 +158,25 @@ assert.equal(payload.data.positionPlan.currency, 'USD');
 assert.equal(payload.data.reviewHistory[0].positionPlan.currency, 'USD');
 assert.equal(payload.data.whyInterested, 'Preserved thesis');
 
+// The optional statement baseline crosses the existing revision-guarded review JSON boundary.
+setRecord();
+const reviewFinancials = {
+    version: 1, symbol: 'MSFT', market: 'US', retrieved: '2025-03-01T10:00:00Z',
+    period: '2024-12-31', source: 'SEC EDGAR', currency: 'USD',
+    flow: 0, income: -1500, flowStart: '2024-01-01', incomeStart: '2024-01-01',
+    debt: null, cash: null, debtBasis: 'long-term debt', debtFiling: null, cashFiling: null,
+    shares: null, valuation: null,
+};
+assert.equal((await patch({ reviewFinancials: { ...reviewFinancials, currency: 'MYR' } })).status, 400);
+assert.equal(storedRow.revision, 7);
+const baselineSave = await (await patch({ reviewFinancials })).json();
+assert.deepEqual(baselineSave.data.reviewHistory[0].reviewFinancials, reviewFinancials);
+assert.deepEqual(storedRow.review_history[0].reviewFinancials, reviewFinancials);
+const next = await (await patch({ notes: 'Review with no current snapshot' })).json();
+assert.equal(next.data.reviewHistory[0].reviewFinancials, undefined);
+assert.deepEqual(next.data.reviewHistory[1].reviewFinancials, reviewFinancials);
+assert.equal(next.data.revision, 9);
+
 // A store caller cannot bypass the same invariant by skipping the API parser.
 assert.throws(() => prepareStoredResearchRecord(base, { positionPlan: { ...base.positionPlan, averageCost: 1 } }, 'review'), PositionPlanCurrencyError);
 const normalized = prepareStoredResearchRecord(base, { positionPlan: { ...base.positionPlan, averageCost: 1, currency: 'Usd' } }, 'review');
