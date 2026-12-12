@@ -7,7 +7,7 @@ import { DiscoveryRankHistory } from './DiscoveryRankHistory';
 import { RankingEvidence, ScoreContributions, TechnicalRiskEvidence, ValuationEvidence, valuationScreenScope } from './DiscoveryCandidateEvidence';
 import { ScanHelp } from './DiscoveryScanHelp';
 import { QualityCoverage } from './DiscoveryQualityCoverage';
-import { discoveryTrendText, earningsTimingText, hasDiscoveryTrend, holderFilingsText, signedPercent, stockProfiles } from './discovery-evidence-text';
+import { candidateSummary, discoveryTrendText, earningsTimingText, hasDiscoveryTrend, holderFilingsText, signedPercent, stockProfiles } from './discovery-evidence-text';
 import styles from './v9-workspace.module.css';
 import discover from './v9-discover.module.css';
 
@@ -61,6 +61,7 @@ export function V9DiscoverQuickPeekDrawer({
     if (!row) return null;
 
     const badges = formatDiscoveryBadges(row);
+    const summary = candidateSummary(row);
 
     return (
         <dialog
@@ -116,6 +117,12 @@ export function V9DiscoverQuickPeekDrawer({
                         </div>
                     </div>
 
+                    <section className={styles.quickPeekSection} aria-label="Candidate summary">
+                        <h3>Why it stands out</h3>
+                        <p>{summary.standout}</p>
+                        <h3>What to investigate</h3>
+                        <p>{summary.investigate}</p>
+                    </section>
                     <section className={styles.quickPeekSection} aria-label="Why it ranked">
                         <h3>Why it ranked</h3>
                         <div className={styles.quickPeekEvidence}><RankingEvidence row={row} list={list} /></div>

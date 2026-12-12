@@ -176,6 +176,7 @@ export function V9PortfolioView({
 
 export function V9DiscoverView({
     records,
+    watchlistUnavailable,
     portfolioHoldings,
     workspace,
     onSavedOwner,
@@ -183,6 +184,7 @@ export function V9DiscoverView({
     onOpenStock,
 }: {
     readonly records: readonly ResearchRecord[] | null;
+    readonly watchlistUnavailable: boolean;
     readonly portfolioHoldings: PortfolioHoldingsLoadResult | null;
     readonly workspace: 'checking' | 'guest' | 'owner';
     readonly onSavedOwner: (record: ResearchRecord) => void;
@@ -250,6 +252,7 @@ export function V9DiscoverView({
                 onViewChange={next => { if (next !== view) router.push(v9Href('discover', { discover: next }), { scroll: false }); }}
                 calendarTarget={calendarTarget}
                 records={records}
+                watchlistUnavailable={watchlistUnavailable}
                 portfolioHoldings={portfolioHoldings}
                 workspace={workspace}
                 onSelect={onOpenStock}

@@ -1,12 +1,18 @@
-import { useId, useState, type ReactNode } from 'react';
-import { defaultDiscoveryFilterState, type DiscoveryFilterState } from '@/lib/research/discover-v9';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { defaultDiscoveryFilterState, matchDiscoveryFilters, type DiscoveryFilterState } from '@/lib/research/discover-v9';
+import { describeRules, parseScreenRules } from '@/lib/research/discovery-screen';
+import { compareScreen, nextVisits, readVisits, screenKey, screenVisit, type Preset } from '@/lib/research/discovery-screen-visits';
+import type { QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import type { DiscoveryScan } from '@/components/v8/ResearchDiscoverV8';
+import { retrievedAt } from '@/components/v8/research-v8-connected-data';
+import { DiscoveryScreenRules } from './DiscoveryScreenRules';
+import type { ScanList } from './discover-scan-navigation';
 import styles from '@/components/v8/research-discover-v8.module.css';
 import discover from './v9-discover.module.css';
 
 const storageKey = 'signal-discover-filters-v1';
 const maxSets = 12;
 const maxName = 40;
-type Preset = DiscoveryFilterState & { name: string };
 type Saved = readonly Preset[] | 'invalid' | 'blocked';
 
 function readPresets(): Saved {
@@ -18,6 +24,7 @@ function readPresets(): Saved {
     }
     if (raw === null) return [];
     try {
+        if (raw.length > 24000) return 'invalid';
         const values: unknown = JSON.parse(raw);
         if (!Array.isArray(values) || values.length > maxSets) return 'invalid';
         const names = new Set<string>();
@@ -29,7 +36,9 @@ function readPresets(): Saved {
                 || typeof sector !== 'string' || !sector || sector !== sector.trim() || sector.length > 80
                 || typeof hideSaved !== 'boolean' || typeof lowRiskOnly !== 'boolean') return 'invalid';
             names.add(name.toLowerCase());
-            sets.push({ name, sector, hideSaved, lowRiskOnly });
+            const rules = value.rules === undefined ? undefined : parseScreenRules(value.rules);
+            if (rules === null) return 'invalid';
+            sets.push({ name, sector, hideSaved, lowRiskOnly, ...(rules && Object.keys(rules).length && { rules }) });
         }
         return sets;
     } catch {
@@ -41,18 +50,84 @@ type Controls = {
     filters: DiscoveryFilterState;
     setFilters: (next: DiscoveryFilterState) => void;
     sectors: readonly string[];
+    list: ScanList;
+    rows: readonly QualityDiscoveryResult[];
+    scan: DiscoveryScan;
+    savedSymbols: ReadonlySet<string>;
 };
 
-function SavedFilters({ filters, setFilters, sectors }: Controls) {
+const visitKey = (list: ScanList) => `signal-discover-visits-v1-${list}`;
+
+function pruneVisits(presets: readonly Preset[]) {
+    const keys = new Set(presets.map(screenKey));
+    for (const list of ['trending', 'early'] as const) {
+        const key = visitKey(list);
+        const visits = readVisits(localStorage.getItem(key));
+        if (!visits) continue;
+        if (!keys.size) localStorage.removeItem(key);
+        else {
+            for (const visit of [visits.current, visits.previous]) {
+                if (visit) visit.screens = visit.screens.filter(screen => keys.has(screen.key));
+            }
+            localStorage.setItem(key, JSON.stringify(visits));
+        }
+    }
+}
+
+function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSymbols }: Controls) {
     const id = useId();
     const [saved, setSaved] = useState<Saved | null>(null);
     const [name, setName] = useState('');
     const [message, setMessage] = useState('');
+    const [history, setHistory] = useState<ReturnType<typeof nextVisits> | string>(null);
+    const { data, enrichmentPending } = scan;
+    useEffect(() => {
+        if (!data || enrichmentPending) return;
+        const key = visitKey(list);
+        let active = true;
+        const record = () => {
+            if (!active) return null;
+            const presets = readPresets();
+            if (typeof presets === 'string' || !presets.length) return null;
+            const current = screenVisit(data, rows, presets);
+            if (!current) return 'Scan coverage or ranking version unavailable. No comparison saved.';
+            const raw = localStorage.getItem(key);
+            const visits = nextVisits(readVisits(raw), current);
+            if (!visits) return 'A newer visit is already saved on this device.';
+            const next = JSON.stringify(visits);
+            if (raw !== next) localStorage.setItem(key, next);
+            return visits;
+        };
+        // Serialize competing scan refreshes in tabs where Web Locks are available.
+        const update = navigator.locks ? navigator.locks.request(key, record) : Promise.resolve().then(record);
+        void update.then(result => { if (active) setHistory(result); })
+            .catch(() => { if (active) setHistory('Visit history is unavailable on this device.'); });
+        return () => { active = false; };
+    }, [data, enrichmentPending, list, rows, saved]);
+
+    function changes(item: Preset) {
+        if (enrichmentPending) return 'Waiting for the completed scan.';
+        if (item.hideSaved && scan.watchlistStatus === 'error') return 'Watchlist unavailable. Cannot compare this screen with Hide saved on.';
+        if (item.hideSaved && scan.watchlistStatus === 'loading') return 'Waiting for the watchlist to compare matches.';
+        if (typeof history === 'string') return history;
+        if (!history || history.current.date !== data?.generatedAt) return 'Checking visit history…';
+        const result = compareScreen(history, item, savedSymbols);
+        if (!result) return 'No earlier visit with the same rules and scan scope.';
+        return <>
+            Since {retrievedAt(result.date)}{result.partial && ' · Partial scan coverage'}
+            {!!result.entered.length && <><br /><b>New matches</b> · {result.entered.join(', ')}</>}
+            {!!result.exited.length && <><br /><b>Stopped matching</b> · {result.exited.join(', ')}</>}
+            {!result.entered.length && !result.exited.length && <><br />No confirmed match changes</>}
+            {!!result.ranking.length && <><br />Ranked on one visit only · {result.ranking.join(', ')}</>}
+            {!!result.missing.length && <><br />Missing observations · {result.missing.join(', ')}</>}
+        </>;
+    }
 
     function write(next: readonly Preset[], success: string) {
         // Do not overwrite changes made in another tab while the panel was open.
         const latest = readPresets();
-        if (latest === 'blocked' || JSON.stringify(latest) !== JSON.stringify(saved)) {
+        const fingerprint = (value: Saved | null) => !value || typeof value === 'string' ? value : JSON.stringify(value.map(screenKey));
+        if (latest === 'blocked' || fingerprint(latest) !== fingerprint(saved)) {
             setSaved(latest);
             setMessage('Saved filters changed or could not be read. Check the list and try again.');
             return;
@@ -65,7 +140,12 @@ function SavedFilters({ filters, setFilters, sectors }: Controls) {
             return;
         }
         setSaved(next);
-        setMessage(success);
+        try {
+            pruneVisits(next);
+            setMessage(success);
+        } catch {
+            setMessage(`${success} Could not clear old comparisons on this device.`);
+        }
         setName('');
     }
 
@@ -78,15 +158,15 @@ function SavedFilters({ filters, setFilters, sectors }: Controls) {
                     <p role="alert">Saved filters could not be read. Reset them to remove the damaged list on this device.</p>
                     <button type="button" className={styles.filterChip} onClick={() => write([], 'Saved filters reset.')}>Reset saved filters</button>
                 </> : saved && <>
-                    <p>Save the current filters on this device for Trending and Early trends.</p>
+                    <p>Both lists share saved filters on this device. Each compares its last two distinct scans.
+                        Updating a screen restarts its comparison.{saved.some(item => item.hideSaved) && ' Hide saved uses today’s watchlist for both scans.'}</p>
                     <form onSubmit={event => {
                         event.preventDefault();
                         const trimmed = name.trim();
                         if (!trimmed) return setMessage('Enter a filter set name.');
                         if (saved.some(item => item.name.toLowerCase() === trimmed.toLowerCase())) return setMessage('That name is already in use. Choose another name.');
                         if (saved.length >= maxSets) return setMessage(`Delete a set before saving more than ${maxSets}.`);
-                        const { sector, hideSaved, lowRiskOnly } = filters;
-                        write([...saved, { name: trimmed, sector, hideSaved, lowRiskOnly }], `Saved ${trimmed}.`);
+                        write([...saved, { name: trimmed, ...filters }], `Saved ${trimmed}.`);
                     }}>
                         <input aria-label="Filter set name" placeholder="Filter set name" maxLength={maxName}
                             value={name} onChange={event => setName(event.target.value)} />
@@ -95,12 +175,17 @@ function SavedFilters({ filters, setFilters, sectors }: Controls) {
                     {saved.map(item => {
                         const { name, ...selection } = item;
                         const unavailable = item.sector !== 'all' && !sectors.includes(item.sector);
+                        const applied = screenKey(item) === screenKey({ name, ...filters });
                         return <div key={name}>
-                            <span><b>{name}</b><br />{[item.sector === 'all' ? 'All sectors' : item.sector,
-                                item.lowRiskOnly && '0 scored warnings', item.hideSaved && 'Hide saved',
-                                unavailable && 'Sector unavailable in this scan'].filter(Boolean).join(' · ')}</span>
+                            <span><b>{name}</b>{applied && !unavailable ? ' · Applied' : <><br />{[item.sector === 'all' ? 'All sectors' : item.sector,
+                                item.lowRiskOnly && 'No risk warnings', item.hideSaved && 'Hide saved', ...describeRules(item.rules),
+                                unavailable && 'Sector unavailable in this scan'].filter(Boolean).join(' · ')}</>}
+                                <small data-screen-changes="">{changes(item)}</small></span>
                             <button type="button" className={styles.filterChip} aria-label={`Apply ${name}`} disabled={unavailable}
                                 onClick={() => { setFilters(selection); setMessage(`Applied ${name}.`); }}>Apply</button>
+                            {!applied && <button type="button" className={styles.link}
+                                aria-label={`Update ${name} with applied filters`}
+                                onClick={() => write(saved.map(other => other === item ? { name, ...filters } : other), `Updated ${name}. Comparison restarted.`)}>Update</button>}
                             <button type="button" className={styles.link} aria-label={`Delete ${name}`}
                                 onClick={() => write(saved.filter(other => other !== item), `Deleted ${name}.`)}>Delete</button>
                         </div>;
@@ -111,7 +196,10 @@ function SavedFilters({ filters, setFilters, sectors }: Controls) {
     </>;
 }
 
-export function DiscoveryScanFilters({ filters, setFilters, sectors, label, children }: Controls & { label: string; children: ReactNode }) {
+export function DiscoveryScanFilters({ label, children, ...controls }: Controls & { label: string; children: ReactNode }) {
+    const { filters, setFilters, sectors, rows, scan, savedSymbols } = controls;
+    const unknown = filters.rules && rows.filter(row =>
+        matchDiscoveryFilters(row, filters, savedSymbols, scan.data?.generatedAt) === 'unknown').length;
     return <div className={styles.filterBar} data-testid="discover-filter-bar" role="group" aria-label={label}>
         <label className={styles.filterSelectWrap}>
             <span className={styles.srOnly}>Sector</span>
@@ -121,13 +209,18 @@ export function DiscoveryScanFilters({ filters, setFilters, sectors, label, chil
             </select>
         </label>
         <button type="button" className={styles.filterChip} aria-pressed={filters.lowRiskOnly}
-            onClick={() => setFilters({ ...filters, lowRiskOnly: !filters.lowRiskOnly })}>0 scored warnings</button>
+            onClick={() => setFilters({ ...filters, lowRiskOnly: !filters.lowRiskOnly })}>No risk warnings</button>
         <button type="button" className={styles.filterChip} aria-pressed={filters.hideSaved}
             onClick={() => setFilters({ ...filters, hideSaved: !filters.hideSaved })}>Hide saved</button>
-        {(filters.sector !== 'all' || filters.lowRiskOnly || filters.hideSaved) &&
+        <DiscoveryScreenRules filters={filters} setFilters={setFilters} />
+        {(filters.sector !== 'all' || filters.lowRiskOnly || filters.hideSaved || filters.rules) &&
             <button type="button" className={styles.link} onClick={() => setFilters(defaultDiscoveryFilterState)}>Reset</button>}
         {children}
-        <SavedFilters filters={filters} setFilters={setFilters} sectors={sectors} />
-        {filters.lowRiskOnly && <small className={discover.filterHint}>Includes stocks with missing data when the scan scored no warnings.</small>}
+        <SavedFilters {...controls} />
+        {filters.rules && <small className={discover.filterHint} role="status">{describeRules(filters.rules).join(' · ')}
+            {!!unknown && <> · {unknown} ranked {unknown === 1 ? 'stock lacks' : 'stocks lack'} required evidence</>}</small>}
+        {filters.lowRiskOnly && <small className={discover.filterHint}>Includes partial checks when no warning added risk points.</small>}
+        {filters.hideSaved && scan.watchlistStatus !== 'ready' && <small className={discover.filterHint}>
+            {scan.watchlistStatus === 'error' ? 'Watchlist unavailable.' : 'Loading watchlist…'} Saved stocks may still appear.</small>}
     </div>;
 }

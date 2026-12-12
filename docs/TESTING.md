@@ -9,6 +9,17 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+For V9.6 Discover, set `SIGNAL_QA_URL` to the isolated production preview and run
+`node scripts/v9-pr4-discover-qa.mjs --screens-only` or the full Discover suite.
+Inspect `screen-controls-*`, `screen-changes-*` and the Quick Peek captures in
+`.tmp/v9-pr4/` at 1280, 768 and 375 pixels in both themes. Check arrow, Home and
+End focus, Enter and Space activation, mobile controls, the two lists, validation,
+saved rule edits, distinct scans, reload and deletion. The research harness covers
+missing observations, date boundaries, coverage gaps, version changes and stale scans.
+
+See [saved filters and explanations](trend-discovery.md#saved-filters-and-explanations-in-v9-discover)
+for the comparison boundaries and local storage behavior.
+
 For V9.1 trust checks, use the PR-52 saved Market fixture below on port 3191. Run
 `node scripts/v9-trust-qa.mjs` against that loopback build. Check the owner review
 through tab, stock, module and history navigation, reload cancellation, failed save,

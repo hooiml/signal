@@ -1,25 +1,38 @@
 import type { DiscoveryFilterState } from '@/lib/research/discover-v9';
+import { parseScreenRules } from '@/lib/research/discovery-screen';
 
 export type ScanList = 'trending' | 'early';
 export type ScanParams = Pick<URLSearchParams, 'get'>;
 
 const filterKeys = {
-    trending: ['sector', 'lowRisk', 'hideSaved'],
-    early: ['earlySector', 'earlyLowRisk', 'earlyHideSaved'],
+    trending: ['sector', 'lowRisk', 'hideSaved', 'screen'],
+    early: ['earlySector', 'earlyLowRisk', 'earlyHideSaved', 'earlyScreen'],
 } as const;
 
+function readRules(raw?: string | null) {
+    if (!raw || raw.length > 512) return;
+    try {
+        const rules = parseScreenRules(JSON.parse(raw));
+        if (rules && Object.keys(rules).length) return rules;
+    } catch { /* Ignore malformed links. */ }
+}
+
 export function readScanFilters(params: ScanParams | undefined, list: ScanList): DiscoveryFilterState {
-    const [sectorKey, riskKey, savedKey] = filterKeys[list];
+    const [sectorKey, riskKey, savedKey, screenKey] = filterKeys[list];
+    const rules = readRules(params?.get(screenKey));
     const sector = params?.get(sectorKey)?.trim();
     return {
         sector: sector && sector.length <= 80 ? sector : 'all',
         lowRiskOnly: params?.get(riskKey) === '1',
         hideSaved: params?.get(savedKey) === '1',
+        ...(rules && { rules }),
     };
 }
 
 export function writeScanFilters(params: URLSearchParams, list: ScanList, filters: DiscoveryFilterState) {
-    const [sector, risk, saved] = filterKeys[list];
+    const [sector, risk, saved, screen] = filterKeys[list];
+    params.delete(screen);
+    if (filters.rules) params.set(screen, JSON.stringify(filters.rules));
     params.delete(sector);
     params.delete(risk);
     params.delete(saved);

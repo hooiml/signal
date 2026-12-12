@@ -77,7 +77,7 @@ export function ResearchEarlyTrendsV8({
     if (!data) return isV9 && !scan.error ? <DiscoveryLoadingRows view="early" /> : <ScanStatus scan={scan} />;
 
     const top20 = new Set([...data.candidates.slice(0, 10), ...data.contenders.slice(0, 10)].map(row => row.symbol));
-    const filteredRows = isV9 ? filterDiscoveryRows(rows, filters, savedSet) : rows;
+    const filteredRows = isV9 ? filterDiscoveryRows(rows, filters, savedSet, data.generatedAt) : rows;
     const currentPeek = peek?.generatedAt === data.generatedAt ? rows.find(row => row.symbol === peek.row.symbol) : undefined;
     const peekRow = currentPeek ?? peek?.row ?? null;
     const earningsUnavailable = discoveryEarningsUnavailable(data);
@@ -92,7 +92,8 @@ export function ResearchEarlyTrendsV8({
             <p>Both stages require price above its 50-day and 200-day averages, a positive six-month trend, and {isV9 ? 'a trading risk score below 40' : 'a technical risk rating below High'}. <b>{isV9 ? 'Early uptrend' : 'Emerging'}</b> requires at least 5% over three months and up to 6% above the 50-day average. <b>{isV9 ? 'Uptrend' : 'Confirmed'}</b> requires at least 8% over three months and more than 6% to 12% above the 50-day average. Moves above 35% in three months or more than 12% above the 50-day average are extended and left out. Use this shortlist for research.</p>
         </details>
         {isV9 && (
-            <DiscoveryScanFilters filters={filters} setFilters={setFilters} sectors={sectors} label="Filter early trend candidates">
+            <DiscoveryScanFilters filters={filters} setFilters={setFilters} sectors={sectors} label="Filter early trend candidates"
+                list="early" rows={rows} scan={scan} savedSymbols={savedSet}>
                 {!enrichmentPending && <DiscoveryCandidateComparison rows={filteredRows} data={data}
                     list="earlyCandidates" filters={filters} savedSymbols={savedSet} onSave={onSaveToWatchlist} />}
             </DiscoveryScanFilters>

@@ -34,7 +34,7 @@ Risk is a pattern warning, not a determination of manipulation:
 
 Scores below 15 are `low`, scores from 15 through 39 are `moderate`, and scores of 40 or more are `high`.
 
-V9 **Trading risk checks** counts warnings among completed checks and shows missing inputs separately. A missing input can still contribute to the original risk score. **0 scored warnings** uses the existing low tier and can include incomplete coverage. Quick Peek and comparison show the five values, thresholds and gaps. Older scans without coverage metadata show estimated counts. These checks cannot establish safety.
+V9 **Trading risk checks** counts warnings among completed checks and shows missing inputs separately. A missing input can still contribute to the original risk score. **No risk warnings** uses the existing low tier and can include incomplete coverage. Quick Peek and comparison show the five values, thresholds and gaps. Older scans without coverage metadata show estimated counts. These checks cannot establish safety.
 
 ## Business Quality
 
@@ -89,7 +89,15 @@ The selected horizon is a measurement deadline. It selects the observational coh
 
 ## Saved filters and explanations in V9 Discover
 
-In Trending or Early trends, select **Saved filters** to name the current sector, **0 scored warnings** and **Hide saved** settings. Both tabs can apply any of the 12 sets stored on this device under `signal-discover-filters-v1`. Names are unique ignoring case and limited to 40 characters. Applying a set changes only the current tab’s URL filters. **Reset** clears those filters and keeps saved sets. **Delete** removes one set. A missing sector disables Apply until that sector returns. Invalid storage requires an explicit reset of this list. When storage is blocked, manual filters still work. Picker rules and saved research use separate storage.
+Use Left and Right to move between Discover tabs, Home and End to reach the first and last tabs, and Enter or Space to open the focused tab. Tab continues into the active view.
+
+**More filters** adds minimum Discovery and business quality scores, trend stage, evidence coverage, valuation category, earnings proximity and inclusive three- and six-month price change ranges. Full coverage requires all five trading checks, all seven financial inputs and comparable cash and debt. Missing coverage metadata remains unknown. A missing quality score, an unavailable ratio category, an absent earnings date or an unmeasured price move cannot satisfy its rule. Earnings dates are tentative and measured from the UTC scan day through day 20. Older zero returns without availability metadata remain unknown.
+
+Quick Peek and Compare summarize each stock’s price and financial evidence under **Why it stands out**. **What to investigate** highlights an observed warning, missing input, valuation comparison or tentative earnings date. These explanations use the loaded scan without additional requests.
+
+Each ranked list keeps two distinct completed visits on this device under its own `signal-discover-visits-v1-` key. A visit records the scan time, ranking version, universe, checked symbols and each screen’s match status for ranked stocks. Trending includes collapsed contenders. The same scan on reload retains the earlier comparison. A new universe or ranking version starts a baseline. Hide saved applies the current watchlist to both visits without storing it in the comparison. Only stocks ranked and checked on both visits with known filter inputs can newly match or stop matching. Stocks ranked once and missing observations appear separately. Older rank records lack the extra rule inputs, so **Scan changes** cannot compare advanced filters.
+
+In Trending or Early trends, select **Saved filters** to name the applied filters. **Update** replaces a set with the applied filters and restarts its comparison. Both tabs can apply any of the 12 sets stored on this device under `signal-discover-filters-v1`. Names are unique ignoring case and limited to 40 characters. Applying a set changes only the current tab’s URL filters. **Reset** clears those filters and keeps saved sets. **Delete** removes one set. A missing sector disables Apply until that sector returns. Invalid storage requires an explicit reset of this list. When storage is blocked, manual filters still work. Picker rules and saved research use separate storage.
 
 Hover, focus or tap an underlined heading to read its definition. Open **Peek** for the stock’s qualification, profile rule, score calculation and available SEC inputs. The seven inputs include cash and debt, which score together when comparable. The weekly rank and score changes use the same comparison period. They cannot establish which factor caused a move. Profiles describe current evidence. The underlying categories, rank order and score calculations are unchanged.
 
@@ -97,7 +105,7 @@ Hover, focus or tap an underlined heading to read its definition. Open **Peek** 
 
 Open **Scan changes** in Trending or Early trends to compare the current scan with the previous recorded scan for the same US universe and ranking rules. Both timestamps are in UTC. Trending compares leaders and contenders together, including when contenders are collapsed. Early trends uses its own ranks.
 
-Sector, 0 scored warnings and Hide saved apply to both scans, using each scan's recorded sector and risk and the same current set of saved stocks. Ranks keep their original positions. A filter change cannot turn a stock that is still ranked into an exit. An entry requires evidence that the previous scan covered the stock. An exit requires a known previous rank and confirmed absence in the current scan. Partial coverage withholds exits. First scans and older history without comparable metadata show an unavailable comparison.
+Sector, No risk warnings and Hide saved apply to both scans, using each scan's recorded sector and risk and the same current set of saved stocks. Ranks keep their original positions. A filter change cannot turn a stock that is still ranked into an exit. An entry requires evidence that the previous scan covered the stock. An exit requires a known previous rank and confirmed absence in the current scan. Partial coverage withholds exits. First scans and older history without comparable metadata show an unavailable comparison.
 
 ## Comparing candidates in V9
 

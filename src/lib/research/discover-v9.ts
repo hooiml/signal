@@ -1,11 +1,11 @@
 import type {
     DiscoveryComparisonRow,
     DiscoveryRankedList,
-    DiscoveryRankHistoryCoverage,
     DiscoveryRankHistoryEntry,
     DiscoveryResponse,
     QualityDiscoveryResult,
 } from '../types/research-discovery';
+import { matchRules, type ScreenMatch, type ScreenRow, type ScreenRules } from './discovery-screen';
 
 export type DiscoveryDeltaBadge = {
     readonly label: string;
@@ -17,6 +17,7 @@ export type DiscoveryFilterState = {
     readonly sector: string;
     readonly lowRiskOnly: boolean;
     readonly hideSaved: boolean;
+    readonly rules?: ScreenRules;
 };
 
 export const defaultDiscoveryFilterState: DiscoveryFilterState = {
@@ -62,27 +63,29 @@ export function extractDiscoverySectors(rows: readonly Pick<QualityDiscoveryResu
     return [...sectors].sort((left, right) => left.localeCompare(right));
 }
 
-const matchDiscoveryFilters = (
-    row: DiscoveryRankHistoryCoverage,
+export const matchDiscoveryFilters = (
+    row: ScreenRow,
     filters: DiscoveryFilterState,
     savedSymbols: ReadonlySet<string>,
-): 'matches' | 'unknown' | 'outside-filters' => {
+    generatedAt?: string,
+): ScreenMatch => {
     if ((filters.sector !== 'all' && row.sector !== undefined && row.sector.trim() !== filters.sector)
         || (filters.lowRiskOnly && row.risk !== undefined && row.risk !== 'low')
         || (filters.hideSaved && savedSymbols.has(row.symbol.trim().toUpperCase()))) return 'outside-filters';
     if ((filters.sector !== 'all' && row.sector === undefined) || (filters.lowRiskOnly && row.risk === undefined)) return 'unknown';
-    return 'matches';
+    return filters.rules ? matchRules(row, filters.rules, generatedAt) : 'matches';
 };
 
 /**
- * Applies Discover V9 filter chips (sector, low-risk only, hide saved) without mutating source rows.
+ * Applies the active screen without changing scan order or ranks.
  */
 export function filterDiscoveryRows<T extends Pick<QualityDiscoveryResult, 'symbol' | 'sector' | 'risk'>>(
     rows: readonly T[],
     filters: DiscoveryFilterState,
     savedSymbols: ReadonlySet<string>,
+    generatedAt?: string,
 ): readonly T[] {
-    return rows.filter(row => matchDiscoveryFilters(row, filters, savedSymbols) === 'matches');
+    return rows.filter(row => matchDiscoveryFilters(row, filters, savedSymbols, generatedAt) === 'matches');
 }
 
 const sameScanFilterValue = <T>(checked: T | undefined, otherList: T | undefined): T | undefined =>
@@ -105,7 +108,7 @@ export function discoveryCandidateRankHistory(
             symbol,
             sector: ranked?.sector ?? sameScanFilterValue(checked?.sector, other?.sector),
             risk: ranked?.risk ?? sameScanFilterValue(checked?.risk, other?.risk),
-        }, filters, savedSymbols);
+        }, { ...filters, rules: undefined }, savedSymbols);
         const generatedAt = scan.generatedAt;
         if (filterMatch === 'outside-filters') return { generatedAt, status: 'outside-filters', rank: null };
         if (filterMatch === 'unknown' || rows === null) return { generatedAt, status: 'unknown', rank: null };
@@ -129,7 +132,7 @@ export function discoveryRankChanges(
     savedSymbols: ReadonlySet<string>,
 ): RankChange[] | null {
     const previousRows = comparison?.[list];
-    if (!comparison || !previousRows) return null;
+    if (!comparison || !previousRows || filters.rules) return null;
 
     const previousRanks = new Map(previousRows.map(row => [row.symbol, row.rank]));
     const currentRanks = new Map(currentRows.map(row => [row.symbol, row.rank]));

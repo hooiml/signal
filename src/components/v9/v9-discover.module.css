@@ -137,7 +137,7 @@
     font-size: var(--text-sm);
     overflow-wrap: anywhere;
 }
-.presets p { margin: 0; color: var(--muted); }
+.page .presets p { margin: 0; color: var(--muted); }
 .presets p:empty { display: none; }
 .presets > div, .presets form { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .presets > div { padding-top: 8px; border-top: 1px solid var(--line); }
@@ -153,7 +153,45 @@
     font: inherit;
 }
 .presets button:disabled { color: var(--muted); cursor: default; }
-.filterHint { flex-basis: 100%; }
+.presets [data-screen-changes] { display: block; margin-top: 4px; color: var(--muted); line-height: 1.5; }
+.presets [data-screen-changes] b { color: var(--ink); }
+.filterHint { flex-basis: 100%; color: var(--muted); }
+.page [role="tablist"][aria-label="Discover views"] button:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: -3px;
+}
+.rules {
+    display: grid;
+    flex: 1 0 100%;
+    min-width: 0;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+    gap: 10px;
+    padding-block: 12px;
+    border-block: 1px solid var(--line);
+    font-size: var(--text-sm);
+}
+.rules label { display: flex; flex-direction: column; justify-content: end; gap: 4px; min-width: 0; }
+.rules :is(select, input) {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding-inline: 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+}
+.rules p, .rules div { grid-column: 1 / -1; margin: 0; }
+.page .rules p { margin-inline: 0; color: var(--muted); }
+.page .rules [role="alert"] { color: var(--down); }
+.rules div { display: flex; gap: 12px; }
+@container (max-width: 540px) {
+    .rules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rules :is(select, input) { font-size: 16px; }
+    .presets > div { flex-wrap: wrap; }
+    .presets > div span { flex-basis: 100%; }
+}
 .page ol[data-v9-peek] > li[data-scan-header] {
     background: color-mix(in srgb, var(--ink) 4%, var(--surface));
     color: var(--muted);

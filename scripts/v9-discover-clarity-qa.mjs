@@ -26,7 +26,7 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
                 await page.getByRole('tab', { name: tab, exact: true }).click();
                 const list = page.getByTestId(id);
                 await list.waitFor();
-                assert.match(await list.innerText(), /\d+ warnings? · \d+\/5 completed · \d+ missing/i);
+                assert.match(await list.innerText(), /(?:No|\d+) warnings? · (?:Full|Partial) checks \(\d\/5\)/i);
                 if (width === 1280) {
                     const columns = await list.evaluate(root => {
                         const header = [...root.querySelector('[data-scan-header]').children];
@@ -70,6 +70,10 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
                 const drawer = page.getByTestId('discover-quick-peek-drawer');
                 await drawer.waitFor();
                 assert.match(await drawer.innerText(), /Why it ranked/i);
+                const summary = await drawer.getByRole('region', { name: 'Candidate summary' }).innerText();
+                assert.match(summary, /Why it stands out.*What to investigate/is);
+                assert.ok(summary.includes(symbol));
+                assert.match(summary, symbol === 'AAPL' ? /P\/S was 20×/ : /peak volume.*5×/i);
                 assert.match(await drawer.innerText(), symbol === 'AAPL' ? /AAPL|Apple/i : /LLY|Eli Lilly/i);
                 const why = await drawer.getByRole('region', { name: 'Why it ranked' }).innerText();
                 if (symbol === 'AAPL') {

@@ -415,6 +415,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                 {view === 'discover' && (
                     <V9DiscoverView
                         records={records}
+                        watchlistUnavailable={!!workspaceError}
                         portfolioHoldings={portfolioHoldings}
                         workspace={workspace}
                         onSavedOwner={mergeSavedOwner}

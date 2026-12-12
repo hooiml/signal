@@ -5,6 +5,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import { chromium } from 'playwright';
 import { runClarityQA } from './v9-discover-clarity-qa.mjs';
+import { runScreenQA } from './v9-discover-screens-qa.mjs';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
 import { researchSnapshotFixture } from './harness/research-read-fixture.mjs';
 
@@ -800,7 +801,7 @@ async function checkResearchContinuity() {
                 const beforeRequests = requests.length;
                 const sector = page.getByLabel('Filter by sector');
                 await sector.selectOption('Consumer Defensive');
-                await page.getByRole('button', { name: '0 scored warnings' }).click();
+                await page.getByRole('button', { name: 'No risk warnings' }).click();
                 await page.getByRole('button', { name: 'Hide saved' }).click();
                 await page.getByRole('button', { name: 'Show 1 matching contender', exact: true }).click();
                 const cost = page.getByTestId('discover-peek-COST');
@@ -821,7 +822,7 @@ async function checkResearchContinuity() {
                 await page.goBack();
                 await cost.waitFor();
                 assert.equal(await sector.inputValue(), 'Consumer Defensive');
-                assert.equal(await page.getByRole('button', { name: '0 scored warnings' }).getAttribute('aria-pressed'), 'true');
+                assert.equal(await page.getByRole('button', { name: 'No risk warnings' }).getAttribute('aria-pressed'), 'true');
                 assert.equal(await page.getByRole('button', { name: 'Hide saved' }).getAttribute('aria-pressed'), 'true');
                 assert.equal(await page.getByRole('button', { name: 'Hide contenders' }).count(), 1);
                 await page.goForward();
@@ -979,6 +980,16 @@ async function checkResearchContinuity() {
 }
 
 try {
+    if (process.argv.includes('--screens-only') || process.argv.length === 2) {
+        await runScreenQA({ setupContext, runCheck, assertNoOverflow, base, output, discoveryFixture });
+        await writeFile(output + '/screens-summary.json', JSON.stringify(report, null, 2));
+        if (process.argv.includes('--screens-only')) {
+            assert.deepEqual(report.errors, []);
+            assert.deepEqual(report.failures, []);
+            await browser.close();
+            process.exit(0);
+        }
+    }
     if (process.argv.includes('--clarity-only') || process.argv.length === 2) {
         await runCheck('Discover keeps missing risk evidence separate from scored warnings and weekly rank changes', () => {
             const { discoveryTechnicalRiskEvidence } = loadTs('src/lib/research/discovery-score.ts');
@@ -988,7 +999,7 @@ try {
                 volumeSpikeRatio: 5, riskMissingChecks: ['averageDollarVolume'],
             });
             const risk = discoveryTechnicalRiskEvidence(row);
-            assert.equal(tradingRiskSummary(risk), '1 warning · 4/5 completed · 1 missing');
+            assert.equal(tradingRiskSummary(risk), '1 warning · Partial checks (4/5) · 1 missing');
             assert.equal(risk.checks[0].countedAsFlag, true);
             assert.match(tradingRiskSummary(discoveryTechnicalRiskEvidence(makeDiscoveryRow({}))), /estimated/);
             assert.equal(rankMovement({ ...row, rankChange1Week: null, scoreChange1Day: 20 }), null);
@@ -1488,7 +1499,7 @@ try {
             await page.getByRole('button', { name: 'Hide contenders' }).click();
             await reveal.waitFor();
             await sector.selectOption('all');
-            await filterBar.getByRole('button', { name: '0 scored warnings' }).click();
+            await filterBar.getByRole('button', { name: 'No risk warnings' }).click();
             await reveal.waitFor();
             await list.getByRole('button', { name: /Read AAPL/ }).waitFor();
             await filterBar.getByRole('button', { name: 'Hide saved' }).click();
@@ -1542,7 +1553,7 @@ try {
                     await page.getByRole('button', { name: /Read COST/ }).waitFor();
                     await filters.getByLabel('Filter by sector').selectOption('Healthcare');
                     await page.getByText(/1 matching leaders?\s*·\s*0 matching contenders?/i).waitFor();
-                    await filters.getByRole('button', { name: '0 scored warnings' }).click();
+                    await filters.getByRole('button', { name: 'No risk warnings' }).click();
                     await page.getByText(/0 matching leaders?\s*·\s*0 matching contenders?/i).waitFor();
                     await page.getByText('No candidates in this ranked shortlist match the active filters.').waitFor();
                     await assertNoOverflow(page, `pr37-trending-${width}`);
@@ -1634,7 +1645,7 @@ try {
             assert.deepEqual(JSON.parse(writes[1].body), JSON.parse(writes[0].body));
             await page.getByRole('dialog').getByRole('button', { name: 'Return to scan' }).click();
             const filters = page.getByTestId('discover-filter-bar');
-            await filters.getByRole('button', { name: '0 scored warnings' }).click();
+            await filters.getByRole('button', { name: 'No risk warnings' }).click();
             await filters.getByRole('button', { name: 'Hide saved' }).click();
             assert.equal(await page.getByRole('button', { name: 'Compare candidates' }).getAttribute('aria-disabled'), 'true');
         } finally { await ctx.context.close(); }
@@ -1710,7 +1721,7 @@ try {
             assert.equal(await row('LLY').count(), 0);
             assert.equal(await row('OLD').count(), 0);
             await row('AAPL').waitFor();
-            await page.getByTestId('discover-filter-bar').getByRole('button', { name: '0 scored warnings' }).click();
+            await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'No risk warnings' }).click();
             await row('AAPL').waitFor({ state: 'detached' });
             assert.equal(await row('AAPL').count(), 0);
             await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'Reset' }).click();
@@ -1806,7 +1817,7 @@ try {
         const filterBar = page.getByTestId('discover-filter-bar');
         await filterBar.getByLabel('Filter by sector').selectOption('Technology');
         assert.equal(await list.locator('li[data-group]').count(), 2); // AAPL + NVDA
-        await filterBar.getByRole('button', { name: '0 scored warnings' }).click();
+        await filterBar.getByRole('button', { name: 'No risk warnings' }).click();
         assert.equal(await list.locator('li[data-group]').count(), 1); // AAPL
         await filterBar.getByRole('button', { name: 'Hide saved' }).click();
         await page.getByText('No candidates in this ranked shortlist match the active filters.').waitFor();
@@ -1815,7 +1826,7 @@ try {
         assert.equal(await list.locator('li[data-group]').count(), 4);
 
         // Quick-Peek Drawer on LLY + Save to watchlist + Escape close preserves filter
-        await filterBar.getByRole('button', { name: '0 scored warnings' }).click();
+        await filterBar.getByRole('button', { name: 'No risk warnings' }).click();
         await page.getByTestId('discover-peek-LLY').click();
         const drawer = page.getByTestId('discover-quick-peek-drawer');
         await drawer.waitFor();
@@ -1830,7 +1841,7 @@ try {
         await drawer.waitFor({ state: 'detached' });
 
         // Filter still active after closing drawer and LLY now shows Saved badge
-        assert.equal(await filterBar.getByRole('button', { name: '0 scored warnings' }).getAttribute('aria-pressed'), 'true');
+        assert.equal(await filterBar.getByRole('button', { name: 'No risk warnings' }).getAttribute('aria-pressed'), 'true');
         assert.equal(await list.locator('li[data-group]').nth(1).getByTestId('discover-saved-badge').innerText(), 'Saved');
 
         // Open full research from Quick-Peek
@@ -1851,7 +1862,7 @@ try {
         assert.equal(await early.locator('li[data-stage]').count(), 2);
         await early.locator('li[data-stage]').first().getByTestId('discover-rank-delta').filter({ hasText: 'New' }).waitFor();
         await early.locator('li[data-stage]').nth(1).getByTestId('discover-rank-delta').filter({ hasText: '1W rank ▼ -2' }).waitFor();
-        await page.getByTestId('discover-filter-bar').getByRole('button', { name: '0 scored warnings' }).click();
+        await page.getByTestId('discover-filter-bar').getByRole('button', { name: 'No risk warnings' }).click();
         assert.equal(await early.locator('li[data-stage]').count(), 1);
         assert.equal(await early.locator('li[data-stage]').first().getByTestId('discover-saved-badge').innerText(), 'Saved');
         await page.getByTestId('discover-peek-LLY').click();
@@ -2067,7 +2078,7 @@ try {
             const list = page.getByTestId('research-trending');
             const aapl = list.getByTestId('discover-peek-AAPL').locator('xpath=ancestor::li[1]');
             assert.match(await aapl.innerText(), /Valuation screen match.*Mixed evidence/i);
-            assert.match(await aapl.innerText(), /0 warnings · 5\/5 completed · 0 missing/i);
+            assert.match(await aapl.innerText(), /No warnings · Full checks \(5\/5\)/i);
             await list.getByTestId('discover-peek-AAPL').click();
             let drawer = page.getByTestId('discover-quick-peek-drawer');
             const valuation = drawer.getByRole('region', { name: 'Valuation context' });
@@ -2077,7 +2088,7 @@ try {
             assert.match(await valuation.innerText(), /FCF yield\s*·\s*-2%\s*·\s*Conflicts/i);
             assert.match(await valuation.innerText(), /sector.*growth/i);
             const risk = drawer.getByRole('region', { name: 'Trading risk checks' });
-            assert.match(await risk.innerText(), /0 warnings · 5\/5 completed · 0 missing/i);
+            assert.match(await risk.innerText(), /No warnings · Full checks \(5\/5\)/i);
             for (const label of ['20-day average volume × latest price', 'Largest one-day move over 60 sessions', '20-day peak volume vs. average', 'Price vs. 50-day average', 'Annualized volatility over 60 sessions']) {
                 assert.match(await risk.innerText(), new RegExp(label, 'i'));
             }
@@ -2085,7 +2096,7 @@ try {
             await page.keyboard.press('Escape');
             await list.getByTestId('discover-peek-LLY').click();
             drawer = page.getByTestId('discover-quick-peek-drawer');
-            assert.match(await drawer.getByRole('region', { name: 'Trading risk checks' }).innerText(), /1 warning · 4\/5 completed · 1 missing.*Missing data/is);
+            assert.match(await drawer.getByRole('region', { name: 'Trading risk checks' }).innerText(), /1 warning · Partial checks \(4\/5\) · 1 missing.*Missing data/is);
             assert.match(await drawer.getByRole('region', { name: 'Valuation context' }).innerText(), /Partial evidence.*P\/S.*2/is);
             await page.keyboard.press('Escape');
             await list.getByTestId('discover-peek-CAT').click();
@@ -2096,16 +2107,16 @@ try {
             await page.getByRole('button', { name: 'Compare candidates' }).click();
             const dialog = page.getByRole('dialog');
             const table = dialog.getByRole('table', { name: 'Candidate comparison' });
-            assert.match(await table.getByRole('row', { name: /^Trading risk checks/ }).innerText(), /0 warnings.*1 warning · 4\/5 completed · 1 missing/is);
+            assert.match(await table.getByRole('row', { name: /^Trading risk checks/ }).innerText(), /No warnings.*1 warning · Partial checks \(4\/5\) · 1 missing/is);
             assert.match(await table.getByRole('row', { name: /^Valuation screen/ }).innerText(), /Mixed evidence.*Partial evidence/is);
             await dialog.getByLabel('Second candidate').selectOption('NVDA');
-            assert.match(await table.getByRole('row', { name: /^Trading risk checks/ }).getByRole('cell').nth(1).innerText(), /^0 warnings · 0\/5 completed · 5 missing/i);
+            assert.match(await table.getByRole('row', { name: /^Trading risk checks/ }).getByRole('cell').nth(1).innerText(), /^Checks unavailable · 5 missing/i);
             assert.match(await table.getByRole('row', { name: /^Valuation screen/ }).getByRole('cell').nth(1).innerText(), /^Valuation evidence unavailable/i);
             await assertNoOverflow(page, `screens-comparison-${width}-${theme}`);
             await dialog.getByRole('button', { name: 'Return to scan' }).click();
             await page.getByRole('tab', { name: 'Stock Picker', exact: true }).click();
             const missing = page.getByRole('region', { name: 'Picker shortlist' }).getByRole('button', { name: /^Read NVDA,/ });
-            assert.match(await missing.innerText(), /0 warnings · 0\/5 completed · 5 missing.*Missing data still added risk points/is);
+            assert.match(await missing.innerText(), /Checks unavailable · 5 missing.*Missing data still added risk points/is);
             assert.doesNotMatch(await missing.innerText(), /Abnormal volume spike/);
         });
         await ctx.context.close();

@@ -1,6 +1,8 @@
 import { DISCOVERY_EARNINGS_UNAVAILABLE_WARNING, type DiscoveryCatalyst, type DiscoveryResponse, type InstitutionalOwnershipEvidence, type QualityDiscoveryResult } from '../../lib/types/research-discovery';
 import { discoveryValuationEvidence } from '../../lib/research/discovery-opportunity';
 import { discoveryTechnicalRiskEvidence } from '../../lib/research/discovery-score';
+import { hasDiscoveryTrend, stageLabels } from '../../lib/research/discovery-screen';
+export { hasDiscoveryTrend };
 
 export const stockProfiles = {
     'quality compounder': ['Strong trend and financials', 'Quality scored at least 75 and trend at least 70 out of 100.'],
@@ -14,8 +16,11 @@ export const stockProfiles = {
 export function tradingRiskSummary({ checks, coverageRecorded }: ReturnType<typeof discoveryTechnicalRiskEvidence>) {
     const warnings = checks.filter(check => check.status === 'flagged').length;
     const missing = checks.filter(check => check.status === 'missing').length;
-    const counts = `${warnings} warning${warnings === 1 ? '' : 's'} · ${checks.length - missing}/${checks.length} completed · ${missing} missing`;
-    return coverageRecorded ? counts : `${counts} (estimated)`;
+    const result = warnings === 0 ? 'No warnings' : `${warnings} warning${warnings === 1 ? '' : 's'}`;
+    if (!coverageRecorded) return `${result} · ${checks.length - missing}/${checks.length} checks estimated`;
+    if (missing === checks.length) return `Checks unavailable · ${missing} missing`;
+    return missing ? `${result} · Partial checks (${checks.length - missing}/${checks.length}) · ${missing} missing`
+        : `${result} · Full checks (${checks.length}/${checks.length})`;
 }
 
 export function rankMovement(row: QualityDiscoveryResult) {
@@ -35,8 +40,38 @@ export function valuationScreenText(valuation: QualityDiscoveryResult['valuation
 export const signedPercent = (value: number) =>
     `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(1)}%`;
 
-// Older scans used zero for both a flat trend and an unavailable baseline.
-export const hasDiscoveryTrend = (value: number, available: boolean | undefined) => available ?? value !== 0;
+export function candidateSummary(row: QualityDiscoveryResult) {
+    const short = hasDiscoveryTrend(row.momentum3MonthPercent, row.momentum3MonthAvailable);
+    const long = hasDiscoveryTrend(row.momentum6MonthPercent, row.momentum6MonthAvailable);
+    const trend = short ? `${signedPercent(row.momentum3MonthPercent)} over three months`
+        : long ? `${signedPercent(row.momentum6MonthPercent)} over six months` : `trend score ${row.trendScore}/100`;
+    const quality = row.qualityScore === null ? 'business quality unavailable' : `business quality ${row.qualityScore}/100`;
+    const stage = short && long && !row.riskMissingChecks?.includes('distanceFromMa50Percent') && row.earlyTrendStage !== 'not ready'
+        ? ` · ${stageLabels[row.earlyTrendStage]}` : '';
+    const inputs = row.qualityCoverage;
+    const growth = inputs?.checks.find(check => check.key === 'revenueGrowthPercent')?.value;
+    const financial = growth != null && row.qualityScore !== null ? `revenue growth ${signedPercent(growth)}` : quality;
+    const standout = `${row.symbol} · ${trend}${stage} · ${financial}.`;
+    const { checks, coverageRecorded } = discoveryTechnicalRiskEvidence(row);
+    const warning = checks.find(check => check.status === 'flagged');
+    const missing = checks.find(check => check.status === 'missing');
+    const valuation = discoveryValuationEvidence(row.valuation);
+    const conflict = valuation.metrics.find(metric => metric.status === 'conflicting');
+    function investigate() {
+        if (warning) return `${warning.label} was ${warning.value}. Check whether this warning persists across sessions.`;
+        if (row.qualityScore === null) return 'Check revenue, margins and cash flow in the latest filing. The scan could not score business quality.';
+        if (missing) return `Verify the missing trading check — ${missing.label.toLowerCase()}.`;
+        if (!short || !long) return `Verify the missing ${!short ? 'three' : 'six'}-month price history before comparing trends.`;
+        if (inputs && inputs.availableCount < inputs.checks.length) return `Only ${inputs.availableCount} of ${inputs.checks.length} financial inputs were available. Review the gaps below.`;
+        if (inputs?.balanceComparisonGap) return 'Check the reporting dates, currency and accounting basis before comparing cash and debt.';
+        if (conflict) return `${conflict.label} was ${conflict.value}, outside the valuation thresholds. Compare it with sector peers.`;
+        if (valuation.coverage !== 'complete') return 'Check the missing valuation ratios against the latest filing and share count.';
+        if (row.catalyst) return `Confirm the tentative ${row.catalyst.date} earnings date with the company.`;
+        if (!coverageRecorded || !inputs) return 'Check the underlying data. This scan did not record all coverage details.';
+        return `Compare the reported P/E of ${valuation.metrics[0].value} with peers and recent earnings growth.`;
+    }
+    return { standout, investigate: investigate() };
+}
 export const discoveryTrendText = (value: number, available: boolean | undefined) =>
     hasDiscoveryTrend(value, available) ? signedPercent(value) : 'Unavailable';
 

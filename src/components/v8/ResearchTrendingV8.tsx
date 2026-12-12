@@ -96,6 +96,7 @@ export function ResearchTrendingV8({
         ];
     }, [data]);
 
+    const screenRows = useMemo(() => allRows.map(item => item.row), [allRows]);
     const sectors = useMemo(
         () => extractDiscoverySectors([...allRows.map(item => item.row), ...(data?.scanComparison?.candidates ?? [])]),
         [allRows, data],
@@ -122,9 +123,9 @@ export function ResearchTrendingV8({
 
     if (!data) return isV9 && !scan.error ? <DiscoveryLoadingRows view="trending" /> : <ScanStatus scan={scan} />;
 
-    const filtersActive = isV9 && (filters.sector !== 'all' || filters.lowRiskOnly || filters.hideSaved);
+    const filtersActive = isV9 && (filters.sector !== 'all' || filters.lowRiskOnly || filters.hideSaved || !!filters.rules);
     const matchingPool = filtersActive
-        ? allRows.filter(({ row }) => filterDiscoveryRows([row], filters, savedSet).length > 0)
+        ? allRows.filter(({ row }) => filterDiscoveryRows([row], filters, savedSet, data.generatedAt).length > 0)
         : allRows;
     const filteredPool = showContenders ? matchingPool : matchingPool.filter(({ group }) => group === 'Leader');
     const contenderCount = matchingPool.filter(({ group }) => group === 'Contender').length;
@@ -147,7 +148,8 @@ export function ResearchTrendingV8({
             <p>The list uses 3- and 6-month momentum and business quality from available SEC fundamentals. Stocks with unconfirmed quality can still rank on trend points. Stocks with high technical risk or a fundamentally unsupported classification are excluded. Holder filings describe past positions from delayed quarterly 13F disclosures. Use this shortlist for research.</p>}
         </details>
         {isV9 && (
-            <DiscoveryScanFilters filters={filters} setFilters={setFilters} sectors={sectors} label="Filter trending candidates">
+            <DiscoveryScanFilters filters={filters} setFilters={setFilters} sectors={sectors} label="Filter trending candidates"
+                list="trending" rows={screenRows} scan={scan} savedSymbols={savedSet}>
                 {!enrichmentPending && <DiscoveryCandidateComparison rows={filteredPool.map(({ row, rank }) => ({ ...row, rank }))} data={data}
                     list="candidates" filters={filters} savedSymbols={savedSet} onSave={onSaveToWatchlist} />}
             </DiscoveryScanFilters>
