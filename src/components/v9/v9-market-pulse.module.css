@@ -187,10 +187,13 @@ button.sentimentDelta { color: var(--muted); font-size: .79rem; min-height: 36px
 .scoreActions button:hover { color: var(--brand); }
 .scoreActions > div { gap: 0; }
 .scoreActions > div > [role="status"]:empty { display: none; }
-.leadingSignals { display: flex; flex-wrap: wrap; width: 100%; margin: 4px 0 6px; padding: 0; gap: 6px; list-style: none; }
-.leadingSignals li { display: grid; align-content: start; gap: 2px; flex: 1 1 105px; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-subtle); text-align: left; }
-.leadingSignals li span { color: var(--muted); font-size: .72rem; line-height: 1.35; }
-.leadingSignals strong { color: var(--ink); font-size: .76rem; font-weight: 625; }
+.regime { width: 100%; margin: 4px 0 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-subtle); text-align: left; color: var(--muted); font-size: .78rem; line-height: 1.42; }
+.regime summary { padding: 7px 10px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.regime summary strong { color: var(--ink); font-weight: 650; }
+.regime summary span { display: block; }
+.regime summary span:last-child { color: var(--brand); }
+.regime > div { margin: 0 10px; padding-bottom: 8px; border-top: 1px solid var(--line); }
+.regime > div p { margin: 7px 0 0; }
 .sentiment p.limitedReason { margin: 2px 0 8px; padding: 6px 8px; border-radius: 7px; background: color-mix(in srgb, var(--caution) 8%, var(--surface)); color: var(--muted); font-size: .73rem; text-align: left; line-height: 1.42; }
 .limitedReason b { color: var(--caution); }
 
@@ -244,6 +247,9 @@ button.sentimentDelta { color: var(--muted); font-size: .79rem; min-height: 36px
 .chartSource summary:hover { color: var(--ink); }
 .chartSource[open] { flex-basis: 100%; text-align: center; }
 .chartSource p { margin-block: 4px; }
+.chartSource a { color: var(--ink); text-decoration: underline; }
+.meetingTick { display: none; stroke: var(--ink); stroke-width: 2px; pointer-events: none; }
+.chart:has([data-policy-meetings][open]) .meetingTick { display: inline; }
 .zoneKey span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .zoneKey span::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--caution-mark); }
 .zoneKey span:first-child::before { background: var(--zone-low); }

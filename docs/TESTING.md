@@ -260,6 +260,13 @@ check that the rollup and existing quote and Calendar request counts stay the
 same. The suite also covers guest notes, delayed and unavailable saved research,
 pending quotes, an empty saved list, zero market value and cash-only holdings.
 
+For V9.7 Market Pulse, run `node scripts/harness/v9-market-pulse-regression.mjs` and
+`node scripts/v9-7-pulse-qa.mjs` with `SIGNAL_QA_URL` set to the local production server
+on port 3197. Inspect `.tmp/v9-7/` for US and Malaysia at 1280, 768 and 375 pixels
+in both themes. Check the keyboard disclosures, seven-day comparison, 30-day rank,
+opposing contributions, source links, rewind, and a switch to Contrarian with sparse
+history. Run the compact density, history, workspace and enhancements suites below.
+
 For PR-8 Market Pulse history, run the full harness, lint, production build and
 post-build typecheck. Run `node scripts/v9-pr8-history-qa.mjs`,
 `node scripts/v9-workspace-qa.mjs` and `node scripts/v9-enhancements-qa.mjs`

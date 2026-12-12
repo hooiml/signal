@@ -13,6 +13,7 @@ import { MARKET_SCORE_TIER_THRESHOLDS } from '@/lib/market-score-thresholds';
 import { tierForMarketScore } from '@/lib/market-sensitivity';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { getLivePulseSnapshot } from '@/lib/v9-live-market-pulse';
+import { pulseConflict } from '@/lib/v9-pulse-context';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import { V9MarketGauge } from './V9MarketGauge';
 import loading from './v9-loading.module.css';
@@ -193,7 +194,7 @@ export function pulseBriefSummary(signal: MarketSignal, brief: ReturnType<typeof
     const coverage = marketEvidenceCoverage(signal, brief.referenceDate);
     const evidence = brief.status === 'limited' ? `Limited evidence. ${brief.reasons[0].text}`
         : `${coverage.freshKeys.length} of ${coverage.configuredCount} inputs were fresh at capture.`;
-    return { headline, text: [reading, context && context + '.', evidence].filter(Boolean).join(' ') };
+    return { headline, text: [reading, pulseConflict(signal, brief), context && context + '.', evidence].filter(Boolean).join(' ') };
 }
 
 export function V9PulseBrief({ signal, reference, onEvidence, onOpen }: {

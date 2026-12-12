@@ -4,11 +4,10 @@ import type {
     ResearchMacroCategory,
     ResearchMacroEvent,
 } from '../types/research-calendar';
+import { BNM_MPC_SCHEDULE, BNM_URL, FOMC_URL } from '../policy-meetings';
 
-const FOMC_URL = 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm';
 const BLS_URL = 'https://www.bls.gov/schedule/news_release/bls.ics';
 const DOSM_URL = 'https://api.data.gov.my/data-catalogue?id=arc_dosm&limit=1000';
-const BNM_URL = 'https://www.bnm.gov.my/monetary-stability/mpc-meetings';
 const REQUEST_HEADERS = {
     Accept: 'text/html,text/calendar,application/json',
     'User-Agent': 'Signal research dashboard research@example.invalid',
@@ -163,10 +162,6 @@ export const parseDosmReleaseCalendar = (payload: unknown): readonly ResearchMac
         ));
     }
     return events;
-};
-
-const BNM_MPC_SCHEDULE: Readonly<Record<number, readonly string[]>> = {
-    2026: ['2026-01-22', '2026-03-05', '2026-05-07', '2026-07-09', '2026-09-03', '2026-11-05'],
 };
 
 const bnmEventsForYears = (years: readonly number[]): {

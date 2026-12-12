@@ -28,7 +28,7 @@ export function marketReadingSummary(signal: MarketSignal): string {
     return `Included indicator readings: ${descriptions.join(', ')} under ${mode}.`;
 }
 
-export function marketAlignment(signal: MarketSignal): { summary: string; detail: string } {
+export function marketAlignment(signal: MarketSignal): { summary: string; detail: string; matching?: number } {
     const active = Object.values(signal.components).filter(item => item.enabled && item.weight > 0);
     if (active.length < 2) return {
         summary: active.length ? 'Only one input available; agreement cannot be assessed.' : 'No scored inputs; agreement cannot be assessed.',
@@ -41,6 +41,7 @@ export function marketAlignment(signal: MarketSignal): { summary: string; detail
         && direction(signal.tier).toUpperCase().replace('POSITIVE', 'BUY').replace('NEGATIVE', 'SELL') === signal.confidence.majority_signal
         && percent === signal.confidence.agreement_pct;
     return consistent ? {
+        matching,
         summary: `Indicator alignment · ${matching} of ${active.length} match this reading`,
         detail: `${percent}% of included indicators match the composite's direction, counted equally rather than by weight. Positive and negative include their strongly positive/negative tiers. Alignment is not forecast accuracy.`,
     } : {
