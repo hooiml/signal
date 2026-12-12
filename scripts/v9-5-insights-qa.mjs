@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { checkPortfolioIntelligence } from './qa/v9-9-portfolio.mjs';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
 import { researchReadFixture, researchSnapshotFixture } from './harness/research-read-fixture.mjs';
 
 const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3195';
-assert.equal(new URL(base).origin, 'http://127.0.0.1:3195');
+assert.ok(['http://127.0.0.1:3195', 'http://127.0.0.1:3199'].includes(new URL(base).origin));
 const output = '.tmp/v9-5';
 await mkdir(output, { recursive: true });
 const research = researchReadFixture();
@@ -40,7 +41,7 @@ async function check(name, run) {
 async function setup(width, theme) {
     const context = await browser.newContext({ viewport: { width, height: width === 375 ? 812 : 900 }, colorScheme: theme, serviceWorkers: 'block' });
     await context.addInitScript(({ holdings, theme }) => {
-        localStorage.setItem('signal-portfolio-holdings-v1', JSON.stringify(holdings));
+        if (!localStorage.getItem('signal-portfolio-holdings-v1')) localStorage.setItem('signal-portfolio-holdings-v1', JSON.stringify(holdings));
         localStorage.setItem('signal-v8-theme-v1', theme);
     }, { holdings, theme });
     const requests = [], errors = [];
@@ -89,7 +90,7 @@ async function noOverflow(page, section) {
         return r.left < -1 || r.right > innerWidth + 1 || (el.scrollWidth > el.clientWidth + 2 && !['auto', 'scroll'].includes(s.overflowX));
     }).map(el => `${el.tagName} ${el.textContent?.trim().slice(0, 80)}`).slice(0, 5));
     assert.deepEqual(bad, [], 'Section elements remain within viewport and do not clip');
-    const lines = section.locator('summary > span:has(> b), details[open] > div:has(> strong), label:has(select)');
+    const lines = section.locator('summary > span:has(> b), div:has(> strong), label:has(select)');
     assert.ok(await lines.count(), 'Geometry targets are present');
     const overlaps = await lines.evaluateAll(lines => lines.flatMap(line => {
         const boxes = [...line.children].map(el => ({ text: el.textContent?.trim(), rect: el.getBoundingClientRect() })).filter(x => x.rect.width && x.rect.height);
@@ -158,6 +159,7 @@ try {
             const baseline = await interactionBaseline(page, requests);
             let text = await section.innerText();
             assert.match(text, /US/); assert.match(text, /USD/); assert.match(text, /Watch/);
+            assert.doesNotMatch(text, /After “Watch”/);
             const table = section.getByRole('table', { name: 'US · USD recorded price changes' });
             for (const name of ['All decisions', 'Watch']) {
                 const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
@@ -173,6 +175,11 @@ try {
             await noOverflow(page, section);
             await capture(page, section, 'outcomes', width, theme);
         });
+        if (process.argv.includes('--portfolio-intelligence')) {
+            await check(`portfolio intelligence ${width} ${theme}`, () => checkPortfolioIntelligence({
+                page, base, records, record, width, theme, noOverflow,
+            }));
+        }
         report.errors.push(...errors.map(error => `${width} ${theme}: ${error}`));
         await context.close();
     }

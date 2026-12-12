@@ -9,6 +9,20 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+For V9.9, run `node scripts/harness/v9-9-portfolio-regression.mjs` or the full harness.
+Set `SIGNAL_QA_URL=http://127.0.0.1:3199` for the production preview, then run
+`node scripts/v9-5-insights-qa.mjs --portfolio-intelligence` for the V9.5 and V9.9 matrices.
+Inspect `.tmp/v9-9/` and `.tmp/v9-5/` at 1280, 768 and 375 pixels in both themes.
+Verify the replacement import, reload, price coverage, account currencies, cash flows,
+dated links, manual scan, no private holdings in requests and no research writes.
+Decision Outcomes shows a direction only when at least 80% of five or more distinct
+listings moved the same way within one action, market, currency and review horizon.
+Use the newest comparable pair per listing there. The V9.5 median still counts originals.
+Run the quote, planning and Insights checks below plus `node scripts/v9-pr14-earnings-qa.mjs`,
+`node scripts/v9-pr7-qa.mjs watchlist-owner watchlist-guest` and
+`node scripts/v9-research-ports-qa.mjs --weekly-only`. While the owner list is pending,
+select MY, verify empty results, then release the read and start the MY weekly review.
+
 For V9.1 trust checks, use the PR-52 saved Market fixture below on port 3191. Run
 `node scripts/v9-trust-qa.mjs` against that loopback build. Check the owner review
 through tab, stock, module and history navigation, reload cancellation, failed save,

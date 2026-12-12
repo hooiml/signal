@@ -131,13 +131,7 @@
 
 .pending { min-width: 0; margin-block: 10px; }
 .pending p { margin: 0 0 10px; color: var(--muted); font-size: var(--text-sm); }
-.pendingControls, .pendingGrid { display: grid; gap: 10px; }
-.pendingControls {
-    grid-template-columns: 2fr 1fr 2fr;
-    margin-bottom: 14px;
-}
-.pendingControls > span { height: 42px; border-radius: 9px; }
-.pendingGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pendingGrid { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pending[data-layout="list"] .pendingGrid {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 224px), 1fr));
 }

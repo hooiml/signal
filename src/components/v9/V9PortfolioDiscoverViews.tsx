@@ -26,6 +26,7 @@ import { V9Navigation } from './v9-navigation';
 import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadiness';
 import { useV9OwnerResearch } from './useV9OwnerResearch';
 import type { V9QuoteBatchState } from './useV9QuoteBatch';
+import type { V9AlertsScanState } from './useV9AlertsScan';
 import { V9FactorExposureView } from './V9FactorExposureView';
 import { V9PortfolioPlanningViews } from './V9PortfolioPlanningViews';
 import styles from './v9-workspace.module.css';
@@ -102,6 +103,7 @@ function PortfolioManagement({ records, recordsStatus, items, workspace, theme, 
 
 export function V9PortfolioView({
     records,
+    alerts,
     readiness,
     workspace,
     theme,
@@ -111,6 +113,7 @@ export function V9PortfolioView({
 }: {
     readonly records: readonly ResearchRecord[] | null;
     readonly readiness: HoldingsResearchReadinessContext;
+    readonly alerts: V9AlertsScanState;
     readonly workspace: 'checking' | 'guest' | 'owner';
     readonly theme: ResearchThemeV6;
     readonly quoteBatch: V9QuoteBatchState;
@@ -162,6 +165,7 @@ export function V9PortfolioView({
             {activeTab === 'holdings' && (
                 <ResearchHoldingsV8
                     records={records}
+                    alerts={alerts}
                     readiness={readiness}
                     unpricedOnly={searchParams.get('holdingsFilter') === 'unpriced'}
                     quotes={quoteBatch.quotes}

@@ -467,13 +467,20 @@ async function checkWeeklySession() {
     const delayedFilter = await setup(375, 'light', true, { records: originalDueRecords, watchlistGate });
     await check('market filter survives delayed owner watchlist read', async () => {
         const page = delayedFilter.page;
+        const pendingRead = page.waitForRequest(req => req.method() === 'GET' && new URL(req.url()).pathname === '/api/research/watchlist');
         await page.goto(`${base}/v9?view=research&tab=watchlist&market=US`, { waitUntil: 'domcontentloaded' });
+        await pendingRead;
+        await page.getByText('Loading your watchlist…').waitFor();
         const market = page.locator('label').filter({ hasText: /^Market/ }).locator('select');
         await market.selectOption('MY');
+        assert.equal(await market.inputValue(), 'MY');
+        assert.equal(await page.getByTestId('watchlist-row').count(), 0);
+        await page.screenshot({ path: `${output}/weekly-pending-filter-375.png` });
         releaseWatchlist();
         await page.getByTestId('watchlist-row').first().waitFor();
         assert.equal(await market.inputValue(), 'MY');
         assert.equal(await page.getByTestId('watchlist-row').count(), 1);
+        assert.equal(await page.getByTestId('watchlist-row').first().getAttribute('data-market'), 'MY');
         await page.getByRole('button', { name: /Due this week/ }).click();
         await page.getByRole('button', { name: 'Start weekly review' }).click();
         await page.getByRole('region', { name: 'Weekly review session' }).getByRole('heading', { name: /MY · AAPL/ }).waitFor();

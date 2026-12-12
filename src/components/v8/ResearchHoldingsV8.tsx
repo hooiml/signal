@@ -14,6 +14,8 @@ import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { V9QuoteBatchStatus } from '@/components/v9/useV9QuoteBatch';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import { V9HoldingsEarnings } from '@/components/v9/V9HoldingsEarnings';
+import { V9ImportHealth } from '@/components/v9/V9ImportHealth';
+import type { V9AlertsScanState } from '@/components/v9/useV9AlertsScan';
 import { V9HoldingContributors } from '@/components/v9/V9HoldingContributors';
 import { V9HoldingsResearchReadiness, type HoldingsResearchReadinessContext } from '@/components/v9/V9HoldingsResearchReadiness';
 import styles from './research-holdings-v8.module.css';
@@ -70,6 +72,7 @@ function HoldingQuoteEvidence({ row, recordsAvailable, quoteStatus }: {
 
 export function ResearchHoldingsV8({
     records,
+    alerts,
     onOpen,
     quotes,
     quoteStatus,
@@ -78,6 +81,7 @@ export function ResearchHoldingsV8({
     unpricedOnly = false,
 }: {
     readonly records: readonly ResearchRecord[] | null;
+    readonly alerts?: V9AlertsScanState;
     readonly onOpen: (symbol: string, market: ResearchMarket) => void;
     readonly quotes?: ReadonlyMap<string, ResearchSnapshot['quote']>;
     readonly quoteStatus?: V9QuoteBatchStatus;
@@ -208,11 +212,16 @@ export function ResearchHoldingsV8({
                 </section> : null}
                 {!unpricedOnly && readiness && <V9HoldingsResearchReadiness rows={reconciled} quoteStatus={quoteStatus} {...readiness} />}
             </div>
+            {!unpricedOnly && v9Href && state.status === 'ready' && <V9ImportHealth
+                snapshot={snapshot} previous={state.previous} invalidPrevious={state.invalidPrevious} rows={reconciled} now={now}
+                pricing={readiness?.recordsStatus === 'error' || quoteStatus === 'error' ? 'error'
+                    : !records || quoteStatus === 'loading' ? 'loading' : 'ready'} />}
             {!unpricedOnly && v9Href && snapshot.holdings.length > 0 && records && quoteStatus !== 'loading' &&
                 <V9HoldingContributors rows={reconciled} quoteEvidence={row =>
                     <HoldingQuoteEvidence row={row} recordsAvailable quoteStatus={quoteStatus} />} />}
             {!unpricedOnly && v9Href && snapshot.holdings.length > 0 && <V9HoldingsEarnings
-                records={records} rows={reconciled} summaries={summaries} href={v9Href} />}
+                records={records} rows={reconciled} summaries={summaries} href={v9Href} alerts={alerts}
+                recordsFailed={readiness?.recordsStatus === 'error'} />}
             {v9Href && visibleRows.length > 0 && <fieldset className={styles.groupBy}>
                 <legend>Group holdings</legend>
                 <label><input type="radio" name="group-holdings" checked={groupBy === 'account'} onChange={() => setGroupBy('account')} /> By account</label>

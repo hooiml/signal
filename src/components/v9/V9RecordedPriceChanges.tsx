@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { SavedDecisionTimeline } from '@/lib/research/outcome-analytics';
 import { minimumDecisionCohortSize } from '@/lib/research/paper-decisions';
-import { recordedPriceChanges, summarizeChanges } from '@/lib/research/recorded-price-changes';
+import { recordedPriceChanges, repeatedDirections, summarizeChanges } from '@/lib/research/recorded-price-changes';
 import styles from './v9-insights.module.css';
 
 const change = (value: number) => (value > 0 ? '+' : '') + value.toFixed(2) + '%';
@@ -28,6 +28,8 @@ export function V9RecordedPriceChanges({ timeline }: { timeline: readonly SavedD
             {current.excluded > 0 && ` Excluded ${current.excluded} with missing or invalid prices or unmatched currencies.`}</p>
         {[...current.groups].map(([group, observations]) => <div key={current.label + group} className={styles.sample}>
             <h3>{group}</h3>
+            {repeatedDirections(observations).map(({ decision, count, total, direction }) =>
+                <p key={decision}><strong>After “{decision}”</strong> the recorded price was {direction} at review for {count} of {total} listings.</p>)}
             <table aria-label={group + ' recorded price changes'}>
                 <thead><tr><th scope="col">Decision</th><th scope="col">Sample</th><th scope="col">Median change</th></tr></thead>
                 <tbody>{summarizeChanges(observations).map(({ label, median, count }) =>
@@ -43,6 +45,7 @@ export function V9RecordedPriceChanges({ timeline }: { timeline: readonly SavedD
             </details>
         </div>)}
         <p>Medians need {minimumDecisionCohortSize} price pairs per row. The same stock can recur and review periods can overlap.</p>
+        <p>A repeated direction needs {minimumDecisionCohortSize} or more distinct listings with the same decision and at least 80% moving the same way. Only the latest comparable pair per listing counts here.</p>
         <p>Saved prices only, without adjustments for splits, dividends or fees. These changes don’t measure trading performance or validate future results.</p>
     </section>;
 }

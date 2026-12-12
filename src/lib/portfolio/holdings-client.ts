@@ -8,7 +8,7 @@ export const PORTFOLIO_HOLDINGS_CHANGE_EVENT = 'signal:portfolio-holdings-change
 
 export type PortfolioHoldingsLoadResult =
     | { readonly status: 'empty'; readonly snapshot: null }
-    | { readonly status: 'ready'; readonly snapshot: PortfolioHoldingsSnapshot }
+    | { readonly status: 'ready'; readonly snapshot: PortfolioHoldingsSnapshot; readonly previous?: PortfolioHoldingsSnapshot; readonly invalidPrevious?: boolean }
     | { readonly status: 'invalid' | 'unavailable'; readonly snapshot: null; readonly message: string };
 
 export const readPortfolioHoldingsStorage = (): { readonly raw: string | null; readonly result: PortfolioHoldingsLoadResult } => {
@@ -24,7 +24,17 @@ export const readPortfolioHoldingsStorage = (): { readonly raw: string | null; r
     }
     if (stored === null) return { raw: null, result: { status: 'empty', snapshot: null } };
     try {
-        return { raw: stored, result: { status: 'ready', snapshot: parsePortfolioHoldingsSnapshot(JSON.parse(stored)) } };
+        const data = JSON.parse(stored);
+        const snapshot = parsePortfolioHoldingsSnapshot(data);
+        // An older client ignores this optional field. A damaged baseline must never hide current holdings.
+        if ('previous' in data) {
+            try {
+                const previous = parsePortfolioHoldingsSnapshot(data.previous);
+                if (previous.updatedAt < snapshot.updatedAt) return { raw: stored, result: { status: 'ready', snapshot, previous } };
+            } catch { /* Report a malformed baseline like an out-of-order import. */ }
+            return { raw: stored, result: { status: 'ready', snapshot, invalidPrevious: true } };
+        }
+        return { raw: stored, result: { status: 'ready', snapshot } };
     } catch (error) {
         return { raw: stored, result: {
             status: 'invalid',
@@ -38,10 +48,12 @@ export const readPortfolioHoldingsStorage = (): { readonly raw: string | null; r
 
 export const loadPortfolioHoldingsSnapshot = (): PortfolioHoldingsLoadResult => readPortfolioHoldingsStorage().result;
 
-export const savePortfolioHoldingsSnapshot = (snapshot: PortfolioHoldingsSnapshot): void => {
+export const savePortfolioHoldingsSnapshot = (snapshot: PortfolioHoldingsSnapshot, prior?: PortfolioHoldingsSnapshot | null): void => {
     const validated = parsePortfolioHoldingsSnapshot(snapshot);
+    // One atomic write and one clear. Parsing strips any earlier history.
+    const previous = prior && prior.updatedAt < validated.updatedAt ? parsePortfolioHoldingsSnapshot(prior) : undefined;
     try {
-        window.localStorage.setItem(PORTFOLIO_HOLDINGS_STORAGE_KEY, JSON.stringify(validated));
+        window.localStorage.setItem(PORTFOLIO_HOLDINGS_STORAGE_KEY, JSON.stringify({ ...validated, previous }));
         window.dispatchEvent(new CustomEvent(PORTFOLIO_HOLDINGS_CHANGE_EVENT));
     } catch {
         throw new Error('Browser storage is unavailable. The portfolio snapshot was not saved.');

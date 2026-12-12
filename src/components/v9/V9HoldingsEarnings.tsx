@@ -10,6 +10,8 @@ import { researchListingKey } from '@/lib/research/listing-identity';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchCalendarEvent } from '@/lib/types/research-calendar';
 import type { V9Href } from './v9-navigation';
+import type { V9AlertsScanState } from './useV9AlertsScan';
+import { V9HoldingEvents } from './V9HoldingEvents';
 import styles from '../v8/research-holdings-v8.module.css';
 
 const calendarBatchLimit = 50;
@@ -74,7 +76,9 @@ function useEarningsCalendar(records: readonly ResearchRecord[] | null) {
     };
 }
 
-export function V9HoldingsEarnings({ records, rows, summaries, href }: {
+export function V9HoldingsEarnings({ records, rows, summaries, href, alerts, recordsFailed }: {
+    readonly alerts?: V9AlertsScanState;
+    readonly recordsFailed?: boolean;
     readonly records: readonly ResearchRecord[] | null;
     readonly rows: readonly PortfolioReconciledHolding[];
     readonly summaries: readonly PortfolioActualCurrencySummary[];
@@ -92,10 +96,14 @@ export function V9HoldingsEarnings({ records, rows, summaries, href }: {
         const previous = nextByListing.get(key);
         if (!previous || event.sourceDate < previous.sourceDate) nextByListing.set(key, event);
     }
-    return <section className={styles.earnings} aria-labelledby="portfolio-earnings-title">
+    return <>
+    {alerts && <V9HoldingEvents rows={rows} alerts={alerts} earnings={nextByListing} href={href}
+        today={calendar.today} lastDay={lastDay} recordsFailed={recordsFailed} records={records} loading={calendar.loading} />}
+    <section className={styles.earnings} aria-labelledby="portfolio-earnings-title">
         <h3 id="portfolio-earnings-title">Earnings in the next seven days</h3>
         <p>{calendar.today} to {lastDay} (UTC). Nasdaq Calendar dates are estimates without issuer confirmation.</p>
-        {records === null || calendar.loading ? <p role="status">Checking earnings coverage…</p> : null}
+        {recordsFailed ? <p role="status">Saved listings unavailable for earnings.</p>
+            : records === null || calendar.loading ? <p role="status">Checking earnings coverage…</p> : null}
         {!!calendar.unavailable?.size && <p role="status">Calendar coverage unavailable. <button className={styles.stockLink} onClick={calendar.retry}>Retry earnings</button></p>}
         <div className={styles.earningsCurrencies}>{summaries.map(summary => {
             const positions = rows.filter(row => row.holding.currency === summary.currency);
@@ -135,5 +143,5 @@ export function V9HoldingsEarnings({ records, rows, summaries, href }: {
                     <ul>{[...gaps].map(gap => <li key={gap}>{gap}</li>)}</ul></details>}
             </div>;
         })}</div>
-    </section>;
+    </section></>;
 }
