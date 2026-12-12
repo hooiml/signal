@@ -84,6 +84,18 @@ Results and restore screenshots are written to `.tmp/v9-pr7/`. For a focused rer
 append a scenario name (`citation-owner`, `citation-guest`, `peers`, `insights`,
 `backup`, `owner-preview` or `guest-export`).
 
+For V9.4 Stock Research, run `node scripts/harness/since-review-regression.mjs` and
+`node scripts/v9-pr7-qa.mjs since-review-owner since-review-guest` with `SIGNAL_QA_URL`
+pointing to a local production build. Inspect **Since your review** on Overview
+at 1280, 768 and 375 pixels in both themes. Open **Review evidence** by keyboard.
+Check the newest completed review, journal price, quote observation, separate chart
+anchor, accepted facts, frozen price conditions and saved factor edits. A bookmark
+has no baseline. Missing or conflicting currencies, a split or incomplete split
+coverage must withhold the price change. Annual revenue growth and operating margin
+use the same source and matching or consecutive fiscal ends at saved precision.
+Other accepted values remain visible as context. Verify no writes and no owner
+review section in the guest workspace. Captures go to `.tmp/v9-pr7/`.
+
 For the V9 Filings review count, run `node scripts/v9-pr7-qa.mjs filing-count-owner filing-count-guest citation-owner citation-guest` against the local production server. Check the exact count and zero, mixed-form and same-day lower bounds, empty history, guest and unavailable states, and Malaysia coverage. Opening Filings should issue one US filing request, none for Malaysia, and no writes. Follow the existing citation action to verify the selected accession.
 
 For PR-47, run `node scripts/v9-pr7-qa.mjs owner-export guest-export`. Copy,
