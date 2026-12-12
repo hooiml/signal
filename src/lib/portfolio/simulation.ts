@@ -306,7 +306,7 @@ const buildState = (
                 plannedAllocationPercent: 100,
                 averageCost: null,
                 plannedEntryPrice: null,
-            }, position.valuationPrice);
+            }, { price: position.valuationPrice, currency: position.currency });
             if (!risk) continue;
             riskCoveredPositions += 1;
             definedDownsideValue += position.quantity

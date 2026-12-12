@@ -6,7 +6,7 @@ import { indexName } from '@/components/v8/MarketV8ContextSummary';
 import { signed } from '@/components/v8/market-v8-fixtures';
 import { buildMarketBrief } from '@/lib/market-brief';
 import { marketReadingLabel, marketTimestampLabel } from '@/lib/market-display';
-import { getIndicatorBaseWeights, getIndicatorDisplayName } from '@/lib/indicator-registry';
+import { getIndicatorBaseWeights } from '@/lib/indicator-registry';
 import { marketEvidenceCoverage, marketEvidenceDay } from '@/lib/market-evidence-coverage';
 import { computeScoreAnatomy } from '@/lib/market-score-anatomy';
 import { MARKET_SCORE_TIER_THRESHOLDS } from '@/lib/market-score-thresholds';
@@ -70,16 +70,33 @@ export function V9PulsePendingChart() {
     </div>;
 }
 
-export function V9PulseIndicatorSlots({ market, social, pending }: { market: 'US' | 'MY'; social: boolean; pending: boolean }) {
+export function V9PulseIndicatorSlots({ market, social, pending, saved }: {
+    market: 'US' | 'MY'; social: boolean; pending: boolean; saved?: SavedMarketPulse;
+}) {
+    if (saved && (!pending || saved.indicators?.length)) {
+        const indicators = saved.indicators ?? [];
+        const coverage = indicators.reduce((sum, item) => sum + item.weight, 0);
+        const note = saved.history.find(point => point.date === saved.snapshotDate)?.coverageNote;
+        return <section className={`${styles.indicators} ${styles.indicatorSlots}`} aria-label="Explore indicators" aria-busy={pending} data-testid="v9-archived-indicators">
+            <div className={styles.panelHead}><h2>Archived indicators</h2><time dateTime={saved.snapshotDate}>{marketTimestampLabel(saved.snapshotDate)}</time></div>
+            <p>{indicators.length ? `Recorded coverage · ${number.format(coverage * 100)}% of score weight.` : 'Indicator coverage unavailable for this saved score.'} {note}</p>
+            <div className={styles.indicatorGrid}>
+                {indicators.map(item => <article key={item.key} className={styles.indicatorSlot}>
+                    <h3>{item.name}</h3>
+                    <strong>{number.format(item.value)} {item.unit || '· Unit not recorded'}</strong>
+                    <span>Score {number.format(item.score)}/100 · Weight {number.format(item.weight * 100)}%</span>
+                    <span>{item.observedAt ? <>Observed <time dateTime={item.observedAt}>{marketTimestampLabel(item.observedAt)}</time></> : 'Observation date unknown'}</span>
+                </article>)}
+            </div>
+        </section>;
+    }
     const keys = Object.entries(getIndicatorBaseWeights(market, { enableSocial: social }))
         .filter(([, weight]) => weight > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([key]) => key);
     return <section className={`${styles.indicators} ${styles.indicatorSlots}`} aria-label="Explore indicators" aria-busy={pending}>
         <div className={styles.panelHead}><h2>Scored indicators</h2></div>
-        {!pending && <p>Current indicator readings are unavailable for this saved score.</p>}
-        <div className={styles.indicatorGrid} aria-hidden={pending || undefined}>
+        <div className={styles.indicatorGrid} aria-hidden="true">
             {keys.map(key => <article key={key} className={styles.indicatorSlot}>
-                {pending ? <><span className={placeholder} /><span className={placeholder} /><span className={placeholder} /></>
-                    : <><h3>{market === 'MY' && key === 'vix' ? 'Volatility' : getIndicatorDisplayName(key)}</h3><p>Current reading unavailable</p></>}
+                <span className={placeholder} /><span className={placeholder} /><span className={placeholder} />
             </article>)}
         </div>
     </section>;
@@ -223,7 +240,7 @@ export function V9PulseFooter({ signal, verified, social, loading, error, onRetr
     const tone = tier.includes('buy') ? 'up' : tier.includes('sell') ? 'down' : 'neutral';
     return <div className={styles.stageFoot}>
         {loading ? <p className={styles.refreshNote} role="status">Refreshing market data. The previous reading remains visible with its original date.</p>
-            : error ? <div className={styles.refreshNote} role="alert"><p>{error} Displaying the previous reading.</p><button type="button" className={styles.link} onClick={onRetry}>Retry</button></div>
+            : error ? <div className={styles.refreshNote} role="alert"><p><b>Stale reading.</b> {error} Displaying the previous reading.</p><button type="button" className={styles.link} onClick={onRetry}>Retry</button></div>
             : <p>{threshold !== null && verified && <b>{threshold} {threshold === 1 ? 'point' : 'points'} to the constructive range. </b>}
             {leading && Math.abs(leading.impact) >= 0.005
                 ? <span>{leading.name} contributed {signed(leading.impact, 2)} points relative to the neutral baseline of 50.</span>

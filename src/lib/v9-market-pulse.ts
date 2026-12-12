@@ -2,6 +2,7 @@ import 'server-only';
 import { parseMarketReportDate } from './market-observation-date';
 import { isSignalConfig, type SignalConfig } from './signal-config';
 import type { SignalTier } from './types/signal-v2';
+import { savedIndicators } from './v9-archived-pulse';
 
 export type SavedMarketPulsePoint = {
     readonly date: string;
@@ -18,6 +19,7 @@ export type SavedMarketPulse = {
     readonly score: number;
     readonly tier: SignalTier;
     readonly history: readonly SavedMarketPulsePoint[];
+    readonly indicators?: ReturnType<typeof savedIndicators>;
 };
 
 const tiers: ReadonlySet<unknown> = new Set<SignalTier>(['strong-buy', 'buy', 'neutral', 'sell', 'strong-sell']);
@@ -43,7 +45,7 @@ export async function readSavedMarketPulses(): Promise<SavedMarketPulse[] | null
                 CROSS JOIN (VALUES ('standard'), ('contrarian')) AS modes(mode)
                 CROSS JOIN (VALUES (TRUE), (FALSE)) AS sources(enable_social)
             ), archive AS NOT MATERIALIZED (
-                SELECT market_type, mode, enable_social, snapshot_date, composite_score, tier, origin, coverage_note, updated_at,
+                SELECT market_type, mode, enable_social, snapshot_date, composite_score, tier, origin, coverage_note, updated_at, components,
                     EXISTS (
                         SELECT 1
                         FROM jsonb_each(CASE WHEN jsonb_typeof(components) = 'object' THEN components ELSE '{}'::jsonb END)
@@ -59,7 +61,8 @@ export async function readSavedMarketPulses(): Promise<SavedMarketPulse[] | null
             )
             SELECT s.market_type, s.mode, s.enable_social, s.snapshot_date::text AS snapshot_date,
                 s.composite_score, s.tier, s.origin, s.coverage_note, s.has_evidence,
-                CASE WHEN s.snapshot_date = latest.snapshot_date THEN s.updated_at END AS updated_at
+                CASE WHEN s.snapshot_date = latest.snapshot_date THEN s.updated_at END AS updated_at,
+                CASE WHEN s.snapshot_date = latest.snapshot_date THEN s.components END AS components
             FROM profiles AS p
             CROSS JOIN LATERAL (
                 SELECT snapshot_date
@@ -101,7 +104,9 @@ export async function readSavedMarketPulses(): Promise<SavedMarketPulse[] | null
             if (point.origin !== 'observed' || !(updatedAt instanceof Date) || !Number.isFinite(updatedAt.getTime())) continue;
             const savedAt = updatedAt.toISOString();
             if (savedAt.slice(0, 10) < point.date) continue;
-            profiles.set(key, { config, snapshotDate: point.date, savedAt, score: point.score, tier: point.tier, history: [point] });
+            const indicators = savedIndicators(config, savedAt, row.components);
+            profiles.set(key, { config, snapshotDate: point.date, savedAt, score: point.score, tier: point.tier, history: [point],
+                ...(indicators.length ? { indicators } : {}) });
         }
         return Array.from(profiles.values(), profile => ({ ...profile, history: profile.history.reverse() }));
     } catch {

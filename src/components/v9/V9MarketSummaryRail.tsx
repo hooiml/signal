@@ -23,11 +23,12 @@ type Tone = 'up' | 'neutral' | 'down';
 const toneForTier = (tier: MarketSignal['tier']): Tone =>
     tier === 'buy' || tier === 'strong-buy' ? 'up' : tier === 'sell' || tier === 'strong-sell' ? 'down' : 'neutral';
 
-export function V9MarketSavedRail({ pulse, loading, briefAction, ageLabel, onRetry }: {
+export function V9MarketSavedRail({ pulse, loading, briefAction, ageLabel, timedOut, onRetry }: {
     readonly pulse: SavedMarketPulse;
     readonly loading: boolean;
     readonly briefAction: ReactNode;
     readonly ageLabel: string;
+    readonly timedOut: boolean;
     readonly onRetry?: () => void;
 }) {
     return (
@@ -44,7 +45,7 @@ export function V9MarketSavedRail({ pulse, loading, briefAction, ageLabel, onRet
             </div>
             {loading && <PendingMarketDrivers />}
             <div className={pulseStyles.savedStatus}>
-                <p role="status">{loading ? 'Refreshing market data…' : 'Live market data unavailable.'}</p>
+                <p role="status">{loading ? 'Refreshing market data…' : timedOut ? 'Stale snapshot · Refresh timed out.' : 'Stale snapshot · Live market data unavailable.'}</p>
                 {!loading && onRetry && <button className={pulseStyles.link} type="button" onClick={onRetry}>Retry</button>}
             </div>
             <div className={pulseStyles.scoreActions}>

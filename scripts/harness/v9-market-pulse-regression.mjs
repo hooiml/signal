@@ -28,7 +28,7 @@ function load(filename) {
 
 const fields = Object.entries({
     market_type: 25, mode: 25, enable_social: 16, snapshot_date: 25, composite_score: 23,
-    tier: 25, origin: 25, coverage_note: 25, has_evidence: 16, updated_at: 1184,
+    tier: 25, origin: 25, coverage_note: 25, has_evidence: 16, updated_at: 1184, components: 3802,
 }).map(([name, dataTypeID]) => ({ name, dataTypeID }));
 const requests = [];
 let rows = [];
@@ -77,7 +77,8 @@ process.env.DATABASE_URL = 'postgresql://fixture:fixture@archive.test/signal';
 const row = (date, score, {
     market = 'US', mode = 'standard', social = 't', tier = 'neutral', origin = 'observed',
     note = null, hasEvidence = origin === 'observed' ? 't' : 'f', updatedAt = null,
-} = {}) => [market, mode, social, date, String(score), tier, origin, note, hasEvidence, updatedAt];
+    components = null,
+} = {}) => [market, mode, social, date, String(score), tier, origin, note, hasEvidence, updatedAt, JSON.stringify(components)];
 
 const latest = row('2026-11-26', 71, { tier: 'buy', updatedAt: '2026-11-26 20:01:30+00' });
 const earlier = row('2026-11-25', 49);
@@ -103,6 +104,39 @@ assert.match(statement, /CROSS JOIN LATERAL \( SELECT snapshot_date FROM archive
 assert.match(statement, /CROSS JOIN LATERAL \( SELECT \* FROM archive WHERE market_type = p.market_type AND mode = p.mode AND enable_social = p.enable_social AND snapshot_date <= latest.snapshot_date AND \(origin = 'reconstructed' OR \(origin = 'observed' AND has_evidence\)\) ORDER BY snapshot_date DESC LIMIT 90 \) AS s/);
 assert.doesNotMatch(statement, /\b(INSERT|UPDATE|DELETE|ALTER|CREATE)\b/);
 assert.ok(signal instanceof AbortSignal);
+assert.match(statement, /CASE WHEN s.snapshot_date = latest.snapshot_date THEN s.components END AS components/);
+const { savedIndicators, latestArchivedPulse, replayIndicators } = load('src/lib/v9-archived-pulse.ts');
+const archiveTime = '2026-11-26T20:00:00.000Z';
+const vixReading = { display_name: 'VIX', raw_value: 23.4, weight: 0.35, score: 30,
+    unit: 'points', timestamp_basis: 'observed', last_updated: '2026-11-25' };
+const expectedVix = { key: 'vix', name: 'VIX', value: 23.4, weight: 0.35, score: 30, unit: 'points', observedAt: '2026-11-25' };
+rows = [row('2026-11-26', 71, { updatedAt: '2026-11-26 20:00:00+00', components: { vix: vixReading, bad: {}, missing: { ...vixReading, raw_value: null } } }), earlier];
+assert.deepEqual((await readSavedMarketPulses())[0].indicators, [expectedVix]);
+assert.deepEqual(savedIndicators(myConfig, archiveTime, { news: vixReading, social: vixReading }), []);
+assert.deepEqual(savedIndicators(config, archiveTime, { vix: vixReading, aaii: { ...vixReading, weight: 0.8 } }), []);
+for (const bad of [{ score: 101 }, { weight: 0 }, { weight: -1 }, { weight: 1.1 }, { raw_value: '23' }]) {
+    assert.deepEqual(savedIndicators(config, archiveTime, { vix: { ...vixReading, ...bad } }), []);
+}
+for (const unknown of [{ timestamp_basis: 'retrieved' }, { last_updated: '2026-11-27' }, { last_updated: '2026-11-26T21:00:00Z' }]) {
+    assert.equal(savedIndicators(config, archiveTime, { vix: { ...vixReading, ...unknown } })[0].observedAt, null);
+}
+const summary = { date: '2026-11-26', updatedAt: archiveTime, score: 71, tier: 'buy', origin: 'observed', hasFullEvidence: true, coverageNote: null };
+const index = { ...config, summaries: [
+    { ...summary, date: '2026-11-27', origin: 'reconstructed' }, { ...summary, date: '2026-11-25' },
+    { ...summary, date: '2026-11-28', updatedAt: '2026-11-28T10:00:00Z' }, summary,
+] };
+const recovered = latestArchivedPulse(index, config, Date.parse(archiveTime));
+assert.deepEqual(recovered.history.map(point => point.date), ['2026-11-25', '2026-11-26']);
+for (const mismatch of [{ market: 'MY' }, { mode: 'contrarian' }, { enableSocial: false }]) {
+    assert.equal(latestArchivedPulse({ ...index, ...mismatch }, config, Date.parse(archiveTime)), null);
+}
+const detail = { summary, components: [{ key: 'vix', displayName: 'VIX', rawValue: 23.4, weight: 0.35, score: 30,
+    unit: 'points', timestampBasis: 'observed', lastUpdated: '2026-11-25' }] };
+assert.deepEqual(replayIndicators(recovered, detail), [expectedVix]);
+for (const changed of [{ score: 72 }, { tier: 'sell' }, { origin: 'reconstructed' }, { date: '2026-11-25' },
+    { hasFullEvidence: false }, { updatedAt: '2026-11-26T20:10:00Z' }]) {
+    assert.deepEqual(replayIndicators(recovered, { ...detail, summary: { ...summary, ...changed } }), []);
+}
 
 const myLatest = row('2026-11-26', 0, { market: 'MY', mode: 'contrarian', social: 'f', tier: 'strong-sell', updatedAt: '2026-11-26 20:20:00+00' });
 rows = [myLatest, latest, earlier];

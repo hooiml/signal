@@ -116,7 +116,7 @@ export function V9MarketView({
             internals={online && !loading && !error ? currentInternals : null}
         />}
         renderSavedSummaryRail={(pulse, refreshing, briefAction) => <V9MarketSavedRail pulse={pulse} loading={refreshing} briefAction={briefAction}
-            ageLabel={ageLabel} onRetry={online && error ? onReload : undefined} />}
+            ageLabel={ageLabel} timedOut={/timed out|deadline exceeded/i.test(error)} onRetry={online && error ? onReload : undefined} />}
         renderSummaryRail={({ signal: railSignal, referenceDate, receivedAt: refreshedAt, comparisonNotice, briefAction, onOpenDrivers, onOpenToday, onOpenScenarios, onReviewEvidence }) => (
             <V9MarketSummaryRail
                 market={market}
@@ -133,8 +133,8 @@ export function V9MarketView({
                 onReviewEvidence={onReviewEvidence}
             />
         )}
-        renderSecondaryRail={() => <V9FearGreedCard showDivergence={market === 'US'} />}
-        renderBelowTopStage={({ assessmentScore, onOpenContext }) => (
+        renderSecondaryRail={() => !error && online && <V9FearGreedCard showDivergence={market === 'US'} />}
+        renderBelowTopStage={({ assessmentScore, onOpenContext }) => !error && online && (
             <V9CrossMarketStrip
                 market={market}
                 assessmentScore={assessmentScore}
@@ -143,7 +143,7 @@ export function V9MarketView({
                 onOpenContext={onOpenContext}
             />
         )}
-        renderContextExtra={assessmentScore => (
+        renderContextExtra={assessmentScore => !error && online && (
             <V9MarketInternalsGrid
                 market={market}
                 signalScore={assessmentScore}

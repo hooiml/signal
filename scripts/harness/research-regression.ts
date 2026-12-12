@@ -1703,6 +1703,18 @@ const runInputTests = () => {
     assertThrows(() => parseResearchUpdateInput({ positionPlan: { ...positionPlan, plannedAllocationPercent: 120 } }), 'position plan rejects allocation above 100%');
     assertEqual(parseResearchUpdateInput({ positionPlan: {} }).positionPlan?.averageCost, null, 'empty migrated position plan receives safe defaults');
     assertEqual(calculatePositionPlanRisk(positionPlan, null)?.portfolioRiskPercent, 1, 'position plan calculates portfolio-at-risk from allocation and invalidation');
+    const fallbackPlan = { ...positionPlan, averageCost: null, currency: 'MYR' };
+    const usd = { price: 100, currency: 'USD' };
+    assertEqual(calculatePositionPlanRisk(fallbackPlan, usd), null, 'MYR invalidation cannot use USD quote');
+    assertEqual(calculatePositionPlanRisk(fallbackPlan, { price: 100, currency: 'MYR' })?.portfolioRiskPercent, 1, 'matching MYR quote can supply a reference');
+    for (const currency of [null, '', '??']) {
+        assertEqual(calculatePositionPlanRisk(fallbackPlan, { price: 100, currency }), null, 'quote needs a valid unit');
+        assertEqual(calculatePositionPlanRisk({ ...fallbackPlan, currency }, usd), null, 'plan needs a valid unit for quote fallback');
+    }
+    assertEqual(calculatePositionPlanRisk({ ...fallbackPlan, currency: 'GBp' }, { ...usd, currency: 'GBP' }), null, 'pence and pounds are distinct');
+    assertEqual(calculatePositionPlanRisk({ ...fallbackPlan, plannedEntryPrice: 120 }, usd)?.referencePrice, 120, 'explicit entry survives a foreign quote');
+    assertEqual(calculatePositionPlanRisk({ ...fallbackPlan, plannedEntryPrice: 120, averageCost: 115 }, usd)?.referencePrice, 115, 'cost takes precedence over entry and quote');
+    assertEqual(buildPortfolioSummary([{ record: { ...record, positionPlan: fallbackPlan }, sector: '', currency: 'MYR', quote: usd }]).riskCoveredAllocationPercent, 0, 'exposure currency cannot authorize quote fallback');
     assertEqual(calculatePositionPlanRisk({ ...positionPlan, invalidationPrice: 110 }, null), null, 'position plan rejects invalidation above its reference price');
 
     const firstReview = appendResearchReview(applyResearchUpdate(applyResearchUpdate(record, evidenceUpdate), journalUpdate), '2026-07-14T10:30:00.000Z');
@@ -2276,8 +2288,8 @@ const runPortfolioAnalyticsTests = () => {
     const msft = { ...base, positionState: 'owned' as const, positionPlan };
     const maybank = { ...createResearchRecord({ symbol: '1155', market: 'MY', companyName: 'Maybank' }), positionPlan: { ...positionPlan, plannedAllocationPercent: 10, invalidationPrice: null } };
     const summary = buildPortfolioSummary([
-        { record: msft, sector: 'Technology', currency: 'USD', currentPrice: 110 },
-        { record: maybank, sector: 'Technology', currency: 'MYR', currentPrice: 120 },
+        { record: msft, sector: 'Technology', currency: 'USD', quote: { price: 110, currency: 'USD' } },
+        { record: maybank, sector: 'Technology', currency: 'MYR', quote: { price: 120, currency: 'MYR' } },
     ]);
     assertEqual(summary.totalAllocationPercent, 30, 'portfolio summary totals planned allocation');
     assertEqual(summary.unallocatedPercent, 70, 'portfolio summary reports unallocated capacity');
@@ -2982,13 +2994,13 @@ const runScenarioLibraryTests = () => {
             record: { ...base, positionPlan: { plannedAllocationPercent: 20, averageCost: 100, plannedEntryPrice: null, invalidationPrice: 90 } },
             sector: 'Technology',
             currency: 'USD',
-            currentPrice: 110,
+            quote: { price: 110, currency: 'USD' },
         },
         {
             record: { ...base, symbol: 'MAYBANK', market: 'MY', positionPlan: { plannedAllocationPercent: 10, averageCost: 9, plannedEntryPrice: null, invalidationPrice: 8 } },
             sector: 'Financials',
             currency: 'MYR',
-            currentPrice: 10,
+            quote: { price: 10, currency: 'MYR' },
         },
     ]);
     const scenario: SavedPortfolioScenario = {

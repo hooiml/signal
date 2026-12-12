@@ -8,6 +8,7 @@ import { formatResearchPrice, researchPriceCurrency } from '@/lib/research/price
 import { personalReviewDate } from '@/lib/research/review-lifecycle';
 import type { OwnerAccessIssue } from '@/lib/owner-access-client';
 import { OwnerAccessNotice } from '@/components/OwnerAccessNotice';
+import { useReviewDraft } from './useReviewDraft';
 import type { ResearchFindingTarget } from '@/lib/types/research-assistant';
 import {
     getResearchWorkflowTemplate,
@@ -88,9 +89,9 @@ const prepareReviewDraft = (initial: ResearchRecord, decision: ResearchActionV6,
 });
 
 export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssue = null, saveLabel = 'Save review', onSave, decision, observedPrice, observedCurrency = null, benchmark, startEditing = false, showEarningsReviewPreset, stagedEvidence = null, workflowTemplateId = null, onReviewChange }: ResearchEditorV6Props) => {
-    const [draft, setDraft] = useState(() => startEditing ? prepareReviewDraft(initial, decision, observedPrice, observedCurrency, benchmark, stagedEvidence) : initial);
+    const review = useReviewDraft(() => startEditing ? prepareReviewDraft(initial, decision, observedPrice, observedCurrency, benchmark, stagedEvidence) : initial, startEditing);
+    const { draft, setDraft, step: reviewStep, setStep: setReviewStep } = review;
     const [isEditing, setIsEditing] = useState(startEditing);
-    const [reviewStep, setReviewStep] = useState(0);
     const [assistantOpened, setAssistantOpened] = useState(false);
     const stepHeading = useRef<HTMLHeadingElement>(null);
     const changeStep = (step: number) => {
@@ -106,9 +107,9 @@ export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssu
     const visibleTextFields = workflowTemplate
         ? workflowTextFields.filter((fieldDefinition) => workflowTemplate.fields.includes(fieldDefinition.key))
         : workflowTextFields;
-    const isDirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(initial), [draft, initial]);
+    const isDirty = useMemo(() => review.shared ? review.dirty : JSON.stringify(draft) !== JSON.stringify(initial), [draft, initial, review.shared, review.dirty]);
     const completedChecklist = checklistKeys.filter((key) => draft.checklist[key]).length;
-    const positionRisk = calculatePositionPlanRisk(draft.positionPlan, observedPrice);
+    const positionRisk = calculatePositionPlanRisk(draft.positionPlan, { price: observedPrice, currency: observedCurrency });
     const planCurrencyIssue = positionPlanCurrencyIssue(initial.positionPlan, draft.positionPlan);
     const planPrice = (value: number | null) => value === null ? 'Not set' : formatResearchPrice(value, draft.positionPlan.currency);
     // Suggest the quote currency only for a plan that had no saved prices; legacy prices stay unlabelled until the user chooses.
@@ -146,6 +147,7 @@ export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssu
         }
         const saved = await onSave(draft);
         if (saved) {
+            review.clear();
             setStrategyTemplateId('core');
             setIsEditing(false);
             setIsExpanded(false);
@@ -153,7 +155,8 @@ export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssu
         }
     };
     const handleCancel = () => {
-        setDraft(initial);
+        review.clear();
+        if (!review.shared) setDraft(() => initial);
         setShowPlanCurrencyIssue(false);
         setStrategyTemplateId('core');
         setIsEditing(false);
@@ -457,7 +460,7 @@ export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssu
                     <input value={draft.positionPlan.currency ?? ''} maxLength={3} placeholder="e.g. USD" autoComplete="off" aria-invalid={showPlanCurrencyIssue && planCurrencyIssue !== null} aria-describedby="position-plan-currency-help" onChange={(event) => setDraft((current) => ({ ...current, positionPlan: { ...current.positionPlan, currency: event.target.value.trim() === '' ? null : event.target.value } }))} className={'mt-1 ' + field} />
                 </label>
                 <p id="position-plan-currency-help" className={'text-xs leading-5 sm:col-span-2 xl:col-span-5 ' + (showPlanCurrencyIssue && planCurrencyIssue ? styles.risk : styles.textMuted)}>{showPlanCurrencyIssue && planCurrencyIssue ? planCurrencyIssue : 'Applies to average cost, planned entry and invalidation. Signal never converts between currencies; older prices without a currency stay marked as not recorded.'}</p>
-                <p className={'text-xs leading-5 sm:col-span-2 xl:col-span-5 ' + styles.textMuted}>{positionRisk ? `${positionRisk.downsidePercent.toFixed(1)}% downside from ${positionRisk.referencePrice.toFixed(2)} implies approximately ${positionRisk.portfolioRiskPercent.toFixed(2)}% of portfolio at risk.` : 'Portfolio-at-risk appears when allocation, an average cost or planned entry, and a lower invalidation price are set.'}</p>
+                <p className={'text-xs leading-5 sm:col-span-2 xl:col-span-5 ' + styles.textMuted}>{positionRisk ? `${positionRisk.downsidePercent.toFixed(1)}% downside from ${positionRisk.referencePrice.toFixed(2)} implies approximately ${positionRisk.portfolioRiskPercent.toFixed(2)}% of portfolio at risk.` : 'Risk needs an allocation and an invalidation below cost, planned entry or a quote in the same currency.'}</p>
             </fieldset>
             </details>
             </div>

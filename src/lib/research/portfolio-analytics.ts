@@ -1,12 +1,13 @@
 import type { ResearchMarket, ResearchRecord } from '../types/research';
 import type { ResearchChartPoint } from '../types/research-snapshot';
+import type { PortfolioQuote } from '../portfolio/holding-quote';
 import { calculatePositionPlanRisk, type PositionPlanRisk } from './position-plan';
 
 export type PortfolioHoldingInput = {
     readonly record: ResearchRecord;
     readonly sector: string;
     readonly currency: string;
-    readonly currentPrice: number | null;
+    readonly quote: PortfolioQuote | null;
 };
 
 export type PortfolioHolding = {
@@ -80,7 +81,7 @@ const groupExposure = (
 export const buildPortfolioSummary = (
     inputs: readonly PortfolioHoldingInput[],
 ): PortfolioSummary => {
-    const holdings = inputs.flatMap(({ record, sector, currency, currentPrice }) => {
+    const holdings = inputs.flatMap(({ record, sector, currency, quote }) => {
         const allocationPercent = record.positionPlan.plannedAllocationPercent;
         if (allocationPercent === null || allocationPercent <= 0) return [];
         return [{
@@ -89,7 +90,7 @@ export const buildPortfolioSummary = (
             sector: sector || 'Unknown',
             currency: currency || (record.market === 'MY' ? 'MYR' : 'USD'),
             allocationPercent,
-            risk: calculatePositionPlanRisk(record.positionPlan, currentPrice),
+            risk: calculatePositionPlanRisk(record.positionPlan, quote),
         }];
     }).sort((left, right) => right.allocationPercent - left.allocationPercent || left.symbol.localeCompare(right.symbol));
     const totalAllocationPercent = round(holdings.reduce((sum, holding) => sum + holding.allocationPercent, 0));
