@@ -11,6 +11,7 @@ import { V9ResearchKeyMetrics } from './V9ResearchKeyMetrics';
 import { ResearchLoadingStatus, ResearchSkeletonLine } from './V9ResearchLoading';
 import { V9ResearchPriceLadder } from './V9ResearchPriceLadder';
 import { V9SinceReview } from './V9SinceReview';
+import { V9BusinessQuality, V9ResearchProgress } from './V9ResearchDepth';
 import { V9AnnualFinancialsCard, V9EntryGuardrailCard } from './V9ResearchOverviewCards';
 import { fmtPrice } from './V9ResearchReview';
 import styles from './v9-workspace.module.css';
@@ -99,9 +100,11 @@ export function V9SecurityHeading({
 }
 
 export function V9ResearchOverview({
-    snapshot, instrument, assessmentTime, ownerRecord, panelHref, chart, children,
+    snapshot, instrument, assessmentTime, ownerRecord, panelHref, chart, children, splitChart, workspace,
 }: {
     readonly snapshot: ResearchSnapshot;
+    readonly splitChart: ResearchSnapshot['chart'];
+    readonly workspace: 'checking' | 'owner' | 'guest';
     readonly instrument: ResearchInstrument;
     readonly assessmentTime: number;
     readonly ownerRecord: ResearchRecord | null;
@@ -142,7 +145,12 @@ export function V9ResearchOverview({
                 financialsHref={panelHref('financials')}
                 fmtCompact={fmtCompact}
             />}
-            {ownerRecord && <V9SinceReview record={ownerRecord} snapshot={snapshot} now={assessmentTime} equity={equity} />}
+            {(equity || workspace !== 'checking') && <div className={researchStyles.planning}>
+                {equity && <V9BusinessQuality snapshot={snapshot} now={assessmentTime} chart={splitChart} />}
+                {workspace !== 'checking' && <V9ResearchProgress key={`${workspace}:${snapshot.market}:${snapshot.symbol}`}
+                    snapshot={snapshot} equity={equity} record={ownerRecord} />}
+            </div>}
+            {ownerRecord && <V9SinceReview record={ownerRecord} snapshot={snapshot} now={assessmentTime} equity={equity} splitChart={splitChart} />}
             <div className={researchStyles.planning}>
                 <V9EntryGuardrailCard snapshot={snapshot} ownerRecord={ownerRecord} reviewHref={panelHref('review')} fmtPrice={fmtPrice} />
                 {children}

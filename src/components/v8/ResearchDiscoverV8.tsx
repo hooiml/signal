@@ -19,7 +19,7 @@ import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-clien
 
 const labels: Record<DiscoverView, string> = { trending: 'Trending', early: 'Early trends', picker: 'Stock Picker', calendar: 'Calendar', alerts: 'Alerts' };
 
-export type DiscoveryScan = { data: DiscoveryResponse | null; enrichmentPending: boolean; error: string; retry: () => void };
+export type DiscoveryScan = { data: DiscoveryResponse | null; enrichmentPending: boolean; watchlistStatus?: 'loading' | 'error' | 'ready'; error: string; retry: () => void };
 
 // Retain one validated public scan across client-side navigation in this document.
 let lastCompletedScan: DiscoveryResponse | null = null;
@@ -96,15 +96,16 @@ function RankedRefreshPreview({ scan, view }: { scan: DiscoveryResponse; view: '
     </section>;
 }
 
-export function ResearchDiscoverV8({ initialView, activeView, scanParams, onViewChange, calendarTarget, defaultOpen, embedded = false, progressive = false, records, portfolioHoldings, workspace, onSelect, onSaveToWatchlist }: { initialView?: DiscoverView; activeView?: DiscoverView; scanParams?: ScanParams; onViewChange?: (view: DiscoverView) => void; calendarTarget?: EarningsCalendarTarget; defaultOpen: boolean; embedded?: boolean; progressive?: boolean; records: readonly ResearchRecord[] | null; portfolioHoldings?: PortfolioHoldingsLoadResult | null; workspace: 'checking' | 'guest' | 'owner'; onSelect: (symbol: string, market: ResearchMarket) => void; onSaveToWatchlist?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }> }) {
+export function ResearchDiscoverV8({ initialView, activeView, scanParams, onViewChange, calendarTarget, defaultOpen, embedded = false, progressive = false, records, watchlistUnavailable, portfolioHoldings, workspace, onSelect, onSaveToWatchlist }: { initialView?: DiscoverView; activeView?: DiscoverView; scanParams?: ScanParams; onViewChange?: (view: DiscoverView) => void; calendarTarget?: EarningsCalendarTarget; defaultOpen: boolean; embedded?: boolean; progressive?: boolean; watchlistUnavailable?: boolean; records: readonly ResearchRecord[] | null; portfolioHoldings?: PortfolioHoldingsLoadResult | null; workspace: 'checking' | 'guest' | 'owner'; onSelect: (symbol: string, market: ResearchMarket) => void; onSaveToWatchlist?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }> }) {
     const [expanded, setOpen] = useState(defaultOpen || !!initialView);
     // On the Research home, Discover is a tab beside the watchlist and is always open.
     const open = embedded || expanded;
     const [localView, setView] = useState<DiscoverView>(initialView ?? 'trending');
     const view = activeView ?? localView;
+    const [focusedTab, setFocusedTab] = useState<DiscoverView | null>(null);
     const scanEnabled = open && view !== 'alerts' && !(view === 'calendar' && calendarTarget);
     const { ranked, data: completed, status, error, retry } = useDiscoveryScan(scanEnabled, progressive);
-    const scan: DiscoveryScan = { data: completed ?? ranked ?? null, enrichmentPending: !completed && Boolean(ranked), error, retry };
+    const scan: DiscoveryScan = { data: completed ?? ranked ?? null, enrichmentPending: !completed && Boolean(ranked), watchlistStatus: watchlistUnavailable ? 'error' : records === null ? 'loading' : 'ready', error, retry };
     const listKey = status === 'failed' && !completed ? 'failed' : 'current';
     const ref = useRef<HTMLDetailsElement>(null);
     useEffect(() => { if (initialView) ref.current?.scrollIntoView({ block: 'start' }); }, [initialView]);
@@ -126,7 +127,24 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
     }
     const savedSymbols = (records ?? []).filter(record => record.market === 'US').map(record => record.symbol);
     const content = <>
-        <div className={styles.views} role="tablist" aria-label="Discover views">{discoverViews.map(value => <button key={value} role="tab" id={`discover-tab-${value}`} aria-selected={view === value} aria-controls="discover-panel" onClick={() => changeView(value)}>{labels[value]}</button>)}</div>
+        <div className={styles.views} role="tablist" aria-label="Discover views"
+            onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null); }}>
+            {discoverViews.map((value, index) => <button key={value} role="tab" id={`discover-tab-${value}`}
+                tabIndex={(focusedTab ?? view) === value ? 0 : -1} aria-selected={view === value} aria-controls="discover-panel"
+                onFocus={() => setFocusedTab(value)}
+                onClick={() => changeView(value)}
+                onKeyDown={event => {
+                    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                    const count = discoverViews.length;
+                    const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1
+                        : event.key === 'ArrowRight' ? (index + 1) % count
+                            : event.key === 'ArrowLeft' ? (index + count - 1) % count : null;
+                    if (next === null) return;
+                    event.preventDefault();
+                    // Manual activation keeps arrow navigation from triggering requests or history entries.
+                    document.getElementById(`discover-tab-${discoverViews[next]}`)?.focus();
+                }}>{labels[value]}</button>)}
+        </div>
         <div id="discover-panel" role="tabpanel" data-scan-view={embedded ? view : undefined} aria-labelledby={`discover-tab-${view}`} className={styles.body}>
             {scanEnabled && completed && <div className={styles.scanRefresh} data-discover-scan-status={progressive ? status : undefined}>
                 <div>

@@ -23,6 +23,17 @@ Run the quote, planning and Insights checks below plus `node scripts/v9-pr14-ear
 `node scripts/v9-research-ports-qa.mjs --weekly-only`. While the owner list is pending,
 select MY, verify empty results, then release the read and start the MY weekly review.
 
+For V9.6 Discover, set `SIGNAL_QA_URL` to the isolated production preview and run
+`node scripts/v9-pr4-discover-qa.mjs --screens-only` or the full Discover suite.
+Inspect `screen-controls-*`, `screen-changes-*` and the Quick Peek captures in
+`.tmp/v9-pr4/` at 1280, 768 and 375 pixels in both themes. Check arrow, Home and
+End focus, Enter and Space activation, mobile controls, the two lists, validation,
+saved rule edits, distinct scans, reload and deletion. The research harness covers
+missing observations, date boundaries, coverage gaps, version changes and stale scans.
+
+See [saved filters and explanations](trend-discovery.md#saved-filters-and-explanations-in-v9-discover)
+for the comparison boundaries and local storage behavior.
+
 For V9.1 trust checks, use the PR-52 saved Market fixture below on port 3191. Run
 `node scripts/v9-trust-qa.mjs` against that loopback build. Check the owner review
 through tab, stock, module and history navigation, reload cancellation, failed save,
@@ -113,6 +124,24 @@ review editor after restore. The import response and provider readings are fixtu
 Results and restore screenshots are written to `.tmp/v9-pr7/`. For a focused rerun,
 append a scenario name (`citation-owner`, `citation-guest`, `peers`, `insights`,
 `backup`, `owner-preview` or `guest-export`).
+
+For V9.8 Stock Research, run `node scripts/harness/research-depth-regression.mjs`
+and the V9.4 checks below. Set `SIGNAL_QA_URL` to the loopback production server
+and run `node scripts/v9-pr7-qa.mjs depth-owner depth-guest review-confirmation`.
+Inspect the `depth-*.png` captures under `.tmp/v9-pr7/` at 1280, 768 and 375 pixels
+in both themes. Verify annual amounts and dates, disclosure by keyboard, the
+in-memory checklist reset, guest drafts and the explicit owner review PATCH.
+
+Business quality uses up to five consecutive annual rows from one provider and
+currency. Share change needs matching counts and Yahoo split coverage. Selecting
+5Y on the chart can extend coverage. Net debt uses the same annual balance sheet.
+The optional checks are independent of the saved investment checklist and reset
+on leaving Overview. Only explicit V9 owner review saves can add versioned
+`reviewFinancials` to that review in the existing history JSON. No earlier review
+is backfilled. P/E uses observed prices and annual net income. Earnings here means
+reported annual net income. Same-year differences can reflect revisions.
+SEC annual cash flow and income have no filing identifiers in the snapshot.
+Preserve available SEC balance and share accessions in the disclosure.
 
 For V9.4 Stock Research, run `node scripts/harness/since-review-regression.mjs` and
 `node scripts/v9-pr7-qa.mjs since-review-owner since-review-guest` with `SIGNAL_QA_URL`
@@ -262,6 +291,13 @@ listing counts. At desktop, tablet and phone widths, switch to By stock and
 check that the rollup and existing quote and Calendar request counts stay the
 same. The suite also covers guest notes, delayed and unavailable saved research,
 pending quotes, an empty saved list, zero market value and cash-only holdings.
+
+For V9.7 Market Pulse, run `node scripts/harness/v9-market-pulse-regression.mjs` and
+`node scripts/v9-7-pulse-qa.mjs` with `SIGNAL_QA_URL` set to the local production server
+on port 3197. Inspect `.tmp/v9-7/` for US and Malaysia at 1280, 768 and 375 pixels
+in both themes. Check the keyboard disclosures, seven-day comparison, 30-day rank,
+opposing contributions, source links, rewind, and a switch to Contrarian with sparse
+history. Run the compact density, history, workspace and enhancements suites below.
 
 For PR-8 Market Pulse history, run the full harness, lint, production build and
 post-build typecheck. Run `node scripts/v9-pr8-history-qa.mjs`,

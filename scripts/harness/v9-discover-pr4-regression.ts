@@ -14,6 +14,7 @@ import {
 } from '../../src/lib/research/picker-presets';
 import type { PickerConfig } from '../../src/lib/research/picker';
 import type { QualityDiscoveryResult } from '../../src/lib/types/research-discovery';
+import { checkDiscoveryScreens } from './discovery-screen-regression';
 
 const makeRow = (overrides: Partial<QualityDiscoveryResult>): QualityDiscoveryResult => ({
     symbol: 'MSFT',
@@ -55,6 +56,8 @@ const makeRow = (overrides: Partial<QualityDiscoveryResult>): QualityDiscoveryRe
     ownership: null,
     ...overrides,
 });
+
+checkDiscoveryScreens(makeRow);
 
 // 1. Rank, score, and New badges
 assert.deepEqual(formatDiscoveryBadges(makeRow({ rankChange1Week: 4, scoreChange1Day: -3 })), [{

@@ -480,18 +480,26 @@ try {
                 assert.equal(await social.getByText('Next update: on refresh').count(), 0);
 
                 const tiles = await evidence.locator('button[data-indicator]').evaluateAll(buttons => Object.fromEntries(buttons.map(button => {
-                    const { left, top, bottom } = button.getBoundingClientRect();
+                    const { left, top, bottom, right } = button.getBoundingClientRect();
                     const label = button.querySelector('b').getBoundingClientRect();
-                    return [button.dataset.indicator, { left, top, bottom, labelLeft: label.left, labelTop: label.top }];
+                    // Observed cards start with an icon. Missing inputs start with the label itself.
+                    const icon = button.querySelector('svg')?.parentElement.getBoundingClientRect();
+                    return [button.dataset.indicator, { left, top, bottom, right, contentLeft: icon?.left ?? label.left,
+                        labelLeft: label.left, labelRight: label.right, labelTop: label.top, iconRight: icon?.right }];
                 })));
                 assert.equal(Object.keys(tiles).length, 4);
-                if (width > 768) {
-                    assert.ok(tiles.social.labelLeft - tiles.social.left >= 12, 'the right-column tile has breathing room from the divider');
-                    assert.ok(Math.abs(tiles.social.labelLeft - tiles.aaii.labelLeft) <= 1, 'Social and AAII align in the right column');
-                    assert.ok(Math.abs(tiles.social.labelTop - tiles.put_call.labelTop) <= 1, 'Social and put/call headings align in the bottom row');
+                for (const tile of Object.values(tiles)) {
+                    assert.ok(Math.abs(tile.contentLeft - tile.left - 17) <= 1, '16px content inset inside the card border');
+                    assert.ok(tile.labelRight <= tile.right && tile.labelTop >= tile.top && tile.labelTop < tile.bottom);
+                    if (tile.iconRight) assert.ok(tile.labelLeft >= tile.iconRight + 7, 'heading clears its icon');
+                }
+                assert.ok(Math.abs(tiles.social.contentLeft - tiles.vix.contentLeft) <= 1, 'Social heading aligns with the VIX icon');
+                assert.ok(tiles.social.top >= tiles.put_call.bottom + 11, 'Social clears the last observed card');
+                if (width > 680) {
+                    assert.ok(tiles.vix.right < tiles.aaii.left && tiles.aaii.right < tiles.put_call.left);
+                    assert.ok([tiles.aaii, tiles.put_call].every(tile => Math.abs(tile.top - tiles.vix.top) <= 1), 'observed cards share one row');
                 } else {
-                    assert.ok(Math.abs(tiles.social.labelLeft - tiles.vix.labelLeft) <= 1, 'Social and VIX headings align in the phone layout');
-                    assert.ok(tiles.social.top >= tiles.put_call.bottom - 1, 'Social stacks below put/call in the phone layout');
+                    assert.ok(tiles.vix.bottom < tiles.aaii.top && tiles.aaii.bottom < tiles.put_call.top, 'observed cards stack on phones');
                 }
                 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'no horizontal overflow');
                 await evidence.screenshot({ path: `${output}/market-social-${width}-${theme}.png` });
@@ -507,14 +515,17 @@ try {
                 await page.goto(`${base}/v9?view=market&market=US&mode=contrarian&enableSocial=true`, { waitUntil: 'domcontentloaded' });
                 const availableSocial = evidence.locator('button[data-indicator="social"][data-available="true"]');
                 await availableSocial.waitFor({ state: 'attached' });
-                if (width <= 900) await evidence.getByRole('button', { name: /Show all 4 observed inputs/ }).click();
+                await evidence.getByRole('button', { name: /Show all 4 observed inputs/ }).click();
                 await availableSocial.waitFor();
                 const pair = socialSignals[1].data.metadata.counterfactuals.source_toggle;
                 await openMarketSettings(page);
                 await comparison.getByText(`Score with social ${Math.round(pair.with_source_score)}/100. Without social ${Math.round(pair.without_source_score)}/100.`, { exact: false }).waitFor();
                 assert.match(await comparison.innerText(), /This score includes the social reading/);
                 await comparison.locator('..').screenshot({ path: `${output}/social-comparison-${width}-${theme}.png` });
-                assert.equal(await social.getByText('Unavailable').count(), 0);
+                // The current reading can be available even when its historical series is missing.
+                assert.equal(await availableSocial.getByText('Unavailable', { exact: true }).count(), 0);
+                assert.match(await availableSocial.locator('strong').innerText(), /\d/);
+                assert.match(await availableSocial.innerText(), /15\.0% weight/);
                 await page.getByRole('checkbox', { name: 'Include social in score' }).uncheck();
                 await evidence.locator('button[data-indicator="social"]').waitFor({ state: 'detached' });
             });

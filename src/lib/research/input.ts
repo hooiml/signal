@@ -1,4 +1,5 @@
 import { normalizeCurrencyCode, researchPriceCurrency } from './price-format';
+import { validReviewFinancials } from './review-financials';
 import {
     defaultResearchMonitoringRules,
     positionStates,
@@ -291,6 +292,7 @@ const parseReviewHistory = (value: unknown): readonly ResearchReviewSnapshot[] =
         const documentEvidence = migrateResearchDocumentEvidenceSet(review.documentEvidence);
         const checklist = parseChecklist(review.checklist ?? {}, `${label}.checklist`);
         return {
+            ...(validReviewFinancials(review.reviewFinancials) && { reviewFinancials: review.reviewFinancials }),
             id: stringValue(review.id, `${label}.id`, 80),
             reviewedAt: timestampValue(review.reviewedAt, `${label}.reviewedAt`),
             positionState: optionValue(review.positionState, positionStates, `${label}.positionState`),
@@ -340,6 +342,8 @@ export const parseResearchCreateInput = (value: unknown): ResearchCreateInput =>
 
 export const parseResearchUpdateInput = (value: unknown): ResearchUpdateInput => {
     const body = objectValue(value, 'Request body');
+    if (body.reviewFinancials !== undefined && !validReviewFinancials(body.reviewFinancials))
+        throw new ResearchInputError('Invalid review financials.');
     const checklist = body.checklist === undefined ? undefined : parseChecklist(body.checklist, 'checklist');
     const booleanField = (key: 'inBuyZone'): boolean | undefined => {
         const item = body[key];
@@ -365,6 +369,7 @@ export const parseResearchUpdateInput = (value: unknown): ResearchUpdateInput =>
         }
     }
     return {
+        ...(body.reviewFinancials && { reviewFinancials: body.reviewFinancials }),
         companyName: optionalString(body.companyName, 'companyName', 120),
         positionState: body.positionState === undefined ? undefined : optionValue(body.positionState, positionStates, 'positionState'),
         inBuyZone: booleanField('inBuyZone'),
@@ -394,6 +399,7 @@ export const parseResearchRecord = (value: unknown): ResearchRecord => {
     const identity = parseResearchCreateInput(body);
     const update = parseResearchUpdateInput({
         ...body,
+        reviewFinancials: undefined,
         documentEvidence: undefined,
         factorAssumptions: undefined,
     });

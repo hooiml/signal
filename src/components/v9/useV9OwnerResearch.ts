@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import type { OwnerAccessIssue } from '@/lib/owner-access-client';
 import { createOwnerResearchRecord, ResearchWriteAccessError, updateOwnerResearchRecord } from '@/lib/research/owner-record-client';
-import type { ResearchCreateInput, ResearchRecord, ResearchUpdateMode } from '@/lib/types/research';
+import type { ResearchCreateInput, ResearchRecord, ResearchUpdateInput, ResearchUpdateMode } from '@/lib/types/research';
 
 export function useV9OwnerResearch(owner: boolean, onSaved: (record: ResearchRecord) => void) {
     const pending = useRef(false);
@@ -33,6 +33,7 @@ export function useV9OwnerResearch(owner: boolean, onSaved: (record: ResearchRec
     return {
         saving, error, accessIssue,
         create: (input: ResearchCreateInput) => write(() => createOwnerResearchRecord(input)),
-        save: (record: ResearchRecord, mode: ResearchUpdateMode = 'review') => write(() => updateOwnerResearchRecord(record, mode)),
+        save: (record: ResearchRecord & Pick<ResearchUpdateInput, 'reviewFinancials'>, mode: ResearchUpdateMode = 'review') =>
+            write(() => updateOwnerResearchRecord(record, mode)),
     };
 }

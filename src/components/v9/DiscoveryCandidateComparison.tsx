@@ -8,7 +8,7 @@ import { ScanHelp } from './DiscoveryScanHelp';
 import type { DiscoveryRankedList, DiscoveryRankHistoryEntry, DiscoveryResponse, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { DiscoveryRankHistory } from './DiscoveryRankHistory';
 import { QualityCoverage } from './DiscoveryQualityCoverage';
-import { discoveryEarningsUnavailable, discoveryTrendText, earningsTimingText, stockProfiles } from './discovery-evidence-text';
+import { candidateSummary, discoveryEarningsUnavailable, discoveryTrendText, earningsTimingText, stockProfiles } from './discovery-evidence-text';
 import styles from './discovery-comparison.module.css';
 import discover from './v9-discover.module.css';
 
@@ -85,6 +85,8 @@ function CompareDialog({ options, generatedAt, earningsUnavailable, list, savedS
                 <th key={row.symbol} scope="col">{row.symbol}<small>{row.name}</small></th>)}</tr></thead>
             <tbody>
                 {evidence(<ScanHelp term="rank">Scan rank</ScanHelp>, row => `#${row.rank}`)}
+                {evidence('Why it stands out', row => candidateSummary(row).standout)}
+                {evidence('What to investigate', row => candidateSummary(row).investigate)}
                 {evidence(<ScanHelp term="score">Discovery score</ScanHelp>, row => <>{row.discoveryScore}<ScoreContributions row={row} /></>)}
                 {evidence(<ScanHelp term="short">3M trend</ScanHelp>, row => discoveryTrendText(row.momentum3MonthPercent, row.momentum3MonthAvailable))}
                 {evidence(<ScanHelp term="long">6M trend</ScanHelp>, row => discoveryTrendText(row.momentum6MonthPercent, row.momentum6MonthAvailable))}

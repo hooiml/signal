@@ -703,6 +703,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
         <MarketChart key={`${key}-${range}-${latest}-${chartView}`} points={chartPoints} sourced compactLegend={isEmbedded}
             historyView={chartView} replayAvailable={!savedPreview && advanced && !recalculated} benchmarkOverlay={activeBenchmarkOverlay} enableTrend={isEmbedded}
             trendWindowDays={averageDays} pulse={useV9TopStage} contrarian={mode === 'contrarian'}
+            policyMarket={useV9TopStage ? market : undefined}
             dateLabels={recalculated && windowHistory.length > 0 ? [windowHistory[0].date, windowHistory[Math.floor(windowHistory.length / 2)].date, windowHistory.at(-1)!.date] : undefined}
             selectedDate={embedded ? preview?.date : historical ? replayPoint?.date ?? historical.date : currentPoint?.date}
             onRewind={canRewind ? enterReplay : undefined}

@@ -4,6 +4,7 @@ import { useId, useState, useSyncExternalStore } from 'react';
 import type { Point } from './market-v8-fixtures';
 import { fullDate } from './MarketV8ConnectedData';
 import { getIndicatorDisplayName } from '@/lib/indicator-registry';
+import { policyMeetings } from '@/lib/policy-meetings';
 import { MARKET_SCORE_TIER_THRESHOLDS } from '@/lib/market-score-thresholds';
 import styles from './market-v8.module.css';
 import pulseStyles from '@/components/v9/v9-market-pulse.module.css';
@@ -171,13 +172,14 @@ export function ScoreTrendToggle({ days, className }: { days: number; className:
     </label>;
 }
 
-export function MarketChart({ points, selectedDate, onSelect, onRewind, turningDates, raw = false, name = 'Market condition score', sourced = false, replayAvailable = true, compactLegend = false, historyView, dateLabels, benchmarkOverlay, enableTrend = false, trendWindowDays = 14, pulse = false, contrarian = false }: {
+export function MarketChart({ points, selectedDate, onSelect, onRewind, turningDates, raw = false, name = 'Market condition score', sourced = false, replayAvailable = true, compactLegend = false, historyView, dateLabels, benchmarkOverlay, enableTrend = false, trendWindowDays = 14, pulse = false, contrarian = false, policyMarket }: {
     points: Point[]; selectedDate?: string; onSelect?: (point: Point) => void; raw?: boolean; name?: string;
     onRewind?: (point: Point) => void; turningDates?: readonly string[];
     sourced?: boolean; replayAvailable?: boolean; compactLegend?: boolean; historyView?: ScoreHistoryView;
     dateLabels?: readonly [string, string, string]; benchmarkOverlay?: BenchmarkOverlaySeries; enableTrend?: boolean; trendWindowDays?: number;
     pulse?: boolean;
     contrarian?: boolean;
+    policyMarket?: 'US' | 'MY';
 }) {
     const id = useId().replace(/:/g, '');
     const [cursor, setCursor] = useState(() => {
@@ -298,6 +300,9 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
 
     const firstMs = Date.parse(firstDate);
     const lastMs = Date.parse(lastDate);
+    const meetings = pulse && policyMarket ? policyMeetings[policyMarket] : null;
+    const meetingDates = meetings && lastMs > firstMs && lastMs - firstMs <= 366 * 86_400_000
+        ? meetings.dates.filter(day => day >= firstDate && day <= lastDate) : [];
     const overlayData = (() => {
         if (!benchmarkOverlay || !Number.isFinite(firstMs) || !Number.isFinite(lastMs) || lastMs <= firstMs) return null;
         const valid = benchmarkOverlay.points
@@ -441,6 +446,11 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                         <title>{overlayData.shortLabel} 0% reference</title>
                     </line>}
                     {!separateSeries && benchmarkPath}
+                    {meetingDates.map(day => {
+                        const x = (Date.parse(day) - firstMs) / (lastMs - firstMs) * 800;
+                        return <line key={day} className={pulseStyles.meetingTick} data-meeting={day} aria-hidden="true"
+                            x1={x} x2={x} y1="-6" y2="8" vectorEffect="non-scaling-stroke" />;
+                    })}
                     {sourced && !raw ? <>
                         {provenanceRuns.map((run, runIndex) => {
                             if ((!pulse && (comparableRecalculated || run.origin !== 'observed')) || run.items.length < 2) return null;
@@ -584,6 +594,12 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                 <span>{contrarian ? 'Elevated' : 'Neutral'} {MARKET_SCORE_TIER_THRESHOLDS.neutralLower}–{MARKET_SCORE_TIER_THRESHOLDS.neutralUpper - 1}</span>
                 <span>{contrarian ? 'Cautionary' : 'Constructive'} ≥ {MARKET_SCORE_TIER_THRESHOLDS.neutralUpper}</span>
             </div>
+            {meetings && meetingDates.length > 0 && <details className={pulseStyles.chartSource} data-policy-meetings="">
+                <summary>{meetings.label} dates ({meetingDates.length})</summary>
+                <p>Top ticks mark 2026 policy meeting end dates in this range, including gaps in scores.
+                    {' '}<a href={meetings.url} target="_blank" rel="noreferrer">{meetings.source} calendar ↗</a></p>
+                <p>{meetingDates.map(fullDate).join(' · ')}</p>
+            </details>}
             <details className={pulseStyles.chartSource}>
                 <summary>Source details</summary>
                 <p>{date} · {pulseOrigin} · {pulseModel}</p>
