@@ -15,6 +15,7 @@ import { confirmationBadge } from './V9MarketInternals';
 import { V9MiniSparkline } from './V9Primitives';
 import { V9MarketGauge } from './V9MarketGauge';
 import { PendingMarketDrivers } from './V9MarketPulse';
+import { V9PulseContextReading } from './V9PulseContextReading';
 import pulseStyles from './v9-market-pulse.module.css';
 import styles from './v9-workspace.module.css';
 
@@ -146,8 +147,6 @@ export function V9MarketSummaryRail({
         const gap = brief.reasons.find(reason => reason.code === 'stale' || reason.code === 'unknown-date');
         if (gap) reasons.push(gap.text);
     }
-    const leading = [{ key: brief.supportKey, label: 'Aligned' }, { key: brief.conflictKey, label: 'Differs' }]
-        .flatMap(({ key, label }) => key && signal.components[key] ? [{ key, label, input: signal.components[key] }] : []);
     const limitedReason = brief.status === 'limited' ? primaryReason : null;
     const limitedByMissingInputs = brief.status === 'limited' && !limitedReason;
     const additionalLimits = limitedReason ? brief.reasons.filter(reason => reason !== limitedReason && reason.code !== 'missing') : [];
@@ -209,12 +208,8 @@ export function V9MarketSummaryRail({
                 </button>
             )}
             {comparisonNotice && <p className={styles.v9Caution}>{comparisonNotice}</p>}
-            {leading.length > 0 && <ul className={pulseStyles.leadingSignals}>
-                {leading.map(({ key, label, input }) => <li key={key}>
-                    <strong>{input.display_name || getIndicatorDisplayName(key)}</strong>
-                    <span>{label} · {marketReadingLabel(input.signal)}</span>
-                </li>)}
-            </ul>}
+            {!unavailable && <V9PulseContextReading signal={signal} config={{ market, mode, enableSocial: social }}
+                brief={brief} freshVolatility={coverage.freshKeys.includes('vix')} />}
             {limitedReason && <p className={pulseStyles.limitedReason}><b>Limited evidence · {marketReadingLabel(signal.tier)}</b> {limitedReason.text}</p>}
 
             {elevatedWeights && (

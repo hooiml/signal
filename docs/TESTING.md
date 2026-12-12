@@ -9,6 +9,13 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+For V9.7 Market Pulse, run `node scripts/harness/v9-market-pulse-regression.mjs` and
+`node scripts/v9-7-pulse-qa.mjs` with `SIGNAL_QA_URL` set to the local production server
+on port 3197. Inspect `.tmp/v9-7/` for US and Malaysia at 1280, 768 and 375 pixels
+in both themes. Check the keyboard disclosures, seven-day comparison, 30-day rank,
+opposing contributions, source links, rewind, and a switch to Contrarian with sparse
+history. Run the compact density, history, workspace and enhancements suites below.
+
 For V9.1 trust checks, use the PR-52 saved Market fixture below on port 3191. Run
 `node scripts/v9-trust-qa.mjs` against that loopback build. Check the owner review
 through tab, stock, module and history navigation, reload cancellation, failed save,

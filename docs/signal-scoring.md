@@ -142,6 +142,43 @@ Market Pulse → Today starts with the first observed score recorded for a marke
 
 The timeline compares consecutive captures within the same configuration. A VIX threshold explanation requires readings on opposite sides of 25 and evidence of the corresponding weight change. Missing observations, historical daily backfills and gaps between captures cannot establish the intraday path. The existing daily chart still shows one snapshot per date and configuration.
 
+## V9 Market Pulse context
+
+The current gauge describes the service's market regime separately from the selected
+score tier. The regime uses volatility, index moves and the raw composite. Malaysia
+uses US VIX for the regime when available, even when its scored volatility input is
+the scaled USD/MYR proxy. The gauge names the fresh scored measure and flags the
+US VIX fallback. When the proxy is scored, the separate US VIX observation date
+is unavailable, so the regime timing is labelled unverified. Agreement counts included inputs matching the overall positive,
+neutral or negative category equally. It requires at least two inputs and matching
+service counts. It measures neither accuracy nor the size of each contribution.
+
+An input contributes its weight times its distance from 50. The explanation shows
+the largest positive and negative impacts when they offset. Category differences can
+also occur when points move the same way. Momentum interprets high scores as strength
+and Contrarian interprets them as crowding risk. Neither mode changes the arithmetic.
+Saved and rewound views keep their own evidence and omit current interpretation.
+
+The percentile is the rounded percentage of comparable daily scores at or below the
+current score in the **preceding 30 UTC calendar days**, excluding the snapshot day.
+At least 15 distinct days are required so at least half of the window is represented.
+This is a display threshold, not statistical significance. Near-term change uses the
+score seven days earlier, falling back to six then five days to allow for gaps.
+These are recorded score changes, independent of the chart range and smoothing.
+The snapshot must match an observed entry. Only unique observed dates in the same
+market, mode and source setting with a matching model version qualify. News-enabled
+Malaysia also requires matching news eligibility versions. Unknown versions,
+reconstructions and recalculated values cannot supply comparisons. Historical input
+coverage may differ, and the sample counts dates, not individual provider updates.
+
+Opening policy dates adds ticks for the 2026 meeting end dates published by the
+[Federal Reserve](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm)
+and [Bank Negara Malaysia](https://www.bnm.gov.my/en/our-roles/monetary-stability/monetary-policy-committee/mpc-meeting-calendar/).
+These are calendar annotations only, including dates between observations. They
+do not explain price or score moves. The maintained list covers 2026 only and
+appears on spans of up to 366 days. Other economic releases lack a maintained
+historical list here. No event is inferred from a headline or a score movement.
+
 ## Comparing archived dates with the same score
 
 In Market Pulse, select a date on the recorded score chart to rewind, then choose

@@ -328,3 +328,71 @@ for (const settings of [{ ...config, market: 'MY' }, { ...config, mode: 'contrar
     assert.equal(getMarketModeComparison(momentumReading, settings), null, 'A response from another configuration cannot supply the comparison');
 }
 console.log('Market mode comparison regression passed for same-response readings, component changes, weights, coverage, versions and settings.');
+
+const { pulseHistory, pulseConflict } = load('src/lib/v9-pulse-context.ts');
+const { buildMarketBrief } = load('src/lib/market-brief.ts');
+const { marketAlignment } = load('src/lib/market-display.ts');
+for (const settings of [config, { ...config, mode: 'contrarian' }, myConfig, { ...myConfig, enableSocial: true }]) {
+    const observations = [scoredObservation('vix', 18, 75), scoredObservation(settings.market === 'MY' ? 'klci_trend' : 'put_call', 1, 20)];
+    const reading = modeReading(settings, observations.map(item => ({
+        ...item, display_name: item.name, metadata: { timestamp_basis: 'observed' },
+    })));
+    const brief = buildMarketBrief(reading, savedDate);
+    const explanation = pulseConflict(reading, brief);
+    assert.match(explanation, settings.mode === 'standard' ? /Momentum reads high scores as strength/ : /Contrarian reads high scores as crowding risk/);
+    assert.ok(explanation.includes(`vix added ${(reading.components.vix.weight * 25).toFixed(2)}`));
+    assert.ok(explanation.includes(`subtracted ${(reading.components[observations[1].name].weight * 30).toFixed(2)}`));
+    assert.equal(pulseConflict(reading, { ...brief, accountingVerified: false }), null);
+    assert.equal(pulseConflict(reading, { ...brief, status: 'unavailable' }), null);
+    const dated = structuredClone(reading);
+    dated.components.vix.last_updated = '2026-11-01';
+    assert.match(pulseConflict(dated, buildMarketBrief(dated, savedDate)), /vix \(stale\)/);
+    const single = modeReading(settings, [{ ...observations[0], display_name: 'VIX', metadata: { timestamp_basis: 'observed' } }]);
+    const singleBrief = buildMarketBrief(single, savedDate);
+    assert.equal(marketAlignment(single).matching, undefined);
+    assert.match(pulseConflict(single, singleBrief), settings.mode === 'standard'
+        ? /Under Momentum, VIX was leaning positive and added .*overall reading was neutral/
+        : /Under Contrarian, VIX was leaning negative and added .*overall reading was neutral/);
+    assert.equal(marketAlignment(reading).matching, 0);
+    assert.equal(marketAlignment({ ...reading, confidence: { ...reading.confidence, agreement_pct: 100 } }).matching, undefined);
+    const pointFor = (days, score = reading.composite_score) => ({
+        date: new Date(Date.parse(savedDate) - days * 86400000).toISOString().slice(0, 10),
+        score, tier: reading.tier, model_version: MARKET_SCORE_MODEL_VERSION, origin: 'observed', my_news_eligibility_version: 1,
+    });
+    const sample = [...Array.from({ length: 14 }, (_, i) => pointFor(i + 1, i < 6 ? 90 : 40)), pointFor(30)];
+    reading.metadata.score_delta = { snapshot_date: savedDate };
+    reading.metadata.my_news_eligibility_version = 1;
+    const compare = (rows, current = pointFor(0)) => {
+        reading.metadata.score_history = [...rows, current];
+        return pulseHistory(reading, settings);
+    };
+    const result = compare([...sample, pointFor(-1), pointFor(31), { ...pointFor(17), origin: 'reconstructed' },
+        { ...pointFor(18), model_version: null }, { ...pointFor(19), model_version: 'old' }, pointFor(20, 101),
+        { ...pointFor(21), date: '2026-11-00' }, { ...pointFor(22), origin: undefined }]);
+    assert.equal(result.count, 15);
+    assert.equal(result.start, pointFor(30).date);
+    assert.equal(result.end, pointFor(1).date);
+    assert.equal(result.percentile, 60, 'Nine at or below including one tie, excluding the current score');
+    assert.equal(result.change.delta, reading.composite_score - 40);
+    assert.equal(compare(sample.slice(0, 14)).percentile, null);
+    assert.equal(compare(Array.from({ length: 30 }, (_, i) => pointFor(i + 1, 100))).percentile, 0);
+    assert.equal(compare(Array.from({ length: 30 }, (_, i) => pointFor(i + 1, 0))).percentile, 100);
+    assert.equal(compare([...sample, pointFor(7)]).change.days, 6);
+    assert.equal(compare([...sample, pointFor(7)]).percentile, null, 'Duplicate date is ambiguous');
+    assert.equal(compare(sample.slice(7)).change, null);
+    assert.equal(compare(sample, pointFor(0, 99)), null);
+    assert.equal(compare(sample, { ...pointFor(0), origin: 'reconstructed' }), null);
+    reading.metadata.snapshot_persistence = { status: 'persisted', snapshot_date: nextDate };
+    assert.equal(compare(sample), null, 'Conflicting capture dates must not establish a current score');
+    delete reading.metadata.snapshot_persistence;
+    const policy = compare([...sample, { ...pointFor(29), my_news_eligibility_version: 2 }]);
+    assert.equal(policy.count, settings.market === 'MY' && settings.enableSocial ? 15 : 16);
+    assert.equal(pulseHistory(reading, { ...settings, enableSocial: !settings.enableSocial }), null);
+    assert.equal(pulseHistory(reading, { ...settings, mode: settings.mode === 'standard' ? 'contrarian' : 'standard' }), null);
+    assert.equal(pulseHistory(reading, { ...settings, market: settings.market === 'MY' ? 'US' : 'MY' }), null);
+    if (settings.market === 'MY' && settings.enableSocial) {
+        delete reading.metadata.my_news_eligibility_version;
+        assert.equal(pulseHistory(reading, settings), null);
+    }
+}
+console.log('Market Pulse context passed for calendar boundaries, coverage, provenance, policy, ties and both modes.');
