@@ -17,6 +17,7 @@ import { isolatedSnapshot } from './harness/research-improvements-regression.mjs
 import { checkReviewConfirmation } from './qa/v9-review-confirmation.mjs';
 import { checkFilingReviewCount } from './qa/v9-filing-review-count.mjs';
 import { checkSinceReview } from './qa/v9-since-review.mjs';
+import { checkResearchDepth } from './qa/v9-research-depth.mjs';
 
 const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000';
 assert.ok(['127.0.0.1', 'localhost'].includes(new URL(base).hostname));
@@ -46,6 +47,7 @@ async function setup(browser, width, owner, scenario) {
     const errors = [], requests = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => { if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) errors.push(message.text()); });
+    page.on('console', message => { if (scenario.startsWith('depth-') && message.type() === 'warning' && message.text() !== 'Service Worker registration blocked by Playwright') errors.push('Console warning: ' + message.text()); });
     page.on('requestfailed', request => { if (!request.failure()?.errorText.includes('ERR_ABORTED')) errors.push(request.url() + ' ' + request.failure()?.errorText); });
     page.on('request', request => {
         if (new URL(request.url()).pathname.startsWith('/api/')) requests.push({ path: new URL(request.url()).pathname, method: request.method(), body: request.postData() });
@@ -139,6 +141,7 @@ async function checkChartProvenance({ page, base }) {
 }
 
 const checks = [
+    ['depth-owner', true, checkResearchDepth], ['depth-guest', false, checkResearchDepth],
     ['since-review-owner', true, checkSinceReview], ['since-review-guest', false, checkSinceReview],
     ['palette-owner', true, checkPaletteActions], ['palette-guest', false, checkPaletteActions],
     ['filing-count-owner', true, checkFilingReviewCount], ['filing-count-guest', false, checkFilingReviewCount],

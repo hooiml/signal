@@ -2,6 +2,7 @@ import { marketClockTime, parseMarketReportDate } from '../market-observation-da
 import type { ResearchEvidence, ResearchFactorAssumptionSet, ResearchRecord, ResearchReviewSnapshot } from '../types/research';
 import type { ResearchSnapshot } from '../types/research-snapshot';
 import { isAnnualShareSpan } from './metric-provenance';
+import { financialChanges } from './financial-changes';
 import { researchPriceCurrency } from './price-format';
 import { resolveReviewChartAnchor } from './review-chart-anchor';
 import { evaluateResearchStructuredTriggers, structuredTriggerDefinition } from './structured-triggers';
@@ -111,7 +112,7 @@ function compareAssumptions(before: ResearchFactorAssumptionSet, after: Research
     });
 }
 
-export function sinceReview(record: ResearchRecord, snapshot: ResearchSnapshot, now: number, equity: boolean) {
+export function sinceReview(record: ResearchRecord, snapshot: ResearchSnapshot, now: number, equity: boolean, chart = snapshot.chart) {
     if (record.market !== snapshot.market || record.symbol.toUpperCase() !== snapshot.symbol.toUpperCase()) return null;
     if (!record.reviewHistory.length) return { gap: 'No completed review for this listing.' } as const;
     const latest = Math.max(...record.reviewHistory.map(item => marketClockTime(item.reviewedAt)));
@@ -129,6 +130,7 @@ export function sinceReview(record: ResearchRecord, snapshot: ResearchSnapshot, 
     })));
     return {
         gap: null, review, price, anchor, facts,
+        financials: equity ? financialChanges(review, snapshot, now, chart) : null,
         assumptions: updated >= latest && updated <= now
             ? compareAssumptions(review.factorAssumptions, record.factorAssumptions) : null,
         conditions: reviewConditions(review, snapshot, now, price.change !== null),
