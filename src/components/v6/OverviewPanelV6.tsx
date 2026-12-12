@@ -33,6 +33,15 @@ type OverviewPanelV6Props = {
     onReviewChange: (editing: boolean) => void;
 };
 
+// Collapsing the editor inserts the saved thesis and benchmark above this status.
+function revealSavedReview(message: HTMLParagraphElement | null) {
+    if (!message) return;
+    const bounds = message.getBoundingClientRect();
+    if (bounds.top < 0 || bounds.bottom > window.innerHeight) {
+        message.scrollIntoView({ block: 'center', behavior: 'instant' });
+    }
+}
+
 const SnapshotMetric = ({ label, value, themeClasses }: {
     label: string;
     value: string;
@@ -87,7 +96,7 @@ export const OverviewPanelV6 = ({ ticker, action, theme, record, benchmark, obse
             </> : null}
             <div>
                 <div role="status" className={'text-sm font-semibold ' + themeClasses.positive}>
-                    {reviewSaved && !startReview && <p className="mb-2">Review saved</p>}
+                    {reviewSaved && !startReview && <p ref={revealSavedReview} className="mb-2">Review saved</p>}
                 </div>
                 <ResearchEditorV6
                     key={(record.reviewHistory[0]?.id ?? record.lastReviewedAt) + record.symbol + String(startReview) + (stagedEvidence?.id ?? '') + (workflowTemplateId ?? '')}

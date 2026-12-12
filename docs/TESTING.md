@@ -9,6 +9,15 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+For V9.1 trust checks, use the PR-52 saved Market fixture below on port 3191. Run
+`node scripts/v9-trust-qa.mjs` against that loopback build. Check the owner review
+through tab, stock, module and history navigation, reload cancellation, failed save,
+explicit Save and Cancel. Check a guest note separately. A MYR 90 invalidation
+with 10% allocation and no cost or entry must withhold risk for a USD 100 quote.
+At 1280, 768 and 375 pixels in both themes, verify the dated archive after a
+timeout, retry into newer evidence, a failed refresh and a configuration with
+no archive. The report and captures go to `.tmp/v91-qa/`.
+
 For a focused V9 daily brief check, set `SIGNAL_QA_URL` to the local production build
 and run `node scripts/v9-workspace-qa.mjs --daily-brief-only`. This scenario also runs
 in the workspace suite. It covers MYT midnight, dated news, reopening, market isolation

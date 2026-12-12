@@ -33,6 +33,7 @@ import { useV9GuestDrafts } from './useV9GuestDrafts';
 import { useV9QuoteBatch } from './useV9QuoteBatch';
 import { useV9AlertsScan } from './useV9AlertsScan';
 import { V9WorkspaceFrame } from './V9WorkspaceFrame';
+import { V9OwnerReviewDrafts } from './V9OwnerReviewDrafts';
 import { V9DailyBrief } from './V9DailyBrief';
 import { V9SettingsSourceHealth } from './V9SettingsSourceHealth';
 import { V9ShortcutPreference } from './V9ShortcutPreference';
@@ -85,10 +86,11 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
     const [isDark, setIsDark] = useState(false);
 
     const online = useSyncExternalStore(subscribeConnection, () => navigator.onLine, () => true);
-    const savedPulse = savedPulses?.find(({ config }) => config.market === market
+    const initialPulse = savedPulses?.find(({ config }) => config.market === market
         && config.mode === mode && config.enableSocial === social);
     const reading = useV9MarketSignal({ market, mode, enableSocial: social },
-        view === 'market' && defaults !== null && online, revision, savedPulse);
+        view === 'market' && defaults !== null && online, revision, initialPulse, true);
+    const savedPulse = initialPulse ?? reading.archive;
     const activeSlot = defaults ? reading : { ...reading, loading: true };
     const [{ records: loadedRecords, workspace }, setWatchlist] = useState<{
         records: ResearchRecord[] | null;
@@ -281,7 +283,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
 
     const utcDay = useReviewDay();
     const todayVisible = view === 'market' && (searchParams.get('tab') === 'today'
-        || (!activeSlot.loading && (!activeSlot.signal || Object.keys(activeSlot.signal.components).length === 0)));
+        || (!savedPulse && !activeSlot.loading && (!activeSlot.signal || Object.keys(activeSlot.signal.components).length === 0)));
     const today = useV9MarketToday({ market, mode, enableSocial: social }, utcDay,
         todayVisible && defaults !== null && online,
         activeSlot.loading ? null : `${mode}:${social}:${activeSlot.receivedAt ?? 'error'}`);
@@ -345,6 +347,8 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                         } : undefined} />
                 }
             >
+                <V9OwnerReviewDrafts workspace={workspace} href={href} active={view === 'research' && searchParams.get('tab') === 'review'
+                    ? researchListingKey(tickerMarket, ticker) : null}>
                 <V9DailyBrief
                     market={briefMarket}
                     onChange={setBriefMarket}
@@ -361,13 +365,13 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                 {returnsToToday && (
                     <div className={styles.todayBanner}>
                         <span>Opened from your Today briefing.</span>
-                        <Link className={styles.ghostBtn} href="/research?workspace=today">Back to Today</Link>
+                        <a className={styles.ghostBtn} href="/research?workspace=today">Back to Today</a>
                     </div>
                 )}
 
                 {view === 'learn' && <LearnWorkspace href={href} />}
 
-                {view === 'market' && savedPulses === null && !activeSlot.signal && (
+                {view === 'market' && savedPulses === null && !activeSlot.signal && !savedPulse && (
                     <p role="status">The saved market reading is unavailable.</p>
                 )}
                 {view === 'market' && (
@@ -461,6 +465,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                         onSavedGuest={() => setGuestTick(v => v + 1)}
                     />
                 )}
+                </V9OwnerReviewDrafts>
             </V9WorkspaceFrame>
         </V9Navigation.Provider>
     );

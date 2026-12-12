@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
-import { holdingQuotePrice } from '@/lib/portfolio/holding-quote';
 import { portfolioQuoteFromItem } from './research-snapshot-v6';
 import {
     buildPortfolioMarketAnalytics,
@@ -106,7 +105,7 @@ export const PortfolioRiskCockpitV6 = ({ records, items, theme, saving, saveErro
             record,
             sector: item?.sector ?? 'Unknown',
             currency: record.market === 'MY' ? 'MYR' : 'USD',
-            currentPrice: holdingQuotePrice(item && portfolioQuoteFromItem(item), record.positionPlan.currency),
+            quote: item ? portfolioQuoteFromItem(item) : null,
         };
     })), [itemByListing, records]);
     const historyTargets = useMemo(() => summary.holdings.slice(0, historyLimit), [summary.holdings]);
@@ -221,7 +220,7 @@ export const PortfolioRiskCockpitV6 = ({ records, items, theme, saving, saveErro
                     <dl className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                         {[
                             ['Planned allocation', `${summary.totalAllocationPercent.toFixed(1)}%`, summary.overallocatedPercent > 0 ? `${summary.overallocatedPercent.toFixed(1)}% above the portfolio limit` : `${summary.unallocatedPercent.toFixed(1)}% unallocated`],
-                            ['Defined portfolio risk', `${summary.definedRiskPercent.toFixed(2)}%`, `${summary.riskCoveredAllocationPercent.toFixed(1)}% allocation has valid invalidation inputs`],
+                            ['Defined portfolio risk', summary.riskCoveredAllocationPercent > 0 ? `${summary.definedRiskPercent.toFixed(2)}%` : 'Unavailable', `${summary.riskCoveredAllocationPercent.toFixed(1)}% allocation has valid invalidation inputs`],
                             ['Largest position', summary.largestHolding ? `${summary.largestHolding.symbol} ${summary.largestHolding.allocationPercent.toFixed(1)}%` : 'Not available', 'Single-name concentration'],
                             ['Largest sector', summary.bySector[0] ? `${summary.bySector[0].label} ${summary.bySector[0].allocationPercent.toFixed(1)}%` : 'Not available', 'Based on current watchlist classification'],
                             ['History analytics', historyLoading ? 'Loading' : `${currentAnalytics.metrics.filter((metric) => metric.beta !== null).length}/${historyTargets.length}`, 'Positions with calculated beta'],

@@ -859,7 +859,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
                         </div>
                     )}
                     {!toolbarFirst && marketSettings}
-                    {!historical && (pulsePending || savedPreview) && useV9TopStage && <V9PulseIndicatorSlots market={market} social={social} pending={awaitingCurrentInputs} />}
+                    {!historical && (pulsePending || savedPreview) && useV9TopStage && <V9PulseIndicatorSlots market={market} social={social} pending={awaitingCurrentInputs} saved={savedPreview} />}
                     {data && hasScore && !(useV9TopStage && historical) && <>
                         {historical && <div className={styles.historyBanner}><span>{fullDate(historical.date)} · {archived?.summary.origin ?? data.metadata.score_history?.find(point=>point.date===historical.date)?.origin ?? 'Origin unavailable'}</span><button onClick={returnCurrent}>Return to current ↗</button></div>}
                         {useV9TopStage ? (
@@ -1015,7 +1015,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
                         </>}
                     </>}
                     {!savedPreview && data && !hasScore && <section className={styles.empty}><h2>No usable observations returned.</h2><p>The service supplied no current components. A neutral placeholder is not shown as market evidence.</p>{hasHistoryViews ? chart : history.length>0&&<><h3>Stored history only</h3><MarketChart points={history} sourced name="Stored score history"/><details><summary>Stored score records</summary><table className={styles.zoneTable}><thead><tr><th>Date</th><th>Score</th></tr></thead><tbody>{history.map(point=><tr key={point.date}><td>{fullDate(point.date)}</td><td>{point.value}</td></tr>)}</tbody></table></details></>}</section>}
-                    {!(useV9TopStage && data && hasScore) && investigationSection}
+                    {(!savedPreview || requestedTab === 'Today') && !(useV9TopStage && data && hasScore) && investigationSection}
                 </div>
 
             </MarketContent>

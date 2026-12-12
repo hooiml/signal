@@ -1,4 +1,5 @@
 import type { ResearchPositionPlan, ResearchRecord } from '../types/research';
+import { holdingQuotePrice, type PortfolioQuote } from '../portfolio/holding-quote';
 import { normalizeCurrencyCode } from './price-format';
 
 export const positionPlanPriceFields = ['averageCost', 'plannedEntryPrice', 'invalidationPrice'] as const;
@@ -34,10 +35,11 @@ export type PositionPlanRisk = {
 
 export const calculatePositionPlanRisk = (
     plan: ResearchPositionPlan,
-    currentPrice: number | null,
+    quote: PortfolioQuote | null,
 ): PositionPlanRisk | null => {
-    const referencePrice = plan.averageCost ?? plan.plannedEntryPrice ?? currentPrice;
-    if (referencePrice === null || referencePrice <= 0 || plan.invalidationPrice === null
+    const referencePrice = plan.averageCost ?? plan.plannedEntryPrice ?? holdingQuotePrice(quote ?? undefined, plan.currency);
+    if (referencePrice === null || !Number.isFinite(referencePrice) || referencePrice <= 0 || plan.invalidationPrice === null
+        || !Number.isFinite(plan.invalidationPrice) || !Number.isFinite(plan.plannedAllocationPercent)
         || plan.invalidationPrice < 0 || plan.invalidationPrice >= referencePrice
         || plan.plannedAllocationPercent === null || plan.plannedAllocationPercent <= 0) return null;
     const downsidePercent = ((referencePrice - plan.invalidationPrice) / referencePrice) * 100;
