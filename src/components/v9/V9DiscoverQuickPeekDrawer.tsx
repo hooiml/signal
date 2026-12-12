@@ -2,11 +2,12 @@
 
 import { useEffect, useId, useRef } from 'react';
 import { formatDiscoveryBadges } from '@/lib/research/discover-v9';
-import type { DiscoveryContender, DiscoveryRankHistoryEntry, QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import type { DiscoveryContender, DiscoveryRankedList, DiscoveryRankHistoryEntry, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { DiscoveryRankHistory } from './DiscoveryRankHistory';
-import { ScoreContributions, TechnicalRiskEvidence, ValuationEvidence, valuationScreenScope } from './DiscoveryCandidateEvidence';
+import { RankingEvidence, ScoreContributions, TechnicalRiskEvidence, ValuationEvidence, valuationScreenScope } from './DiscoveryCandidateEvidence';
+import { ScanHelp } from './DiscoveryScanHelp';
 import { QualityCoverage } from './DiscoveryQualityCoverage';
-import { discoveryTrendText, earningsTimingText, hasDiscoveryTrend, holderFilingsText, signedPercent } from './discovery-evidence-text';
+import { discoveryTrendText, earningsTimingText, hasDiscoveryTrend, holderFilingsText, signedPercent, stockProfiles } from './discovery-evidence-text';
 import styles from './v9-workspace.module.css';
 import discover from './v9-discover.module.css';
 
@@ -16,6 +17,7 @@ function TrendStat({ label, value, available }: { label: string; value: number; 
 }
 
 export function V9DiscoverQuickPeekDrawer({
+    list,
     row,
     history,
     enrichmentPending,
@@ -28,6 +30,7 @@ export function V9DiscoverQuickPeekDrawer({
     onOpenResearch,
     onSaveToWatchlist,
 }: {
+    readonly list: DiscoveryRankedList;
     readonly row: QualityDiscoveryResult | DiscoveryContender | null;
     readonly history: readonly DiscoveryRankHistoryEntry[];
     readonly enrichmentPending: boolean;
@@ -85,7 +88,7 @@ export function V9DiscoverQuickPeekDrawer({
                                 ))}
                             </div>
                             <p className={styles.quickPeekSub}>{row.name}</p>
-                            <p className={styles.quickPeekMeta}>{row.sector} · {row.category}</p>
+                            <p className={styles.quickPeekMeta}>{row.sector} · {stockProfiles[row.category][0]}</p>
                         </div>
                         <button
                             autoFocus
@@ -108,13 +111,18 @@ export function V9DiscoverQuickPeekDrawer({
                             <TrendStat label="6M trend" value={row.momentum6MonthPercent} available={row.momentum6MonthAvailable} />
                             <div>
                                 <small>vs 50D avg</small>
-                                <strong>{signedPercent(row.distanceFromMa50Percent)}</strong>
+                                <strong>{row.riskMissingChecks?.includes('distanceFromMa50Percent') ? 'Unavailable' : signedPercent(row.distanceFromMa50Percent)}</strong>
                             </div>
                         </div>
                     </div>
 
+                    <section className={styles.quickPeekSection} aria-label="Why it ranked">
+                        <h3>Why it ranked</h3>
+                        <div className={styles.quickPeekEvidence}><RankingEvidence row={row} list={list} /></div>
+                        <p className={styles.quickPeekMeta}><b>{stockProfiles[row.category][0]}</b> · {stockProfiles[row.category][1]}</p>
+                    </section>
                     <section className={styles.quickPeekSection} aria-label="Score and quality breakdown">
-                        <h3>Score &amp; Quality Breakdown</h3>
+                        <h3><ScanHelp term="score">Score</ScanHelp> · <ScanHelp term="trend">Trend</ScanHelp> · <ScanHelp term="quality">Quality</ScanHelp></h3>
                         <div className={styles.quickPeekEvidence}>
                             <strong>Discovery score {row.discoveryScore}</strong>
                             <span data-score-meter="" aria-hidden="true"><i style={{ width: `${row.discoveryScore}%` }} /></span>
@@ -133,8 +141,8 @@ export function V9DiscoverQuickPeekDrawer({
                         )}
                     </section>
 
-                    <section className={styles.quickPeekSection} aria-label="Technical risk screen">
-                        <h3>Technical risk screen</h3>
+                    <section className={styles.quickPeekSection} aria-label="Trading risk checks">
+                        <h3><ScanHelp term="risk">Trading risk checks</ScanHelp></h3>
                         <div className={styles.quickPeekEvidence}><TechnicalRiskEvidence row={row} /></div>
                     </section>
 

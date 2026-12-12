@@ -2,9 +2,11 @@
 
 import { useCallback, useContext, useId, useMemo, useState } from 'react';
 import { V9DiscoverQuickPeekDrawer } from '@/components/v9/V9DiscoverQuickPeekDrawer';
+import { DiscoveryScanFilters } from '@/components/v9/DiscoveryScanFilters';
+import { DiscoveryScanHeader } from '@/components/v9/DiscoveryScanHelp';
 import { QualityCoverage } from '@/components/v9/DiscoveryQualityCoverage';
 import { DiscoveryCandidateComparison } from '@/components/v9/DiscoveryCandidateComparison';
-import { discoveryEarningsUnavailable, hasDiscoveryTrend, valuationScreenText } from '@/components/v9/discovery-evidence-text';
+import { tradingRiskSummary, discoveryEarningsUnavailable, hasDiscoveryTrend, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { V9Navigation } from '@/components/v9/v9-navigation';
@@ -76,7 +78,6 @@ export function ResearchEarlyTrendsV8({
 
     const top20 = new Set([...data.candidates.slice(0, 10), ...data.contenders.slice(0, 10)].map(row => row.symbol));
     const filteredRows = isV9 ? filterDiscoveryRows(rows, filters, savedSet) : rows;
-    const filtersActive = filters.sector !== 'all' || filters.lowRiskOnly || filters.hideSaved;
     const currentPeek = peek?.generatedAt === data.generatedAt ? rows.find(row => row.symbol === peek.row.symbol) : undefined;
     const peekRow = currentPeek ?? peek?.row ?? null;
     const earningsUnavailable = discoveryEarningsUnavailable(data);
@@ -85,52 +86,16 @@ export function ResearchEarlyTrendsV8({
 
     return <>
         <p className={styles.meta}>Trends that are starting, before the move is extended</p>
-        {isV9 && <p className={styles.meta}>Emerging first, then Uptrend. Within each stage, highest score first.</p>}
+        {isV9 && <p className={styles.meta}>Early uptrend first, then Uptrend. Within each stage, highest score first.</p>}
         <details className={styles.method}>
             <summary>How early trends are found</summary>
-            <p>Both stages require price above its 50-day and 200-day averages, a positive six-month trend, and a technical risk rating below High. <b>Emerging</b>: at least 5% over three months and up to 6% above the 50-day average. <b>{isV9 ? 'Uptrend' : 'Confirmed'}</b>: at least 8% over three months and more than 6% to 12% above the 50-day average. Moves above 35% in three months or more than 12% above the 50-day average are extended and left out. Use this shortlist for research.</p>
+            <p>Both stages require price above its 50-day and 200-day averages, a positive six-month trend, and {isV9 ? 'a trading risk score below 40' : 'a technical risk rating below High'}. <b>{isV9 ? 'Early uptrend' : 'Emerging'}</b> requires at least 5% over three months and up to 6% above the 50-day average. <b>{isV9 ? 'Uptrend' : 'Confirmed'}</b> requires at least 8% over three months and more than 6% to 12% above the 50-day average. Moves above 35% in three months or more than 12% above the 50-day average are extended and left out. Use this shortlist for research.</p>
         </details>
         {isV9 && (
-            <div className={styles.filterBar} data-testid="discover-filter-bar" role="group" aria-label="Filter early trend candidates">
-                <label className={styles.filterSelectWrap}>
-                    <span className={styles.srOnly}>Sector</span>
-                    <select
-                        aria-label="Filter by sector"
-                        value={filters.sector}
-                        onChange={event => setFilters({ ...filters, sector: event.target.value })}
-                    >
-                        <option value="all">All sectors</option>
-                        {sectors.map(sector => <option key={sector} value={sector}>{sector}</option>)}
-                    </select>
-                </label>
-                <button
-                    type="button"
-                    className={styles.filterChip}
-                    aria-pressed={filters.lowRiskOnly}
-                    onClick={() => setFilters({ ...filters, lowRiskOnly: !filters.lowRiskOnly })}
-                >
-                    No technical flags
-                </button>
-                <button
-                    type="button"
-                    className={styles.filterChip}
-                    aria-pressed={filters.hideSaved}
-                    onClick={() => setFilters({ ...filters, hideSaved: !filters.hideSaved })}
-                >
-                    Hide saved
-                </button>
-                {filtersActive && (
-                    <button
-                        type="button"
-                        className={styles.link}
-                        onClick={() => setFilters(defaultDiscoveryFilterState)}
-                    >
-                        Reset
-                    </button>
-                )}
+            <DiscoveryScanFilters filters={filters} setFilters={setFilters} sectors={sectors} label="Filter early trend candidates">
                 {!enrichmentPending && <DiscoveryCandidateComparison rows={filteredRows} data={data}
                     list="earlyCandidates" filters={filters} savedSymbols={savedSet} onSave={onSaveToWatchlist} />}
-            </div>
+            </DiscoveryScanFilters>
         )}
         {isV9 && !enrichmentPending && <DiscoveryScanChanges data={data} list="earlyCandidates" rows={rows} filters={filters} savedSymbols={savedSet} />}
         {filteredRows.length === 0 ? (
@@ -140,15 +105,16 @@ export function ResearchEarlyTrendsV8({
                     : <>No early trends match the active filters. <button type="button" className={styles.link} onClick={() => setFilters(defaultDiscoveryFilterState)}>Reset filters</button></>}
             </p>
         ) : <ol className={styles.list} data-testid="research-early-trends" data-v9-peek={isV9 ? 'true' : undefined}>
-            <li className={`${styles.head} ${styles.earlyRow}`} aria-hidden="true"><span>#</span><span>Stock</span><span>Stage</span><span>Score</span><span className={styles.num}>3M</span><span className={styles.num}>6M</span><span>Risk</span>{isV9 && <span />}</li>
+            {isV9 ? <DiscoveryScanHeader early /> : <li className={`${styles.head} ${styles.earlyRow}`} aria-hidden="true"><span>#</span><span>Stock</span><span>Stage</span><span>Score</span><span className={styles.num}>3M</span><span className={styles.num}>6M</span><span>Risk</span></li>}
             {filteredRows.map(row => {
                 const isSaved = savedSet.has(row.symbol.trim().toUpperCase());
                 const badges = isV9 ? formatDiscoveryBadges(row) : [];
-                const stage = row.earlyTrendStage === 'emerging' ? 'Emerging' : isV9 ? 'Uptrend' : 'Confirmed';
-                const stageDescription = stage === 'Uptrend' ? 'uptrend' : `${stage.toLowerCase()} trend`;
-                const riskSummary = discoveryTechnicalRiskEvidence(row).summary;
+                const stage = row.earlyTrendStage === 'emerging' ? (isV9 ? 'Early uptrend' : 'Emerging') : isV9 ? 'Uptrend' : 'Confirmed';
+                const stageDescription = isV9 ? stage.toLowerCase() : `${stage.toLowerCase()} trend`;
+                const evidence = discoveryTechnicalRiskEvidence(row);
+                const riskSummary = isV9 ? tradingRiskSummary(evidence) : evidence.summary;
                 const valuationSummary = isV9 ? valuationScreenText(row.valuation) : '';
-                const description = [...badges.map(badge => badge.label), `Technical screen · ${riskSummary}`, valuationSummary].filter(Boolean).join('. ');
+                const description = [...badges.map(badge => badge.label), `${isV9 ? 'Trading risk checks' : 'Technical screen'} · ${riskSummary}`, valuationSummary].filter(Boolean).join('. ');
                 const descriptionId = `${listId}-${row.rank}`;
                 const rowButton = (
                     <button type="button" className={styles.earlyRow} onClick={() => onSelect(row.symbol)} aria-label={`Read ${row.symbol}, ${row.name}, ${stageDescription}`} aria-describedby={descriptionId}>
@@ -163,7 +129,7 @@ export function ResearchEarlyTrendsV8({
                             <small>{row.name} · ${row.price.toFixed(2)}</small>
                             {isV9 && <small className={styles.screenSummary}>{valuationSummary}</small>}
                         </span>
-                        <span className={styles.stage} data-stage={row.earlyTrendStage}>{stage}<small>{signedPercent(row.distanceFromMa50Percent)} vs 50-day avg{top20.has(row.symbol) ? ' · also in Trending' : ''}</small></span>
+                        <span className={styles.stage} data-stage={row.earlyTrendStage}>{stage}<small>{isV9 && row.riskMissingChecks?.includes('distanceFromMa50Percent') ? '50-day comparison unavailable' : `${signedPercent(row.distanceFromMa50Percent)} vs 50-day avg`}{top20.has(row.symbol) ? ' · also in Trending' : ''}</small></span>
                         <span className={styles.score}>
                             <b>{row.discoveryScore}</b>
                             {isV9 && <span data-score-meter="" aria-hidden="true"><i style={{ width: `${row.discoveryScore}%` }} /></span>}
@@ -173,7 +139,7 @@ export function ResearchEarlyTrendsV8({
                         <span className={styles.move} data-direction={direction(row.momentum3MonthPercent)}><small>3M </small>{isV9 && !hasDiscoveryTrend(row.momentum3MonthPercent, row.momentum3MonthAvailable) ? <span aria-label="3M trend unavailable" title="Trend unavailable">—</span> : signedPercent(row.momentum3MonthPercent)}</span>
                         <span className={styles.move} data-direction={direction(row.momentum6MonthPercent)}><small>6M </small>{isV9 && !hasDiscoveryTrend(row.momentum6MonthPercent, row.momentum6MonthAvailable) ? <span aria-label="6M trend unavailable" title="Trend unavailable">—</span> : signedPercent(row.momentum6MonthPercent)}</span>
                         <span className={styles.risk} data-risk={row.risk}>
-                            <small>Technical screen</small>{riskSummary}
+                            <small>{isV9 ? 'Trading risk checks' : 'Technical screen'}</small>{riskSummary}
                         </span>
                     </button>
                 );
@@ -205,6 +171,7 @@ export function ResearchEarlyTrendsV8({
         </ol>}
         {isV9 && (
             <V9DiscoverQuickPeekDrawer
+                list="earlyCandidates"
                 row={peekRow}
                 history={peekHistory}
                 enrichmentPending={enrichmentPending}

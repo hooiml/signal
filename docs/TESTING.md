@@ -18,6 +18,12 @@ At 1280, 768 and 375 pixels in both themes, verify the dated archive after a
 timeout, retry into newer evidence, a failed refresh and a configuration with
 no archive. The report and captures go to `.tmp/v91-qa/`.
 
+For V9.3 Discover, point `SIGNAL_QA_URL` at the local production server and run
+`node scripts/v9-pr4-discover-qa.mjs --clarity-only`. The synthetic checks cover both ranked lists,
+header help, Quick Peek, comparison, named filters, missing sectors and storage failures.
+Run the full Discover suite without flags for scan history, coverage, scoring and navigation.
+Inspect the 1280, 768 and 375 pixel captures under `.tmp/v9-pr4/` in both themes.
+
 For a focused V9 daily brief check, set `SIGNAL_QA_URL` to the local production build
 and run `node scripts/v9-workspace-qa.mjs --daily-brief-only`. This scenario also runs
 in the workspace suite. It covers MYT midnight, dated news, reopening, market isolation

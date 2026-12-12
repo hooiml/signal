@@ -3,11 +3,12 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { retrievedAt } from '@/components/v8/research-v8-connected-data';
 import { discoveryCandidateRankHistory, type DiscoveryFilterState } from '@/lib/research/discover-v9';
-import { ScoreContributions, TechnicalRiskEvidence, ValuationEvidence, valuationScreenScope } from './DiscoveryCandidateEvidence';
+import { RankingEvidence, ScoreContributions, TechnicalRiskEvidence, ValuationEvidence, valuationScreenScope } from './DiscoveryCandidateEvidence';
+import { ScanHelp } from './DiscoveryScanHelp';
 import type { DiscoveryRankedList, DiscoveryRankHistoryEntry, DiscoveryResponse, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { DiscoveryRankHistory } from './DiscoveryRankHistory';
 import { QualityCoverage } from './DiscoveryQualityCoverage';
-import { discoveryEarningsUnavailable, discoveryTrendText, earningsTimingText } from './discovery-evidence-text';
+import { discoveryEarningsUnavailable, discoveryTrendText, earningsTimingText, stockProfiles } from './discovery-evidence-text';
 import styles from './discovery-comparison.module.css';
 import discover from './v9-discover.module.css';
 
@@ -83,16 +84,17 @@ function CompareDialog({ options, generatedAt, earningsUnavailable, list, savedS
             <thead><tr><th scope="col">Scan evidence</th>{selection.map(row =>
                 <th key={row.symbol} scope="col">{row.symbol}<small>{row.name}</small></th>)}</tr></thead>
             <tbody>
-                {evidence('Scan rank', row => `#${row.rank}`)}
-                {evidence('Discovery score', row => <>{row.discoveryScore}<ScoreContributions row={row} /></>)}
-                {evidence('3M trend', row => discoveryTrendText(row.momentum3MonthPercent, row.momentum3MonthAvailable))}
-                {evidence('6M trend', row => discoveryTrendText(row.momentum6MonthPercent, row.momentum6MonthAvailable))}
-                {evidence('Trend score', row => <>{row.trendScore}<small>{row.reasons.join(' · ') || 'No trend explanation supplied.'}</small></>)}
-                {evidence('Quality score', row => <>{row.qualityScore ?? 'Unavailable'}<small>{row.category}</small>
+                {evidence(<ScanHelp term="rank">Scan rank</ScanHelp>, row => `#${row.rank}`)}
+                {evidence(<ScanHelp term="score">Discovery score</ScanHelp>, row => <>{row.discoveryScore}<ScoreContributions row={row} /></>)}
+                {evidence(<ScanHelp term="short">3M trend</ScanHelp>, row => discoveryTrendText(row.momentum3MonthPercent, row.momentum3MonthAvailable))}
+                {evidence(<ScanHelp term="long">6M trend</ScanHelp>, row => discoveryTrendText(row.momentum6MonthPercent, row.momentum6MonthAvailable))}
+                {evidence(<ScanHelp term="trend">Trend score</ScanHelp>, row => <>{row.trendScore}<small>{row.reasons.join(' · ') || 'No trend explanation supplied.'}</small></>)}
+                {evidence(<ScanHelp term="quality">Quality score</ScanHelp>, row => <>{row.qualityScore ?? 'Unavailable'}<small>{stockProfiles[row.category].join(' · ')}</small>
                     {row.qualityReasons.length > 0 && <small>{row.qualityReasons.join(' · ')}</small>}
                     <QualityCoverage coverage={row.qualityCoverage} />
                 </>)}
-                {evidence('Technical risk screen', row => <TechnicalRiskEvidence row={row} />)}
+                {evidence('Why it ranked', row => <RankingEvidence row={row} list={list} />)}
+                {evidence(<ScanHelp term="risk">Trading risk checks</ScanHelp>, row => <TechnicalRiskEvidence row={row} />)}
                 {evidence(<>Valuation screen<small>{valuationScreenScope}</small></>, row => <ValuationEvidence valuation={row.valuation} />)}
                 {evidence('Catalyst', ({ catalyst }) => catalyst
                     ? <>Earnings · {catalyst.date}<small>{earningsTimingText(catalyst.timing)} · Unconfirmed · {catalyst.source}</small></>

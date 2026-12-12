@@ -33,7 +33,7 @@ export function DiscoveryLoadingRows({ view }: { view: 'trending' | 'early' | 'p
         </div>}
         <ul className={list.list} data-v9-peek="true">
             {ranked && <li className={`${list.head} ${columns}`}>
-                {(view === 'early' ? ['#', 'Stock', 'Stage', 'Score', '3M', '6M', 'Risk'] : ['#', 'Stock', 'Score', '3M', '6M', 'Risk', 'Category'])
+                {(view === 'early' ? ['#', 'Stock', 'Stage', 'Score', '3M', '6M', 'Trading risk checks'] : ['#', 'Stock', 'Score', '3M', '6M', 'Trading risk checks', 'Stock profile'])
                     .map(label => <span key={label} className={label === '3M' || label === '6M' ? list.num : undefined}>{label}</span>)}
             </li>}
             {[0, 1, 2, 3].map(row => <li key={row} className={`${list.head} ${columns} ${styles.pendingRow}`}>

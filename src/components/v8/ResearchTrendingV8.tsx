@@ -2,9 +2,11 @@
 
 import { useCallback, useContext, useId, useMemo, useState } from 'react';
 import { V9DiscoverQuickPeekDrawer } from '@/components/v9/V9DiscoverQuickPeekDrawer';
+import { DiscoveryScanFilters } from '@/components/v9/DiscoveryScanFilters';
+import { DiscoveryScanHeader } from '@/components/v9/DiscoveryScanHelp';
 import { QualityCoverage } from '@/components/v9/DiscoveryQualityCoverage';
 import { DiscoveryCandidateComparison } from '@/components/v9/DiscoveryCandidateComparison';
-import { discoveryEarningsUnavailable, hasDiscoveryTrend, holderFilingsText, signedPercent, valuationScreenText } from '@/components/v9/discovery-evidence-text';
+import { stockProfiles, tradingRiskSummary, discoveryEarningsUnavailable, hasDiscoveryTrend, holderFilingsText, signedPercent, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { V9Navigation } from '@/components/v9/v9-navigation';
@@ -141,49 +143,14 @@ export function ResearchTrendingV8({
         {isV9 && <ScanUniverse coverage={data.scanCoverage} rows={allRows} />}
         <details className={styles.method}>
             <summary>How this list is built</summary>
-            <p>The list uses 3- and 6-month momentum and business quality from available SEC fundamentals. Stocks with unconfirmed quality can still rank on trend points. Stocks with high technical risk or a fundamentally unsupported classification are excluded. Holder filings describe past positions from delayed quarterly 13F disclosures. Use this shortlist for research.</p>
+            {isV9 ? <p>Trending starts with the 25 highest trend scores among stocks priced at least $5 with at least $20 million in average daily trading value and a trading risk score below 40. The combined score orders up to 10 leaders and 10 contenders. Stocks with unconfirmed quality can still rank on trend points. The scan excludes stocks with weak financials even after allowing for missing inputs. Quarterly 13F filings show past holdings.</p> :
+            <p>The list uses 3- and 6-month momentum and business quality from available SEC fundamentals. Stocks with unconfirmed quality can still rank on trend points. Stocks with high technical risk or a fundamentally unsupported classification are excluded. Holder filings describe past positions from delayed quarterly 13F disclosures. Use this shortlist for research.</p>}
         </details>
         {isV9 && (
-            <div className={styles.filterBar} data-testid="discover-filter-bar" role="group" aria-label="Filter trending candidates">
-                <label className={styles.filterSelectWrap}>
-                    <span className={styles.srOnly}>Sector</span>
-                    <select
-                        aria-label="Filter by sector"
-                        value={filters.sector}
-                        onChange={event => setFilters({ ...filters, sector: event.target.value })}
-                    >
-                        <option value="all">All sectors</option>
-                        {sectors.map(sector => <option key={sector} value={sector}>{sector}</option>)}
-                    </select>
-                </label>
-                <button
-                    type="button"
-                    className={styles.filterChip}
-                    aria-pressed={filters.lowRiskOnly}
-                    onClick={() => setFilters({ ...filters, lowRiskOnly: !filters.lowRiskOnly })}
-                >
-                    No technical flags
-                </button>
-                <button
-                    type="button"
-                    className={styles.filterChip}
-                    aria-pressed={filters.hideSaved}
-                    onClick={() => setFilters({ ...filters, hideSaved: !filters.hideSaved })}
-                >
-                    Hide saved
-                </button>
-                {filtersActive && (
-                    <button
-                        type="button"
-                        className={styles.link}
-                        onClick={() => setFilters(defaultDiscoveryFilterState)}
-                    >
-                        Reset
-                    </button>
-                )}
+            <DiscoveryScanFilters filters={filters} setFilters={setFilters} sectors={sectors} label="Filter trending candidates">
                 {!enrichmentPending && <DiscoveryCandidateComparison rows={filteredPool.map(({ row, rank }) => ({ ...row, rank }))} data={data}
                     list="candidates" filters={filters} savedSymbols={savedSet} onSave={onSaveToWatchlist} />}
-            </div>
+            </DiscoveryScanFilters>
         )}
         {filtersActive && <p className={styles.meta} role="status">{leaderCount} matching leader{leaderCount === 1 ? '' : 's'} · {contenderCount} matching contender{contenderCount === 1 ? '' : 's'}</p>}
         {isV9 && !enrichmentPending && <DiscoveryScanChanges data={data} list="candidates"
@@ -197,16 +164,17 @@ export function ResearchTrendingV8({
                         : <>No candidates in this ranked shortlist match the active filters. <button type="button" className={styles.link} onClick={() => setFilters(defaultDiscoveryFilterState)}>Reset filters</button></>}
             </p>
         ) : <ol className={styles.list} data-testid="research-trending" data-v9-peek={isV9 ? 'true' : undefined}>
-            <li className={styles.head} aria-hidden="true"><span>#</span><span>Stock</span><span>Score</span><span className={styles.num}>3M</span><span className={styles.num}>6M</span><span>Risk</span><span>Category</span>{isV9 && <span />}</li>
+            {isV9 ? <DiscoveryScanHeader /> : <li className={styles.head} aria-hidden="true"><span>#</span><span>Stock</span><span>Score</span><span className={styles.num}>3M</span><span className={styles.num}>6M</span><span>Risk</span><span>Category</span></li>}
             {filteredPool.map(({ row, rank, group }) => {
                 const isSaved = savedSet.has(row.symbol.trim().toUpperCase());
                 const badges = isV9 ? formatDiscoveryBadges(row) : [];
-                const riskSummary = discoveryTechnicalRiskEvidence(row).summary;
+                const evidence = discoveryTechnicalRiskEvidence(row);
+                const riskSummary = isV9 ? tradingRiskSummary(evidence) : evidence.summary;
                 const valuationSummary = isV9 ? valuationScreenText(row.valuation) : '';
                 const ownership = holderFilingsText(row.ownership, enrichmentPending);
                 const earnings = enrichmentPending ? 'Earnings loading…' : row.catalyst ? `Earnings ${row.catalyst.date}`
                     : earningsUnavailable ? 'Earnings coverage unavailable' : 'No earnings date supplied';
-                const description = [...badges.map(badge => badge.label), `Technical screen · ${riskSummary}`, valuationSummary,
+                const description = [isV9 && stockProfiles[row.category][0], ...badges.map(badge => badge.label), `${isV9 ? 'Trading risk checks' : 'Technical screen'} · ${riskSummary}`, valuationSummary,
                     ...(enrichmentPending ? [ownership, earnings] : [])].filter(Boolean).join('. ');
                 const descriptionId = `${listId}-${rank}`;
                 const rowButton = (
@@ -231,9 +199,9 @@ export function ResearchTrendingV8({
                         <span className={styles.move} data-direction={direction(row.momentum3MonthPercent)}><small>3M </small>{isV9 && !hasDiscoveryTrend(row.momentum3MonthPercent, row.momentum3MonthAvailable) ? <span aria-label="3M trend unavailable" title="Trend unavailable">—</span> : signedPercent(row.momentum3MonthPercent)}</span>
                         <span className={styles.move} data-direction={direction(row.momentum6MonthPercent)}><small>6M </small>{isV9 && !hasDiscoveryTrend(row.momentum6MonthPercent, row.momentum6MonthAvailable) ? <span aria-label="6M trend unavailable" title="Trend unavailable">—</span> : signedPercent(row.momentum6MonthPercent)}</span>
                         <span className={styles.risk} data-risk={row.risk}>
-                            <small>Technical screen</small>{riskSummary}
+                            <small>{isV9 ? 'Trading risk checks' : 'Technical screen'}</small>{riskSummary}
                         </span>
-                        <span className={styles.category}>{row.category}
+                        <span className={styles.category}>{isV9 ? stockProfiles[row.category][0] : row.category}
                             {'contenderReason' in row && <small>Contender · {row.contenderReason}</small>}
                             {isV9 ? <small className={styles.holders}>{earnings}</small> : !('contenderReason' in row) && row.catalyst && <small>{earnings}</small>}
                             <small className={styles.holders} data-activity={enrichmentPending ? 'pending' : row.ownership?.activity ?? 'unavailable'} title={row.ownership?.reportPeriod ? `Latest listed holder report ${row.ownership.reportPeriod}` : undefined}>{ownership}</small>
@@ -270,6 +238,7 @@ export function ResearchTrendingV8({
         {data.warnings.map(warning => <p key={warning} className={styles.meta}>{warning}</p>)}
         {isV9 && (
             <V9DiscoverQuickPeekDrawer
+                list="candidates"
                 row={peekRow}
                 history={peekHistory}
                 enrichmentPending={enrichmentPending}

@@ -2,6 +2,8 @@
 
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { V9Navigation } from '@/components/v9/v9-navigation';
+import { tradingRiskSummary } from '@/components/v9/discovery-evidence-text';
+import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import {
     addPickerRun,
     buildPickerCandidateBrief,
@@ -305,6 +307,8 @@ export function ResearchPickerV8({
             {trace.selected.length === 0 ? <p>No stocks meet this rule. Lower the minimum score, switch to Balanced, raise the sector cap, or include saved securities.</p>
                 : <ol className={styles.picks}>{trace.selected.map((pick, index) => {
                     const brief = buildPickerCandidateBrief(pick);
+                    const risk = isV9 ? discoveryTechnicalRiskEvidence(pick) : null;
+                    const scoredGap = risk?.checks.find(check => check.status === 'missing' && check.countedAsFlag);
                     const isSaved = savedSet.has(pick.symbol.trim().toUpperCase());
                     const rowButton = (
                         <button type="button" onClick={() => onSelect(pick.symbol)} aria-label={`Read ${pick.symbol}, ${pick.name}`}>
@@ -321,7 +325,13 @@ export function ResearchPickerV8({
                                 <small>{pick.outlook}</small>
                             </span>
                             <span className={styles.move} data-direction={direction(pick.momentum3MonthPercent)}><small>3M </small>{signedPercent(pick.momentum3MonthPercent)}</span>
-                            <span className={styles.brief}><span>{brief.support}</span><small>{brief.riskOrUnknown} · evidence {brief.evidenceStatus}</small></span>
+                            <span className={styles.brief}><span>{brief.support}</span>
+                                {risk && <small>Trading risk checks · {tradingRiskSummary(risk)}</small>}
+                                {scoredGap ? <small>{scoredGap.label} · Missing data still added risk points.</small>
+                                    : (!isV9 || pick.flags.length > 0 || pick.risk !== 'low' || pick.qualityScore === null
+                                    || !['fair', 'attractive'].includes(pick.valuation.guardrail)) &&
+                                    <small>{brief.riskOrUnknown} · evidence {brief.evidenceStatus}</small>}
+                            </span>
                         </button>
                     );
 
