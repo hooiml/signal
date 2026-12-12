@@ -24,6 +24,22 @@ header help, Quick Peek, comparison, named filters, missing sectors and storage 
 Run the full Discover suite without flags for scan history, coverage, scoring and navigation.
 Inspect the 1280, 768 and 375 pixel captures under `.tmp/v9-pr4/` in both themes.
 
+For V9.5 run `node scripts/harness/v9-5-insights-regression.mjs` or the full harness.
+With the production build on `http://127.0.0.1:3195`, run `node scripts/v9-5-insights-qa.mjs`.
+Inspect the keyboard disclosures and screenshots under `.tmp/v9-5/` at 1280, 768 and
+375 pixels in both themes. Also run the Portfolio quote and planning suites below
+and `node scripts/v9-pr7-qa.mjs insights` with `SIGNAL_QA_URL` set to that server.
+
+Holdings groups accounts once per market, ticker and currency. Shares exclude cash
+and unpriced listings. Each contribution is priced value less imported cost, using
+the same rounded account amounts as the currency totals. Decision Outcomes compares
+each action to the inclusive median across all actions in its market, currency and
+UTC calendar-day range. Only the latest resolved review per original is eligible.
+Verify the five-pair minimum, missing currencies, zero starting price, repeat reviews
+and the 30/31 and 90/91 day boundaries. Saved trailing benchmark percentages have
+different windows and are excluded. The timeline's historical close comparison
+and paper simulations stay separate.
+
 For a focused V9 daily brief check, set `SIGNAL_QA_URL` to the local production build
 and run `node scripts/v9-workspace-qa.mjs --daily-brief-only`. This scenario also runs
 in the workspace suite. It covers MYT midnight, dated news, reopening, market isolation

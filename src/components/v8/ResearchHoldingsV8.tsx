@@ -14,6 +14,7 @@ import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { V9QuoteBatchStatus } from '@/components/v9/useV9QuoteBatch';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import { V9HoldingsEarnings } from '@/components/v9/V9HoldingsEarnings';
+import { V9HoldingContributors } from '@/components/v9/V9HoldingContributors';
 import { V9HoldingsResearchReadiness, type HoldingsResearchReadinessContext } from '@/components/v9/V9HoldingsResearchReadiness';
 import styles from './research-holdings-v8.module.css';
 import { V9PortfolioLoading } from '../v9/V9PortfolioLoading';
@@ -207,6 +208,9 @@ export function ResearchHoldingsV8({
                 </section> : null}
                 {!unpricedOnly && readiness && <V9HoldingsResearchReadiness rows={reconciled} quoteStatus={quoteStatus} {...readiness} />}
             </div>
+            {!unpricedOnly && v9Href && snapshot.holdings.length > 0 && records && quoteStatus !== 'loading' &&
+                <V9HoldingContributors rows={reconciled} quoteEvidence={row =>
+                    <HoldingQuoteEvidence row={row} recordsAvailable quoteStatus={quoteStatus} />} />}
             {!unpricedOnly && v9Href && snapshot.holdings.length > 0 && <V9HoldingsEarnings
                 records={records} rows={reconciled} summaries={summaries} href={v9Href} />}
             {v9Href && visibleRows.length > 0 && <fieldset className={styles.groupBy}>
