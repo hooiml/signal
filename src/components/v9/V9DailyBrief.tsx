@@ -7,6 +7,8 @@ import type { MarketSignal } from '@/lib/types/signal-v2';
 import { getLivePulseSnapshot } from '@/lib/v9-live-market-pulse';
 import { pulseBriefSummary, pulseHeadlines } from './V9MarketPulse';
 import { useV9MarketSignal, type SignalSlot } from './useV9MarketSignal';
+import { BriefAttention } from './BriefAttention';
+import { useBriefEvidence, type BriefWorkspace } from './useBriefEvidence';
 import styles from './v9-daily-brief.module.css';
 
 const seenKey = 'signal-v9-daily-brief-day';
@@ -63,7 +65,7 @@ function BriefContent({ signal, receivedAt, day }: { signal: MarketSignal; recei
     </>;
 }
 
-type Props = {
+type Props = BriefWorkspace & {
     market: MarketRegion | null;
     onChange: (market: MarketRegion | null) => void;
     config: SignalConfig;
@@ -73,7 +75,7 @@ type Props = {
     onRetryPulse: () => void;
 };
 
-export function V9DailyBrief({ market, onChange, config, ready, online, pulse, onRetryPulse }: Props) {
+export function V9DailyBrief({ market, onChange, config, ready, online, pulse, onRetryPulse, ...workspace }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [visit, setVisit] = useState({ day: '', pending: false });
     const [revision, setRevision] = useState(0);
@@ -83,6 +85,7 @@ export function V9DailyBrief({ market, onChange, config, ready, online, pulse, o
         ready && online && !shared && (!!market || visit.pending), revision);
     const { signal, receivedAt, loading, error } = shared ?? other;
     const viewingPulse = pulse !== null;
+    const evidence = useBriefEvidence(workspace, market, visit.day, online);
 
     useEffect(() => {
         let timer: number;
@@ -146,6 +149,8 @@ export function V9DailyBrief({ market, onChange, config, ready, online, pulse, o
                 </div>
             </header>
             <div className={styles.body} key={market} tabIndex={0}>
+                {online && <BriefAttention {...workspace} market={market} day={visit.day} evidence={evidence}
+                    close={() => dialog.current?.close()} />}
                 {!online ? <p role="status">You’re offline. Reconnect to load the latest brief.</p>
                     : !ready || loading ? <p role="status">Loading market brief…</p>
                         : error || !signal || !receivedAt ? <div role="alert"><p>The latest brief is unavailable.</p>

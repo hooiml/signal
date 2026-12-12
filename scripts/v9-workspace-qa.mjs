@@ -9,6 +9,7 @@ import { marketRequestFixture } from './harness/market-request-fixture.mjs';
 import { emptyEarningsCalendarFixture, researchSnapshotFixture } from './harness/research-read-fixture.mjs';
 import { fulfillEarningsCalendarRead } from './qa-earnings-calendar-fixture.mjs';
 import { runShortcuts } from './v9-shortcuts-qa.mjs';
+import { runBriefAttention } from './v9-brief-attention-qa.mjs';
 
 // Local fixture only: block external requests and unexpected writes.
 const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000';
@@ -1296,7 +1297,7 @@ async function runDailyBrief() {
 }
 
 try {
-    if (dailyOnly) await runDailyBrief();
+    if (dailyOnly) { await runDailyBrief(); await runBriefAttention({ setup, scenario, base, output, load, createResearchRecord }); }
     else if (shortcutsOnly) await runShortcuts({ setup, scenario, base, output });
     else if (assessmentOnly) await runAssessment();
     else {

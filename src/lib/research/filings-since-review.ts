@@ -11,6 +11,14 @@ const filingDay = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
 });
 
+// Only a completed review creates a snapshot. A bookmark also has a lastReviewedAt date.
+export function latestFilingReviewDay(history: readonly Pick<ResearchReviewSnapshot, 'reviewedAt'>[], todayUtc: string) {
+    const latest = Math.max(...history.map(({ reviewedAt }) =>
+        isResearchCalendarDate(reviewedAt.slice(0, 10)) && /T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(reviewedAt)
+            ? Date.parse(reviewedAt) : NaN));
+    return Number.isFinite(latest) && new Date(latest).toISOString().slice(0, 10) <= todayUtc ? filingDay.format(latest) : null;
+}
+
 export function filingsSinceReview(
     market: ResearchMarket,
     context: FilingReviewContext,
@@ -25,14 +33,8 @@ export function filingsSinceReview(
     if (!history.length) return 'No completed saved review for this listing.';
     if (discovery.status === 'loading') return 'Checking filings since your last review…';
 
-    // Only a completed review creates a snapshot. A bookmark also has a lastReviewedAt date.
-    const latest = Math.max(...history.map(({ reviewedAt }) =>
-        isResearchCalendarDate(reviewedAt.slice(0, 10)) && /T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(reviewedAt)
-            ? Date.parse(reviewedAt) : NaN));
-    if (!Number.isFinite(latest) || new Date(latest).toISOString().slice(0, 10) > context.todayUtc) {
-        return 'Saved review data is unavailable.';
-    }
-    const reviewDate = filingDay.format(latest);
+    const reviewDate = latestFilingReviewDay(history, context.todayUtc);
+    if (!reviewDate) return 'Saved review data is unavailable.';
     const after = new Set<string>();
     const sameDay = new Set<string>();
     let reachedBeforeReview = false;
