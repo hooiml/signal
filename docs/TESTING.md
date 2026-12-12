@@ -21,7 +21,11 @@ no archive. The report and captures go to `.tmp/v91-qa/`.
 For a focused V9 daily brief check, set `SIGNAL_QA_URL` to the local production build
 and run `node scripts/v9-workspace-qa.mjs --daily-brief-only`. This scenario also runs
 in the workspace suite. It covers MYT midnight, dated news, reopening, market isolation
-and dismissal across reloads.
+and dismissal across reloads. The focused command also checks **Needs your attention**
+with synthetic watchlists and local holdings at 1280, 768 and 375 pixels in both themes.
+Verify listing-specific destinations, owner and guest isolation, manual alert scans,
+bounded earnings and SEC reads, and stale or unavailable evidence. Inspect the
+`brief-attention-*.png` captures in `.tmp/v9-workspace/`.
 
 For PR-50, run `node scripts/v9-workspace-qa.mjs --shortcuts-only` with
 `SIGNAL_QA_URL` pointing to the local production server. Check all six module

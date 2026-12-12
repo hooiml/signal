@@ -351,6 +351,11 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                     ? researchListingKey(tickerMarket, ticker) : null}>
                 <V9DailyBrief
                     market={briefMarket}
+                    records={records}
+                    access={workspaceError ? 'unavailable' : refreshingWatchlist ? 'checking' : workspace}
+                    holdings={portfolioHoldings}
+                    alerts={alertsScan}
+                    utcDay={utcDay}
                     onChange={setBriefMarket}
                     config={{ market, mode, enableSocial: social }}
                     ready={defaults !== null}

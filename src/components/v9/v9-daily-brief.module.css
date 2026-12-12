@@ -36,8 +36,27 @@
 .body h3 { font-size: .96rem; font-weight: 650; margin: 0; color: var(--ink); letter-spacing: -.02em; }
 .lead { border: 1px solid var(--line); background: var(--panel-fill); padding: 16px; border-radius: 14px; }
 .meta { flex-wrap: wrap; }
+.attention { margin-bottom: 18px; }
+.attention button { font-size: .8rem; color: var(--selected-ink); min-height: 34px; padding-inline: 10px; }
+.attention a {
+    display: grid;
+    grid-template-columns: 7.75rem minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    padding-block: 12px;
+    border-bottom: 1px solid var(--line);
+    text-decoration: none;
+    color: var(--ink);
+    line-height: 1.35;
+}
+.attention b, .attention a > span:last-child { color: var(--selected-ink); }
+.attention strong { font-weight: 600; }
+.attention a:hover strong, .attention a:focus-visible strong { text-decoration: underline; }
+.attention em, .attention small { display: block; margin-top: 3px; }
+.attention em { font-style: normal; color: var(--muted); font-size: .76rem; }
+.attention .coverage { font-size: .8rem; }
 .lead h3 { font: 500 clamp(1.4rem, 4vw, 1.7rem)/1.17 Georgia, serif; letter-spacing: -.035em; margin: 14px 0 9px; }
-.change h3, .body > section:not(.lead,.change) h3 { margin-top: 20px; }
+.change h3, .body > section:not(.lead,.change,.attention) h3 { margin-top: 20px; }
 .change ul { margin: 5px 0 0; padding-left: 18px; }
 .change li::marker { color: var(--selected-ink); }
 .newsHeader { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 18px; }
@@ -49,6 +68,9 @@
 .sheet footer { padding: 12px 24px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .sheet footer button { min-width: 86px; font-size: .84rem; }
 @media (max-width: 520px) {
+    .attention a { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
+    .attention a > span:last-child { grid-column: 2; grid-row: 1 / 3; }
+    .attention em { display: inline; margin-left: 8px; }
     .sheet { max-height: calc(100dvh - 32px); }
     .sheet header, .body, .sheet footer { padding-inline: 16px; }
     .drawer button { min-height: 44px; }
