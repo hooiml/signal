@@ -189,8 +189,8 @@ try {
             const sentSymbols = report.quoteRequests.at(-1).map(x => `${x.market}:${x.symbol}`);
             assert.ok(!sentSymbols.includes('US:NVDA'), 'Unmatched local holding NVDA must never be sent to /api/research/quotes');
             const text = await section.innerText();
-            assert.match(text, /MYR totals/);
-            assert.match(text, /USD totals/);
+            assert.match(text, /MYR totals/i);
+            assert.match(text, /USD totals/i);
             assert.match(text, /Unrealized P\/L/);
             const latest = page.getByRole('status').filter({ hasText: 'Latest priced holding quote observed' });
             await latest.waitFor();

@@ -1,0 +1,59 @@
+.panel {
+    min-width: 0;
+    margin-top: 20px;
+    padding: clamp(12px, 2vw, 18px);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.panel :is(h2, h3) { font-size: 1rem; font-weight: 700; }
+.panel p { margin: 4px 0; color: var(--muted); }
+.line, .header, .header label {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 14px;
+}
+.header, .header label { align-items: center; }
+.header label { gap: 4px 10px; font-weight: 600; }
+.header select {
+    min-height: 44px;
+    padding: 0 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+}
+.panel summary { min-height: 44px; padding-block: 11px; cursor: pointer; color: var(--link); }
+.panel :is(summary, select):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.line { padding-block: 6px; color: var(--muted); }
+.line :is(strong, b) { color: var(--ink); }
+.line b.up { color: var(--up); }
+.line b.down { color: var(--down); }
+.currency, .sample {
+    margin-top: 12px;
+    padding-inline: 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface-subtle);
+}
+.currency summary .line { padding: 4px 0 0; }
+.listing, .gaps, .sample details .line { border-top: 1px solid var(--line); }
+.listing[open] { padding-bottom: 8px; }
+.track { display: block; height: 5px; margin-top: 6px; border-radius: 3px; background: var(--line); }
+.track span { display: block; height: 100%; border-radius: inherit; background: var(--brand); }
+.gaps { padding-block: 10px; }
+.sample { padding-block: 12px 4px; margin-bottom: 12px; }
+.sample table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: right; }
+.sample :is(th, td) { padding-block: 7px; }
+.sample thead { color: var(--muted); }
+.sample th { font-weight: 600; }
+.sample th:first-child { text-align: left; }
+.sample tbody tr { border-block: 1px solid var(--line); }
+.sample tbody tr:first-child { color: var(--brand); font-weight: 700; }

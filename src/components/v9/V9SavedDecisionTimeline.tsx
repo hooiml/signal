@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import { reviewUtcDate, savedDecisionTimelines, type SavedDecisionTimeline } from '@/lib/research/outcome-analytics';
 import type { ResearchRecord, ResearchReviewSnapshot } from '@/lib/types/research';
 import { DecisionTimelineDetails, Reasoning } from './DecisionTimelineDetails';
+import { V9RecordedPriceChanges } from './V9RecordedPriceChanges';
 import styles from './v9-saved-decision.module.css';
 
 function OriginalEvidence({ original }: { original: ResearchReviewSnapshot }) {
@@ -114,7 +115,7 @@ export function V9SavedDecisionTimeline({ records }: { records: readonly Researc
     const [key, setKey] = useState('');
     const [replaying, setReplaying] = useState(false);
     const selected = choices.find(item => item.key === key) ?? choices[0];
-    return <section className={styles.timeline} aria-labelledby="decision-timeline-title">
+    const timeline = <section className={styles.timeline} aria-labelledby="decision-timeline-title">
         <div className={styles.header}><h2 id="decision-timeline-title">Saved decision timeline</h2>
             {choices.some(item => item.original) && <button type="button" className={styles.action}
                 onClick={() => setReplaying(true)}>Replay decision</button>}</div>
@@ -132,4 +133,5 @@ export function V9SavedDecisionTimeline({ records }: { records: readonly Researc
                     record={records.find(item => item.market === selected.market && item.symbol === selected.symbol)} />
             </>}
     </section>;
+    return <>{!replaying && <V9RecordedPriceChanges timeline={choices} />}{timeline}</>;
 }
