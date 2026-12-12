@@ -9,6 +9,8 @@ import type { V9QuoteBatchStatus } from '@/components/v9/useV9QuoteBatch';
 import { ResearchHoldingsV8 } from './ResearchHoldingsV8';
 import { researchHref } from './research-v8-connected-data';
 import styles from './research-v8-connected.module.css';
+import loadingStyles from '../v9/v9-loading.module.css';
+import watchlistV9 from '../v9/v9-watchlist.module.css';
 import { V8SegmentedControl } from './V8SegmentedControl';
 
 const homeTabs = ['watchlist', 'discover', 'holdings'] as const;
@@ -35,7 +37,7 @@ export function ResearchWatchlistV8({
     actionClassName = styles.actionButton,
     quotes, quoteStatus, quoteError,
     extraFilter, onClearExtraFilter, extraEmptyMessage, onStartWeeklyReview,
-    listAction, rowAction,
+    listAction, rowAction, workspace,
 }: WatchlistProps & {
     sort: WatchlistSort;
     onSort: (sort: WatchlistSort) => void;
@@ -53,6 +55,7 @@ export function ResearchWatchlistV8({
     onStartWeeklyReview?: (ordered: readonly ResearchRecord[]) => void;
     listAction?: ReactNode;
     rowAction?: (record: ResearchRecord) => ReactNode;
+    workspace?: 'v9';
 }) {
     const today = useReviewDay();
     const liveQuotes = quotes !== undefined;
@@ -91,7 +94,7 @@ export function ResearchWatchlistV8({
 
     return <>
             {status}
-            <div className={styles.homeControls}>
+            <div className={styles.homeControls} data-workspace={workspace}>
                 <label>Find in watchlist<input type="search" value={query} onChange={event => onQuery(event.target.value)} placeholder="Company or ticker" /></label>
                 <label>Market<select value={market} onChange={event => onMarket(event.target.value)}><option>All</option><option>US</option><option>MY</option></select></label>
                 <label>Sort watchlist<select value={effectiveSort} disabled={queue} onChange={event => onSort(event.target.value as WatchlistSort)} aria-describedby="watchlist-sort-note">
@@ -121,12 +124,13 @@ export function ResearchWatchlistV8({
                 onClick={() => onStartWeeklyReview(ordered)}>Start weekly review</button>}
             {!ordered.length && <div className={styles.homeEmpty}><b>{extraEmptyMessage ?? (queue ? 'No reviews due this week match these filters.' : 'No watchlist stocks match these filters.')}</b><button type="button" className={actionClassName} onClick={() => { onQuery(''); onMarket('All'); onView('all'); onClearExtraFilter?.(); }}>Show all saved stocks</button></div>}
             {listAction}
-            <ul className={styles.homeList}>{ordered.map(record => {
+            <ul className={styles.homeList} data-quotes={liveQuotes || undefined} data-workspace={workspace}>{ordered.map(record => {
                 const review = owner ? watchlistReview(record, today) : null;
                 const quote = liveQuotes ? quotes.get(`${record.market}:${record.symbol}`) : undefined;
                 const highProx = liveQuotes ? watchlistHighProximity(quote) : null;
                 return <li key={`${record.market}:${record.symbol}`} data-testid="watchlist-row" data-symbol={record.symbol} data-market={record.market}>
                 <button type="button" onClick={() => onOpen(record.symbol, record.market)}>
+                    {workspace === 'v9' && <i className={styles.listingMark} aria-hidden="true">{record.symbol.slice(0, 2)}</i>}
                     <b>{record.symbol}</b>
                     <span>{record.companyName || record.symbol}</span>
                     <small>{record.market}{isUnsaved?.(record) ? ' · Unsaved note' : ''}</small>
@@ -145,7 +149,10 @@ export function ResearchWatchlistV8({
                         )}
                     </div>
                 )}
-                <div className={styles.homeReview}>
+                {workspace === 'v9' && quoteStatus === 'loading' && quote?.price == null && (
+                    <span aria-hidden="true" className={watchlistV9.quotePending}><span className={loadingStyles.bone} /></span>
+                )}
+                <div className={styles.homeReview} data-review-status={workspace === 'v9' ? review?.status : undefined}>
                     <div><b>{!review ? 'No review schedule' : review.status === 'overdue' ? 'Overdue' : review.status === 'today' ? 'Due today' : review.status === 'upcoming' ? 'Upcoming' : 'No scheduled review'}</b>
                         {review?.date && <><time dateTime={review.date}>{review.date} UTC</time><small>{review.kind === 'stale' ? 'Review age deadline passed' : 'Scheduled review'}</small></>}
                     </div>

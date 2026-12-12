@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { parseResearchAssistantResponse } from '@/lib/research/assistant-input';
 import {
@@ -39,16 +39,18 @@ const writeDismissed = (values: ReadonlySet<string>) => {
 type ListingChange = ThesisChangeItem & { readonly market: ResearchMarket };
 const changeKey = (item: ListingChange) => `${item.market}:${item.id}`;
 
-export const ThesisChangeInboxV6 = ({ records, theme, onStage, reviewHref }: {
+export const ThesisChangeInboxV6 = ({ records, theme, onStage, reviewHref, loadingFallback }: {
     readonly records: readonly ResearchRecord[];
     readonly theme: ResearchThemeV6;
     readonly onStage: (symbol: string, evidence: AcceptedResearchEvidence, market: ResearchMarket) => void;
     readonly reviewHref?: (symbol: string, market: ResearchMarket) => string;
+    readonly loadingFallback?: ReactNode;
 }) => {
     const styles = getThemeV6(theme);
     const [items, setItems] = useState<readonly ListingChange[]>([]);
     const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => typeof window === 'undefined' ? new Set() : readDismissed());
     const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+    const [lastScanSucceeded, setLastScanSucceeded] = useState(false);
     const [failedSymbols, setFailedSymbols] = useState<readonly string[]>([]);
     const [showSeen, setShowSeen] = useState(false);
     const [refreshKey, setRefreshKey] = useState(0);
@@ -83,7 +85,9 @@ export const ThesisChangeInboxV6 = ({ records, theme, onStage, reviewHref }: {
             || Number(right.finding.tone === 'risk') - Number(left.finding.tone === 'risk')
             || left.symbol.localeCompare(right.symbol)));
         setFailedSymbols(failures);
-        setState(next.length === 0 && failures.length === candidates.length && candidates.length > 0 ? 'error' : 'ready');
+        const allFailed = next.length === 0 && failures.length === candidates.length && candidates.length > 0;
+        setLastScanSucceeded(!allFailed);
+        setState(allFailed ? 'error' : 'ready');
     }, [records, reviewHref]);
 
     useEffect(() => {
@@ -99,6 +103,8 @@ export const ThesisChangeInboxV6 = ({ records, theme, onStage, reviewHref }: {
     const visible = available.filter(item => showSeen || item.status !== 'unchanged');
     const pendingCount = available.filter(item => item.status !== 'unchanged').length;
     const changedCount = available.filter(item => item.status === 'changed').length;
+    const checkingAgain = Boolean(loadingFallback) && state === 'loading' && lastScanSucceeded;
+    const showResults = state === 'ready' || checkingAgain;
 
     const dismiss = (id: string) => {
         const next = new Set([...dismissed, id]);
@@ -129,14 +135,15 @@ export const ThesisChangeInboxV6 = ({ records, theme, onStage, reviewHref }: {
             </div>
             <button type="button" disabled={state === 'loading'} onClick={() => {
                 setState('loading');
-                setFailedSymbols([]);
+                if (!loadingFallback || state !== 'ready') setFailedSymbols([]);
                 setRefreshKey((value) => value + 1);
             }} className={'min-h-10 rounded border px-3 text-xs font-bold disabled:opacity-50 ' + styles.row}>
                 {state === 'loading' ? 'Checking evidence...' : 'Check again'}
             </button>
         </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        {checkingAgain && <p role="status" className={'mt-3 text-xs ' + styles.textMuted}>Checking again. Showing the previous scan.</p>}
+        {state === 'loading' && !lastScanSucceeded && loadingFallback ? loadingFallback : <div className="mt-4 grid gap-3 sm:grid-cols-3">
             {[
                 ['Needs review', pendingCount, 'New or changed sourced findings'],
                 ['Changed evidence', changedCount, 'Previously accepted source value changed'],
@@ -146,7 +153,7 @@ export const ThesisChangeInboxV6 = ({ records, theme, onStage, reviewHref }: {
                 <p className={'mt-1 text-xl font-bold ' + styles.textPrimary}>{value}</p>
                 <p className={'mt-1 text-xs leading-5 ' + styles.textMuted}>{detail}</p>
             </div>)}
-        </div>
+        </div>}
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <p className={'text-xs ' + styles.textMuted}>Up to 8 saved records · 2 requests at a time · Yahoo/SEC evidence already used by assisted review</p>
@@ -160,7 +167,7 @@ export const ThesisChangeInboxV6 = ({ records, theme, onStage, reviewHref }: {
         {queueStatus ? <p role="status" className={'mt-3 text-xs ' + styles.positive}>{queueStatus}</p> : null}
         {state === 'error' ? <div className={'mt-4 rounded border p-6 text-center ' + styles.panelUtility}><h2 className={'text-base font-bold ' + styles.textPrimary}>Evidence scan unavailable</h2><p className={'mt-2 text-sm ' + styles.textMuted}>Use Check again when the connected research sources recover.</p></div> : null}
 
-        {state === 'ready' && visible.length > 0 ? <ul className={'mt-4 divide-y border-y ' + styles.divider}>
+        {showResults && visible.length > 0 ? <ul className={'mt-4 divide-y border-y ' + styles.divider}>
             {visible.map((item) => {
                 const tone = item.finding.tone === 'risk' ? styles.risk : item.finding.tone === 'positive' ? styles.positive : styles.textSecondary;
                 return <li key={changeKey(item)} className="py-4">
@@ -194,7 +201,7 @@ export const ThesisChangeInboxV6 = ({ records, theme, onStage, reviewHref }: {
             })}
         </ul> : null}
 
-        {state === 'ready' && visible.length === 0 ? <div className={'mt-4 rounded border p-8 text-center ' + styles.panelUtility}>
+        {showResults && visible.length === 0 ? <div className={'mt-4 rounded border p-8 text-center ' + styles.panelUtility}>
             <h2 className={'text-base font-bold ' + styles.textPrimary}>{pendingCount === 0 ? 'No new thesis evidence' : 'All visible changes are dismissed'}</h2>
             <p className={'mt-2 text-sm ' + styles.textMuted}>{pendingCount === 0 ? 'Current findings match previously accepted source versions, or connected sources returned no material finding.' : 'Check again later or show unchanged evidence.'}</p>
         </div> : null}

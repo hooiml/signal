@@ -20,7 +20,7 @@ export type V9QuoteBatchState = {
 };
 
 /**
- * Shared bounded quote hydration for V9 Portfolio and Watchlist views.
+ * Shared quote hydration for Portfolio, Watchlist and the visible desktop sidebar.
  * Requests quotes strictly for saved watchlist records (capped at 50) without exposing local holdings.
  */
 export function useV9QuoteBatch(

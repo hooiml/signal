@@ -9,6 +9,7 @@ import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { readData, readPolicies } from './read-data';
 import styles from './market-v8-outcomes.module.css';
+import pulseStyles from '@/components/v9/v9-market-pulse.module.css';
 import { MarketMobileSection } from './MarketMobileSection';
 import { MetricGlossary } from './MetricGlossary';
 import { metricForIndicator } from '@/lib/learn/metric-links';
@@ -50,7 +51,7 @@ async function classify(symbol: string, market: ResearchMarket, signal: AbortSig
     return { sector: normalizeExposureSector(typeof match?.sector === 'string' ? match.sector : null, match ? instrumentType : null), industry: typeof match?.industry === 'string' ? match.industry : 'Unknown' };
 }
 
-export function MarketV8Exposure({ signal, researchHref, savedWorkspace }: { signal: MarketSignal; researchHref?: (symbol?: string) => string; savedWorkspace?: MarketExposureWorkspace }) {
+export function MarketV8Exposure({ signal, researchHref, savedWorkspace, pulse = false }: { signal: MarketSignal; researchHref?: (symbol?: string) => string; savedWorkspace?: MarketExposureWorkspace; pulse?: boolean }) {
     const market = signal.metadata.market;
     const [localWorkspace, setLocalWorkspace] = useState<MarketExposureWorkspace>({ status: 'loading', records: [], workspace: 'guest' });
     const state = savedWorkspace ?? localWorkspace;
@@ -90,18 +91,22 @@ export function MarketV8Exposure({ signal, researchHref, savedWorkspace }: { sig
     const summary = state.status === 'loading' ? 'Loading saved stocks…' : state.status === 'error' ? 'Saved research unavailable'
         : empty ? `No saved ${market} stocks to map`
             : `${exposures.length}${savedCount > maximumClassified ? ` of ${savedCount}` : ''} saved ${market} ${savedCount === 1 ? 'stock' : 'stocks'} · ${classifying ? 'classifying…' : `${mappedCount} mapped${unavailableCount ? ` · ${unavailableCount} classification unavailable` : ''}`}`;
-    return <MarketMobileSection name="exposure" title="Exposure map" summary={summary} className={styles.card}>
+    return <MarketMobileSection name="exposure" title="Exposure map" summary={summary} className={`${styles.card}${pulse ? ` ${pulseStyles.exposure}` : ''}`}>
         <div data-testid="market-watchlist-exposure">
         <div className={styles.heading}>
             <div><span className={styles.eyebrow}>Market → your saved stocks</span><h2 id="market-exposure-title">Exposure map</h2></div>
             {exposures.length > 0 && <span className={styles.tag}>{classifying ? 'Classifying…' : `${mappedCount} mapped · ${exposures.filter(item => item.highestLevel === 'higher').length} higher`}</span>}
         </div>
         {!empty && <p className={styles.meta}>Connects today’s active score drivers to your saved {market} stocks by sector, using visible rules. A prompt to review, not a measured price sensitivity.</p>}
+        {pulse && exposures.length > 0 && !classifying && <div className={pulseStyles.exposureShare}>
+            <small>{mappedCount} of {exposures.length} stocks mapped</small>
+            <span className={pulseStyles.frequencyTrack} aria-hidden="true"><span style={{ width: `${mappedCount / exposures.length * 100}%` }} /></span>
+        </div>}
         {!empty && drivers.length > 0 && <ul className={styles.drivers} aria-label="Active score drivers">{drivers.map(driver => <li key={driver.key} data-impact={driver.impact}><b><MetricGlossary metric={metricForIndicator(driver.key)}>{driver.name}</MetricGlossary></b> · {driver.impact}</li>)}</ul>}
-        {state.status === 'loading' ? <p role="status">Loading saved securities…</p>
-            : state.status === 'error' ? <p role="alert">Saved research could not be read. The market reading above is unaffected.</p>
+        {state.status === 'loading' ? <p className={pulse ? pulseStyles.trustNotice : undefined} data-state={pulse ? 'loading' : undefined} role="status">Loading saved securities…</p>
+            : state.status === 'error' ? <p className={pulse ? pulseStyles.trustNotice : undefined} data-state={pulse ? 'error' : undefined} role="alert">Saved research could not be read. The market reading above is unaffected.</p>
                 : exposures.length === 0 ? <V8EmptyState className={styles.empty} message={<>No saved {market} stocks to map.</>} action={<a href={researchHref?.() ?? `/research-v8?market=${market}`}>Save a security in Research</a>} />
-                    : <ul className={styles.exposures}>{exposures.map(item => <li key={item.symbol}>
+                    : <ul className={styles.exposures}>{exposures.map(item => <li key={item.symbol} data-exposure={pulse ? item.highestLevel : undefined}>
                         <div className={styles.exposureHead}>
                             <a href={researchHref?.(item.symbol) ?? `/research-v8?ticker=${encodeURIComponent(item.symbol)}&market=${market}`}><b>{item.symbol}</b></a>
                             <small>{classes[`${market}:${item.symbol}`]?.unavailable ? 'Classification unavailable' : classifying && item.sector === 'Unknown' ? 'Classifying…' : `${item.sector} · ${item.industry}`}{item.owned ? ' · Owned' : ''}</small>

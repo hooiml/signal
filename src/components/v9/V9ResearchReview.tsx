@@ -11,9 +11,22 @@ import type { AcceptedResearchEvidence, ResearchRecord } from '@/lib/types/resea
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { useV9OwnerResearch } from './useV9OwnerResearch';
 import { useV9ResearchBenchmark } from './useV9ResearchBenchmark';
+import { ResearchLoadingBody } from './V9ResearchLoading';
 import styles from './v9-workspace.module.css';
+import researchStyles from './v9-research.module.css';
 
-const OverviewPanel = dynamic(() => import('@/components/v6/OverviewPanelV6').then(module => module.OverviewPanelV6));
+const OverviewPanel = dynamic(() => import('@/components/v6/OverviewPanelV6').then(module => module.OverviewPanelV6),
+    { loading: () => <ResearchLoadingBody label="Loading review editor…" /> });
+const SavedDecisionTimeline = dynamic(() => import('./V9SavedDecisionTimeline').then(module => module.V9SavedDecisionTimeline),
+    { loading: () => <ResearchLoadingBody label="Loading decision timeline…" /> });
+
+export function V9ResearchDecisionTimeline({ record }: { readonly record: ResearchRecord }) {
+    const [open, setOpen] = useState(false);
+    return <details className={researchStyles.timelineDisclosure} onToggle={event => setOpen(event.currentTarget.open)}>
+        <summary>Saved decision timeline · {record.reviewHistory.length} {record.reviewHistory.length === 1 ? 'review' : 'reviews'}</summary>
+        {open && <SavedDecisionTimeline records={[record]} />}
+    </details>;
+}
 
 export const fmtPrice = (value: number | null, currency?: string | null): string => {
     if (value === null || !Number.isFinite(value)) return 'Unavailable';

@@ -477,7 +477,7 @@ async function checkInstrumentOverview(width) {
         ]) {
             await page.goto(`${base}/v9?view=research&ticker=${symbol}&market=${market}`);
             await page.getByText(name, { exact: true }).first().waitFor();
-            await page.getByText(identity, { exact: true }).first().waitFor();
+            await page.getByText(`${symbol} ${market === 'MY' ? 'Malaysia' : 'US'} · ${identity}`, { exact: true }).waitFor();
             await page.locator('#research-price-chart svg').first().waitFor();
             const evidence = page.getByTestId('v9-research-evidence');
             if (identity === 'Equity') {
@@ -610,7 +610,12 @@ try {
             // V9-E3: Guardrail initialized to owner plannedEntryPrice (215), pins & distances visible, drag -> Reset
             const guardrail = page.getByTestId('v9-entry-guardrail');
             const evidence = page.getByTestId('v9-research-evidence');
+            const supporting = evidence.getByRole('table', { name: 'Supporting evidence figures' });
+            const revenue = supporting.getByRole('row').filter({ hasText: 'Revenue' });
+            assert.match(await revenue.innerText(), /USD 416\.2B.*\+6\.4%/s);
+            await evidence.getByText('Evidence details', { exact: true }).click();
             assert.match(await evidence.innerText(), /grew 6\.4% year over year/i);
+            await evidence.getByText('Evidence details', { exact: true }).click();
             await guardrail.waitFor();
             const slider = guardrail.getByRole('slider', { name: 'Target entry price' });
             assert.equal(await slider.inputValue(), '215');

@@ -8,6 +8,7 @@ import { formatMarketDates, fullDate } from './MarketV8ConnectedData';
 import { signed, type Point } from './market-v8-fixtures';
 import { readData, ReadFailure, readPolicies } from './read-data';
 import styles from './market-v8-connected.module.css';
+import pulse from '@/components/v9/v9-market-pulse.module.css';
 
 type Props = {
     point: Point;
@@ -42,14 +43,14 @@ export function MarketSameScoreComparison({ point, snapshot, loadingSnapshot, co
         notice = `${fullDate(selected.date)} has no recorded indicator components.`;
     }
 
-    return <section aria-label="Same score, different drivers" className={styles.sameScore}>
+    return <section aria-label="Same score, different drivers" className={`${styles.sameScore} ${pulse.sameScore}`}>
         <h2>Same score, different drivers</h2>
         {selected && <label>Compare with archived date
             <select value={selected.date} onChange={event => setChoice(event.target.value)}>
                 {matches?.map(row => <option key={row.date} value={row.date}>{fullDate(row.date)} · {rounded}/100</option>)}
             </select>
         </label>}
-        {notice ? <div role="status"><p>{notice}</p>
+        {notice ? <div className={pulse.trustNotice} data-state={loadingSnapshot || (!summaries && !indexError) ? 'loading' : indexError ? 'error' : undefined} role="status"><p>{notice}</p>
             {!summaries && indexError && <button type="button" onClick={retryIndex}>Retry archived dates</button>}
         </div> : snapshot && selected && <RecordedPair key={`${selected.date}:${selected.score}:${selected.updatedAt}`}
             primary={snapshot} selected={selected} cached={snapshots?.[selected.date]} pending={states?.[selected.date] === 'pending'}
@@ -86,7 +87,7 @@ function RecordedPair({ primary, selected, cached, pending, config }: {
     }, [attempt, cachedMatch, date, pending, query]);
 
     const other = cachedMatch ?? record;
-    if (!other) return <div role="status"><p>{error || 'Loading the comparison reading…'}</p>
+    if (!other) return <div className={pulse.trustNotice} data-state={error ? 'error' : 'loading'} role="status"><p>{error || 'Loading the comparison reading…'}</p>
         {error && <button type="button" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Retry comparison</button>}
     </div>;
     if (other.summary.date !== date || other.summary.score !== selected.score || other.summary.updatedAt !== selected.updatedAt) {
@@ -95,14 +96,17 @@ function RecordedPair({ primary, selected, cached, pending, config }: {
 
     const [earlier, later] = primary.summary.date < date ? [primary, other] : [other, primary];
     const { changes, coverage, gap } = compareSameScoreDates(earlier, later, config);
+    const visibleChanges = changes.slice(0, 3);
+    const maxDelta = Math.max(1, ...visibleChanges.map(change => Math.abs(change.delta)));
     return <div aria-live="polite">
         <p>{fullDate(earlier.summary.date)} to {fullDate(later.summary.date)} · Both scores round to {Math.round(selected.score)}.</p>
         {coverage.map(line => <p key={line}>{formatMarketDates(line)}</p>)}
         {gap ? <p>{formatMarketDates(gap)}</p> : changes.length ? <>
             <h3>Largest contribution changes</h3>
-            <ol aria-label="Largest contribution changes">{changes.slice(0, 3).map(change => <li key={change.key}>
+            <ol aria-label="Largest contribution changes">{visibleChanges.map(change => <li key={change.key}>
                 <span>{change.name}<small>{change.before.toFixed(2)} → {change.after.toFixed(2)} pts</small></span>
-                <strong>{signed(change.delta)} pts</strong>
+                <span className={pulse.deltaTrack} aria-hidden="true"><i data-direction={change.delta < 0 ? 'down' : 'up'} style={{ [change.delta < 0 ? 'right' : 'left']: '50%', width: `${Math.abs(change.delta) / maxDelta * 50}%` }} /></span>
+                <strong data-direction={change.delta < 0 ? 'down' : 'up'}>{signed(change.delta)} pts</strong>
             </li>)}</ol>
         </> : <p>The recorded contributions were unchanged to two decimal places.</p>}
     </div>;

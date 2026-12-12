@@ -102,7 +102,12 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
     }
 
     return <>
-        <button ref={trigger} type="button" className={styles.trigger} aria-haspopup="dialog" aria-expanded={open} onClick={show}>Settings</button>
+        <button ref={trigger} type="button" className={styles.trigger} aria-haspopup="dialog" aria-expanded={open} onClick={show}
+            aria-label="Settings" title="Settings">
+            {v9 ? <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+                <path d="M4 7h5m4 0h7M4 17h9m4 0h3" /><circle cx="11" cy="7" r="2.5" /><circle cx="15" cy="17" r="2.5" />
+            </svg> : 'Settings'}
+        </button>
         <dialog ref={dialog} className={styles.dialog} data-backup={showBackup && !!ownerBackup} aria-labelledby={title}
             onKeyDown={event => {
                 if (event.key !== 'Tab') return;

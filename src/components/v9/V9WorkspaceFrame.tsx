@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useMemo, useState, type ReactNode } from 'react';
+import { useContext, useId, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { watchlistReview } from '@/lib/research/watchlist-review';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
@@ -9,6 +9,7 @@ import { setV8ThemeChoice } from '@/components/v8/V8ThemeControl';
 import { V9AttentionPopover } from './V9AttentionPopover';
 import { V9KeyboardShortcuts } from './V9KeyboardShortcuts';
 import type { V9AlertsScanState } from './useV9AlertsScan';
+import type { V9QuoteBatchState } from './useV9QuoteBatch';
 import { V9Navigation, type V9View } from './v9-navigation';
 import base from '@/components/v8/market-v8.module.css';
 import styles from './v9-workspace.module.css';
@@ -27,10 +28,15 @@ type WorkspaceFrameProps = {
     showingWatchlist: boolean;
     marketScore?: number;
     portfolioCount: number;
+    quotes: V9QuoteBatchState['quotes'];
+    quoteStatus: V9QuoteBatchState['status'];
+    onRetryQuotes: () => void;
+    online: boolean;
     records: readonly ResearchRecord[] | null;
     workspace: 'checking' | 'guest' | 'owner';
     utcDay: string;
     alertsScan: V9AlertsScanState;
+    onOpenBrief: () => void;
     isDark: boolean;
     switchView: (next: V9View | 'watchlist') => void;
     openStock: (symbol: string, market: ResearchMarket) => void;
@@ -38,12 +44,40 @@ type WorkspaceFrameProps = {
     children: ReactNode;
 };
 
+function SignalMark() {
+    return <span className={styles.brandMark} aria-hidden="true">
+        <svg viewBox="0 0 36 36"><path d="M3 22L6 14M10 28 18 6M19 30 25 13M29 23 32 15" /></svg>
+    </span>;
+}
+
+const dailyChange = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const listingMarks: Record<string, ReactNode> = {
+    AAPL:<svg viewBox="0 0 24 24" fill="#16191d"><path d="M17.4 12.7c0-2 1-3.5 2.9-4.6-1.2-1.7-2.9-2.6-5-2.4-1.3.1-2.7 1-3.5 1-1 0-2.2-1-3.8-.9C5 6 2.5 8.5 2.6 12.5c0 4.6 3.4 10.2 5.8 10.2 1.3 0 2.1-.9 3.8-.9 1.9 0 2.4.9 3.9.9 1.8 0 4.1-3.4 5-6-2.3-.9-3.7-2.4-3.7-4zM16.4.5c-2.5.3-4.8 2.5-4.7 5 2.7 0 4.9-2.5 4.7-5z"/></svg>,
+    MSFT:<svg viewBox="0 0 21 21"><path fill="#ed5630" d="M0 0h10v10H0z"/><path fill="#80b91b" d="M11 0h10v10H11z"/><path fill="#06a5ef" d="M0 11h10v10H0z"/><path fill="#fbbc09" d="M11 11h10v10H11z"/></svg>,
+    'CSPX.L': 'iS','VWRA.L': 'V',VOO: 'V',
+    NET:<svg viewBox="0 0 26 18"><path fill="#ed7822" d="M0 15h25a6 6 0 0 0-6-6A7.1 7.1 0 0 0 5 9a4 4 0 0 0-4 4Z"/><path d="M2 12h16m-6-3 6 3-5 3" stroke="white" fill="none"/></svg>,
+    NVDA:<svg viewBox="0 0 25 20"><path fill="#68a40c" d="M9 1h16v18H9V1ZM0 10Q4 4 9 4v2q-4 0-6 4 3 4 6 4v2q-5 0-9-6Z"/><path fill="none" stroke="white" strokeWidth="1.9" d="M9 5q8-1 13 5-6 7-13 5m0-7q5-1 8 2-4 4-8 2"/></svg>
+};
+
+function ClosingPrices({ closes }: { closes: readonly number[] }) {
+    const min = Math.min(...closes);
+    const span = Math.max(...closes) - min;
+    const points = closes.map((price, index) =>
+        `${2 + index * 40 / (closes.length - 1)},${span ? 19 - (price - min) / span * 16 : 11}`).join(' ');
+    return <svg className={styles.closingPrices} viewBox="0 0 44 22" role="img"
+        aria-label={`Last ${closes.length} closing prices: ${closes.map(value => value.toFixed(2)).join(', ')}`}>
+        <polyline points={points} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" fill="none" />
+    </svg>;
+}
+
 export function V9WorkspaceFrame({
-    view, market, ticker, showingWatchlist, marketScore, portfolioCount, records, workspace,
-    utcDay, alertsScan, isDark, switchView, openStock, settings, children,
+    view, market, ticker, showingWatchlist, marketScore, portfolioCount, quotes, quoteStatus, onRetryQuotes, online, records, workspace,
+    utcDay, alertsScan, isDark, switchView, openStock, onOpenBrief, settings, children,
 }: WorkspaceFrameProps) {
     const href = useContext(V9Navigation)!;
     const [collapsed, setCollapsed] = useState(false);
+    const moreId = useId();
     const navItems: readonly { id: keyof typeof navIcons; label: string; shortLabel: string; badge?: string }[] = [
         { id: 'market', label: 'Market Pulse', shortLabel: 'Market', badge: marketScore?.toFixed(0) },
         { id: 'portfolio', label: 'Portfolio', shortLabel: 'Portfolio', badge: portfolioCount ? String(portfolioCount) : undefined },
@@ -61,7 +95,7 @@ export function V9WorkspaceFrame({
     }, [records, utcDay, workspace]);
 
     const sideWatch = (records && records.length > 0
-        ? records.slice(0, 6).map(r => ({ symbol: r.symbol, market: r.market, name: r.companyName || r.symbol }))
+        ? records.slice(0, 8).map(r => ({ symbol: r.symbol, market: r.market, name: r.companyName || r.symbol }))
         : [
             { symbol: 'AAPL', market: 'US' as const, name: 'Apple Inc.' },
             { symbol: 'MSFT', market: 'US' as const, name: 'Microsoft Corp.' },
@@ -69,12 +103,17 @@ export function V9WorkspaceFrame({
             { symbol: '5347', market: 'MY' as const, name: 'Tenaga Nasional' },
         ]);
 
+    const hasMissingQuote = quoteStatus === 'ready' && sideWatch.some(item => {
+        const quote = quotes.get(`${item.market}:${item.symbol}`);
+        return quote?.price == null || !quote.currency;
+    });
     const breadcrumbLabel =
-        view === 'market' ? `Market Pulse · ${market}`
+        view === 'market' ? 'Market Pulse'
         : view === 'portfolio' ? 'Portfolio'
         : view === 'discover' ? 'Discover'
         : view === 'learn' ? 'Learn'
-        : showingWatchlist ? 'Watchlist' : `Stock Research · ${ticker}`;
+        : showingWatchlist ? 'Watchlist' : 'Stock Research';
+    const context = view === 'market' ? market : view === 'research' && !showingWatchlist ? ticker : null;
 
     return (
         <div className={`${base.tokens} ${styles.shell}`} data-collapsed={collapsed} data-testid="v9-workspace">
@@ -94,21 +133,22 @@ export function V9WorkspaceFrame({
                         </svg>
                     </button>
                     <button type="button" className={styles.brandBtn} onClick={() => switchView('market')}>
-                        <span className={styles.brandMark} aria-hidden="true">
-                            <svg viewBox="0 0 28 24"><path d="M2 12c3.5-8 7.5-8 12 0s8.5 8 12 0" /></svg>
-                        </span>
+                        <SignalMark />
                         <span className={styles.brandTitle}>
-                            <strong>Signal</strong>
+                            <strong>Signal <span className={styles.versionTag} aria-hidden="true">V9</span></strong>
                         </span>
                     </button>
                 </div>
 
                 <nav className={styles.navList} aria-label="Primary navigation">
+                    <span className={styles.navCaption}>Workspace</span>
                     {navItems.map(item => (
                         <button
                             key={item.id}
                             type="button"
                             className={styles.navBtn}
+                            aria-label={collapsed ? item.label : undefined}
+                            title={collapsed ? item.label : undefined}
                             aria-current={view === item.id ? 'page' : undefined}
                             onClick={() => switchView(item.id)}
                         >
@@ -119,12 +159,20 @@ export function V9WorkspaceFrame({
                     ))}
                 </nav>
 
-                <div className={styles.sideSection}>
+                <div className={styles.sideSection} data-offline={!online}>
                     <div className={styles.sideSectionHead}>
                         <span>{records?.length ? `Watchlist (${records.length})` : 'Quick Stocks'}</span>
                         <Link className={styles.textLink} href={href('research', { tab: 'watchlist' })}>View all</Link>
                     </div>
+                    {!!records?.length && (!online || quoteStatus === 'error' || hasMissingQuote) &&
+                        <div className={styles.quoteNotice} role="status">
+                            {!online ? (quotes.size ? 'Offline · Last quotes' : 'Offline · No quotes') : quotes.size ? 'Partial quotes' : 'Quotes unavailable'}
+                            {online && <button type="button" onClick={onRetryQuotes}>Retry</button>}
+                        </div>}
                     {sideWatch.map(item => {
+                        const mark = item.market === 'US' && Object.hasOwn(listingMarks, item.symbol) ? listingMarks[item.symbol] : null;
+                        const quote = records?.length ? quotes.get(`${item.market}:${item.symbol}`) : undefined;
+                        const change = quote?.dailyChangePercent;
                         const sideReview = dueReviewByKey.get(`${item.market}:${item.symbol}`);
                         const dueStatus = sideReview?.dueThisWeek ? sideReview.status : null;
                         const dueLabel = dueStatus === 'overdue' ? 'Overdue review' : dueStatus === 'today' ? 'Review due today' : dueStatus === 'upcoming' ? 'Review due this week' : '';
@@ -135,8 +183,8 @@ export function V9WorkspaceFrame({
                                 className={styles.sideWatchRow}
                                 onClick={() => openStock(item.symbol, item.market)}
                             >
-                                <span className={styles.sideWatchLeft}>
-                                    <span className={styles.tickerAvatar} data-market={item.market} aria-hidden="true">{item.symbol.slice(0, 2)}</span>
+                                <span className={styles.sideWatchLeft} title={`${item.symbol} · ${item.name}`}>
+                                    <span className={styles.tickerAvatar} data-market={item.market} data-mark={mark ? item.symbol : undefined} aria-hidden="true">{mark ?? item.symbol.slice(0, 2)}</span>
                                     <span className={styles.sideWatchMeta}>
                                         <b>{item.symbol}</b>
                                         <small>{item.name}</small>
@@ -152,7 +200,16 @@ export function V9WorkspaceFrame({
                                             aria-label={dueLabel}
                                         />
                                     )}
-                                    <span className={styles.mktTag}>{item.market}</span>
+                                    {quote?.recentCloses && quote.price != null && quote.currency && <ClosingPrices closes={quote.recentCloses} />}
+                                    <span className={styles.sideQuote} data-loading={quoteStatus === 'loading'} title={quote?.observedAt ? `Observed ${quote.observedAt}` : undefined}>
+                                        {quote?.price != null && quote.currency && <small>{quote.currency} {quote.price.toFixed(2)}</small>}
+                                        {change != null && quote?.price != null && quote.currency
+                                            ? <span className={styles.dayChange} data-tone={change > 0 ? 'up' : change < 0 ? 'down' : undefined}
+                                                title={quote.observedAt ? `Daily change · ${quote.observedAt}` : 'Daily change · Date unavailable'}>
+                                                <span className={styles.visuallyHidden}>Daily change </span>{dailyChange.format(change)}%
+                                            </span>
+                                            : <span className={styles.mktTag}>{item.market}</span>}
+                                    </span>
                                 </span>
                             </button>
                         );
@@ -160,7 +217,12 @@ export function V9WorkspaceFrame({
                 </div>
 
                 <div className={styles.sideFooter}>
-                    <Link className={styles.sideFootLink} aria-current={view === 'learn' ? 'page' : undefined} href={href('learn')}>Learn & Glossary</Link>
+                    <Link className={styles.sideFootLink} aria-current={view === 'learn' ? 'page' : undefined} href={href('learn')}>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                            <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14" />
+                        </svg>
+                        Learn &amp; Glossary
+                    </Link>
                 </div>
             </aside>
 
@@ -168,13 +230,11 @@ export function V9WorkspaceFrame({
                 <header className={styles.topbar}>
                     <div className={styles.topLead}>
                         <button type="button" className={styles.mobileBrand} aria-label="Signal" onClick={() => switchView('market')}>
-                            <span className={styles.brandMark} aria-hidden="true" style={{ width: 28, height: 28 }}>
-                                <svg viewBox="0 0 28 24" style={{ width: 15, height: 15 }}><path d="M2 12c3.5-8 7.5-8 12 0s8.5 8 12 0" /></svg>
-                            </span>
-                            <span>Signal</span>
+                            <SignalMark />
                         </button>
+                        <span className={styles.mobileTitle}>{breadcrumbLabel}</span>
                         <span className={styles.breadcrumb} aria-label="Current location">
-                            <span>Signal /</span> {breadcrumbLabel}
+                            {breadcrumbLabel}{context && <span>{context}</span>}
                         </span>
                     </div>
 
@@ -184,6 +244,13 @@ export function V9WorkspaceFrame({
 
                     <div className={styles.topActions}>
                         <V9KeyboardShortcuts navigate={switchView} />
+                        <button type="button" aria-label="Open daily market brief" title="Daily market brief"
+                            aria-haspopup="dialog" onClick={onOpenBrief}>
+                            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M5 20a2 2 0 0 1-2-2V8h4m-2 12h14a2 2 0 0 0 2-2V4H7v14a2 2 0 0 1-2 2Z"/>
+                                <path d="M10.5 8h7m-7 4h7m-7 4h4"/>
+                            </svg>
+                        </button>
                         <V9AttentionPopover
                             records={records}
                             workspace={workspace}
@@ -192,7 +259,7 @@ export function V9WorkspaceFrame({
                         />
                         <button
                             type="button"
-                            className={styles.themeToggle}
+                            className={`${styles.themeToggle} ${styles.desktopTheme}`}
                             onClick={() => setV8ThemeChoice(isDark ? 'light' : 'dark')}
                             aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
                         >
@@ -204,6 +271,20 @@ export function V9WorkspaceFrame({
                             <span>{isDark ? 'Light' : 'Dark'}</span>
                         </button>
                         {settings}
+                        <button type="button" className={styles.moreTrigger} aria-label="More workspace options" popoverTarget={moreId}>
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                {[5, 12, 19].map(cx => <circle key={cx} cx={cx} cy="12" r="1.7" />)}
+                            </svg>
+                        </button>
+                        <div className={styles.mobileOptions} id={moreId} popover="auto" onClick={event => {
+                            if (event.target instanceof Element && event.target.closest('a,button')) event.currentTarget.hidePopover();
+                        }}>
+                            <Link href={href('research', { tab: 'watchlist' })}>Watchlist</Link>
+                            <Link href={href('learn')}>Learn &amp; Glossary</Link>
+                            <button type="button" onClick={() => setV8ThemeChoice(isDark ? 'light' : 'dark')}>
+                                Switch to {isDark ? 'light' : 'dark'} theme
+                            </button>
+                        </div>
                     </div>
                 </header>
 

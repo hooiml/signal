@@ -9,6 +9,7 @@ import { MetricGlossary } from '@/components/v8/MetricGlossary';
 import type { GlossaryTermId } from '@/lib/learn/glossary';
 import { smoothSplinePath } from './V9Primitives';
 import styles from './v9-workspace.module.css';
+import pulse from './v9-market-pulse.module.css';
 
 const INTERNAL_GLOSSARY: Readonly<Partial<Record<string, GlossaryTermId>>> = {
     credit: 'internal-credit',
@@ -151,18 +152,21 @@ export function V9MarketInternalsGrid({
 }) {
     if (loading && !internals) {
         return (
-            <section className={styles.v9InternalsWrap} aria-label="Cross-Market Internals">
+            <section className={styles.v9InternalsWrap} aria-label="Cross-Market Internals" aria-busy="true">
                 <div className={styles.v9InternalsHead}>
                     <h3>{market === 'MY' ? 'Malaysia & Global Cross-Market Internals' : 'US Cross-Market Internals'}</h3>
                     <MarketUnscored />
                 </div>
-                <p className={styles.v9FngFallback}>Loading cross-market reference series…</p>
+                <p className={`${styles.v9FngFallback} ${pulse.trustNotice}`} data-state="loading" role="status">Loading cross-market reference series…</p>
             </section>
         );
     }
 
     if (!internals || !internals.available || internals.items.length === 0) {
-        return null;
+        return <section className={styles.v9InternalsWrap} aria-label="Cross-Market Internals">
+            <div className={styles.v9InternalsHead}><h3>Cross-market internals</h3><MarketUnscored /></div>
+            <p className={pulse.trustNotice} role="status">Cross-market reference series are unavailable.</p>
+        </section>;
     }
 
     return (
@@ -182,7 +186,7 @@ export function V9MarketInternalsGrid({
                 {internals.items.map((item: MarketInternalItem) => {
                     const check = confirmationBadge(signalScore, item.tone, market === 'MY' && item.id === 'global_credit');
                     return (
-                        <article key={item.id} className={styles.v9InternalCard}>
+                        <article key={item.id} className={`${styles.v9InternalCard} ${pulse.internalEvidence}`} data-tone={check.tone}>
                             <div className={styles.v9InternalTop}>
                                 <div>
                                     <h4><MetricGlossary term={INTERNAL_GLOSSARY[item.id]}>{item.name}</MetricGlossary></h4>
@@ -190,9 +194,10 @@ export function V9MarketInternalsGrid({
                                 </div>
                                 <span className={styles.toneBadge} data-tone={check.tone}>{check.label}</span>
                             </div>
-                            <div className={styles.v9InternalMeta}>
+                            <div className={`${styles.v9InternalMeta} ${pulse.internalReading}`}>
                                 <span>Current: <b>{item.latestLabel}</b></span>
                                 <span>{item.baselineLabel}</span>
+                                {item.points.at(-1)?.date && <time dateTime={item.points.at(-1)!.date}>{fullDate(item.points.at(-1)!.date)}</time>}
                             </div>
                             <InternalChart points={item.points} tone={check.tone} name={item.name} />
                             <p className={styles.v9InternalDesc}>{item.description}</p>

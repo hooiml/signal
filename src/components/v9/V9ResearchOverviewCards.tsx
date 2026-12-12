@@ -20,6 +20,7 @@ import {
 import { overviewMetricGap } from '@/lib/research/overview-metric-gap';
 import { V9SegmentedPill } from './V9Primitives';
 import styles from './v9-workspace.module.css';
+import researchStyles from './v9-research.module.css';
 
 type FinancialsMode = 'revenue' | 'margins' | 'cushion';
 
@@ -118,7 +119,7 @@ export function V9AnnualFinancialsCard({
     const hasLatestMargins = fundamentals.grossMarginPercent !== null || fundamentals.operatingMarginPercent !== null;
 
     return (
-        <section className={styles.card} aria-label="Annual financials" data-testid="v9-annual-financials">
+        <section className={`${styles.card} ${researchStyles.financialSummary}`} aria-label="Annual financials" data-testid="v9-annual-financials">
             <div className={styles.sectionHead}>
                 <div>
                     <h2>Annual Financials</h2>
@@ -145,10 +146,10 @@ export function V9AnnualFinancialsCard({
                             <span><i className={styles.finSwatchRev} aria-hidden="true" />Revenue</span>
                             <span><i className={styles.finSwatchFcf} aria-hidden="true" />Free Cash Flow</span>
                         </div>
-                        <div className={styles.finBars} aria-hidden="true">
+                        <div className={`${styles.finBars} ${researchStyles.financialPlot}`} aria-hidden="true">
                             {annuals.map(period => {
-                                const revH = Math.max(8, Math.round(((period.annualRevenue ?? 0) / maxAnnualVal) * 106));
-                                const fcfH = Math.max(6, Math.round((Math.max(0, period.freeCashFlow ?? 0) / maxAnnualVal) * 106));
+                                const revH = Math.max(0, (period.annualRevenue ?? 0) / maxAnnualVal) * 106;
+                                const fcfH = Math.max(0, (period.freeCashFlow ?? 0) / maxAnnualVal) * 106;
                                 return (
                                     <div key={period.reportingPeriod} className={styles.finCol} title={`Rev: ${fmtCompact(period.annualRevenue, period.currency)} · FCF: ${fmtCompact(period.freeCashFlow, period.currency)}`}>
                                         <div className={styles.finPair}>
@@ -204,10 +205,10 @@ export function V9AnnualFinancialsCard({
                                 )}
                             </div>
                         </div>
-                        <div className={styles.finBars} aria-hidden="true">
+                        <div className={`${styles.finBars} ${researchStyles.financialPlot}`} aria-hidden="true">
                             {marginPeriods.map(period => {
-                                const grossH = period.gross !== null ? Math.max(8, Math.round((Math.abs(period.gross) / maxMarginAbs) * 96)) : 0;
-                                const opH = period.operating !== null ? Math.max(8, Math.round((Math.abs(period.operating) / maxMarginAbs) * 96)) : 0;
+                                const grossH = (Math.abs(period.gross ?? 0) / maxMarginAbs) * 96;
+                                const opH = (Math.abs(period.operating ?? 0) / maxMarginAbs) * 96;
                                 return (
                                     <div
                                         key={period.reportingPeriod}

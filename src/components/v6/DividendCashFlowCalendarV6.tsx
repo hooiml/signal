@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
     buildDividendDiscoveryPath,
@@ -139,6 +139,7 @@ export const DividendCashFlowCalendarV6 = ({
     view,
     eventKind,
     manageHref,
+    loadingFallback,
 }: {
     readonly records: readonly ResearchRecord[];
     readonly theme: ResearchThemeV6;
@@ -146,6 +147,7 @@ export const DividendCashFlowCalendarV6 = ({
     readonly view: 'list' | 'calendar';
     readonly eventKind: 'ALL' | 'dividend' | 'cash-flow';
     readonly manageHref?: string;
+    readonly loadingFallback?: ReactNode;
 }) => {
     const styles = getThemeV6(theme);
     const [holdingsState, setHoldingsState] = useState<PortfolioHoldingsLoadResult | null>(null);
@@ -439,7 +441,7 @@ export const DividendCashFlowCalendarV6 = ({
 
     if (holdingsState === null || snapshot === null && storageMessage === null) {
         return <section data-testid="dividend-cashflow-calendar" className={'mt-5 rounded-lg border p-4 ' + styles.panelSecondary}>
-            <p role="status" className={'text-sm ' + styles.textMuted}>Loading browser-local holdings and planning events…</p>
+            {loadingFallback ?? <p role="status" className={'text-sm ' + styles.textMuted}>Loading browser-local holdings and planning events…</p>}
         </section>;
     }
 

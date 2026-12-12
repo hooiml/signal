@@ -18,6 +18,7 @@ const coverageBefore = process.argv.includes('--coverage-before');
 const coverageOnly = coverageBefore || process.argv.includes('--coverage-only');
 const assessmentOnly = process.argv.includes('--assessment-only');
 const shortcutsOnly = process.argv.includes('--shortcuts-only');
+const dailyOnly = process.argv.includes('--daily-brief-only');
 await mkdir(output, { recursive: true });
 function intradayFixture(url) {
     const day = new Date().toISOString().slice(0, 10);
@@ -144,8 +145,23 @@ async function setup(width, theme, owner = false, freshnessCase = null) {
             return route.fulfill({ json: { success: true, data: record } });
         }
         if (url.pathname.startsWith('/api/research/symbol/') && req.method() === 'GET') return route.fulfill({ json: researchSnapshotFixture });
-        if (url.pathname === '/api/research/quotes' && req.method() === 'POST') return route.fulfill({ json: { success: true, data: [{ symbol: 'AAPL', success: true, data: researchSnapshotFixture.data }] } });
-        if (url.pathname === '/api/research/calendar' && req.method() === 'POST') return route.fulfill({ json: emptyEarningsCalendarFixture(req, url) });
+        if (url.pathname === '/api/research/quotes' && req.method() === 'POST') {
+            const { quote, fetchedAt } = researchSnapshotFixture.data;
+            const items = req.postDataJSON().map(({ symbol, market }) => symbol === 'AAPL' && market === 'US'
+                ? { success: true, data: { symbol, market, providerSymbol: symbol, fetchedAt, quote: { ...quote, recentCloses: [96, 99, 100, 98, quote.price] } } }
+                : { success: false, symbol, market, error: 'No fixture quote' });
+            return route.fulfill({ json: { success: true, data: { fetchedAt, items } } });
+        }
+        if (url.pathname === '/api/research/calendar' && req.method() === 'POST') {
+            if (url.search === '?range=30' && !owner) {
+                // The empty guest calendar reads the whole list, without a ticker.
+                assert.deepEqual(req.postDataJSON(), []);
+                return route.fulfill({ json: { success: true, data: {
+                    generatedAt: new Date().toISOString(), rangeDays: 30, timezone: 'UTC', events: [], macroEvents: [], warnings: [],
+                } } });
+            }
+            return route.fulfill({ json: emptyEarningsCalendarFixture(req, url) });
+        }
         if (url.pathname === '/api/signals/fear-greed' && req.method() === 'GET') return route.fulfill({ json: { success: true, data: { available: true, score: 31, rating: 'fear', previousClose: 35, oneWeekAgo: 44, oneMonthAgo: 56, updatedAt: '2026-09-12T00:00:00.000Z' } } });
         if (url.pathname === '/api/signals/internals' && req.method() === 'GET') return route.fulfill({ json: internalsFixture(url.searchParams.get('market')) });
         if ((url.pathname === '/api/research/chart/VOO' || url.pathname === '/api/research/chart/KLCI') && req.method() === 'GET') return route.fulfill({ json: benchmarkChartFixture(url.pathname.split('/').pop()) });
@@ -166,12 +182,12 @@ const coverageCases = [
     { name: 'missing aggregate', inputs: { vix: {} }, weight: 'Weight unavailable', legacySegments: [100] },
     { name: 'invalid aggregate', inputs: { vix: {} }, totals: [.4, .5], weight: 'Weight unavailable' },
     { name: 'malformed aggregate', inputs: { vix: {} }, totals: [null, 1], rejected: true },
-    { name: 'undated input', inputs: { vix: { metadata: { timestamp_basis: 'retrieved' } } }, totals: [.4, .6], weight: '40% of weight', legacySegments: [40, 60] },
+    { name: 'undated input', inputs: { vix: { metadata: { timestamp_basis: 'retrieved' } } }, totals: [.4, .6], weight: 'Scored weight · 40%', legacySegments: [40, 60] },
     { name: 'mismatched component weights', inputs: { vix: { last_updated: '2026-09-07' }, put_call: {} }, weightOverrides: { vix: .35, put_call: .25 }, totals: [.6, .4], weight: 'Weight unavailable' },
     { name: 'zero observed weight', inputs: {}, totals: [0, 1] },
     { name: 'zero aggregate with mismatched component', inputs: { vix: {} }, totals: [0, 1], weight: 'Weight unavailable' },
-    { name: 'verified full', inputs: { vix: {}, put_call: {}, aaii: {}, social: {} }, totals: [1, 0], weight: '100% of weight', partition: [100, 0, 0] },
-    { name: 'verified partial', inputs: { vix: {}, put_call: { last_updated: '2026-09-08' } }, totals: [.6, .4], weight: '60% of weight', partition: [40, 20, 40] },
+    { name: 'verified full', inputs: { vix: {}, put_call: {}, aaii: {}, social: {} }, totals: [1, 0], weight: 'Scored weight · 100%', partition: [100, 0, 0] },
+    { name: 'verified partial', inputs: { vix: {}, put_call: { last_updated: '2026-09-08' } }, totals: [.6, .4], weight: 'Scored weight · 60%', partition: [40, 20, 40] },
 ];
 
 function coverageResponse({ inputs, totals, weightOverrides = {} }) {
@@ -238,7 +254,7 @@ async function runCoverage() {
                         await box.getByText(new RegExp(`^${count} of 4 inputs(?: ·|$)`)).waitFor();
                         const legacySegments = box.locator('div[aria-hidden="true"] > span');
                         if (coverageBefore) {
-                            const weight = evidence.totals ? evidence.weight : '100% of weight';
+                            const weight = `${evidence.legacySegments[0]}% of weight`;
                             await box.getByText(weight, { exact: true }).waitFor();
                             await assertCoverageSegments(legacySegments, evidence.legacySegments);
                         } else {
@@ -325,7 +341,7 @@ async function runAssessment() {
                     assert.equal(await contextBadge.getAttribute('data-tone'), 'neutral');
                     assert.doesNotMatch(await crossCheck.innerText(), /Confirms|Diverge/);
                     await hero.getByRole('button', { name: /Review indicator evidence/ }).waitFor();
-                    assert.equal(await hero.locator('[class*="v9RadialGauge"]').count(), 0, 'unavailable evidence has no directional gauge');
+                    assert.equal(await hero.getByRole('img', { name: /out of 100/ }).count(), 0, 'unavailable evidence has no directional gauge');
                     if (evidence.name === 'all-stale') {
                         assert.equal(payload.data.composite_score, 70);
                         await hero.getByText(/No scored input has a verified, fresh observation/).waitFor();
@@ -352,7 +368,7 @@ async function runAssessment() {
                 } else {
                     if (evidence.status === 'limited') await hero.getByText(/Limited evidence ·/).waitFor();
                     else assert.equal(await hero.getByText(/Limited evidence ·|Assessment unavailable/).count(), 0);
-                    assert.equal(await hero.locator('[class*="v9RadialGauge"]').count(), 1, 'eligible evidence displays the gauge');
+                    assert.equal(await hero.getByRole('img', { name: /out of 100/ }).count(), 1, 'eligible evidence displays the gauge');
                     assert.equal(await hero.getByTestId('connected-score').innerText(), String(payload.data.composite_score));
                     if (evidence.status === 'limited') {
                         await crossCheck.getByText('Constructive · 2/3', { exact: true }).waitFor();
@@ -434,15 +450,20 @@ async function runAssessment() {
                     await settings.focus();
                     await page.keyboard.press('Enter');
                     assert.equal(await page.evaluate(() => document.activeElement?.id), 'market-settings', 'settings link moves keyboard focus to controls');
-                    const labels = hero.locator('[class*="v9RadialScaleLabels"] > span');
-                    assert.equal(await labels.count(), 3, 'daily gauge shows all scale labels');
-                    const labelBounds = await labels.evaluateAll(nodes => nodes.map(node => {
+                    const gauge = hero.getByRole('img', { name: /out of 100/ });
+                    const scale = gauge.locator('[class*="v9RadialScaleLabels"] > span');
+                    assert.deepEqual(await scale.allTextContents(), ['0', 'Neutral 40–64', '100']);
+                    assert.equal(await gauge.locator('svg path').count(), 3, 'segmented gauge has three ranges');
+                    const score = await gauge.getByTestId('connected-score').boundingBox();
+                    const labelBounds = await scale.evaluateAll(nodes => nodes.map(node => {
                         const rect = node.getBoundingClientRect();
                         const range = document.createRange();
                         range.selectNodeContents(node);
-                        return { left: rect.left, right: rect.right, lines: new Set([...range.getClientRects()].map(part => Math.round(part.top))).size };
+                        return { left: rect.left, right: rect.right, top: rect.top, lines: new Set([...range.getClientRects()].map(part => Math.round(part.top))).size };
                     }));
-                    assert.ok(labelBounds.every((box, index) => box.lines === 1 && box.left >= 0 && box.right <= width && (!index || box.left >= labelBounds[index - 1].right)), `gauge labels are single-line, non-overlapping and within viewport: ${JSON.stringify(labelBounds)}`);
+                    assert.ok(score && labelBounds.every((box, index) => box.lines === 1 && box.top >= score.y + score.height
+                        && box.left >= 0 && box.right <= width && (!index || box.left >= labelBounds[index - 1].right)),
+                    'gauge scale stays on one line below the score, without overlapping labels');
                     const order = await page.evaluate(() => {
                         const nodes = ['Market assessment', 'Market score and history', 'Explore indicators', 'CNN Fear & Greed'].map(label => document.querySelector(`[aria-label="${label}"]`));
                         return nodes.map((node, index) => ({ y: node.getBoundingClientRect().top, beforeNext: !nodes[index + 1] || !!(node.compareDocumentPosition(nodes[index + 1]) & Node.DOCUMENT_POSITION_FOLLOWING) }));
@@ -451,22 +472,24 @@ async function runAssessment() {
                     assert.ok(order.every((item, index) => !index || item.y > order[index - 1].y), 'visual order follows DOM order');
                 }
                 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
-                const daily = chart.getByRole('button', { name: 'Daily scores', exact: true });
+                const average = chart.getByRole('checkbox', { name: /Show \d+-day average/ });
+                assert.equal(await chart.getByLabel('Chart legend').count(), 0, 'series labels are part of the readout');
+                await chart.getByText('Defensive < 40', { exact: true }).waitFor();
+                await chart.getByText('Constructive ≥ 65', { exact: true }).waitFor();
                 const model = chart.locator('summary[aria-label="Score model details"]');
                 await model.press('Enter');
-                await chart.getByText(/Rolling averages use recent daily scores and can lag sudden changes/).waitFor();
+                await chart.getByText(/Daily scores stay visible/).waitFor();
                 await model.press('Enter');
                 const readingOutput = chart.locator('output');
                 assert.match(await readingOutput.innerText(), /Daily\s*\d+\s*\/100/);
                 assert.match(await readingOutput.innerText(), /\d+d avg\s*\d+(?:\.\d+)?\s*\/100/);
-                await daily.focus();
-                await page.keyboard.press('Enter');
-                assert.equal(await daily.getAttribute('aria-pressed'), 'true', 'daily control supports keyboard');
+                await average.press('Space');
+                assert.equal(await average.isChecked(), false, 'average overlay supports keyboard');
                 assert.doesNotMatch(await readingOutput.innerText(), /\dd avg/);
                 await page.reload();
-                await daily.waitFor();
-                assert.equal(await daily.getAttribute('aria-pressed'), 'true', 'daily preference survives reload');
-                await chart.getByRole('button', { name: 'Smooth trend', exact: true }).click();
+                await average.waitFor();
+                assert.equal(await average.isChecked(), false, 'daily preference survives reload');
+                await average.check();
                 await page.evaluate(() => window.scrollTo(0, 0));
                 await page.screenshot({ path: `${output}/assessment-viewport-${width}-${theme}.png` });
                 await page.screenshot({ path: `${output}/assessment-${width}-${theme}.png`, fullPage: true });
@@ -550,34 +573,66 @@ async function runWorkspace() {
             await page.getByRole('heading', { name: 'Score history', exact: true }).waitFor();
             assert.ok(await page.getByRole('slider', { name: /market condition score/i }).count(), 'score chart');
             await page.getByTestId('benchmark-overlay-path').waitFor();
-            const benchmarkColour = theme === 'dark' ? 'rgb(96, 165, 250)' : 'rgb(37, 99, 235)';
+            const dailyColour = theme === 'dark' ? 'rgb(89, 186, 255)' : 'rgb(7, 91, 182)';
+            const benchmarkColour = theme === 'dark' ? 'rgb(255, 171, 98)' : 'rgb(164, 70, 9)';
             const benchmarkAppearance = await page.evaluate(() => {
                 const line = document.querySelector('[data-testid="benchmark-overlay-path"]');
+                const daily = document.querySelector('svg[role="slider"] g[data-origin] path');
+                assertNotNull(daily, 'daily score line');
                 const marker = document.querySelector('[data-testid="benchmark-overlay-marker"]');
                 const legend = document.querySelector('[data-testid="benchmark-overlay-legend"]');
                 const axis = document.querySelector('[data-testid="benchmark-overlay-axis"]');
+                const scoreAxis = document.querySelector('[data-testid="score-history-axis"]');
+                const zero = document.querySelector('[data-testid="benchmark-overlay-zero"]');
                 assertNotNull(line, 'benchmark line');
                 assertNotNull(marker, 'benchmark marker');
                 assertNotNull(legend, 'benchmark legend');
                 assertNotNull(axis, 'benchmark percentage axis');
+                assertNotNull(scoreAxis, 'daily score axis');
+                assertNotNull(zero, 'benchmark zero guide');
+                const fill = line.previousElementSibling;
+                const outline = line.nextElementSibling?.querySelector('path');
+                assertNotNull(outline, 'daily score outline');
                 return {
+                    dailyColour: getComputedStyle(daily).stroke,
                     lineColour: getComputedStyle(line).stroke,
                     lineDash: getComputedStyle(line).strokeDasharray,
                     markerColour: marker.tagName.toLowerCase() === 'circle' ? getComputedStyle(marker).stroke : getComputedStyle(marker).borderTopColor,
                     legendColour: getComputedStyle(legend).borderTopColor,
                     legendStyle: getComputedStyle(legend).borderTopStyle,
-                    axisColour: getComputedStyle(axis).color,
+                    axes: [getComputedStyle(scoreAxis).color, getComputedStyle(axis).color],
+                    aboveFill: fill?.getAttribute('fill')?.startsWith('url('),
+                    outlineColour: getComputedStyle(outline).stroke,
+                    outlineMatches: outline.getAttribute('d') === daily.getAttribute('d')
+                        && outline.getAttribute('stroke-dasharray') === daily.getAttribute('stroke-dasharray'),
+                    outlineExtraWidth: parseFloat(getComputedStyle(outline).strokeWidth) - parseFloat(getComputedStyle(daily).strokeWidth),
+                    zeroColour: getComputedStyle(zero).stroke,
+                    zeroOpacity: Number(getComputedStyle(zero).strokeOpacity),
+                    zeroStart: Number(zero.getAttribute('y1')),
+                    zeroEnd: Number(zero.getAttribute('y2')),
+                    benchmarkStart: Number(line.getAttribute('d').match(/^M[^,]+,(-?[\d.]+)/)?.[1]),
                 };
                 function assertNotNull(element, label) {
                     if (!element) throw new Error(`${label} is missing`);
                 }
             });
-            assert.equal(benchmarkAppearance.lineColour, benchmarkColour, 'benchmark line uses theme-aware blue');
+            assert.equal(benchmarkAppearance.dailyColour, dailyColour, 'daily score uses blue');
+            assert.equal(benchmarkAppearance.lineColour, benchmarkColour, 'benchmark uses orange');
             assert.ok(['none', ''].includes(benchmarkAppearance.lineDash), 'benchmark line is solid');
             assert.equal(benchmarkAppearance.markerColour, benchmarkColour, 'benchmark selected marker matches');
             assert.equal(benchmarkAppearance.legendColour, benchmarkColour, 'benchmark legend colour matches');
             assert.equal(benchmarkAppearance.legendStyle, 'solid', 'benchmark legend is solid');
-            assert.equal(benchmarkAppearance.axisColour, benchmarkColour, 'benchmark percentage axis matches');
+            const axisColour = theme === 'dark' ? 'rgb(148, 163, 184)' : 'rgb(82, 99, 120)';
+            assert.deepEqual(benchmarkAppearance.axes, [axisColour, axisColour], 'both axes use neutral slate');
+            assert.ok(benchmarkAppearance.aboveFill, 'VOO is painted above the score fill');
+            assert.equal(benchmarkAppearance.outlineColour, theme === 'dark' ? 'rgb(22, 28, 34)' : 'rgb(255, 255, 255)');
+            assert.ok(benchmarkAppearance.outlineMatches, 'the outline follows the same daily path and dash pattern');
+            assert.ok(Math.abs(benchmarkAppearance.outlineExtraWidth - 2) < .01, 'one pixel outline on either side');
+            assert.equal(benchmarkAppearance.zeroColour, benchmarkColour, 'zero guide uses the benchmark hue');
+            assert.ok(benchmarkAppearance.zeroOpacity > 0 && benchmarkAppearance.zeroOpacity < .5, 'zero guide stays subtle');
+            assert.ok(benchmarkAppearance.zeroStart >= 0 && benchmarkAppearance.zeroStart <= 226, 'zero guide lies inside the plot');
+            assert.equal(benchmarkAppearance.zeroStart, benchmarkAppearance.zeroEnd, 'benchmark zero guide is horizontal');
+            assert.equal(benchmarkAppearance.zeroStart, benchmarkAppearance.benchmarkStart, 'guide meets the rebased benchmark at 0%');
             if (width === 1280) {
                 const collapseBtn = page.getByRole('button', { name: 'Collapse sidebar' });
                 const beforeRect = await collapseBtn.boundingBox();
@@ -594,8 +649,10 @@ async function runWorkspace() {
                 assert.equal(await overlayToggle.isChecked(), true, 'overlay checked by default');
                 await overlayToggle.uncheck();
                 assert.equal(await page.getByTestId('benchmark-overlay-path').count(), 0, 'overlay hidden when unchecked');
+                assert.equal(await page.getByTestId('benchmark-overlay-zero').count(), 0, 'zero guide follows the benchmark toggle');
                 await overlayToggle.check();
                 await page.getByTestId('benchmark-overlay-path').waitFor();
+                await page.getByTestId('benchmark-overlay-zero').waitFor({ state: 'attached' });
             }
             await page.getByRole('region', { name: 'Explore indicators' }).waitFor();
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
@@ -614,20 +671,20 @@ async function runWorkspace() {
             assert.ok(width > 768 || mainWidth >= width * .88, `market main uses only ${mainWidth}px of ${width}px viewport`);
             const palette = await page.getByTestId('v9-workspace').filter({ visible: true }).evaluate(node => {
                 const css = getComputedStyle(node);
-                return Object.fromEntries(['--canvas', '--surface', '--surface-muted', '--line', '--brand', '--brand-soft', '--ink', '--muted', '--cta', '--on-cta', '--secondary-hover', '--up', '--down', '--caution', '--benchmark-line'].map(key => [key, css.getPropertyValue(key).trim().toLowerCase()]));
+                return Object.fromEntries(['--canvas', '--surface', '--surface-muted', '--surface-subtle', '--line', '--brand', '--brand-soft', '--ink', '--muted', '--cta', '--on-cta', '--secondary-hover', '--up', '--down', '--caution', '--benchmark-line'].map(key => [key, css.getPropertyValue(key).trim().toLowerCase()]));
             });
             report.checks.push({ name: `palette ${width} ${theme}`, palette });
             const dark = theme === 'dark';
             assert.deepEqual(palette, dark ? {
-                '--canvas': '#111318', '--surface': '#191d24', '--surface-muted': '#242a34', '--line': '#2c323d',
-                '--brand': '#60a5fa', '--brand-soft': '#1b2a44', '--ink': '#f1f3f5', '--muted': '#a3abb8',
-                '--cta': '#f1f3f5', '--on-cta': '#111318', '--secondary-hover': '#303744',
-                '--up': '#4ade80', '--down': '#fda4af', '--caution': '#f5c977', '--benchmark-line': '#60a5fa',
+                '--canvas': '#0a0d11', '--surface': '#151a20', '--surface-muted': '#222a32', '--surface-subtle': '#191f26', '--line': '#2c333c',
+                '--brand': '#9cbad4', '--brand-soft': '#202d39', '--ink': '#f4f7fb', '--muted': '#b2bdc9',
+                '--cta': '#d7e3ee', '--on-cta': '#101820', '--secondary-hover': '#2e3944',
+                '--up': '#58dfb4', '--down': '#ff8387', '--caution': '#ffc06a', '--benchmark-line': '#abbaff',
             } : {
-                '--canvas': '#f7f7f7', '--surface': '#ffffff', '--surface-muted': '#eaeaea', '--line': '#e5e5e5',
-                '--brand': '#2563eb', '--brand-soft': '#e8f0fe', '--ink': '#171717', '--muted': '#525252',
-                '--cta': '#171717', '--on-cta': '#ffffff', '--secondary-hover': '#dedede',
-                '--up': '#047857', '--down': '#be123c', '--caution': '#92400e', '--benchmark-line': '#2563eb',
+                '--canvas': '#f3f5f8', '--surface': '#fff', '--surface-muted': '#edf1f5', '--surface-subtle': '#f7f9fb', '--line': '#dce2e9',
+                '--brand': '#365f84', '--brand-soft': '#e8eff6', '--ink': '#151e2c', '--muted': '#485769',
+                '--cta': '#365f84', '--on-cta': '#fff', '--secondary-hover': '#e2e9ee',
+                '--up': '#08734f', '--down': '#bb343f', '--caution': '#884700', '--benchmark-line': '#4c5db3',
             });
             const hexToRgb = hex => `rgb(${hex.slice(1).match(/../g).map(value => Number.parseInt(value, 16)).join(', ')})`;
             const shellBackground = await page.getByTestId('v9-workspace').filter({ visible: true }).evaluate(node => getComputedStyle(node).backgroundColor);
@@ -638,15 +695,25 @@ async function runWorkspace() {
                 const css = getComputedStyle(node);
                 return { background: css.backgroundColor, text: css.color };
             });
-            assert.equal(navAppearance.background, hexToRgb(palette['--brand-soft']), 'active navigation has a cobalt tint fill');
-            assert.equal(navAppearance.text, hexToRgb(palette['--brand']), 'active navigation has cobalt accent text');
+            assert.equal(navAppearance.background, hexToRgb(dark ? '#1b2a44' : '#e8f0fe'), 'active navigation has a blue background');
+            assert.equal(navAppearance.text, hexToRgb(dark ? '#60a5fa' : '#1d4ed8'), 'active navigation uses the selection accent');
+            assert.notEqual(navAppearance.text, hexToRgb(palette['--up']), 'navigation is distinct from positive returns');
+            if (width > 960) {
+                const market = page.getByRole('group', { name: 'Select market', exact: true });
+                const selected = market.locator('button[aria-pressed=true]');
+                const slider = market.locator('span[aria-hidden=true]');
+                await slider.waitFor();
+                assert.equal(await slider.evaluate(node => getComputedStyle(node).backgroundColor),
+                    navAppearance.background, 'selected market uses the active workspace fill');
+                assert.equal(await selected.evaluate(node => getComputedStyle(node).color), navAppearance.text);
+            }
             const secondary = page.getByRole('button', { name: 'Advanced Market', exact: true });
             await page.mouse.move(0, 0);
             const secondaryAppearance = await secondary.evaluate(node => {
                 const css = getComputedStyle(node);
                 return { background: css.backgroundColor, text: css.color };
             });
-            assert.equal(secondaryAppearance.background, hexToRgb(palette['--surface-muted']), 'secondary action is graphite / gray');
+            assert.equal(secondaryAppearance.background, hexToRgb(palette['--surface-subtle']), 'secondary action uses the subtle surface');
             assert.equal(secondaryAppearance.text, hexToRgb(palette['--ink']), 'secondary action uses readable neutral text');
             await page.screenshot({ path: `${output}/market-${width}-${theme}.png` });
 
@@ -755,25 +822,26 @@ async function runWorkspace() {
             await modelInfo.click();
             await calculated.waitFor();
             assert.equal(await calculated.getAttribute('aria-pressed'), 'true');
-            const smoothTrend = score.getByRole('button', { name: 'Smooth trend', exact: true });
-            const exactDaily = score.getByRole('button', { name: 'Daily scores', exact: true });
-            await smoothTrend.waitFor();
-            assert.equal(await smoothTrend.getAttribute('aria-pressed'), 'true', 'V9 defaults to a smoother trend');
+            const [modelBox, plotBox] = await Promise.all([calculated.locator('../..').boundingBox(), slider.boundingBox()]);
+            assert.ok(modelBox && plotBox && modelBox.y + modelBox.height <= plotBox.y, 'open model details leave the chart accessible');
+            const average = score.getByRole('checkbox', { name: 'Show 14-day average' });
+            await average.waitFor();
+            assert.equal(await average.isChecked(), true, 'V9 defaults to showing the trailing average');
             await score.getByTitle('14-day trailing average').waitFor();
-            await score.getByText(/Rolling averages use recent daily scores and can lag sudden changes/).waitFor();
+            await score.getByText(/Daily scores stay visible/).waitFor();
             const chartOutput = score.locator('output');
             assert.match(await chartOutput.innerText(), new RegExp(`Daily\\s*${us.composite_score}\\s*/100`));
             assert.match(await chartOutput.innerText(), new RegExp(`14d avg\\s*${((42 + us.composite_score) / 2).toFixed(1)}\\s*/100`));
             assert.ok(await score.getByTestId('v9-score-trend-path').count() > 0, 'trend is drawn for contiguous readings');
-            await exactDaily.click();
-            assert.equal(await exactDaily.getAttribute('aria-pressed'), 'true', 'exact daily view is available');
+            await average.uncheck();
+            assert.equal(await average.isChecked(), false, 'exact daily view is available');
             assert.doesNotMatch(await chartOutput.innerText(), /\dd avg/, 'daily view omits smoothed value');
             await historyPage.reload();
-            await exactDaily.waitFor();
-            assert.equal(await exactDaily.getAttribute('aria-pressed'), 'true', 'saved daily view survives reload');
+            await average.waitFor();
+            assert.equal(await average.isChecked(), false, 'saved daily view survives reload');
             await modelInfo.click();
             assert.equal(await score.getByTestId('v9-score-trend-path').count(), 0, 'daily view has no smoothed overlay');
-            await smoothTrend.click();
+            await average.check();
             assert.ok(await score.getByTestId('v9-score-trend-path').count() > 0, 'smooth trend can be restored');
             await recorded.click();
             assert.equal(await recorded.getAttribute('aria-pressed'), 'true');
@@ -783,13 +851,22 @@ async function runWorkspace() {
             await historyPage.getByText('How to read this assessment · methodology and limits').click();
             await historyPage.getByText('No earlier comparable score supplied. A change cannot be established.').waitFor();
             assert.equal(await groups.last().locator('path').count(), 0, 'recorded line breaks between models');
+            assert.equal(await score.getByText(/^(High|Low) \d+$/).count(), 0, 'recorded extrema never compare different models');
             await score.getByText('History and comparison details').click();
             assert.equal(await score.getByText('Fixture mixed-model live trend').count(), 0);
             await slider.press('ArrowLeft');
-            assert.match(await slider.getAttribute('aria-valuetext'), /11 Sept? 2026, score 54\. Observed · Model v2\.1\.0/);
+            assert.match(await slider.getAttribute('aria-valuetext'), /11 Sept? 2026, score 54\. Observed\./);
+            const sourceDetails = score.getByText('Source details', { exact: true });
+            await sourceDetails.press('Enter');
+            await sourceDetails.locator('..').getByText(/Observed · Model v2\.1\.0/).waitFor();
+            await sourceDetails.press('Enter');
             await replay.waitFor();
             await calculated.click();
-            assert.match(await slider.getAttribute('aria-valuetext'), /11 Sept? 2026, score 42\. Recalculated with v2\.2\.0/);
+            assert.match(await slider.getAttribute('aria-valuetext'), /11 Sept? 2026, score 42\. Recalculated · Observed\./);
+            assert.doesNotMatch(await chartOutput.innerText(), /Recalculated|Observed|v2\.2\.0/, 'model metadata stays in source details');
+            await sourceDetails.press('Enter');
+            await sourceDetails.locator('..').getByText(/Observed · Recalculated with v2\.2\.0/).waitFor();
+            await sourceDetails.press('Enter');
             assert.equal(await groups.nth(2).locator('path').count(), 0, 'recalculated line leaves a gap on 10 September');
             assert.equal(await replay.count(), 0, 'recalculated scores cannot open recorded replay');
             assert.equal(await hero.getByTestId('connected-score').innerText(), String(us.composite_score));
@@ -805,9 +882,14 @@ async function runWorkspace() {
             await score.getByRole('button', { name: '5Y', exact: true }).click();
             await score.getByRole('button', { name: 'All', exact: true }).click();
             await slider.press('Home');
-            assert.match(await slider.getAttribute('aria-valuetext'), /1 Apr 2026, score 38.*backfilled inputs/);
+            assert.match(await slider.getAttribute('aria-valuetext'), /1 Apr 2026, score 38\. Recalculated · Reconstructed\./);
             await recorded.click();
-            assert.match(await slider.getAttribute('aria-valuetext'), /1 Apr 2026, score 31\. Backfilled · Model v2\.1\.0/);
+            assert.match(await slider.getAttribute('aria-valuetext'), /1 Apr 2026, score 31\. Reconstructed\./);
+            await chartOutput.getByText('Reconstructed', { exact: true }).waitFor();
+            assert.doesNotMatch(await chartOutput.innerText(), /Backfilled|Model v/);
+            await sourceDetails.press('Enter');
+            await sourceDetails.locator('..').getByText(/Reconstructed · Model v2\.1\.0/).waitFor();
+            await sourceDetails.press('Enter');
             await slider.press('End');
             await slider.press('ArrowLeft');
             await slider.press('ArrowLeft');
@@ -856,7 +938,7 @@ async function runWorkspace() {
                     tier: 'neutral', recalculated_v220: { score: value, missing_inputs: [] },
                 }));
                 await historyPage.goto(`${base}/v9?view=market&market=US&mode=standard&enableSocial=false&advanced=1`, { waitUntil: 'domcontentloaded' });
-                await smoothTrend.waitFor();
+                await average.waitFor();
                 const smoothGroups = slider.locator('g[data-origin]');
                 assert.equal(await smoothGroups.count(), 6, 'historical observations remain individually inspectable');
                 assert.equal(await smoothGroups.nth(1).locator('path').count(), 0, '38-day historical gap is not connected');
@@ -864,19 +946,19 @@ async function runWorkspace() {
                 assert.equal(await smoothGroups.nth(3).locator('path').count(), 1, 'source-switching inputs stay connected');
                 assert.equal(await score.getByTestId('v9-score-trend-path').count(), 1, 'single continuous recalculated trend after the genuine gap');
                 assert.match(await slider.getAttribute('aria-valuetext'), /score 60/, 'inspection keeps actual scores');
-                await exactDaily.click();
+                await average.uncheck();
                 assert.equal(await score.getByTestId('v9-score-trend-path').count(), 0, 'daily view hides the average');
                 assert.equal(await smoothGroups.nth(2).locator('path').count(), 1, 'daily view still connects comparable recalculated inputs');
                 await modelInfo.click();
                 await recorded.click();
                 assert.equal(await smoothGroups.nth(2).locator('path').count(), 0, 'as-recorded mode retains origin/model breaks');
                 await calculated.click();
-                await smoothTrend.click();
+                await average.check();
 
                 // A missing recalculated day is still a break, even when nearby scores exist.
                 delete history.data.metadata.score_history[3].recalculated_v220;
                 await historyPage.reload();
-                await smoothTrend.waitFor();
+                await average.waitFor();
                 assert.equal(await slider.locator('g[data-origin]').count(), 5, 'missing recalculated input is omitted');
                 assert.equal(await slider.locator('g[data-origin]').nth(3).locator('path').count(), 0, 'missing day is not bridged');
             }
@@ -1036,7 +1118,7 @@ async function runWorkspace() {
     });
     await scenario('shared command palette retains V8 fallback', async () => {
         await page.goto(`${base}/main-v8?market=US`, { waitUntil: 'domcontentloaded' });
-        assert.equal(await page.getByRole('button', { name: 'Smooth trend', exact: true }).count(), 0, 'V8 chart does not expose V9 smoothing');
+        assert.equal(await page.getByRole('checkbox', { name: /Show \d+-day average/ }).count(), 0, 'V8 chart does not expose V9 smoothing');
         await page.getByLabel('Quick jump (Ctrl+K)').click();
         const link = page.getByRole('link', { name: /US Market Pulse/i });
         assert.match(await link.getAttribute('href'), /^\/main-v8\?/);
@@ -1116,7 +1198,13 @@ async function runWorkspace() {
         await scenario('Market summary action opens Scenarios', async () => {
             await deferred.page.goto(`${base}/v9?market=US`, { waitUntil: 'domcontentloaded' });
             releaseSignals();
-            await deferred.page.getByRole('region', { name: 'Market assessment' }).getByRole('button', { name: /Scenarios/i }).click();
+            await deferred.page.getByRole('button', { name: 'Scenarios', exact: true }).click();
+            await deferred.page.waitForURL(url => url.searchParams.get('tab') === 'scenarios');
+            await deferred.page.goto(`${base}/v9?market=US`, { waitUntil: 'domcontentloaded' });
+            await deferred.page.getByRole('button', { name: 'Simulate VIX', exact: true }).click();
+            const simulation = deferred.page.getByRole('dialog', { name: 'Simulate VIX' });
+            await simulation.getByRole('button', { name: /Explore normalized score scenarios/i }).click();
+            await simulation.waitFor({ state: 'hidden' });
             await deferred.page.waitForURL(url => url.searchParams.get('tab') === 'scenarios');
             const tab = deferred.page.getByRole('tab', { name: 'Scenarios', exact: true });
             await tab.waitFor();
@@ -1147,16 +1235,80 @@ async function runWorkspace() {
     });
     await owned.context.close();
 }
+async function runDailyBrief() {
+    const { page, context } = await setup(390, 'dark');
+    try {
+        await scenario('daily brief follows Malaysian days, keeps market settings and separates older news', async () => {
+            const fixture = structuredClone(seeds['US:standard:false']);
+            const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit' }).format();
+            fixture.data.metadata.index_trend = [
+                { symbol: '^IXIC', price: 20000, changePercent: 1.09, trend: 'positive' },
+                { symbol: '^DJI', price: 40000, changePercent: -0.31, trend: 'negative' },
+            ];
+            const start = Date.parse(day + 'T00:00:00+08:00');
+            const next = start + 86_400_000;
+            fixture.data.metadata.articles = [
+                { title: 'Today in Kuala Lumpur', source: 'Wire', url: 'https://example.test/today', pubDate: new Date(start).toISOString() },
+                { title: 'Older story', source: 'Wire', pubDate: new Date(start - 60_000).toISOString() },
+                { title: 'Undated story', source: 'Wire' },
+                { title: 'Next edition', source: 'Wire', pubDate: new Date(next).toISOString() },
+            ];
+            const malaysia = structuredClone(seeds['MY:standard:false']);
+            malaysia.data.metadata.articles = [];
+            await context.route('**/api/signals/v2?*', route => route.fulfill({
+                json: new URL(route.request().url()).searchParams.get('market') === 'US' ? fixture : malaysia,
+            }));
+            await page.clock.install();
+            await page.goto(`${base}/v9?market=US&mode=standard&enableSocial=false`, { waitUntil: 'domcontentloaded' });
+            const drawer = page.getByRole('dialog', { name: 'Daily market brief' });
+            const trigger = page.getByRole('button', { name: 'Open daily market brief' });
+            await drawer.getByText('Today in Kuala Lumpur').waitFor();
+            const box = await drawer.boundingBox();
+            const viewport = page.viewportSize();
+            assert.ok(Math.abs(box.x + box.width / 2 - viewport.width / 2) <= 1, 'Brief centered horizontally');
+            assert.ok(Math.abs(box.y + box.height / 2 - viewport.height / 2) <= 1, 'Brief centered vertically');
+            const content = await drawer.innerText();
+            assert.match(content, /Nasdaq Composite rose 1\.09%, while Dow Jones fell 0\.31%/);
+            assert.ok(content.includes(`${fixture.data.composite_score}/100`));
+            assert.doesNotMatch(content, /configured evidence meets the assessment checks/i);
+            assert.match(content, /Today in Kuala Lumpur[\s\S]*Earlier or undated[\s\S]*Older story[\s\S]*Undated story/i);
+            assert.doesNotMatch(content, /Next edition/);
+            await drawer.getByRole('button', { name: 'Malaysia · Bursa' }).click();
+            await drawer.getByText('No headlines dated today for this market.').waitFor();
+            assert.equal(new URL(page.url()).searchParams.get('market'), 'US');
+            await page.keyboard.press('Escape');
+            await drawer.waitFor({ state: 'hidden' });
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await page.getByRole('button', { name: 'Read full brief' }).waitFor();
+            assert.equal(await drawer.count(), 0);
+            await trigger.click();
+            await drawer.getByText('Today in Kuala Lumpur').waitFor();
+            await drawer.getByRole('button', { name: 'Close daily market brief' }).click();
+            await drawer.waitFor({ state: 'hidden' });
+            // Native close hides the dialog before React handles onClose and removes its content.
+            await page.locator('#daily-brief-title').waitFor({ state: 'detached' });
+            await page.evaluate(() => document.activeElement?.blur());
+            await page.clock.fastForward(next - Date.now() + 60_000);
+            await drawer.getByText('Next edition').waitFor();
+            assert.equal(await page.evaluate(() => localStorage.getItem('signal-v9-daily-brief-day')), new Date(next + 28_800_000).toISOString().slice(0, 10));
+        });
+    } finally { await context.close(); }
+}
+
 try {
-    if (shortcutsOnly) await runShortcuts({ setup, scenario, base, output });
+    if (dailyOnly) await runDailyBrief();
+    else if (shortcutsOnly) await runShortcuts({ setup, scenario, base, output });
     else if (assessmentOnly) await runAssessment();
     else {
         await runCoverage();
-        if (!coverageOnly) await runWorkspace();
+        if (!coverageOnly) {
+            await runWorkspace();
+            await runDailyBrief();
+        }
     }
 } finally {
     await browser.close();
-    const reportName = shortcutsOnly ? 'shortcuts-report' : assessmentOnly ? 'assessment-report' : coverageBefore ? 'coverage-before-report' : coverageOnly ? 'coverage-report' : 'report';
+    const reportName = dailyOnly ? 'daily-brief-report' : shortcutsOnly ? 'shortcuts-report' : assessmentOnly ? 'assessment-report' : coverageBefore ? 'coverage-before-report' : coverageOnly ? 'coverage-report' : 'report';
     await writeFile(`${output}/${reportName}.json`, JSON.stringify(report, null, 2));
 }
 if (report.failures.length || report.errors.length) process.exitCode = 1;

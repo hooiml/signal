@@ -8,6 +8,7 @@ import { ScoreContributions, TechnicalRiskEvidence, ValuationEvidence, valuation
 import { QualityCoverage } from './DiscoveryQualityCoverage';
 import { discoveryTrendText, earningsTimingText, hasDiscoveryTrend, holderFilingsText, signedPercent } from './discovery-evidence-text';
 import styles from './v9-workspace.module.css';
+import discover from './v9-discover.module.css';
 
 function TrendStat({ label, value, available }: { label: string; value: number; available?: boolean }) {
     const direction = hasDiscoveryTrend(value, available) && value !== 0 ? (value < 0 ? 'down' : 'up') : undefined;
@@ -61,7 +62,7 @@ export function V9DiscoverQuickPeekDrawer({
     return (
         <dialog
             ref={dialogRef}
-            className={styles.quickPeekDrawer}
+            className={`${styles.quickPeekDrawer} ${discover.drawer}`}
             aria-labelledby={titleId}
             data-testid="discover-quick-peek-drawer"
             onCancel={event => { event.preventDefault(); onClose(); }}
@@ -97,7 +98,7 @@ export function V9DiscoverQuickPeekDrawer({
                         </button>
                     </div>
 
-                    <div className={styles.quickPeekPriceCard}>
+                    <div className={`${styles.quickPeekPriceCard} ${discover.drawerPrice}`}>
                         <div>
                             <small>Last price</small>
                             <div className={styles.quickPeekPrice}>${row.price.toFixed(2)}</div>
@@ -116,6 +117,7 @@ export function V9DiscoverQuickPeekDrawer({
                         <h3>Score &amp; Quality Breakdown</h3>
                         <div className={styles.quickPeekEvidence}>
                             <strong>Discovery score {row.discoveryScore}</strong>
+                            <span data-score-meter="" aria-hidden="true"><i style={{ width: `${row.discoveryScore}%` }} /></span>
                             <ScoreContributions row={row} />
                         </div>
                         <QualityCoverage coverage={row.qualityCoverage} />
@@ -168,7 +170,7 @@ export function V9DiscoverQuickPeekDrawer({
                     )}
                 </div>
 
-                <div className={styles.quickPeekFooter}>
+                <div className={`${styles.quickPeekFooter} ${discover.drawerFooter}`}>
                     {saveError && <p className={styles.quickPeekError} role="alert">{saveError}</p>}
                     <div className={styles.quickPeekActions}>
                         {canSave && onSaveToWatchlist && (

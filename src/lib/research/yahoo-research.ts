@@ -26,7 +26,9 @@ export type YahooResearchResult = {
     };
 };
 
-export type YahooQuoteResult = Pick<YahooResearchResult, 'name' | 'currency' | 'price' | 'dailyChangePercent' | 'observedAt' | 'fiftyTwoWeekHigh'>;
+export type YahooQuoteResult = Pick<YahooResearchResult, 'name' | 'currency' | 'price' | 'dailyChangePercent' | 'observedAt' | 'fiftyTwoWeekHigh'> & {
+    readonly recentCloses?: readonly number[];
+};
 
 const objectValue = (value: unknown): Record<string, unknown> | null =>
     typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null;
@@ -208,6 +210,15 @@ export const fetchYahooResearchChart = async (symbol: string, market: ResearchMa
 
 export const fetchYahooQuote = async (symbol: string, market: ResearchMarket): Promise<YahooQuoteResult> => {
     const providerSymbol = toYahooSymbol(symbol, market);
-    const { name, currency, price, dailyChangePercent, observedAt, fiftyTwoWeekHigh } = parseYahooResearchChart(await fetchYahooChart(providerSymbol, '5d'));
-    return { name, currency, price, dailyChangePercent, observedAt, fiftyTwoWeekHigh };
+    const { name, currency, price, dailyChangePercent, observedAt, fiftyTwoWeekHigh, history, chart } = parseYahooResearchChart(await fetchYahooChart(providerSymbol, '5d'));
+    const session = chart.provenance?.regularSession;
+    const today = new Date().toISOString().slice(0, 10);
+    // A five-day quote can include the still-open daily bar. Keep its live price
+    // in the quote, but require session-end evidence before charting it as a close.
+    const closes = history.observations?.filter(({ date }) =>
+        session?.date === date ? !!session.confirmedAt : date < today
+    ).slice(-5).map(row => row.close);
+    const recentCloses = closes && closes.length >= 2 && closes.every((value): value is number => value !== null && Number.isFinite(value) && value > 0)
+        ? closes : undefined;
+    return { name, currency, price, dailyChangePercent, observedAt, fiftyTwoWeekHigh, recentCloses };
 };

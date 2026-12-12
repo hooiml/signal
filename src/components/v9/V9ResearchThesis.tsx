@@ -5,6 +5,7 @@ import type { dueReviewReasons } from '@/lib/research/due-review';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { useV9OwnerResearch } from './useV9OwnerResearch';
 import styles from './v9-workspace.module.css';
+import researchStyles from './v9-research.module.css';
 
 export function V9ResearchThesis({
     workspace, symbol, savedRecord, equity, loading, recordsLoaded,
@@ -62,7 +63,7 @@ export function V9ResearchThesis({
     const showNoteConflict = dirtyNote && conflictingNote !== null;
 
     return (
-        <section className={styles.card} aria-label="Thesis and note">
+        <section className={`${styles.card} ${researchStyles.thesis}`} aria-label="Thesis and note">
             <div className={styles.sectionHead}>
                 <div>
                     <h2>Your Thesis & Note</h2>
@@ -100,7 +101,7 @@ export function V9ResearchThesis({
                         aria-label="Research note"
                         value={noteDraft}
                         onChange={event => editNote(event.target.value)}
-                        placeholder={`Write your calm investment thesis for ${symbol}…`}
+                            placeholder={`What is your thesis for ${symbol}?`}
                         style={{
                             width: '100%',
                             padding: 12,

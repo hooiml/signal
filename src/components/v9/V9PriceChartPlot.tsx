@@ -9,7 +9,12 @@ import { smoothSplinePath } from './V9Primitives';
 import styles from './v9-workspace.module.css';
 
 export type ChartRange = '1M' | '3M' | '1Y' | '5Y';
-export const PEER_COLORS = ['var(--caution-mark)', 'var(--subtle)'] as const;
+export const PEER_COLORS = ['var(--benchmark-line, var(--caution-mark))', 'var(--caution-mark)'] as const;
+const axisPrice = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+const axisDate = new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const axisVolume = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+export const reportedVolume = (point: ResearchChartPoint): number | null =>
+    typeof point.volume === 'number' && Number.isFinite(point.volume) && point.volume >= 0 ? point.volume : null;
 
 export function useV9PriceChartPlot(
     points: readonly ResearchChartPoint[],
@@ -18,6 +23,8 @@ export function useV9PriceChartPlot(
     selectedPeers: readonly string[],
     peerCharts: PeerCharts,
     choice: ReviewAnchorChoice | null,
+    width: number,
+    provisionalDay?: string,
 ) {
     const windowPoints = useMemo(() => {
         if (!points.length) return [];
@@ -35,7 +42,9 @@ export function useV9PriceChartPlot(
     const baselineDay = anchor?.baseline?.time.slice(0, 10);
     const sliced = useMemo(() => baselineDay ? windowPoints.filter(point => Number.isFinite(point.close) && point.close > 0)
         : windowPoints, [baselineDay, windowPoints]);
-    const drawdown = useMemo(() => largestClosingDecline(sliced), [sliced]);
+    const drawdown = useMemo(() => largestClosingDecline(
+        provisionalDay && sliced.at(-1)?.time === provisionalDay ? sliced.slice(0, -1) : sliced
+    ), [sliced, provisionalDay]);
     const milestones = drawdown?.kind === 'decline' ? [
         { label: 'Peak', index: drawdown.peak, glyph: '▲', path: 'M 0 -5 L 5 4 H -5 Z' },
         { label: 'Trough', index: drawdown.trough, glyph: '▼', path: 'M 0 5 L 5 -4 H -5 Z' },
@@ -80,38 +89,60 @@ export function useV9PriceChartPlot(
     }, [overlayActive, reviewHistory, sliced]);
 
     const hasPins = reviewPins.length > 0;
-    const w = 640;
-    const h = hasPins ? 210 : 196;
+    const w = width;
+    const priceHeight = (w < 420 ? 176 : 230) + (hasPins ? 14 : 0);
     const padTop = hasPins ? 30 : 14;
-    const padBottom = 14;
-    const plotRight = overlayActive || baselineDay ? w - 58 : w;
+    const padBottom = 24;
+    const plotLeft = 7;
+    const plotRight = w - 58;
+    const plotBottom = priceHeight - padBottom;
 
     const coords = useMemo(() => {
         if (!sliced.length) return [];
-        const plotH = h - padTop - padBottom;
+        const plotH = plotBottom - padTop;
         if (rebased) {
             const pctSpan = rebased.maxPct - rebased.minPct || 1;
+            const validPoints = sliced.filter(point => Number.isFinite(point.close) && point.close > 0);
             return rebased.subject.map((pt, index) => {
-                const x = rebased.subject.length === 1 ? plotRight / 2 : (index / (rebased.subject.length - 1)) * plotRight;
+                const ratio = rebased.subject.length === 1 ? 0.5 : index / (rebased.subject.length - 1);
+                const x = plotLeft + ratio * (plotRight - plotLeft);
                 const y = padTop + ((rebased.maxPct - pt.pct) / pctSpan) * plotH;
-                return { x, y, point: sliced[index]!, pct: pt.pct };
+                return { x, y, point: validPoints[index]!, pct: pt.pct };
             });
         }
         return sliced.map((point, index) => {
-            const x = sliced.length === 1 ? plotRight / 2 : (index / (sliced.length - 1)) * plotRight;
+            const ratio = sliced.length === 1 ? 0.5 : index / (sliced.length - 1);
+            const x = plotLeft + ratio * (plotRight - plotLeft);
             const y = padTop + ((bounds.max - point.close) / (bounds.max - bounds.min)) * plotH;
             return { x, y, point, pct: null as number | null };
         });
-    }, [bounds.max, bounds.min, h, padTop, plotRight, rebased, sliced]);
+    }, [bounds.max, bounds.min, padTop, plotBottom, plotRight, rebased, sliced]);
+
+    const volume = useMemo(() => {
+        const values = coords.flatMap(({ x, point }) => {
+            const value = reportedVolume(point);
+            return value === null ? [] : [{ x, value }];
+        });
+        const max = Math.max(0, ...values.map(({ value }) => value));
+        const barWidth = Math.min(10, (plotRight - plotLeft) / Math.max(1, coords.length - 1) * 0.72);
+        const top = plotBottom + 12;
+        const bottom = top + 36;
+        const bars = max > 0 ? values.filter(({ value }) => value > 0).map(({ x, value }) => {
+            const height = (value / max) * (bottom - top);
+            return `M${(x - barWidth / 2).toFixed(2)} ${bottom}v-${height.toFixed(2)}h${barWidth.toFixed(2)}V${bottom}Z`;
+        }).join(' ') : '';
+        return { count: values.length, max, top, bottom, bars };
+    }, [coords, plotBottom, plotRight]);
+    const h = volume.count && coords.length > 1 ? volume.bottom + padBottom : priceHeight;
 
     const rebasedPeerPaths = useMemo(() => {
         if (!rebased || !coords.length) return [];
-        const plotH = h - padTop - padBottom;
+        const plotH = plotBottom - padTop;
         const pctSpan = rebased.maxPct - rebased.minPct || 1;
         const denom = Math.max(1, rebased.subject.length - 1);
         return rebased.peers.map((series, idx) => {
             const pts = series.points.map(pt => ({
-                x: (pt.index / denom) * plotRight,
+                x: plotLeft + (pt.index / denom) * (plotRight - plotLeft),
                 y: padTop + ((rebased.maxPct - pt.pct) / pctSpan) * plotH,
                 pct: pt.pct,
                 index: pt.index,
@@ -127,18 +158,20 @@ export function useV9PriceChartPlot(
                 dashed: idx === 1,
             };
         });
-    }, [coords.length, h, padTop, plotRight, rebased]);
+    }, [coords.length, padTop, plotBottom, plotRight, rebased]);
 
     const zeroBaselineY = rebased
-        ? padTop + ((rebased.maxPct - 0) / (rebased.maxPct - rebased.minPct || 1)) * (h - padTop - padBottom)
+        ? padTop + ((rebased.maxPct - 0) / (rebased.maxPct - rebased.minPct || 1)) * (plotBottom - padTop)
         : null;
 
     const linePath = smoothSplinePath(coords);
-    const areaPath = !overlayActive && coords.length > 1 ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${h} L ${coords[0].x.toFixed(1)} ${h} Z` : '';
+    const areaPath = !overlayActive && coords.length > 1
+        ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${plotBottom} L ${coords[0].x.toFixed(1)} ${plotBottom} Z`
+        : '';
 
     return {
         sliced, drawdown, milestones, rebased, reviewPins, hasPins, overlayActive, anchor,
-        w, h, padTop, plotRight, coords, rebasedPeerPaths, zeroBaselineY, linePath, areaPath,
+        w, h, padTop, plotLeft, plotRight, plotBottom, bounds, coords, rebasedPeerPaths, zeroBaselineY, linePath, areaPath, volume,
     };
 }
 
@@ -162,9 +195,17 @@ export function V9PriceChartLayers({
     readonly setActiveReviewId: Dispatch<SetStateAction<string | null>>;
 }) {
     const {
-        w, h, padTop, plotRight, coords, overlayActive, rebased, zeroBaselineY,
-        areaPath, rebasedPeerPaths, linePath, hasPins, reviewPins, milestones,
+        w, h, padTop, plotLeft, plotRight, plotBottom, bounds, coords, overlayActive, rebased, zeroBaselineY,
+        areaPath, rebasedPeerPaths, linePath, hasPins, reviewPins, milestones, volume,
     } = plot;
+
+    const dateTicks = [0, Math.floor((coords.length - 1) / 2), coords.length - 1]
+        .filter((index, i, indexes) => indexes.indexOf(index) === i)
+        .map(index => {
+            const coord = coords[index];
+            const date = Date.parse(rebased?.subject[index]?.date ?? coord?.point.time ?? '');
+            return coord && Number.isFinite(date) ? { x: coord.x, date, index } : null;
+        });
 
     return (
         <>
@@ -174,6 +215,20 @@ export function V9PriceChartLayers({
                     <stop offset="100%" stopColor={stroke} stopOpacity="0" />
                 </linearGradient>
             </defs>
+            <g aria-hidden="true" pointerEvents="none" fill="var(--muted)" fontSize="11">
+                {[0, 0.5, 1].map(tick => {
+                    const y = padTop + (plotBottom - padTop) * tick;
+                    return <g key={tick}>
+                        <line x1={plotLeft} x2={plotRight} y1={y} y2={y} stroke="var(--line-strong)" strokeDasharray="2 4" />
+                        {!overlayActive && !rebased &&
+                            <text x={plotRight + 7} y={y + 4}>{axisPrice.format(bounds.max - (bounds.max - bounds.min) * tick)}</text>}
+                    </g>;
+                })}
+                {dateTicks.map(tick => tick && <text key={tick.index} x={tick.x} y={h - 3}
+                    textAnchor={tick.index === 0 ? 'start' : tick.index === coords.length - 1 ? 'end' : 'middle'}>
+                    {axisDate.format(tick.date)}
+                </text>)}
+            </g>
             {zeroBaselineY !== null && (
                 <>
                     <line x1="0" y1={zeroBaselineY.toFixed(1)} x2={plotRight.toFixed(1)} y2={zeroBaselineY.toFixed(1)} stroke="var(--line-strong)" strokeWidth="1" strokeDasharray="4 4" />
@@ -186,12 +241,12 @@ export function V9PriceChartLayers({
                         x={spanLeft.x.toFixed(1)}
                         y={padTop - 4}
                         width={Math.max(2, spanRight.x - spanLeft.x).toFixed(1)}
-                        height={h - padTop + 4}
+                        height={plotBottom - padTop + 4}
                         fill="var(--brand)"
                         fillOpacity="0.14"
                     />
-                    <line x1={spanLeft.x.toFixed(1)} y1={padTop - 4} x2={spanLeft.x.toFixed(1)} y2={h} stroke="var(--brand)" strokeWidth="1.5" strokeDasharray="3 3" />
-                    <line x1={spanRight.x.toFixed(1)} y1={padTop - 4} x2={spanRight.x.toFixed(1)} y2={h} stroke="var(--brand)" strokeWidth="1.5" strokeDasharray="3 3" />
+                    <line x1={spanLeft.x.toFixed(1)} y1={padTop - 4} x2={spanLeft.x.toFixed(1)} y2={plotBottom} stroke="var(--brand)" strokeWidth="1.5" strokeDasharray="3 3" />
+                    <line x1={spanRight.x.toFixed(1)} y1={padTop - 4} x2={spanRight.x.toFixed(1)} y2={plotBottom} stroke="var(--brand)" strokeWidth="1.5" strokeDasharray="3 3" />
                 </>
             )}
             {areaPath && <path d={areaPath} fill={`url(#${gradId})`} />}
@@ -268,9 +323,20 @@ export function V9PriceChartLayers({
                     })}
                 </g>
             )}
+            {volume.count > 0 && (
+                <g aria-hidden="true" pointerEvents="none" data-testid="v9-volume-histogram">
+                    <line x1={plotLeft} x2={plotRight} y1={volume.bottom} y2={volume.bottom} stroke="var(--line-strong)" />
+                    <path d={volume.bars} fill="var(--brand)" fillOpacity=".45" />
+                    <text x={plotRight + 7} y={volume.top + 9} fill="var(--muted)" fontSize="11">Vol</text>
+                    <text x={plotRight + 7} y={volume.top + 23} fill="var(--muted)" fontSize="11">
+                        <title>Maximum reported volume in this range</title>
+                        {axisVolume.format(volume.max)}
+                    </text>
+                </g>
+            )}
             {activeCoord && !validSpan && (
                 <>
-                    <line x1={activeCoord.x.toFixed(1)} y1={padTop - 4} x2={activeCoord.x.toFixed(1)} y2={h - 4} stroke="var(--line-strong)" strokeDasharray="3 4" />
+                    <line x1={activeCoord.x.toFixed(1)} y1={padTop - 4} x2={activeCoord.x.toFixed(1)} y2={volume.count ? volume.bottom : plotBottom} stroke="var(--line-strong)" strokeDasharray="3 4" />
                     <circle cx={activeCoord.x.toFixed(1)} cy={activeCoord.y.toFixed(1)} r="8" fill={stroke} opacity="0.2" />
                     <circle cx={activeCoord.x.toFixed(1)} cy={activeCoord.y.toFixed(1)} r="4.5" fill="var(--surface)" stroke={stroke} strokeWidth="2.5" />
                 </>

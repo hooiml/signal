@@ -19,6 +19,9 @@ import { researchFactorIds, type ResearchFactorDirection, type ResearchFactorId,
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { V9QuoteBatchStatus } from './useV9QuoteBatch';
 import styles from './v9-workspace.module.css';
+import portfolio from './v9-portfolio.module.css';
+import { V9PortfolioLoading } from './V9PortfolioLoading';
+import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadiness';
 
 const directionShort = (direction: ResearchFactorDirection): string =>
     direction === 'benefits-when-rises' ? 'Benefits' : direction === 'harmed-when-rises' ? 'Harmed' : 'Mixed';
@@ -31,12 +34,14 @@ const formatMoney = (value: number, currency: string): string =>
 
 export function V9FactorExposureView({
     records,
+    recordsStatus,
     quotes,
     quoteStatus,
     manageHref,
     onOpenStock,
 }: {
     readonly records: readonly ResearchRecord[] | null;
+    readonly recordsStatus: HoldingsResearchReadinessContext['recordsStatus'];
     readonly quotes?: ReadonlyMap<string, ResearchSnapshot['quote']>;
     readonly quoteStatus?: V9QuoteBatchStatus;
     readonly manageHref: string;
@@ -70,10 +75,11 @@ export function V9FactorExposureView({
         return buildPortfolioFactorExposure(reconciled);
     }, [loaded, quotes, records]);
 
-    if (!loaded) {
+    if (!loaded || (loaded.status === 'ready' && recordsStatus === 'loading')) {
         return (
-            <section className={styles.card} aria-label="Portfolio factor exposure" data-testid="v9-factor-exposure">
-                <p role="status" className={styles.factorEmpty}>Loading local holdings snapshot…</p>
+            <section className={`${styles.card} ${portfolio.panel}`} data-tone="indigo" aria-label="Portfolio factor exposure" data-testid="v9-factor-exposure">
+                <div className={styles.factorHead}><h2>Factor Exposure Matrix</h2></div>
+                <V9PortfolioLoading message={loaded ? 'Loading saved factor assumptions…' : 'Loading local holdings snapshot…'} layout="matrix" />
             </section>
         );
     }
@@ -111,10 +117,12 @@ export function V9FactorExposureView({
         );
     }
 
-    const anyDeclaredFactors = groups.some(group => group.factors.length > 0);
+    const declaredFactors = new Set(groups.flatMap(group => group.factors));
+    const assessedPositions = groups.reduce((total, group) => total + group.rows.length - group.unmatchedCount - group.noAssumptionCount, 0);
+    const anyDeclaredFactors = declaredFactors.size > 0;
 
     return (
-        <section className={styles.card} aria-label="Portfolio factor exposure" data-testid="v9-factor-exposure">
+        <section className={`${styles.card} ${portfolio.panel}`} data-tone="indigo" aria-label="Portfolio factor exposure" data-testid="v9-factor-exposure">
             <div className={styles.factorHead}>
                 <div>
                     <h2>Factor Exposure Matrix</h2>
@@ -145,12 +153,17 @@ export function V9FactorExposureView({
                 )}
             </div>
 
+            {records !== null && <dl className={portfolio.factorCoverage} aria-label="Factor assessment coverage">
+                <div><dt>Local positions</dt><dd>{loaded.snapshot.holdings.length}</dd></div>
+                <div><dt>Positions assessed</dt><dd>{assessedPositions}</dd></div>
+                <div><dt>Factors declared</dt><dd>{declaredFactors.size}<small> / {researchFactorIds.length}</small></dd></div>
+            </dl>}
             {!anyDeclaredFactors ? (
                 <div className={styles.factorTaxonomyEmpty}>
-                    <p className={styles.factorEmpty}>
+                    {records === null ? <p className={styles.factorEmpty} role="status">Factor assumptions are unavailable until saved research loads.</p> : <p className={styles.factorEmpty}>
                         Your local holdings snapshot has {loaded.snapshot.holdings.length} {loaded.snapshot.holdings.length === 1 ? 'holding' : 'holdings'}, but none of their matched saved research records have declared factor assumptions yet.
-                    </p>
-                    <div className={styles.factorTaxonomyGrid} aria-label="Supported 10-factor taxonomy">
+                    </p>}
+                    <div className={`${styles.factorTaxonomyGrid} ${portfolio.taxonomy}`} aria-label="Supported 10-factor taxonomy">
                         {researchFactorIds.map(factorId => (
                             <div key={factorId} className={styles.factorTaxonomyItem}>
                                 <strong>{researchFactorTaxonomy[factorId].label}</strong>
@@ -172,7 +185,7 @@ export function V9FactorExposureView({
                         const valueWeighted = group.knownValue > 0;
 
                         return (
-                            <article key={`${group.accountLabel}:${group.currency}`} className={styles.factorGroup}>
+                            <article key={`${group.accountLabel}:${group.currency}`} className={`${styles.factorGroup} ${portfolio.factorGroup}`}>
                                 <div className={styles.factorGroupHead}>
                                     <div>
                                         <h3>{group.accountLabel} · {group.currency}</h3>

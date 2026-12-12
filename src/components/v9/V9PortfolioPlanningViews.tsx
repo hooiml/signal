@@ -5,15 +5,24 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
-import { getThemeV6, type ResearchThemeV6 } from '@/components/v6/research-v6';
+import type { ResearchThemeV6 } from '@/components/v6/research-v6';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { V9Navigation } from './v9-navigation';
 import styles from './v9-workspace.module.css';
+import portfolio from './v9-portfolio.module.css';
+import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadiness';
+import { V9PortfolioLoading } from './V9PortfolioLoading';
 
-const loading = () => <p role="status">Loading portfolio planning…</p>;
-const DividendCashFlowCalendar = dynamic(() => import('@/components/v6/DividendCashFlowCalendarV6').then(module => module.DividendCashFlowCalendarV6), { loading });
-const CurrencyPerformance = dynamic(() => import('@/components/v6/CurrencyPerformanceV6').then(module => module.CurrencyPerformanceV6), { loading });
-const InvestmentPolicyGuardrails = dynamic(() => import('@/components/v6/InvestmentPolicyGuardrailsV6').then(module => module.InvestmentPolicyGuardrailsV6), { loading });
+const dividendLoading = <V9PortfolioLoading message="Loading browser-local holdings and planning events…" layout="form" />;
+const DividendCashFlowCalendar = dynamic(() => import('@/components/v6/DividendCashFlowCalendarV6').then(module => module.DividendCashFlowCalendarV6), {
+    loading: () => dividendLoading,
+});
+const CurrencyPerformance = dynamic(() => import('@/components/v6/CurrencyPerformanceV6').then(module => module.CurrencyPerformanceV6), {
+    loading: () => <V9PortfolioLoading message="Loading currency performance…" layout="form" />,
+});
+const InvestmentPolicyGuardrails = dynamic(() => import('@/components/v6/InvestmentPolicyGuardrailsV6').then(module => module.InvestmentPolicyGuardrailsV6), {
+    loading: () => <V9PortfolioLoading message="Loading policy checks…" layout="form" />,
+});
 
 const planningViews = [
     { value: 'overview', label: 'Overview' },
@@ -29,26 +38,23 @@ function DividendPlanning({ records, theme, manageHref }: {
 }) {
     const [rangeDays, setRangeDays] = useState<30 | 90>(30);
     const [view, setView] = useState<'list' | 'calendar'>('list');
-    const colors = getThemeV6(theme);
-    const controlClass = (selected: boolean) =>
-        'min-h-10 rounded-md border px-3 text-xs font-medium ' + (selected ? colors.selectedRow : colors.row);
-
-    return <div className={styles.card}>
-        <div className="flex flex-wrap gap-2">
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Calendar range">
-                {([30, 90] as const).map(range => <button key={range} type="button" className={controlClass(rangeDays === range)} aria-pressed={rangeDays === range} onClick={() => setRangeDays(range)}>{range} days</button>)}
+    return <div className={`${styles.card} ${portfolio.embedded}`}>
+        <div className={portfolio.planningControls} role="group" aria-label="Dividend calendar controls">
+            <div className={styles.segWrap} role="group" aria-label="Calendar range">
+                {([30, 90] as const).map(range => <button key={range} type="button" className={styles.segBtn} aria-pressed={rangeDays === range} onClick={() => setRangeDays(range)}>{range} days</button>)}
             </div>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Calendar presentation">
-                <button type="button" className={controlClass(view === 'list')} aria-pressed={view === 'list'} onClick={() => setView('list')}>List view</button>
-                <button type="button" className={controlClass(view === 'calendar')} aria-pressed={view === 'calendar'} onClick={() => setView('calendar')}>Calendar view</button>
+            <div className={styles.segWrap} role="group" aria-label="Calendar presentation">
+                <button type="button" className={styles.segBtn} aria-pressed={view === 'list'} onClick={() => setView('list')}>List view</button>
+                <button type="button" className={styles.segBtn} aria-pressed={view === 'calendar'} onClick={() => setView('calendar')}>Calendar view</button>
             </div>
         </div>
-        <DividendCashFlowCalendar records={records} theme={theme} rangeDays={rangeDays} view={view} eventKind="ALL" manageHref={manageHref} />
+        <DividendCashFlowCalendar records={records} theme={theme} rangeDays={rangeDays} view={view} eventKind="ALL" manageHref={manageHref} loadingFallback={dividendLoading} />
     </div>;
 }
 
-export function V9PortfolioPlanningViews({ records, items, theme, onOpenStock, children }: {
-    readonly records: readonly ResearchRecord[];
+export function V9PortfolioPlanningViews({ records, recordsStatus, items, theme, onOpenStock, children }: {
+    readonly records: readonly ResearchRecord[] | null;
+    readonly recordsStatus: HoldingsResearchReadinessContext['recordsStatus'];
     readonly items: readonly ResearchWatchlistItem[];
     readonly theme: ResearchThemeV6;
     readonly onOpenStock: (symbol: string, market: ResearchMarket) => void;
@@ -59,7 +65,7 @@ export function V9PortfolioPlanningViews({ records, items, theme, onOpenStock, c
     const active = planningViews.find(view => view.value === planning)?.value ?? 'overview';
     const manageHref = v9Href('portfolio', { tab: 'manage' });
     return <>
-        <nav className={`${styles.segWrap} ${styles.portfolioTabs}`} aria-label="Portfolio planning views">
+        <nav className={`${styles.segWrap} ${styles.portfolioTabs} ${portfolio.planningTabs}`} aria-label="Portfolio planning views">
             {planningViews.map(({ value, label }) => <Link
                 key={value}
                 className={styles.segLink}
@@ -68,13 +74,14 @@ export function V9PortfolioPlanningViews({ records, items, theme, onOpenStock, c
                 scroll={false}
             >{label}</Link>)}
         </nav>
-        {active === 'dividends' && <DividendPlanning records={records} theme={theme} manageHref={manageHref} />}
-        {active === 'fx' && <div className={styles.card}>
+        {!records ? <div className={`${styles.card} ${portfolio.embedded}`}>
+            {recordsStatus === 'error' ? <p role="alert">Saved research is unavailable.</p>
+                : <V9PortfolioLoading message="Loading saved research…" layout="form" />}
+        </div> : active === 'dividends' ? <DividendPlanning records={records} theme={theme} manageHref={manageHref} />
+            : active === 'fx' ? <div className={`${styles.card} ${portfolio.embedded}`} data-tone="indigo">
             <CurrencyPerformance records={records} items={items} theme={theme} onOpen={onOpenStock} embedded />
-        </div>}
-        {active === 'policy' && <div className={styles.card}>
+        </div> : active === 'policy' ? <div className={`${styles.card} ${portfolio.embedded}`} data-tone="amber">
             <InvestmentPolicyGuardrails records={records} items={items} theme={theme} onOpen={onOpenStock} embedded />
-        </div>}
-        {active === 'overview' && children}
+        </div> : children}
     </>;
 }

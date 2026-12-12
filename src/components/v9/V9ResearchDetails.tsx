@@ -11,9 +11,11 @@ import { companyResearchScope, researchInstrumentLabel, type ResearchInstrument 
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { useV9ResearchBenchmark } from './useV9ResearchBenchmark';
+import { ResearchLoadingBody } from './V9ResearchLoading';
 import { V9ProfitAndCashFlow } from './V9ProfitAndCashFlow';
 import { ResearchValuationReasoningV9 } from './ResearchValuationReasoningV9';
 import styles from './v9-workspace.module.css';
+import researchStyles from './v9-research.module.css';
 
 const labels = {
     technicals: 'Chart & technicals',
@@ -66,16 +68,17 @@ export function V9ResearchDetails({ detail, symbol, market, snapshot, instrument
     const companyFinancials = financial && instrument === 'EQUITY';
     const coverageNote = detail === 'sources' && instrument === 'EQUITY' ? researchCoverageNote(market) : null;
     const personalPlanOnly = !!snapshot && instrument !== 'EQUITY' && !!ownerRecord;
-    return <section className={`${styles.card} ${financial ? connected.app : ''}`} aria-label={financial ? 'Financials & valuation' : labels[detail]}>
-        <div className={styles.sectionHead}>
-            <div><h2>{financial ? 'Financials & valuation' : labels[detail]}</h2><p>{symbol} · {market}</p></div>
+    return <section className={`${styles.card} ${researchStyles.detail} ${researchStyles.dataPanel} ${financial ? connected.app : ''}`}
+        aria-label={financial ? 'Financials & valuation' : labels[detail]} data-research-panel={detail}>
+        <div className={researchStyles.detailHeader}>
+            <h2>{labels[detail]}</h2><p>{symbol} · {market}</p>
             {(detail === 'sources' || (financial && !companyFinancials)) && <Link className={styles.textLink} href={href('overview')}>Back to overview</Link>}
         </div>
         {financial && (!snapshot || companyFinancials) && <nav className={styles.quickPills} aria-label="Financials and valuation views">
             {(['financials', 'valuation'] as const).map(item => <Link key={item} href={href(item)} className={item === detail ? styles.primaryBtn : styles.quickPill} aria-current={item === detail ? 'page' : undefined}>{labels[item]}</Link>)}
         </nav>}
         {coverageNote && <p>{coverageNote}</p>}
-        {loading && <p role="status">Loading provider data for {symbol} ({market})…</p>}
+        {loading && <ResearchLoadingBody label={`Loading provider data for ${symbol} (${market})…`} chart={detail === 'technicals'} />}
         {error && <div role="alert"><p>{error}</p><button type="button" className={styles.ghostBtn} onClick={onRetry}>Retry provider data</button></div>}
         {snapshot && financial && instrument !== 'EQUITY' && <p>{companyResearchScope[instrument]}{' '}<Link href={href('sources')}>Sources &amp; coverage</Link></p>}
         {snapshot && detail === 'sources' && <SourceCoverage snapshot={snapshot} instrument={instrument} />}

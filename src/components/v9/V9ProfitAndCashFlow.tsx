@@ -3,6 +3,7 @@ import { researchPriceCurrency } from '@/lib/research/price-format';
 import { toYahooSymbol } from '@/lib/research/yahoo-research';
 import type { AnnualCashFlowInputs, AnnualCurrencyMismatch, ResearchFundamentalPeriod, ResearchSnapshot } from '@/lib/types/research-snapshot';
 import styles from './v9-research-compare.module.css';
+import researchStyles from './v9-research.module.css';
 
 const amountFormat = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 21 });
 const compactFormat = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 4 });
@@ -37,7 +38,7 @@ export function V9ProfitAndCashFlow({ snapshot }: { readonly snapshot: ResearchS
     const { history, annualCurrencyMismatches = [] } = snapshot.fundamentals;
     const dates = annualReportingDates(snapshot.fundamentals).reverse().slice(0, 3);
     const providerSymbol = toYahooSymbol(snapshot.symbol, snapshot.market);
-    return <section className={styles.profitHistory} aria-labelledby="v9-profit-title">
+    return <section className={`${styles.profitHistory} ${researchStyles.financialHistory}`} aria-labelledby="v9-profit-title">
         <h3 id="v9-profit-title">Profit and free cash flow</h3>
         {!dates.length ? <p>Annual history unavailable.</p> : <div className={styles.tableScroll}>
             <table aria-labelledby="v9-profit-title">

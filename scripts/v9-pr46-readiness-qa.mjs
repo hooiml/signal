@@ -52,6 +52,7 @@ const snapshot = {
     cashBalances: [{ accountLabel: 'Core', currency: 'USD', balance: 5000, importedAt: now, provenanceLabel: 'Fixture' }],
 };
 const cashOnly = { ...snapshot, holdings: [] };
+const emptySnapshot = { ...cashOnly, cashBalances: [] };
 const zeroHolding = { ...snapshot, holdings: [snapshot.holdings[0]] };
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
 const pageErrors = [];
@@ -68,6 +69,10 @@ async function scenario(width, options, test) {
         page.setDefaultTimeout(15_000);
         await page.clock.setFixedTime(new Date(now));
         await context.addInitScript(({ entries, owner, guestStorage, saved }) => {
+            // Isolate the holdings request budget after the daily brief has been seen.
+            localStorage.setItem('signal-v9-daily-brief-day', new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit',
+            }).format());
             if (entries) localStorage.setItem('signal-portfolio-holdings-v1', JSON.stringify(entries));
             if (!owner) localStorage.setItem('signal.guest-research.v1', guestStorage ?? JSON.stringify({
                 version: 1,
@@ -103,7 +108,7 @@ async function scenario(width, options, test) {
         });
         await page.goto(new URL('/v9?view=portfolio', base).href, { waitUntil: 'domcontentloaded' });
         const region = page.getByRole('region', { name: 'Research readiness' });
-        await region.waitFor();
+        if (entries && (entries.holdings.length || entries.cashBalances.length)) await region.waitFor();
         await test({ page, region, requests });
     } finally {
         await context.close();
@@ -197,13 +202,23 @@ try {
     });
     console.log('PASS empty saved list and zero-valued quote');
 
-    for (const entries of [null, cashOnly]) {
-        await scenario(375, { entries }, async ({ region }) => {
-            await region.getByText('No priced holdings', { exact: true }).waitFor();
-            assert.equal(await region.getByText('Unsaved listings').count(), 0);
+    for (const [entries, message] of [
+        [null, 'No holdings have been imported in this browser.'],
+        [emptySnapshot, 'The saved snapshot contains no holdings or cash balances.'],
+    ]) {
+        await scenario(375, { entries }, async ({ page, region }) => {
+            await page.getByText(message, { exact: true }).waitFor();
+            const action = page.getByRole('link', { name: 'Import or update holdings', exact: true });
+            assert.equal(await action.count(), 1);
+            assert.equal(new URL(await action.getAttribute('href'), base).searchParams.get('tab'), 'manage');
+            assert.equal(await region.count(), 0);
         });
     }
-    console.log('PASS missing and cash-only holdings');
+    await scenario(375, { entries: cashOnly }, async ({ region }) => {
+        await region.getByText('No priced holdings', { exact: true }).waitFor();
+        assert.equal(await region.getByText('Unsaved listings').count(), 0);
+    });
+    console.log('PASS missing, empty and cash-only holdings');
     assert.deepEqual(pageErrors, []);
     assert.deepEqual(consoleErrors, []);
     console.log('PASS no browser runtime or console errors');

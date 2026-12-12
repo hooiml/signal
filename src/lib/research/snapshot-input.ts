@@ -81,6 +81,9 @@ const isResearchQuote = (value: unknown): value is ResearchSnapshot['quote'] => 
         && isNullableString(value.name)
         && isNullableString(value.currency)
         && hasNullableNumbers(value, ['price', 'dailyChangePercent'])
+        && (value.recentCloses === undefined || (Array.isArray(value.recentCloses)
+            && value.recentCloses.length >= 2 && value.recentCloses.length <= 5
+            && value.recentCloses.every(close => typeof close === 'number' && Number.isFinite(close) && close > 0)))
         && (value.fiftyTwoWeekHigh === undefined || isNullableNumber(value.fiftyTwoWeekHigh));
 };
 

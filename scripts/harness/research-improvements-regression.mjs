@@ -62,6 +62,28 @@ export async function chartProvenanceFixture(symbol, throughClient = false) {
 }
 
 async function checkChartProvenance(load) {
+    const { fetchYahooQuote } = load('src/lib/research/yahoo-research.ts');
+    const originalFetch = globalThis.fetch;
+    const start = epochSeconds('2026-08-27T13:30:00Z');
+    const end = epochSeconds('2026-08-27T20:00:00Z');
+    try {
+        for (const regularMarketTime of [end - 1, end]) {
+            globalThis.fetch = async input => {
+                assert.equal(new URL(input).searchParams.get('range'), '5d');
+                return Response.json({ chart: { result: [{
+                    meta: { regularMarketPrice: 110, regularMarketTime, currentTradingPeriod: { regular: { start, end } } },
+                    timestamp: chartDates.map(date => epochSeconds(`${date}T13:30:00Z`)),
+                    indicators: { quote: [{ open: [98, 100, 105], high: [102, 106, 111], low: [97, 99, 104], close: [100, 105, 110] }] },
+                }] } });
+            };
+            const quote = await fetchYahooQuote('AAPL', 'US');
+            assert.equal(quote.price, 110, 'the latest price remains visible during trading');
+            assert.deepEqual(quote.recentCloses, regularMarketTime < end ? [100, 105] : [100, 105, 110],
+                'the sidebar only treats a current-session bar as a close once confirmed');
+        }
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
     const split = await chartProvenanceFixture('AAPL', true);
     const none = await chartProvenanceFixture('NVDA', true);
     const unknown = await chartProvenanceFixture('MSFT', true);

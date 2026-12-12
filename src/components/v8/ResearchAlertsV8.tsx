@@ -6,6 +6,7 @@ import { parseResearchAlertsResponse } from '@/components/v6/ResearchAlertsV6';
 import { buildResearchAlertRequest, monitoredAlertRecords, researchAlertLimit } from '@/lib/research/alert-request';
 import { researchListingKey } from '@/lib/research/listing-identity';
 import { V9Navigation } from '@/components/v9/v9-navigation';
+import { DiscoveryLoadingRows } from '../v9/DiscoveryScanSummary';
 import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchAlert, ResearchAlertsResponse } from '@/lib/types/research-alert';
@@ -45,9 +46,10 @@ export function ResearchAlertsV8({ records, portfolioHoldings, workspace, onSele
     return <div className={styles.alerts}>
         <p className={styles.meta}>Checks your saved securities for price, trend and earnings conditions{workspace === 'owner' ? ' and the numeric review triggers you set' : ''}. These are prompts to review, not buy or sell signals.</p>
         {showScope && <SavedListingScope {...listingScope} holdings={portfolioHoldings} />}
-        {!records ? <p role="status">Loading saved securities…</p>
+        {!records ? <><p role="status">Loading saved securities…</p>{v9Href && <DiscoveryLoadingRows view="alerts" />}</>
             : !hasRecords ? <p className={styles.meta}>Save a security to start monitoring it here.</p>
-                : !current ? <p role="status">Checking {monitored.length} saved securities… This reads current market data and can take a little while.</p>
+                : !current ? <><p role="status">Checking {monitored.length} saved securities… This reads current market data and can take a little while.</p>
+                    {v9Href && <DiscoveryLoadingRows view="alerts" />}</>
                     : current.error ? <p role="alert">{current.error} <button className={styles.secondary} onClick={() => { setResult(null); setAttempt(value => value + 1); }}>Retry</button></p>
                         : current.data && <>
                             <div className={styles.resultHead}><p className={styles.meta}>{scope === 'all' ? `${current.data.monitoredCount} monitored` : `${scopedRecords.length} saved in scope`} · {alerts.filter(alert => alert.severity === 'risk').length} risk · {alerts.filter(alert => alert.severity === 'watch').length} watch · {alerts.filter(alert => alert.severity === 'opportunity').length} opportunity · checked {retrievedAt(current.data.generatedAt)}</p></div>

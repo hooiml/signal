@@ -3,7 +3,7 @@ import { overviewMetricGap } from '@/lib/research/overview-metric-gap';
 import type { ResearchInstrument } from '@/lib/research/instrument-classification';
 import { formatResearchPrice } from '@/lib/research/price-format';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
-import styles from './v9-workspace.module.css';
+import researchStyles from './v9-research.module.css';
 
 export function V9ResearchKeyMetrics({ snapshot, instrument }: { readonly snapshot: ResearchSnapshot; readonly instrument: ResearchInstrument }) {
     if (instrument !== 'EQUITY') {
@@ -13,8 +13,8 @@ export function V9ResearchKeyMetrics({ snapshot, instrument }: { readonly snapsh
             ['high52Week', '52-week closing high', formatResearchPrice(technicals.high52Week, quote.currency), 'Up to 252 available closes'],
             ['averageVolume20', '20-session average volume', technicals.averageVolume20?.toLocaleString() ?? 'Unavailable', 'Reported trading volume'],
         ];
-        return <div className={styles.metricGrid}>
-            {marketMetrics.map(([id, label, value, context]) => <div className={styles.metricTile} key={id} data-metric={id}>
+        return <div className={researchStyles.metrics}>
+            {marketMetrics.map(([id, label, value, context]) => <div key={id} data-metric={id}>
                 <small>{label}</small><strong>{value}</strong><span>{context}</span>
             </div>)}
         </div>;
@@ -27,7 +27,7 @@ export function V9ResearchKeyMetrics({ snapshot, instrument }: { readonly snapsh
         { id: 'revenueGrowthPercent', label: 'Revenue Growth', glossary: { term: 'revenue-growth' }, value: fundamentals.revenueGrowthPercent, precision: 1, unit: '%', context: 'Year over year' },
     ] as const;
 
-    return <div className={styles.metricGrid}>
+    return <div className={researchStyles.metrics}>
         {tiles.map(({ id, label, glossary, value, precision, unit, context }) => {
             const gap = overviewMetricGap(snapshot, id);
             const display = typeof value === 'number' ? `${id === 'revenueGrowthPercent' && value >= 0 ? '+' : ''}${value.toFixed(precision)}${unit}` : '';
@@ -39,7 +39,7 @@ export function V9ResearchKeyMetrics({ snapshot, instrument }: { readonly snapsh
                 ...(period && { reported: period }),
                 ...(isValuation && snapshot.quote.observedAt && { observed: snapshot.quote.observedAt }),
             };
-            return <div className={styles.metricTile} key={id} data-metric={id}>
+            return <div key={id} data-metric={id}>
                 <small><MetricGlossary {...glossary} researchReading={researchReading}>{label}</MetricGlossary></small>
                 <strong>{reading}</strong>
                 {gap ? <>

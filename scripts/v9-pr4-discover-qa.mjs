@@ -1522,7 +1522,7 @@ try {
                     await page.screenshot({ path: `${output}/pr37-trending-${width}.png` });
 
                     await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
-                    await page.getByText('Emerging first, then Confirmed. Within each stage, highest score first.').waitFor();
+                    await page.getByText('Emerging first, then Uptrend. Within each stage, highest score first.').waitFor();
                     const early = page.getByTestId('research-early-trends');
                     const symbols = await early.locator('li[data-stage]').evaluateAll(rows => rows.map(row => row.querySelector('[data-testid^="discover-peek-"]')?.getAttribute('data-testid')));
                     assert.deepEqual(symbols, ['discover-peek-LLY', 'discover-peek-NVDA']);
@@ -1748,10 +1748,17 @@ try {
 
     // 1. V9-E10 + V9-E11 + V9-E12 Desktop Light (Guest)
     const guestDesktop = await setupContext({ width: 1280, theme: 'light', owner: false });
-    await runCheck('V9-E12 Discover header subtitle lists all 5 tabs and US/MY scope', async () => {
+    await runCheck('V9-E12 Discover header shows the scope of the selected tab', async () => {
         await guestDesktop.page.goto(`${base}/v9?view=discover`, { waitUntil: 'networkidle' });
-        const sub = await guestDesktop.page.locator('p').filter({ hasText: 'Trending, Early trends & Stock Picker (US)' }).innerText();
-        assert.ok(sub.includes('Calendar & Alerts (US & MY)'), `Unexpected subtitle: ${sub}`);
+        const heading = guestDesktop.page.getByRole('heading', { name: 'Discover Ideas', exact: true }).locator('..');
+        for (const [tab, scope] of [
+            ['Early trends', 'US stock scan'], ['Stock Picker', 'US stocks · Paper baskets'],
+            ['Calendar', 'US earnings · Saved reviews and local events'], ['Alerts', 'US and Malaysia watchlists'],
+            ['Trending', 'US stock scan'],
+        ]) {
+            await guestDesktop.page.getByRole('tab', { name: tab, exact: true }).click();
+            await heading.getByText(scope, { exact: true }).waitFor();
+        }
     });
 
     await runCheck('V9-E10 Trending filters, Saved badge, rank deltas, and Quick-Peek drawer preserve context & save to watchlist', async () => {
@@ -1859,7 +1866,10 @@ try {
         await page.getByTestId('picker-presets-bar').getByRole('button', { name: 'High Conviction 80+', exact: true }).click();
         assert.equal(await page.getByLabel('Minimum score').inputValue(), '80');
 
-        assert.ok(!guestDesktop.requests.some(r => r.path.startsWith('/api/research/chart/') || r.path.startsWith('/api/research/quote')));
+        // The desktop sidebar hydrates the saved watchlist on reload. The basket must not request its own prices.
+        const prices = guestDesktop.requests.filter(r => r.path.startsWith('/api/research/chart/') || r.path.startsWith('/api/research/quote'));
+        assert.deepEqual(prices.map(r => [r.method, r.path]), [['POST', '/api/research/quotes']]);
+        assert.deepEqual(JSON.parse(prices[0].body), ['AAPL', 'CAT', 'LLY'].map(symbol => ({ symbol, market: 'US' })));
 
         // Delete preset and test row Open in Research
         await page.getByRole('button', { name: 'Delete preset High Conviction 80+' }).click();
@@ -2130,6 +2140,9 @@ try {
                     if (symbol === 'NVDA') assert.match(await cell.innerText(), /0/);
                     if (symbol === 'CAT') assert.match(await cell.innerText(), /Cash and debt use different currencies/);
                     if (symbol === 'COST') assert.match(await cell.innerText(), /EUR 50.*EUR 100/s);
+                    const coverageFits = await quality.locator('summary').evaluateAll(labels =>
+                        labels.length === 2 && labels.every(label => label.scrollWidth <= label.clientWidth + 1));
+                    assert.ok(coverageFits, `SEC coverage labels stay within both comparison cells at ${width}px`);
                     if (symbol === 'NVDA') await page.screenshot({ path: `${output}/quality-comparison-${tab}-${width}.png` });
                 }
                 await assertNoOverflow(page, `quality-comparison-${tab}-${width}`);
@@ -2155,6 +2168,25 @@ try {
             await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
             await page.getByTestId('research-trending').waitFor();
             await assertDiscoverLayout(page, 'research-trending', `trending-${width}-${theme}`);
+            const tabs = page.getByRole('tablist', { name: 'Discover views' });
+            assert.equal(await tabs.getByRole('tab').count(), 5);
+            assert.ok(await tabs.evaluate(list => list.scrollWidth <= list.clientWidth + 1),
+                'All five Discover tabs fit without horizontal scrolling');
+            const disclosures = page.getByRole('tabpanel').locator('details:has(~ [data-testid="discover-filter-bar"]) > summary');
+            assert.equal(await disclosures.count(), 2);
+            assert.ok(await disclosures.evaluateAll(items => items.every(item => {
+                const panel = item.closest('[role="tabpanel"]').getBoundingClientRect();
+                const box = item.getBoundingClientRect();
+                const arrow = getComputedStyle(item, '::before');
+                return box.left >= panel.left + 12 && box.right <= panel.right
+                    && parseFloat(arrow.left) + parseFloat(arrow.width) < parseFloat(getComputedStyle(item).paddingLeft);
+            })), 'Disclosure arrows and labels fit inside the scan panel');
+            const meter = page.getByTestId('research-trending').locator('[data-score-meter]').first();
+            assert.ok(await meter.evaluate(track => {
+                const value = Number(track.previousElementSibling.textContent);
+                const fraction = track.firstElementChild.getBoundingClientRect().width / track.getBoundingClientRect().width;
+                return getComputedStyle(track).maskImage === 'none' && Math.abs(value / 100 - fraction) < .01;
+            }), 'The continuous meter matches its displayed score');
             await page.getByRole('button', { name: 'Compare candidates' }).click();
             await page.getByRole('dialog').waitFor();
             await assertComparisonScores(page, ['90\nTrend 91 × 65% = 59.15 pts\nQuality 87 × 35% = 30.45 pts\nTotal 89.6 → 90 rounded', '87\nTrend 86 × 65% = 55.9 pts\nQuality 88 × 35% = 30.8 pts\nTotal 86.7 → 87 rounded']);

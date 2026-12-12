@@ -16,6 +16,9 @@ import { researchFactorDirectionLabels, researchFactorTaxonomy } from '@/lib/res
 import { researchFactorIds, type ResearchFactorAssumption, type ResearchFactorId, type ResearchRecord } from '@/lib/types/research';
 import type { V9QuoteBatchState } from './useV9QuoteBatch';
 import styles from './v9-workspace.module.css';
+import portfolio from './v9-portfolio.module.css';
+import { V9PortfolioLoading } from './V9PortfolioLoading';
+import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadiness';
 
 const emptyRecords: readonly ResearchRecord[] = [];
 const priceDrops = [10, 20] as const;
@@ -65,10 +68,11 @@ type StressGroup = {
     missingMarketValues: number;
 };
 
-function V9FactorStressScenario({ groups, recordsAvailable, pricingStatus }: {
+function V9FactorStressScenario({ groups, recordsAvailable, pricingStatus, pricingPending }: {
     readonly groups: readonly StressGroup[];
     readonly recordsAvailable: boolean;
     readonly pricingStatus: string;
+    readonly pricingPending: boolean;
 }) {
     const [selection, setSelection] = useState<ResearchFactorId | undefined>();
     const [shockDirection, setShockDirection] = useState<'falls' | 'rises'>('falls');
@@ -82,14 +86,14 @@ function V9FactorStressScenario({ groups, recordsAvailable, pricingStatus }: {
     const fieldClass = 'mt-1 block min-h-10 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-3 text-[var(--ink)]';
 
     return (
-        <section className={styles.card} aria-labelledby="factor-stress-title">
+        <section className={`${styles.card} ${portfolio.panel}`} data-tone="amber" aria-labelledby="factor-stress-title">
             <div className={styles.factorHead}>
                 <div>
                     <h2 id="factor-stress-title">Factor stress test</h2>
                     <p>Apply the same hypothetical price decline to priced holdings tagged “{researchFactorDirectionLabels[hitDirection]}”. Mixed and opposite declarations contribute no offset.</p>
                 </div>
             </div>
-            {pricingStatus && <p className={styles.factorEmpty} role="status">{pricingStatus}</p>}
+            {pricingStatus && !pricingPending && <p className={styles.factorEmpty} role="status">{pricingStatus}</p>}
             {factor ? (
                 <div className="grid gap-3 text-sm sm:grid-cols-3">
                     <label>Declared factor
@@ -114,7 +118,8 @@ function V9FactorStressScenario({ groups, recordsAvailable, pricingStatus }: {
             ) : recordsAvailable && (
                 <p className={styles.factorEmpty}>{groups.length ? 'No factors declared for these holdings.' : 'No holdings in the accepted snapshot.'}</p>
             )}
-            {recordsAvailable && <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {pricingPending ? <V9PortfolioLoading message={pricingStatus} layout="cards" />
+                : recordsAvailable && <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 {groups.map(({ currency, positions, knownMarketValue, missingMarketValues }) => {
                     const listings = scenarioListings(positions, factor);
                     const priced = listings.filter(row => row.value !== null);
@@ -124,12 +129,12 @@ function V9FactorStressScenario({ groups, recordsAvailable, pricingStatus }: {
                     const value = included.reduce((sum, row) => sum + (row.value ?? 0), 0);
                     const loss = value * decline / 100;
                     return (
-                        <section key={currency} aria-label={`${currency} factor scenario`} className="min-w-0 rounded-lg border border-[var(--line)] p-3">
+                        <section key={currency} aria-label={`${currency} factor scenario`} className={portfolio.scenarioTile}>
                             <div className={styles.factorGroupHead}><h3>{currency}</h3>
                                 <p>{positions.length - missingMarketValues} of {positions.length} positions priced · cash excluded</p>
                             </div>
                             <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2 text-sm [&>dd]:wrap-anywhere [&>dd]:text-right">
-                                <dt>Priced holdings</dt><dd>{formatMoney(knownMarketValue, currency)}</dd>
+                                <dt>Priced holdings</dt><dd>{priced.length ? formatMoney(knownMarketValue, currency) : 'Unavailable'}</dd>
                                 {factor && <>
                                     <dt>Included value</dt><dd>{priced.length ? formatMoney(value, currency) : 'Unavailable'}
                                         <small className="block">{shareOfPriced(value, knownMarketValue)}</small></dd>
@@ -158,8 +163,9 @@ function V9FactorStressScenario({ groups, recordsAvailable, pricingStatus }: {
     );
 }
 
-export function V9PortfolioScenarios({ records, items, quoteBatch, theme }: {
+export function V9PortfolioScenarios({ records, recordsStatus, items, quoteBatch, theme }: {
     readonly records: readonly ResearchRecord[] | null;
+    readonly recordsStatus: HoldingsResearchReadinessContext['recordsStatus'];
     readonly items: readonly ResearchWatchlistItem[];
     readonly quoteBatch: V9QuoteBatchState;
     readonly theme: ResearchThemeV6;
@@ -201,54 +207,59 @@ export function V9PortfolioScenarios({ records, items, quoteBatch, theme }: {
             });
     }, [snapshot, holdings]);
 
-    const pricingStatus = records === null
+    const pricingPending = recordsStatus === 'loading' || (quoteBatch.status === 'loading' && quotes.size === 0);
+    const pricingStatus = recordsStatus === 'loading' ? 'Loading saved research…' : records === null
         ? 'Saved research matches are currently unavailable.'
         : quoteBatch.status === 'loading' ? 'Loading live prices…'
             : quoteBatch.status === 'error' ? quoteBatch.error : '';
 
     return (
-        <div className="grid min-w-0 gap-[18px] [&>section]:mt-0">
-            <PortfolioWhatIfSandboxV6 records={savedRecords} recordsAvailable={records !== null} items={items} holdingsState={holdingsState} theme={theme} />
+        <div className={`grid min-w-0 gap-[18px] [&>section]:mt-0 ${portfolio.sandbox}`}>
+            <PortfolioWhatIfSandboxV6 records={savedRecords} recordsAvailable={records !== null} items={items} holdingsState={holdingsState} theme={theme}
+                loadingFallback={<V9PortfolioLoading message="Loading the accepted local holdings snapshot…" layout="form" />} />
             {(snapshot || stressRequested) && <div ref={stressRef} id="factor-stress" className="scroll-mt-20">
-                {snapshot ? <V9FactorStressScenario groups={stressGroups} recordsAvailable={records !== null} pricingStatus={pricingStatus} />
-                    : <section className={styles.card} aria-labelledby="factor-stress-title">
+                {snapshot ? <V9FactorStressScenario groups={stressGroups} recordsAvailable={records !== null} pricingStatus={pricingStatus}
+                    pricingPending={pricingPending && stressGroups.length > 0} />
+                    : <section className={`${styles.card} ${portfolio.panel}`} data-tone="amber" aria-labelledby="factor-stress-title">
                         <h2 id="factor-stress-title">Factor stress test</h2>
-                        <p role="status">{!holdingsState ? 'Loading holdings…' : holdingsState.status === 'empty'
-                            ? 'Import a holdings snapshot to run the factor stress test.' : 'message' in holdingsState ? holdingsState.message : 'Holdings unavailable.'}</p>
+                        {!holdingsState ? <V9PortfolioLoading message="Loading holdings…" layout="form" />
+                            : <p role="status">{holdingsState.status === 'empty'
+                                ? 'Import a holdings snapshot to run the factor stress test.' : 'message' in holdingsState ? holdingsState.message : 'Holdings unavailable.'}</p>}
                     </section>}
             </div>}
             {snapshot && (
-                <section className={styles.card} aria-labelledby="v9-portfolio-stress-title" data-testid="v9-portfolio-stress">
+                <section className={`${styles.card} ${portfolio.panel}`} data-tone="amber" aria-labelledby="v9-portfolio-stress-title" data-testid="v9-portfolio-stress">
                     <div className={styles.sectionHead}>
                         <div>
                             <h2 id="v9-portfolio-stress-title">Portfolio stress scenarios</h2>
                             <p>Illustrative price drops on priced holdings. Each currency is shown separately and cash is excluded.</p>
                         </div>
                     </div>
-                    {pricingStatus && <p className={styles.factorEmpty} role="status">{pricingStatus}</p>}
+                    {pricingStatus && !(pricingPending && stressGroups.length > 0) && <p className={styles.factorEmpty} role="status">{pricingStatus}</p>}
                     {stressGroups.length === 0 ? (
                         <p className={styles.factorEmpty}>The accepted snapshot contains no holdings to stress.</p>
-                    ) : (
+                    ) : pricingPending ? <V9PortfolioLoading message={pricingStatus} layout="cards" /> : (
                         <div className="mt-3 grid gap-3 sm:grid-cols-2">
                             {stressGroups.map(({ currency, positions: { length: count }, missingMarketValues, knownMarketValue }) => {
                                 const priced = count - missingMarketValues;
                                 return (
-                                    <section key={currency} aria-labelledby={`v9-portfolio-stress-${currency}`} className="min-w-0 rounded-lg border border-[var(--line)] p-3">
+                                    <section key={currency} aria-labelledby={`v9-portfolio-stress-${currency}`} className={portfolio.scenarioTile}>
                                         <div className={styles.factorGroupHead}>
                                             <h3 id={`v9-portfolio-stress-${currency}`}>{currency}</h3>
                                             <p>{priced} of {count} holdings priced · {missingMarketValues} missing</p>
                                         </div>
                                         <dl className="mt-3 space-y-2 text-sm">
-                                            <div className="flex flex-wrap justify-between gap-x-2">
+                                            <div className={portfolio.stressReadout}>
                                                 <dt>Priced value</dt>
                                                 <dd className="font-mono font-semibold tabular-nums">{priced ? formatMoney(knownMarketValue, currency) : 'Unavailable'}</dd>
                                             </div>
                                             {priceDrops.map((drop) => (
-                                                <div key={drop} className="flex flex-wrap justify-between gap-x-2">
+                                                <div key={drop} className={portfolio.stressReadout} data-impact={priced ? '' : undefined}>
                                                     <dt>−{drop}% price impact</dt>
                                                     <dd className="font-mono font-semibold tabular-nums">
                                                         {priced ? formatMoney(Number((-knownMarketValue * drop / 100).toFixed(2)), currency) : 'Unavailable'}
                                                     </dd>
+                                                    {priced > 0 && <div className={portfolio.stressBar} aria-hidden="true"><span style={{ width: `${drop}%` }} /></div>}
                                                 </div>
                                             ))}
                                         </dl>

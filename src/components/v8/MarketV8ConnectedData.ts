@@ -529,3 +529,29 @@ export function archivedSeries(key: string, summaries: readonly MarketReplaySumm
     if (group.length) groups.push(group);
     return groups;
 }
+
+/** Multiple archived days can carry the same AAII survey. Plot each observed week once. */
+export function aaiiSurveySeries(groups: readonly Point[][], snapshots: Readonly<Record<string, MarketReplaySnapshot>>): Point[][] {
+    const surveys = new Map<string, { value: number; group: number }>();
+    groups.forEach((points, group) => {
+        for (const point of points) {
+            const item = snapshots[point.date]?.components.find(component => component.key === 'aaii');
+            const day = item?.timestampBasis === 'observed' ? marketEvidenceDay(item.lastUpdated) : null;
+            if (day && day <= point.date && percentage(point.value)) surveys.set(day, { value: point.value, group });
+        }
+    });
+    const runs: Point[][] = [];
+    let previousGroup = -1;
+    for (const [date, survey] of [...surveys].sort(([a], [b]) => a.localeCompare(b))) {
+        const run = runs.at(-1);
+        const previous = run?.at(-1);
+        const point = { date, value: survey.value };
+        if (run && previous && previousGroup === survey.group && Date.parse(date) - Date.parse(previous.date) <= 7 * 86_400_000) {
+            run.push(point);
+        } else {
+            runs.push([point]);
+        }
+        previousGroup = survey.group;
+    }
+    return runs;
+}

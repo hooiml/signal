@@ -14,7 +14,7 @@ export function DiscoveryScanChanges({ data, list, rows, filters, savedSymbols }
     const changes = discoveryRankChanges(comparison, list, rows, filters, savedSymbols);
     const listName = list === 'candidates' ? 'Trending (leaders and contenders)' : 'Early trends';
     return <details className={styles.scanChanges} data-testid="discovery-scan-changes">
-        <summary>Scan changes{changes !== null && <span> · {changes.length} confirmed{comparison?.partialCoverage && ' · Partial coverage'}</span>}</summary>
+        <summary>Scan changes{changes !== null && <span> · {changes.length} confirmed{comparison?.partialCoverage && <> · <span data-coverage="partial">Partial coverage</span></>}</span>}</summary>
         <p>{listName} · Current scan <time dateTime={data.generatedAt}>{retrievedAt(data.generatedAt)}</time>
             {comparison && <> · Previous scan <time dateTime={comparison.previousGeneratedAt}>{retrievedAt(comparison.previousGeneratedAt)}</time></>}
         </p>

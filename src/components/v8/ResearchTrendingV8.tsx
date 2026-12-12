@@ -20,6 +20,7 @@ import {
 import type { DiscoveryRankHistoryEntry, DiscoveryContender, DiscoveryResponse, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { DiscoveryScan } from './ResearchDiscoverV8';
 import styles from './research-discover-v8.module.css';
+import { DiscoveryLoadingRows } from '../v9/DiscoveryScanSummary';
 
 type Row = QualityDiscoveryResult | DiscoveryContender;
 
@@ -117,7 +118,7 @@ export function ResearchTrendingV8({
         }
     }, [onSaveToWatchlist]);
 
-    if (!data) return <ScanStatus scan={scan} />;
+    if (!data) return isV9 && !scan.error ? <DiscoveryLoadingRows view="trending" /> : <ScanStatus scan={scan} />;
 
     const filtersActive = isV9 && (filters.sector !== 'all' || filters.lowRiskOnly || filters.hideSaved);
     const matchingPool = filtersActive
@@ -223,6 +224,7 @@ export function ResearchTrendingV8({
                         </span>
                         <span className={styles.score}>
                             <b>{row.discoveryScore}</b>
+                            {isV9 && <span data-score-meter="" aria-hidden="true"><i style={{ width: `${row.discoveryScore}%` }} /></span>}
                             <small>Trend&nbsp;{row.trendScore} <span>Quality&nbsp;{row.qualityScore ?? '—'}</span></small>
                             {isV9 && <QualityCoverage coverage={row.qualityCoverage} compact />}
                         </span>

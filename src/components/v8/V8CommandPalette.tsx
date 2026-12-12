@@ -38,6 +38,12 @@ const V9_STATIC_ITEMS = (v9: V9Href): readonly CommandItem[] => [
     { id: 'disc-alerts', title: 'Discover · Alerts', subtitle: 'On-demand conditions & structured trigger coverage', tag: 'Alerts', href: v9('discover', { discover: 'alerts' }) },
     { id: 'learn', title: 'Learn · Metrics & Methodology', subtitle: 'Plain-English lessons for market indicators', tag: 'Learn', href: v9('learn') },
     { id: 'glossary', title: 'Glossary', subtitle: 'Search Market, Research and Portfolio terms', tag: 'Learn', href: v9('learn', { tab: 'glossary' }) },
+    { id: 'port-scenarios', title: 'Portfolio · What-if & Scenarios', subtitle: 'Explore changes in portfolio value and factor exposure', tag: 'Portfolio', href: v9('portfolio', { tab: 'what-if' }) },
+    { id: 'port-manage', title: 'Manage portfolio', subtitle: 'Holdings, transaction imports and reconciliation', tag: 'Portfolio', href: v9('portfolio', { tab: 'manage' }) },
+    { id: 'port-dividends', title: 'Dividends & Cash Flow', subtitle: 'Income calendar and upcoming distributions', tag: 'Portfolio', href: v9('portfolio', { tab: 'manage', planning: 'dividends' }) },
+    { id: 'port-fx', title: 'FX Impact', subtitle: 'Currency performance', tag: 'Portfolio', href: v9('portfolio', { tab: 'manage', planning: 'fx' }) },
+    { id: 'port-policy', title: 'Policy Checks', subtitle: 'Review your investment policy', tag: 'Portfolio', href: v9('portfolio', { tab: 'manage', planning: 'policy' }) },
+    { id: 'watch-insights', title: 'Watchlist Insights', subtitle: 'Review changes to saved stocks', tag: 'Research', href: v9('research', { tab: 'watchlist', health: 'changes' }) },
 ];
 
 /** Local-only keyboard command palette (Ctrl/Cmd+K) for fast navigation without network calls. */
@@ -216,8 +222,8 @@ export function V8CommandPalette({
             onClick={openPalette}
         >
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.35-4.35" /></svg>
-            <span className={styles.triggerText}>Quick jump…</span>
-            <kbd className={styles.kbd} aria-hidden="true">⌘K</kbd>
+            <span className={styles.triggerText}>{v9 ? 'Search tickers or pages' : 'Quick jump…'}</span>
+            <kbd className={styles.kbd} aria-hidden="true">{v9 ? 'Ctrl / ⌘ K' : '⌘K'}</kbd>
         </button>
 
         <dialog

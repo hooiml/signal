@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
 import { portfolioQuoteFromItem } from './research-snapshot-v6';
 import {
@@ -62,12 +62,13 @@ const downloadText = (name: string, text: string, type: string) => {
 
 const bucketKey = (accountLabel: string, currency: string) => `${accountLabel}\u0000${currency}`;
 
-export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, items, holdingsState, theme }: {
+export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, items, holdingsState, theme, loadingFallback }: {
     readonly records: readonly ResearchRecord[];
     readonly recordsAvailable?: boolean;
     readonly items: readonly ResearchWatchlistItem[];
     readonly holdingsState?: PortfolioHoldingsLoadResult | null;
     readonly theme: ResearchThemeV6;
+    readonly loadingFallback?: ReactNode;
 }) => {
     const [localHoldings, setLocalHoldings] = useState<RestoreState>(loadingHoldings);
     const [policy, setPolicy] = useState<InvestmentPolicy>(defaultInvestmentPolicy);
@@ -178,7 +179,7 @@ export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, ite
             </div>
 
             {restore.status === 'loading' ? (
-                <p className={'mt-4 text-sm ' + styles.textMuted} role="status">Loading the accepted local holdings snapshot…</p>
+                loadingFallback ?? <p className={'mt-4 text-sm ' + styles.textMuted} role="status">Loading the accepted local holdings snapshot…</p>
             ) : restore.status === 'unavailable' || restore.status === 'invalid' ? (
                 <div className={'mt-4 rounded-md border p-3 text-sm ' + styles.risk} role="alert">
                     <p>{restore.message}</p>

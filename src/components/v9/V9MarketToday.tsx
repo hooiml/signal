@@ -5,6 +5,7 @@ import type { SignalIntradayEntry } from '@/lib/types/signal-intraday';
 import { signed, type Market } from '@/components/v8/market-v8-fixtures';
 import type { V9MarketTodayState } from './useV9MarketToday';
 import styles from './v9-workspace.module.css';
+import pulse from './v9-market-pulse.module.css';
 
 const captureTime = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true,
@@ -27,34 +28,38 @@ function ScoreTransition({ entry }: { entry: SignalIntradayEntry }) {
     return <span className={styles.todayTransition}>
         <strong>{entry.previousScore === null ? `${entry.score}/100` : `${entry.previousScore} → ${entry.score}/100`}</strong>
         {entry.delta !== null && <span className={styles.todayDelta} data-direction={direction}>{signed(entry.delta, 0)} pts</span>}
+        {entry.previousScore !== null && <span className={pulse.captureMove} data-direction={direction} aria-hidden="true">
+            <span style={{ left: `${Math.min(entry.score, entry.previousScore)}%`, width: `${Math.abs(entry.score - entry.previousScore)}%` }} />
+            <i style={{ left: `${entry.previousScore}%` }} /><b style={{ left: `${entry.score}%` }} />
+        </span>}
     </span>;
 }
 
 export function V9MarketTodayPanel({ market, state }: { market: Market; state: V9MarketTodayState }) {
-    return <section className={styles.todayPanel} aria-label="Intraday market timeline">
+    return <section className={`${styles.todayPanel} ${pulse.today}`} aria-label="Intraday market timeline" aria-busy={state.status === 'loading'}>
         <div className={styles.sectionHead}>
             <div>
                 <h2>What changed today?</h2>
                 <p>{marketName(market)} · UTC day {marketTimestampLabel(state.day)} · Capture times in MYT</p>
             </div>
         </div>
-        {state.status === 'loading' ? <p role="status">Loading today’s captures…</p>
-            : state.status === 'error' ? <div className={styles.todayLoad}>
+        {state.status === 'loading' ? <p className={pulse.trustNotice} data-state="loading" role="status">Loading today’s captures…</p>
+            : state.status === 'error' ? <div className={`${styles.todayLoad} ${pulse.trustNotice}`} data-state="error">
                 <p role="alert">Today’s capture history could not be loaded.</p>
                 <button type="button" className={styles.textLink} onClick={state.retry}>Retry today’s captures</button>
             </div>
-                : state.data.entries.length === 0 ? <p role="status">No captures for this market and configuration on this UTC day yet.</p>
+                : state.data.entries.length === 0 ? <p className={pulse.trustNotice} role="status">No captures for this market and configuration on this UTC day yet.</p>
                     : <>
                         <p>Times show when Signal captured a reading. Individual inputs may have earlier observation dates.</p>
                         <ol className={styles.todayList}>
-                            {state.data.entries.map(entry => <li key={entry.id}>
+                            {state.data.entries.map(entry => <li key={entry.id} data-capture-state={entry.status}>
                                 <div className={styles.todayCaptureHead}>
                                     <CaptureTime value={entry.capturedAt} />
                                     <ScoreTransition entry={entry} />
                                     <span className={styles.toneBadge}>{statusText[entry.status]}</span>
                                 </div>
                                 <p>{entry.reason.text}</p>
-                                {entry.accounting ? <details className={styles.todayAccounting}>
+                                {entry.accounting ? <details className={`${styles.todayAccounting} ${pulse.evidenceWells}`}>
                                     <summary>Score contributions and input weights</summary>
                                     {entry.accounting.drivers.length > 0 && <dl>
                                         {entry.accounting.drivers.map(driver => <div key={driver.key}>
@@ -64,7 +69,7 @@ export function V9MarketTodayPanel({ market, state }: { market: Market; state: V
                                                 <span>Weight {reading(driver.beforeWeight, weight)} → {reading(driver.afterWeight, weight)}</span>
                                                 <span>Score effect {effect(driver.scoreEffect)}</span>
                                                 <span>Weight effect {effect(driver.weightEffect)}</span>
-                                                <span>Net {effect(driver.delta)}</span>
+                                                <b data-direction={driver.delta === null || driver.delta === 0 ? undefined : driver.delta > 0 ? 'up' : 'down'}>Net {effect(driver.delta)}</b>
                                             </dd>
                                         </div>)}
                                     </dl>}

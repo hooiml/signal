@@ -1,20 +1,24 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReviewAnchorChoice } from '@/lib/research/review-chart-anchor';
 import { priceSpanChange } from '@/lib/research/reading-display';
 import type { PeerSuggestionMatch } from '@/lib/research/peer-suggestions';
 import type { ResearchReviewSnapshot } from '@/lib/types/research';
 import type { ResearchChartPoint } from '@/lib/types/research-snapshot';
 import type { PeerCharts } from './useV9PeerCharts';
-import { PEER_COLORS, useV9PriceChartPlot, V9PriceChartLayers, type ChartRange } from './V9PriceChartPlot';
+import { PEER_COLORS, reportedVolume, useV9PriceChartPlot, V9PriceChartLayers, type ChartRange } from './V9PriceChartPlot';
 import { V9SegmentedPill } from './V9Primitives';
 import { fmtPrice } from './V9ResearchReview';
+import { ResearchChartSkeleton } from './V9ResearchLoading';
 import styles from './v9-workspace.module.css';
+import researchStyles from './v9-research.module.css';
 
 export function V9ResearchPriceChart({
     symbol,
     points,
+    provisionalDay,
     currency,
     range,
+    loadingHistory,
     reviewHistory,
     peerSuggestions,
     peerMatches,
@@ -25,8 +29,10 @@ export function V9ResearchPriceChart({
 }: {
     readonly symbol: string;
     readonly points: readonly ResearchChartPoint[];
+    readonly provisionalDay?: string;
     readonly currency: string | null;
     readonly range: ChartRange;
+    readonly loadingHistory: boolean;
     readonly reviewHistory?: readonly ResearchReviewSnapshot[];
     readonly peerSuggestions: readonly string[];
     readonly peerMatches: ReadonlyMap<string, PeerSuggestionMatch>;
@@ -43,12 +49,24 @@ export function V9ResearchPriceChart({
     const [spanEnd, setSpanEnd] = useState<number | null>(null);
     const [draggingPointer, setDraggingPointer] = useState<number | null>(null);
     const [activeReviewId, setActiveReviewId] = useState<string | null>(null);
-
+    const chartRef = useRef<HTMLDivElement>(null);
+    const [plotWidth, setPlotWidth] = useState(640);
     const [choice, setChoice] = useState<ReviewAnchorChoice | null>(null);
-    const plot = useV9PriceChartPlot(points, range, reviewHistory, selectedPeers, peerCharts, choice);
+
+    useEffect(() => {
+        const chart = chartRef.current;
+        if (!chart || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(([entry]) => {
+            if (entry.contentRect.width > 0) setPlotWidth(Math.max(200, Math.round(entry.contentRect.width)));
+        });
+        observer.observe(chart);
+        return () => observer.disconnect();
+    }, []);
+
+    const plot = useV9PriceChartPlot(points, range, reviewHistory, selectedPeers, peerCharts, choice, plotWidth, provisionalDay);
     const {
         sliced, drawdown, milestones, rebased, reviewPins, hasPins, overlayActive, anchor,
-        w, h, plotRight, coords, rebasedPeerPaths,
+        w, h, plotLeft, plotRight, coords, rebasedPeerPaths, volume,
     } = plot;
 
     const latestReturn = rebased?.subject.at(-1);
@@ -77,13 +95,16 @@ export function V9ResearchPriceChart({
         [sliced, spanEnd, spanStart, validSpan],
     );
 
-    const activeIdx = hoverIndex !== null && hoverIndex < sliced.length
+    const activeIdx = hoverIndex !== null && hoverIndex < coords.length
         ? hoverIndex
-        : focusIndex !== null && focusIndex < sliced.length
+        : focusIndex !== null && focusIndex < coords.length
             ? focusIndex
-            : sliced.length - 1;
-    const active = sliced[activeIdx] ?? null;
-    const first = sliced[0] ?? null;
+            : coords.length - 1;
+    const active = coords[activeIdx]?.point ?? null;
+    const first = coords[0]?.point ?? null;
+    const activeVolume = active ? reportedVolume(active) : null;
+    const provisional = !!provisionalDay && active?.time === provisionalDay;
+    const volumeLabel = activeVolume === null ? 'Vol unavailable' : `Vol ${activeVolume.toLocaleString()}`;
     const periodPct = active && first && first.close > 0 ? ((active.close - first.close) / first.close) * 100 : null;
     const isUp = (periodPct ?? 0) >= 0;
     const stroke = showRebased ? 'var(--brand)' : isUp ? 'var(--up-mark)' : 'var(--down-mark)';
@@ -99,7 +120,7 @@ export function V9ResearchPriceChart({
         const rect = svg.getBoundingClientRect();
         if (!rect.width || !coords.length) return 0;
         const scaledX = ((clientX - rect.left) / rect.width) * w;
-        const ratio = Math.min(1, Math.max(0, scaledX / plotRight));
+        const ratio = Math.min(1, Math.max(0, (scaledX - plotLeft) / (plotRight - plotLeft)));
         return Math.round(ratio * (coords.length - 1));
     };
 
@@ -113,11 +134,12 @@ export function V9ResearchPriceChart({
     const selectedPriceValue = active ? [
         active.time.slice(0, 10),
         showRebased ? rebasedReadout ?? `${symbol} rebased return unavailable` : fmtPrice(active.close, currency),
+        provisional ? `Provisional price and volume, ${volumeLabel}` : volumeLabel,
         ...peerReadouts,
     ].join(', ') : undefined;
 
     return (
-        <div id="research-price-chart" className={styles.chartBox}>
+        <div id="research-price-chart" ref={chartRef} className={styles.chartBox}>
             <div className={styles.chartControls}>
                 <div className={styles.chartControlLeft}>
                     <V9SegmentedPill
@@ -171,9 +193,8 @@ export function V9ResearchPriceChart({
                             <strong>{fmtPrice(active.close, currency)}</strong> · {active.time.slice(0, 10)}
                             {periodPct !== null && ` (${periodPct >= 0 ? '+' : ''}${periodPct.toFixed(2)}% over ${range})`}
                         </>
-                    ) : (
-                        'Price series unavailable'
-                    )}
+                    ) : null}
+                    {provisional && !activePin && ' · Provisional'}
                 </span>
             </div>
 
@@ -269,10 +290,10 @@ export function V9ResearchPriceChart({
                 </div>
             )}
 
-            {coords.length > 1 && (
+            {coords.length > 1 ? (
                 <div className={styles.chartSvgStage}>
                     <svg
-                        className={styles.chartSvg}
+                        className={`${styles.chartSvg} ${researchStyles.pricePlot}`}
                         viewBox={`0 0 ${w} ${h}`}
                         role="slider"
                         tabIndex={0}
@@ -358,7 +379,7 @@ export function V9ResearchPriceChart({
                     {hoverIndex !== null && !validSpan && active && activeCoord && (
                         <div
                             className={styles.v9PriceTooltip}
-                            data-flip={activeCoord.x > plotRight * 0.6 ? 'true' : 'false'}
+                            data-flip={activeCoord.x > plotLeft + (plotRight - plotLeft) * 0.6 ? 'true' : 'false'}
                             style={{ left: `${(activeCoord.x / w) * 100}%` }}
                             aria-hidden="true"
                         >
@@ -377,11 +398,22 @@ export function V9ResearchPriceChart({
                                     )}
                                 </strong>
                             )}
+                            <span className={researchStyles.tooltipVolume}>{volumeLabel}{provisional && ' · Provisional'}</span>
                         </div>
                     )}
                 </div>
-            )}
-            <div className={styles.drawdownSummary} data-testid="v9-chart-drawdown">
+            ) : loadingHistory ? <ResearchChartSkeleton /> : <div className={researchStyles.chartEmpty} data-testid="v9-price-history-empty">
+                <strong>{coords.length ? 'Only one closing price available' : 'No price history available'}</strong>
+                {!coords.length && <span>Daily closes have not been supplied for this listing and range.</span>}
+            </div>}
+            {(!loadingHistory || coords.length > 1) && <p className={researchStyles.volumeCoverage} data-testid="v9-volume-coverage">
+                <span><strong>Vol</strong> · {activeVolume === null ? (active ? 'Unavailable for selected session' : 'Unavailable') : activeVolume.toLocaleString()}</span>
+                <span>{volume.count === 0 ? 'No reported volume in this range' : volume.count < coords.length
+                    ? `Reported for ${volume.count} of ${coords.length} sessions`
+                    : volume.max === 0 ? 'All reported volumes are zero' : 'Reported trading volume'}</span>
+                {provisionalDay && <span>Latest session provisional · Excluded from closing decline</span>}
+            </p>}
+            {(!loadingHistory || coords.length > 1) && <div className={styles.drawdownSummary} data-testid="v9-chart-drawdown">
                 <strong>Largest closing decline{drawdown?.kind === 'decline' && ` · ${drawdown.percentage < 0.005 ? '<0.01' : drawdown.percentage.toFixed(2)}%`}</strong>
                 {drawdown?.kind === 'decline' ? <>
                     <span>{symbol}</span>
@@ -389,9 +421,9 @@ export function V9ResearchPriceChart({
                         <span aria-hidden="true">{mark.glyph} </span>{mark.label} {mark.point.time} · {fmtPrice(mark.point.close, currency)}
                     </span>)}
                     {drawdown.recovery === null && <span>Unrecovered within this window</span>}
-                </> : <span>{drawdown ? 'No closing decline in this window.' : sliced.length < 2
+                </> : <span>{drawdown ? 'No closing decline in this window.' : sliced.length - (provisionalDay ? 1 : 0) < 2
                     ? 'At least two closing prices are needed.' : 'Chronological closing prices are unavailable.'}</span>}
-            </div>
+            </div>}
             {overlayActive && !anchor?.reason && (
                 <p className={styles.pinLegend} data-testid="v9-peer-overlay-note">
                     {anchor?.baseline ? 'Compared series use 0% on the baseline date' : 'Rebased to 0% at range start'} · Price return only · Currencies are not combined.

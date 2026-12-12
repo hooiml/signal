@@ -185,6 +185,8 @@ export type ResearchSnapshot = {
         readonly currency: string | null;
         readonly price: number | null;
         readonly dailyChangePercent: number | null;
+        /** Up to five consecutive daily closes, oldest first, when supplied by the quote feed. */
+        readonly recentCloses?: readonly number[];
         readonly fiftyTwoWeekHigh?: number | null;
     };
     readonly fundamentals: {

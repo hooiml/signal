@@ -12,7 +12,9 @@ import { researchPriceCurrency } from '@/lib/research/price-format';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { V9ComparisonPins } from './V9ComparisonPins';
+import { ResearchLoadingStatus, ResearchSkeletonLine } from './V9ResearchLoading';
 import styles from './v9-research-compare.module.css';
+import researchStyles from './v9-research.module.css';
 
 type Listing = Pick<ResearchRecord, 'symbol' | 'market'>;
 type Reading = {
@@ -65,7 +67,7 @@ function useCompareReading(listing: Listing | undefined, subject: Listing & Read
 }
 
 function readingValue(reading: Reading, scope: MetricScope, format: (snapshot: ResearchSnapshot) => ReactNode): ReactNode {
-    if (reading.loading) return 'Loading…';
+    if (reading.loading) return <ResearchSkeletonLine className={researchStyles.compareLoadingValue} />;
     if (!reading.snapshot || reading.error) return 'Unavailable';
     if (scope === 'company' && reading.instrument !== 'EQUITY') {
         return reading.instrument === 'ETF' ? 'Not applicable' : 'Classification unverified';
@@ -125,11 +127,17 @@ function AnnualOperatingMarginRows({ readings }: { readonly readings: readonly R
         instrument === 'EQUITY' && !loading && !error ? annualReportingDates(snapshot?.fundamentals) : []);
     const latestYear = Math.max(...datesByListing.flat().map(date => Number(date.slice(0, 4))));
     const years = Number.isFinite(latestYear) ? [latestYear - 2, latestYear - 1, latestYear] : [];
+    const waitingForPeriods = years.length === 0 && readings.some(reading => reading.loading);
 
     return <tbody aria-label="Annual operating margins">
         <tr><th scope="rowgroup" colSpan={3}>Annual operating margins
             <span className={styles.periodDetail}>Fiscal year ends and changes from the prior year in percentage points (pp).</span>
         </th></tr>
+        {waitingForPeriods && [0, 1, 2].map(row => <tr key={row} aria-hidden="true">
+            <td><ResearchSkeletonLine className={researchStyles.compareLoadingValue} /></td>
+            <td><ResearchSkeletonLine className={researchStyles.compareLoadingValue} /></td>
+            <td><ResearchSkeletonLine className={researchStyles.compareLoadingValue} /></td>
+        </tr>)}
         {years.map(year => <tr key={year}>
             <th scope="row">Year ended in {year}</th>
             {datesByListing.map((dates, index) => <td key={index}>{readingValue(readings[index], 'company', ({ fundamentals }) => {
@@ -188,10 +196,10 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
         { label: 'Second stock', param: 'comparePeer', listing: secondListing, key: secondKey, other: firstKey, reading: second },
     ] as const;
 
-    return <section aria-labelledby="v9-compare-title">
+    return <section className={researchStyles.comparison} aria-labelledby="v9-compare-title">
         <h2 id="v9-compare-title">Compare stocks</h2>
         <p className={styles.meta}>Amounts stay in each stock’s reported currency. Reporting dates can differ.</p>
-        {!records && <p role="status">Loading saved stocks…</p>}
+        {!records && <ResearchLoadingStatus>Loading saved stocks…</ResearchLoadingStatus>}
         <div className={styles.pickers}>
             {columns.map(({ label, param, listing, key, other, reading }) => <div key={label}>
                 <label>{label}<select value={key} onChange={event => changeSelection(param, event.target.value)}>
@@ -205,7 +213,7 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
                         </option>;
                     })}
                 </select></label>
-                {reading.loading && <p className={styles.meta} role="status">Loading {listing?.symbol}…</p>}
+                {reading.loading && <ResearchLoadingStatus>Loading {listing?.symbol} ({listing?.market})…</ResearchLoadingStatus>}
                 {reading.error && <p className={styles.meta} role="status">{reading.error} <button type="button" onClick={reading.onRetry}>Retry</button></p>}
                 {reading.snapshot && !reading.loading && !reading.error && reading.instrument !== 'EQUITY' && <p className={styles.meta}>{companyResearchScope[reading.instrument]}</p>}
             </div>)}

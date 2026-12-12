@@ -75,6 +75,7 @@ async function setup(width, options = {}) {
         const reply = data => route.fulfill({ json: { success: true, data } });
         if (url.pathname === '/api/signals/v2') {
             if (options.holdSignal) await options.holdSignal;
+            if (options.holdRefresh) await options.holdRefresh;
             if (options.transient) {
                 const payload = structuredClone(signals[key]);
                 delete payload.data.metadata.score_delta;
@@ -141,6 +142,28 @@ async function fits(page, width) {
     assert.ok(await page.evaluate(width => document.documentElement.scrollWidth <= width + 1, width));
 }
 
+async function checkContextOrder(page, width) {
+    const fear = page.getByRole('region', { name: 'CNN Fear & Greed' });
+    await fear.getByText('Unscored', { exact: true }).waitFor();
+    const layout = await page.evaluate(() => {
+        const indicators = document.querySelector('[aria-label="Explore indicators"]');
+        const checks = document.querySelector('[aria-label="Cross-Market Check"]');
+        const cnn = document.querySelector('[aria-label="CNN Fear & Greed"]');
+        const investigation = document.getElementById('investigation');
+        const brief = document.querySelector('[aria-label="Market brief"]');
+        const outcomes = document.querySelector('[aria-label="Historical outcomes"]');
+        const ordered = [indicators, checks, cnn, investigation, brief, ...(outcomes ? [outcomes] : [])];
+        const orderMatches = ordered.every((item, index) => item && (index === 0
+            || Boolean(ordered[index - 1].compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING)));
+        const first = checks?.getBoundingClientRect();
+        const second = cnn?.getBoundingClientRect();
+        return { orderMatches, sameRow: first && second && Math.abs(first.top - second.top) < 2 && second.left >= first.right,
+            stacked: first && second && second.top >= first.bottom && Math.abs(first.left - second.left) < 2 };
+    });
+    assert.ok(layout.orderMatches, 'Context follows indicators and precedes investigation, brief and outcomes');
+    assert.ok(width > 680 ? layout.sameRow : layout.stacked, 'External context follows the desktop row and phone stack');
+}
+
 try {
     for (const width of [1280, 390]) {
         let releaseArchive;
@@ -148,6 +171,7 @@ try {
         const { context, page } = await setup(width, { holdArchive, dark: width === 390 });
         try {
             await page.getByText('Live breadth', { exact: true }).first().waitFor();
+            await checkContextOrder(page, width);
             liveBrief(await copy(page));
             const history = page.getByRole('region', { name: 'Market score and history' });
             await history.locator('summary[aria-label="Score model details"]').press('Enter');
@@ -185,25 +209,56 @@ try {
 
     let releaseSignal;
     const holdSignal = new Promise(resolve => { releaseSignal = resolve; });
-    const saved = await setup(390, { holdSignal });
+    const savedOptions = { holdSignal };
+    const saved = await setup(390, savedOptions);
     try {
         await saved.page.getByText('Saved reading', { exact: true }).waitFor();
         assert.equal(await saved.page.getByTestId('connected-score').innerText(), '30');
+        const savedPlot = saved.page.getByRole('region', { name: 'Market score and history' });
+        await savedPlot.getByRole('slider').waitFor();
+        const pendingInputs = saved.page.getByRole('region', { name: 'Explore indicators' });
+        assert.equal(await pendingInputs.getAttribute('aria-busy'), 'true');
+        assert.doesNotMatch(await pendingInputs.innerText(), /unavailable/i);
         const text = await copy(saved.page);
         assert.match(text, /Snapshot: 2026-09-09 · Saved\n- Market: United States \(US\)\n- Mode: Momentum\n- Social: Off\n- Score: 30\/100\n- Assessment: Unavailable\n- Coverage: Saved coverage note\.\n\n## Top score drivers\n\nUnavailable$/);
         assert.doesNotMatch(text, /Cross-Market Internals|2026-09-12|VIX Index/);
         releaseSignal();
         await saved.page.getByText('Live breadth', { exact: true }).first().waitFor();
         liveBrief(await copy(saved.page));
-        console.log('PASS saved score-only brief and live replacement');
+        let releaseRefresh;
+        savedOptions.holdRefresh = new Promise(resolve => { releaseRefresh = resolve; });
+        try {
+            const current = saved.page.getByTestId('connected-score');
+            const plot = saved.page.getByRole('region', { name: 'Market score and history' }).getByRole('slider');
+            const priorReadout = await plot.getAttribute('aria-valuetext');
+            await saved.page.getByRole('button', { name: 'Reload data' }).click();
+            await saved.page.getByRole('status').filter({ hasText: 'The previous reading remains visible with its original date.' }).waitFor();
+            assert.equal(await current.innerText(), '50');
+            assert.equal(await plot.getAttribute('aria-valuetext'), priorReadout);
+            assert.equal(await saved.page.getByTestId('v9-pulse-loading').count(), 0);
+            await saved.page.getByRole('region', { name: 'Explore indicators' }).locator('button[data-indicator="vix"]').waitFor();
+        } finally { releaseRefresh(); }
+        console.log('PASS saved score-only brief, live replacement and cached refresh');
     } finally {
         releaseSignal();
         await saved.context.close();
     }
 
     for (const [width, dark] of [[1280, false], [390, true]]) {
-        const us = await setup(width, { mode: 'contrarian', dark });
+        let releaseCold;
+        const cold = new Promise(resolve => { releaseCold = resolve; });
+        const us = await setup(width, { mode: 'contrarian', dark, holdSignal: cold });
         try {
+            const loading = us.page.getByTestId('v9-pulse-loading');
+            await loading.getByRole('status').waitFor();
+            assert.equal(await loading.getByRole('slider').count(), 0);
+            assert.equal(await us.page.getByTestId('connected-score').count(), 0);
+            const waitingIndicators = us.page.getByRole('region', { name: 'Explore indicators' });
+            await waitingIndicators.waitFor();
+            assert.equal(await waitingIndicators.getAttribute('aria-busy'), 'true');
+            await fits(us.page, width);
+            releaseCold();
+            await loading.waitFor({ state: 'hidden' });
             const fear = await divergence(us.page);
             const table = fear.getByRole('table');
             await table.waitFor();
@@ -214,7 +269,7 @@ try {
             assert.ok(us.requests.some(({ key, date }) => key === 'US:standard:false' && date === null));
             await fits(us.page, width);
             console.log(`PASS ${width}px: fixed recorded US basis, sparse UTC gap, and signed threshold both ways`);
-        } finally { await us.context.close(); }
+        } finally { releaseCold(); await us.context.close(); }
     }
     const empty = await setup(1280, { noOverlap: true });
     try {
@@ -225,7 +280,7 @@ try {
     } finally { await empty.context.close(); }
     const transient = await setup(1280, { mode: 'contrarian', transient: true });
     try {
-        await transient.page.getByText('Assessment unavailable', { exact: true }).waitFor();
+        await transient.page.getByTestId('v9-top-stage').getByText('Assessment unavailable', { exact: true }).waitFor();
         assert.equal(await transient.page.getByTestId('connected-score').count(), 0);
         assert.match(await copy(transient.page), /Snapshot: Unavailable · Current[\s\S]*- Score: Unavailable\n- Assessment: Unavailable/);
         console.log('PASS undocumented live score and date stay unavailable in the brief');

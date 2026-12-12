@@ -10,6 +10,8 @@ import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { useV9OwnerResearch } from './useV9OwnerResearch';
 import { V9DueComparison, V9ReviewPanel } from './V9ResearchReview';
 import styles from './v9-workspace.module.css';
+import watchlist from './v9-watchlist.module.css';
+import { V9WatchlistLoading } from './V9WatchlistLoading';
 
 export function V9WeeklyReview({ listing: { symbol, market }, record, position, total, theme, onSaved, onSkip, onFinish }: {
     listing: Pick<ResearchRecord, 'symbol' | 'market'>;
@@ -45,7 +47,7 @@ export function V9WeeklyReview({ listing: { symbol, market }, record, position, 
     }, [attempt, market, symbol]);
 
     return <section className={`${styles.researchStack} ${styles.weeklyReview}`} aria-label="Weekly review session">
-        <header className={styles.card}>
+        <header className={`${styles.card} ${watchlist.session}`}>
             <p role="status">Weekly review · {position} of {total}</p>
             <div className={styles.dueHead}>
                 <h2 ref={heading} tabIndex={-1}>{market} · {symbol}{record?.companyName && ` · ${record.companyName}`}</h2>
@@ -54,9 +56,10 @@ export function V9WeeklyReview({ listing: { symbol, market }, record, position, 
                     <button type="button" className={styles.ghostBtn} disabled={writer.saving} onClick={onFinish}>Finish</button>
                 </div>
             </div>
+            <progress aria-label="Listings reviewed or skipped" max={total} value={position - 1} />
         </header>
         {!record ? <p role="status">This listing is no longer in your watchlist.</p>
-            : snapshot === undefined ? <p role="status">Loading {symbol} research…</p> : <>
+            : snapshot === undefined ? <V9WatchlistLoading message={`Loading ${symbol} research…`} /> : <>
                 <V9DueComparison record={record} snapshot={snapshot} title="Then vs now"
                     detail={due?.date ? `${due.kind === 'stale' ? 'Review age deadline' : 'Scheduled review'} · ${due.date} UTC` : 'No scheduled review'} />
                 {snapshot === null && !reviewWithoutSnapshot ? <div className={styles.card}>

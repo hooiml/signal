@@ -9,6 +9,7 @@ import { fullDate } from '../v8/MarketV8ConnectedData';
 import { V9MarketDivergence } from './V9MarketDivergence';
 import { smoothSplinePath, V9RadialTickGauge } from './V9Primitives';
 import styles from './v9-workspace.module.css';
+import pulse from './v9-market-pulse.module.css';
 
 type Tone = 'up' | 'neutral' | 'down';
 type FngState =
@@ -147,6 +148,8 @@ function FearGreedModalChart({ history, tone }: { readonly history: readonly Fea
                                 <stop offset="1" stopColor={stroke} stopOpacity="0.01" />
                             </linearGradient>
                         </defs>
+                        <rect x="0" y="0" width={W} height={yFor(75)} fill="var(--up)" fillOpacity=".065" />
+                        <rect x="0" y={yFor(25)} width={W} height={H - yFor(25)} fill="var(--down)" fillOpacity=".065" />
                         {[100, 75, 50, 25, 0].map(val => (
                             <line
                                 key={val}
@@ -265,12 +268,12 @@ export function V9FearGreedCard({ showDivergence = false }: { readonly showDiver
 
     return (
         <>
-            <section className={`${styles.card} ${styles.v9FngCard}`} aria-label="CNN Fear & Greed">
+            <section className={`${styles.card} ${styles.v9FngCard} ${pulse.fearGreed}`} data-tone={tone} aria-label="CNN Fear & Greed" aria-busy={fngState.status === 'loading'}>
                 <div className={styles.v9FngHead}>
                     <div>
                         <h2>CNN Fear &amp; Greed</h2>
                         <p className={styles.v9FngSub}>
-                            <span>US context</span> · <MarketUnscored />
+                            External · <span>US context</span> · <MarketUnscored />
                             {updatedDay ? <> · <time dateTime={updatedDay}>{marketTimestampLabel(updatedDay)}</time></> : fng?.available && ' · Reading date unavailable'}
                         </p>
                     </div>
@@ -284,10 +287,10 @@ export function V9FearGreedCard({ showDivergence = false }: { readonly showDiver
                 </div>
 
                 {fngState.status === 'loading' ? (
-                    <p className={styles.v9FngNote}>Loading CNN Fear &amp; Greed index…</p>
+                    <p className={`${styles.v9FngNote} ${pulse.trustNotice}`} data-state="loading" role="status">Loading CNN Fear &amp; Greed index…</p>
                 ) : fng && fng.available ? (
                     <>
-                        <div className={styles.v9FngMainRow} data-has-history={hasHistory ? 'true' : 'false'}>
+                        <div className={`${styles.v9FngMainRow} ${pulse.fearGreedReading}`} data-has-history={hasHistory ? 'true' : 'false'}>
                             <div className={styles.v9FngScoreCol}>
                                 <V9RadialTickGauge
                                     score={fng.score}
@@ -349,31 +352,28 @@ export function V9FearGreedCard({ showDivergence = false }: { readonly showDiver
                         {!hasHistory && <p className={styles.v9FngNote}>52-week history is unavailable.</p>}
 
                         {(fng.previousClose !== null || fng.oneWeekAgo !== null || fng.oneMonthAgo !== null) && (
-                            <dl className={styles.v9FngRefRow}>
+                            <dl className={`${styles.v9FngRefRow} ${pulse.evidenceWells}`}>
                                 {fng.previousClose !== null && <div><dt>Prev</dt><dd>{fng.previousClose}</dd></div>}
                                 {fng.oneWeekAgo !== null && <div><dt>1W ago</dt><dd>{fng.oneWeekAgo}</dd></div>}
                                 {fng.oneMonthAgo !== null && <div><dt>1M ago</dt><dd>{fng.oneMonthAgo}</dd></div>}
                             </dl>
                         )}
 
-                        <div className={styles.v9FngFooter}>
-                            <span>External gauge</span>
-                            {hasHistory && (
+                        {hasHistory && <div className={`${styles.v9FngFooter} ${pulse.fearGreedAction}`}>
                                 <button ref={triggerRef} type="button" className={styles.textLink} onClick={openModal}>
                                     See 1Y chart →
                                 </button>
-                            )}
-                        </div>
+                        </div>}
                     </>
                 ) : (
-                    <p className={styles.v9FngNote}>{fng?.reason ?? 'CNN Fear & Greed feed is currently unavailable.'}</p>
+                    <p className={`${styles.v9FngNote} ${pulse.trustNotice}`} role="status">{fng?.reason ?? 'CNN Fear & Greed feed is currently unavailable.'}</p>
                 )}
                 {showDivergence && fngState.status === 'ready' && <V9MarketDivergence history={history} />}
             </section>
 
             <dialog
                 ref={dialogRef}
-                className={styles.v9FngModal}
+                className={`${styles.v9FngModal} ${pulse.fearGreedModal}`}
                 aria-labelledby="v9-fng-modal-title"
                 onCancel={event => { event.preventDefault(); closeModal(); }}
                 onClick={event => { if (event.target === event.currentTarget) closeModal(); }}
@@ -392,7 +392,7 @@ export function V9FearGreedCard({ showDivergence = false }: { readonly showDiver
 
                         <FearGreedModalChart history={history} tone={tone} />
 
-                        <dl className={styles.v9FngModalStats}>
+                        <dl className={`${styles.v9FngModalStats} ${pulse.evidenceWells}`}>
                             <div>
                                 <dt>Current</dt>
                                 <dd>{fng.score} / 100 · {formatRating(fng.rating)}</dd>

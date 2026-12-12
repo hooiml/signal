@@ -29,9 +29,27 @@ import type { V9QuoteBatchState } from './useV9QuoteBatch';
 import { V9FactorExposureView } from './V9FactorExposureView';
 import { V9PortfolioPlanningViews } from './V9PortfolioPlanningViews';
 import styles from './v9-workspace.module.css';
+import discover from './v9-discover.module.css';
+import portfolio from './v9-portfolio.module.css';
+import { V9PortfolioLoading } from './V9PortfolioLoading';
 
-const PortfolioRiskCockpit = dynamic(() => import('@/components/v6/PortfolioRiskCockpitV6').then(module => module.PortfolioRiskCockpitV6));
-const PortfolioScenarios = dynamic(() => import('./V9PortfolioScenarios').then(module => module.V9PortfolioScenarios));
+const PortfolioRiskCockpit = dynamic(() => import('@/components/v6/PortfolioRiskCockpitV6').then(module => module.PortfolioRiskCockpitV6), {
+    loading: () => <V9PortfolioLoading message="Loading portfolio management…" />,
+});
+const PortfolioScenarios = dynamic(() => import('./V9PortfolioScenarios').then(module => module.V9PortfolioScenarios), {
+    loading: () => <div className={`${styles.card} ${portfolio.panel}`} data-tone="amber">
+        <h2>What-if and rebalancing sandbox</h2>
+        <V9PortfolioLoading message="Loading portfolio scenarios…" layout="form" />
+    </div>,
+});
+
+const discoverScope = {
+    trending: 'US stock scan',
+    early: 'US stock scan',
+    picker: 'US stocks · Paper baskets',
+    calendar: 'US earnings · Saved reviews and local events',
+    alerts: 'US and Malaysia watchlists',
+} as const;
 
 function portfolioItems(records: readonly ResearchRecord[], quotes: V9QuoteBatchState['quotes']) {
     return records.map((record, index) => {
@@ -52,10 +70,11 @@ function portfolioItems(records: readonly ResearchRecord[], quotes: V9QuoteBatch
     });
 }
 
-function PortfolioManagement({ records, items, workspace, theme, quoteBatch, onOpenStock, onSavedOwner }: {
-    readonly records: readonly ResearchRecord[];
+function PortfolioManagement({ records, recordsStatus, items, workspace, theme, quoteBatch, onOpenStock, onSavedOwner }: {
+    readonly records: readonly ResearchRecord[] | null;
+    readonly recordsStatus: HoldingsResearchReadinessContext['recordsStatus'];
     readonly items: readonly ResearchWatchlistItem[];
-    readonly workspace: 'guest' | 'owner';
+    readonly workspace: 'checking' | 'guest' | 'owner';
     readonly theme: ResearchThemeV6;
     readonly quoteBatch: V9QuoteBatchState;
     readonly onOpenStock: (symbol: string, market: ResearchMarket) => void;
@@ -64,8 +83,8 @@ function PortfolioManagement({ records, items, workspace, theme, quoteBatch, onO
     const owner = workspace === 'owner';
     const writer = useV9OwnerResearch(owner, onSavedOwner);
 
-    return <V9PortfolioPlanningViews records={records} items={items} theme={theme} onOpenStock={onOpenStock}>
-        <div className={styles.card}>
+    return <V9PortfolioPlanningViews records={records} recordsStatus={recordsStatus} items={items} theme={theme} onOpenStock={onOpenStock}>
+        {records && workspace !== 'checking' && <div className={`${styles.card} ${portfolio.embedded}`}>
             {quoteBatch.status === 'error' && quoteBatch.error && <p role="status">{quoteBatch.error}</p>}
             {owner ? <>
                 {writer.accessIssue && <OwnerAccessNotice issue={writer.accessIssue} resource="Saved research" preserveDraft />}
@@ -77,7 +96,7 @@ function PortfolioManagement({ records, items, workspace, theme, quoteBatch, onO
                 <PortfolioTransactionReconciliationV6 items={items} theme={theme} />
                 <PortfolioCoveredAttributionV6 items={items} theme={theme} />
             </>}
-        </div>
+        </div>}
     </V9PortfolioPlanningViews>;
 }
 
@@ -105,8 +124,14 @@ export function V9PortfolioView({
     const needsItems = activeTab === 'manage' || activeTab === 'what-if';
     const items = useMemo(() => needsItems && records ? portfolioItems(records, quoteBatch.quotes) : [], [needsItems, records, quoteBatch.quotes]);
     return (
-        <div style={{ display: 'grid', gap: 18 }}>
-            <div className={styles.heroBrief}>
+        <div className={`${styles.portfolioPage} ${portfolio.page}`}>
+            <div className={portfolio.heading}>
+                <span className={portfolio.headingMark} aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="7" width="18" height="13" rx="2" />
+                        <path d="M8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M3 12h18m-11-1v3h4v-3" />
+                    </svg>
+                </span>
                 <div>
                     <h1 className={styles.heroTitle}>Portfolio & Sleeves</h1>
                     <p className={styles.pageSub}>Local holdings snapshot · Private on this device</p>
@@ -123,6 +148,7 @@ export function V9PortfolioView({
             {activeTab === 'factors' && (
                 <V9FactorExposureView
                     records={records}
+                    recordsStatus={readiness.recordsStatus}
                     quotes={quoteBatch.quotes}
                     quoteStatus={quoteBatch.status}
                     manageHref={v9Href('portfolio', { tab: 'manage' })}
@@ -130,11 +156,10 @@ export function V9PortfolioView({
                 />
             )}
 
-            {activeTab === 'manage' && (workspace !== 'checking' && records
-                ? <PortfolioManagement records={records} items={items} workspace={workspace} theme={theme} quoteBatch={quoteBatch} onSavedOwner={onSavedOwner} onOpenStock={onOpenStock} />
-                : <div className={styles.card} role="status">Loading saved research…</div>)}
-            {activeTab === 'what-if' && <PortfolioScenarios records={records} items={items} quoteBatch={quoteBatch} theme={theme} />}
-            {activeTab === 'holdings' && <div className={styles.card}>
+            {activeTab === 'manage' && <PortfolioManagement records={records} recordsStatus={readiness.recordsStatus} items={items}
+                workspace={workspace} theme={theme} quoteBatch={quoteBatch} onSavedOwner={onSavedOwner} onOpenStock={onOpenStock} />}
+            {activeTab === 'what-if' && <PortfolioScenarios records={records} recordsStatus={readiness.recordsStatus} items={items} quoteBatch={quoteBatch} theme={theme} />}
+            {activeTab === 'holdings' && (
                 <ResearchHoldingsV8
                     records={records}
                     readiness={readiness}
@@ -144,7 +169,7 @@ export function V9PortfolioView({
                     onRetryQuotes={quoteBatch.retry}
                     onOpen={onOpenStock}
                 />
-            </div>}
+            )}
         </div>
     );
 }
@@ -206,13 +231,11 @@ export function V9DiscoverView({
     }, [onSavedGuest, workspace, writer]);
 
     return (
-        <div className={styles.discoverPage}>
-            <div className={styles.heroBrief}>
-                <div>
-                    <h1 className={styles.heroTitle}>Discover Ideas</h1>
-                    <p className={styles.pageSub}>Trending, Early trends &amp; Stock Picker (US) · Calendar &amp; Alerts (US &amp; MY)</p>
-                </div>
-            </div>
+        <div className={discover.page}>
+            <header className={discover.heading}>
+                <h1>Discover Ideas</h1>
+                <p>{discoverScope[view]}</p>
+            </header>
 
             {writer.accessIssue && (
                 <OwnerAccessNotice issue={writer.accessIssue} resource="Saved research" preserveDraft />

@@ -1,7 +1,7 @@
 import { hasRetrievalTimestamp, marketEvidenceDay } from '@/lib/market-evidence-coverage';
 import { useId, useMemo, useState } from 'react';
 import type { MarketSignal } from '@/lib/types/signal-v2';
-import { getIndicatorDisplayName } from '@/lib/indicator-registry';
+import { getIndicatorDisplayName, INDICATOR_REGISTRY } from '@/lib/indicator-registry';
 import { computeScoreAnatomy } from '@/lib/market-score-anatomy';
 import { marketIndicatorClock } from '@/lib/market-indicator-clock';
 import { marketReadingLabel } from '@/lib/market-display';
@@ -14,11 +14,15 @@ import { inputImpact } from './market-last-visit';
 import { MetricGlossary } from './MetricGlossary';
 import { metricForIndicator } from '@/lib/learn/metric-links';
 import { V8FreshnessLine } from './V8Primitives';
+import { signed } from './market-v8-fixtures';
+import { smoothSplinePath } from '@/components/v9/V9Primitives';
+import pulse from '@/components/v9/v9-market-pulse.module.css';
 
 export type IndicatorSeriesPoint = {
     readonly date: string;
     readonly raw: number | null;
     readonly score: number | null;
+    readonly group?: number;
 };
 
 type ThresholdRef =
@@ -26,39 +30,42 @@ type ThresholdRef =
     | { readonly kind: 'band'; readonly min: number; readonly max: number; readonly label: string };
 
 const INDICATOR_THRESHOLDS: Readonly<Record<string, ThresholdRef>> = {
-    vix: { kind: 'line', value: 25, label: 'Threshold 25' },
-    aaii: { kind: 'band', min: 32, max: 38, label: 'Neutral ~35%' },
+    vix: { kind: 'line', value: 24, label: 'Neutral at 24' },
+    aaii: { kind: 'band', min: 32, max: 38, label: 'Neutral 32–38%' },
     put_call: { kind: 'line', value: 0.90, label: 'Neutral 0.90' },
     klci_trend: { kind: 'line', value: 50, label: '52w mid 50%' },
     my_breadth: { kind: 'line', value: 50, label: 'Balanced 50%' },
     social: { kind: 'line', value: 0, label: 'Neutral 0.0' },
     news: { kind: 'line', value: 0, label: 'Neutral 0.0' },
 };
+const observationDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 function IndicatorMiniSpark({
     indicatorKey,
     series,
-    direction,
     unit,
+    showThreshold,
 }: {
     readonly indicatorKey: string;
     readonly series: readonly IndicatorSeriesPoint[];
-    readonly direction: string;
     readonly unit?: string;
+    readonly showThreshold: boolean;
 }) {
+    const gradient = useId();
     const [hoverIdx, setHoverIdx] = useState<number | null>(null);
     const plotted = series
         .map(point => ({
             date: point.date,
+            group: point.group,
             isRaw: point.raw !== null && Number.isFinite(point.raw),
             val: point.raw !== null && Number.isFinite(point.raw) ? point.raw : point.score,
         }))
-        .filter((point): point is { date: string; isRaw: boolean; val: number } => point.val !== null && Number.isFinite(point.val))
+        .filter((point): point is typeof point & { val: number } => point.val !== null && Number.isFinite(point.val))
         .slice(-20);
     if (plotted.length < 2) return null;
 
     const allRaw = plotted.every(point => point.isRaw);
-    const threshold = allRaw ? INDICATOR_THRESHOLDS[indicatorKey] : undefined;
+    const threshold = allRaw && showThreshold ? INDICATOR_THRESHOLDS[indicatorKey] : undefined;
     const rawVals = plotted.map(point => point.val);
     const extVals = threshold
         ? threshold.kind === 'line'
@@ -72,11 +79,15 @@ function IndicatorMiniSpark({
     const padMin = rawMin - span * 0.08;
     const padMax = rawMax + span * 0.08;
 
-    const w = 220;
-    const h = 50;
+    const w = 340;
+    const h = 76;
     const padX = 4;
     const padY = 5;
-    const xFor = (idx: number) => padX + (idx / (plotted.length - 1)) * (w - padX * 2);
+    const ratioSeries = indicatorKey === 'put_call' && allRaw;
+    const survey = indicatorKey === 'aaii' && allRaw;
+    const markedLine = survey || ratioSeries;
+    const inset = survey ? 6 : padX;
+    const xFor = (idx: number) => inset + (idx / (plotted.length - 1)) * (w - inset * 2);
     const yFor = (val: number) => padY + (1 - (val - padMin) / (padMax - padMin || 1)) * (h - padY * 2);
 
     const coords = plotted.map((pt, index) => ({
@@ -84,21 +95,23 @@ function IndicatorMiniSpark({
         y: yFor(pt.val),
         pt,
     }));
-    const linePts = coords.map(pt => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ');
-    const areaPts = `${padX},${h - 2} ${linePts} ${(w - padX).toFixed(1)},${h - 2}`;
+    const chunks: (typeof coords)[] = [];
+    for (const coordinate of coords) {
+        const group = chunks.at(-1);
+        if (group && group[0].pt.group === coordinate.pt.group) group.push(coordinate);
+        else chunks.push([coordinate]);
+    }
     const activeIdx = hoverIdx !== null ? Math.max(0, Math.min(coords.length - 1, hoverIdx)) : coords.length - 1;
     const active = coords[activeIdx];
-    const stroke = direction.endsWith('positive')
-        ? 'var(--up-mark)'
-        : direction.endsWith('negative')
-            ? 'var(--down-mark)'
-            : 'var(--caution-mark)';
+    const stroke = 'var(--indicator-accent)';
+    const previous = plotted[plotted.length - 2];
+    const latest = plotted[plotted.length - 1];
     const decimals = Math.abs(active.pt.val) < 10 ? 2 : 1;
-    const valueText = `${active.pt.val.toFixed(decimals)}${unit ? ` ${unit}` : ''}`;
+    const valueText = survey ? `${active.pt.val.toFixed(1)}% bullish` : `${active.pt.val.toFixed(decimals)}${unit ? ` ${unit}` : ''}`;
 
     return (
         <span
-            className={styles.v9SparkWrap}
+            className={pulse.indicatorPlot}
             onPointerLeave={() => setHoverIdx(null)}
             onPointerMove={event => {
                 const rect = event.currentTarget.getBoundingClientRect();
@@ -106,57 +119,51 @@ function IndicatorMiniSpark({
                 setHoverIdx(Math.round(ratio * (coords.length - 1)));
             }}
         >
-            <svg viewBox={`0 0 ${w} ${h}`} className={styles.v9MiniSpark} aria-hidden="true">
-                {threshold?.kind === 'band' && (
-                    <rect
-                        x={padX}
-                        y={yFor(threshold.max)}
-                        width={w - padX * 2}
-                        height={Math.max(2, yFor(threshold.min) - yFor(threshold.max))}
-                        fill="var(--line-strong)"
-                        fillOpacity="0.22"
-                    />
-                )}
-                {threshold?.kind === 'line' && (
-                    <line
-                        x1={padX}
-                        x2={w - padX}
-                        y1={yFor(threshold.value)}
-                        y2={yFor(threshold.value)}
-                        stroke="var(--subtle)"
-                        strokeWidth="1.2"
-                        strokeDasharray="4 3"
-                        opacity="0.85"
-                    />
-                )}
-                <polygon fill={stroke} fillOpacity="0.14" points={areaPts} />
-                <polyline fill="none" stroke={stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={linePts} />
+            <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
+                <defs><linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1"><stop stopColor={stroke} stopOpacity=".76" /><stop offset="1" stopColor={stroke} stopOpacity=".17" /></linearGradient></defs>
+                {Array.from({ length: 9 }, (_, index) => <line key={index} x1={index * w / 8} x2={index * w / 8} y1="0" y2={h} stroke="var(--line)" strokeDasharray="2 4" />)}
+                {threshold?.kind === 'line' && <line x1="0" x2={w} y1={yFor(threshold.value)} y2={yFor(threshold.value)} stroke={ratioSeries ? 'var(--muted)' : stroke} strokeDasharray="4 4" opacity=".65" />}
+                {threshold?.kind === 'band' && <rect width={w} y={yFor(threshold.max)} height={yFor(threshold.min) - yFor(threshold.max)} fill={stroke} fillOpacity=".1" stroke={stroke} strokeOpacity=".28" strokeDasharray="4 4" />}
+                {chunks.map(group => {
+                    if (markedLine) return <g key={group[0].pt.date}>
+                        <path d={smoothSplinePath(group)} fill="none" stroke={stroke} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+                        {group.map(({ x, y, pt }) => <circle key={pt.date} cx={x} cy={y} r={survey ? 3.2 : 2.3} fill={stroke} />)}
+                    </g>;
+                    if (group.length === 1) return <circle key={group[0].pt.date} cx={group[0].x} cy={group[0].y} r="2.5" fill={stroke} />;
+                    const line = group.map(({ x, y }) => `${x},${y}`).join(' ');
+                    return <g key={group[0].pt.date}>
+                        <polygon fill={`url(#${gradient})`} opacity=".38" points={`${group[0].x},${h} ${line} ${group.at(-1)?.x},${h}`} />
+                        <polyline fill="none" stroke={stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={line} vectorEffect="non-scaling-stroke" />
+                    </g>;
+                })}
                 {hoverIdx !== null && (
                     <line x1={active.x.toFixed(1)} x2={active.x.toFixed(1)} y1={padY} y2={h - 2} stroke="var(--subtle)" strokeDasharray="3 3" opacity="0.65" />
                 )}
-                <circle cx={active.x.toFixed(1)} cy={active.y.toFixed(1)} r="3" fill="var(--surface)" stroke={stroke} strokeWidth="2" />
+                <circle cx={active.x} cy={active.y} r={survey ? 4 : 3} fill="var(--surface)" stroke={stroke} strokeWidth="2" />
             </svg>
-            <span className={styles.v9SparkMeta}>
-                <span>
-                    {hoverIdx !== null ? (
-                        <><b>{fullDate(active.pt.date)}</b>: {valueText}</>
-                    ) : (
-                        <>{fullDate(plotted[0].date)} – {fullDate(plotted[plotted.length - 1].date)}</>
-                    )}
-                </span>
-                {threshold && <span className={styles.v9SparkRef}>{threshold.label}</span>}
-            </span>
+            {survey && hoverIdx === null ? <span className={pulse.plotRange}>
+                <b>{previous.val.toFixed(1)}% → {latest.val.toFixed(1)}%</b>
+                <span title="Change in percentage points between surveys">{signed(latest.val - previous.val, 1)} pp · {observationDate.format(new Date(previous.date))} – {observationDate.format(new Date(latest.date))}</span>
+            </span> : <span className={pulse.plotRange}>
+                {ratioSeries && hoverIdx === null
+                    ? <b>Ratio {plotted[0].val.toFixed(2)} → {plotted.at(-1)!.val.toFixed(2)}</b>
+                    : <span>{survey ? 'AAII survey' : ratioSeries ? 'Archived ratio' : 'Archived readings'}</span>}
+                {hoverIdx !== null ? <span><b>{fullDate(active.pt.date)}</b> · {valueText}</span>
+                    : <span><time dateTime={plotted[0].date}>{observationDate.format(new Date(plotted[0].date))}</time> – <time dateTime={plotted.at(-1)!.date}>{fullDate(plotted.at(-1)!.date)}</time></span>}
+            </span>}
         </span>
     );
 }
 
-export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshnessReference, referenceLabel, sourceEnabled, seriesByKey, compactCards, neutralFallbackScore, onSelect }: {
+export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshnessReference, referenceLabel, sourceEnabled, seriesByKey, compactCards, neutralFallbackScore, historyLoading = false, onMethodology, onSelect }: {
     signal: MarketSignal; inputKeys: string[]; configured: Record<string, number>; freshnessReference: string;
     referenceLabel?: string;
     sourceEnabled: boolean;
     seriesByKey?: Readonly<Record<string, readonly IndicatorSeriesPoint[]>>;
     compactCards?: boolean;
     neutralFallbackScore?: number;
+    historyLoading?: boolean;
+    onMethodology?: () => void;
     onSelect: (key: string, trigger: HTMLButtonElement) => void;
 }) {
     const [expanded, setExpanded] = useState(false);
@@ -191,15 +198,15 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
     const observed = ordered.filter(key => signal.components[key]);
     const missing = ordered.filter(key => !signal.components[key]);
     const changeComponents = signal.metadata.change_reconciliation?.components ?? [];
-    const formatDirection = (label: string) => label ? label[0].toUpperCase() + label.slice(1) : '';
     const canExploreAnatomy = Boolean(compactCards && anatomy && anatomy.items.length >= 2);
-    return <section className={styles.evidence} aria-label="Explore indicators">
-        <div className={base.sectionHeading}>
+    return <section className={compactCards ? pulse.indicators : styles.evidence} aria-label="Explore indicators">
+        <div className={compactCards ? pulse.panelHead : base.sectionHeading}>
             <div>
-                <h2>Current indicator evidence</h2>
-                <p>{referenceLabel ?? (date ? fullDate(date) : 'Snapshot date unavailable')} · select an observation for details</p>
+                <h2>{compactCards ? 'Scored indicators' : 'Current indicator evidence'}</h2>
+                {!compactCards && <p>{referenceLabel ?? (date ? fullDate(date) : 'Snapshot date unavailable')} · select an observation for details</p>}
             </div>
-            {canExploreAnatomy && (
+            {compactCards && <div className={pulse.anatomyAction}>
+                {canExploreAnatomy && (
                 <button
                     type="button"
                     className={styles.v9AnatomyToggle}
@@ -208,7 +215,9 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                 >
                     {anatomyOpen ? 'Hide score anatomy' : 'Explore score anatomy'}
                 </button>
-            )}
+                )}
+                {onMethodology && <button type="button" className={pulse.link} onClick={onMethodology}>How scoring works ›</button>}
+            </div>}
         </div>
         {canExploreAnatomy && anatomyOpen && anatomy && (
             <div className={styles.v9AnatomyPanel} data-testid="market-score-anatomy" aria-label="Interactive score anatomy">
@@ -272,7 +281,7 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                 </p>
             </div>
         )}
-        <div className={styles.evidenceRows} data-expanded={expanded} data-v9-grid={compactCards ? 'true' : undefined} data-v9-cols={compactCards ? String(observed.length + missing.length === 3 ? 3 : 2) : undefined}>
+        <div className={compactCards ? pulse.indicatorGrid : styles.evidenceRows} data-expanded={expanded}>
             {observed.map((key, index) => {
                 const item = signal.components[key];
                 const disabled = item?.enabled === false || ((key === 'social' || key === 'news') && !sourceEnabled);
@@ -289,41 +298,57 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                     && changeRow.previous_raw_value !== null
                     && changeRow.current_raw_value !== null
                     && changeRow.previous_raw_value !== changeRow.current_raw_value;
-                return <MetricGlossary key={key} metric={metricForIndicator(key)} onInspect={element => onSelect(key, element)} buttonProps={{ type: 'button', 'data-indicator': key, 'data-overflow': index >= 3, 'data-available': !!item && !disabled, className: styles.evidenceRow, 'aria-label': item?.display_name ?? getIndicatorDisplayName(key), title: clock ? clock.release?.expectation ?? 'Release schedule unverified' : undefined }}>
+                if (compactCards && clock) {
+                    const observedAt = clock.observedAt;
+                    const frequency = INDICATOR_REGISTRY[key]?.frequency;
+                    const showThreshold = key !== 'vix' || signal.metadata.market === 'US';
+                    const threshold = showThreshold ? INDICATOR_THRESHOLDS[key] : undefined;
+                    const weight = (item?.weight ?? 0) * 100;
+                    const impact = item ? inputImpact(item.score, item.weight) : 0;
+                    const pulseValue = !item ? 'Unavailable'
+                        : (key === 'vix' && signal.metadata.market === 'US') || key === 'put_call' ? item.value.toFixed(2)
+                        : key === 'aaii' ? `${item.value.toFixed(1)}%` : formatRawValue(item, signal.metadata.market);
+                    return <MetricGlossary key={key} metric={metricForIndicator(key)} onInspect={element => onSelect(key, element)} buttonProps={{
+                        type: 'button', 'data-indicator': key, 'data-overflow': index >= 3, 'data-available': !!item && !disabled,
+                        className: pulse.indicator, 'aria-label': item?.display_name ?? getIndicatorDisplayName(key), title: clock.release?.expectation ?? 'Release schedule unverified',
+                    }}>
+                        <span className={pulse.indicatorHead}>
+                            <span className={pulse.indicatorIcon} aria-hidden="true">
+                                <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d={key === 'aaii' ? 'M3 16v-4m5 4V8m5 8V3m5 13V9' : key === 'put_call' ? 'M2 6h15l-4-4M18 14H3l4 4' : 'M1 11h4l3-8 4 14 3-8h4'}/>
+                                </svg>
+                            </span>
+                            <b>{item?.display_name ?? getIndicatorDisplayName(key)}</b>
+                            <small>{observedAt ? <time dateTime={observedAt} title={fullDate(marketEvidenceDay(observedAt))}>{observationDate.format(new Date(observedAt))}</time> : 'Undated'}{frequency && ` · ${frequency[0].toUpperCase()}${frequency.slice(1)}`}</small>
+                            <span aria-hidden="true">↗</span>
+                        </span>
+                        <span className={pulse.indicatorValue}><strong>{pulseValue}</strong>{key === 'aaii' && item && <span>bullish</span>}{threshold && <small>{threshold.label}</small>}</span>
+                        {series.length >= 2 ? <IndicatorMiniSpark indicatorKey={key} series={series} unit={item?.metadata?.unit} showThreshold={showThreshold} />
+                            : <span className={pulse.noIndicatorPlot}>{hasDeltaHint && changeRow
+                                ? `Prior ${changeRow.previous_raw_value} → ${changeRow.current_raw_value}${changeRow.current_unit ? ` ${changeRow.current_unit}` : ''}`
+                                : historyLoading ? 'Loading indicator history…' : 'Indicator history unavailable'}</span>}
+                        <span className={pulse.indicatorFoot}>
+                            {scored ? <><span aria-hidden="true" className={pulse.weightTicks}><span style={{ width: `${weight}%` }} /></span><span>{weight.toFixed(1)}% weight</span><b data-direction={impact > 0 ? 'up' : impact < 0 ? 'down' : 'neutral'} title="Points contributed relative to the neutral baseline"><span>Score </span>{signed(impact, 2)} pts</b></> : <span>{disabled ? 'Disabled' : 'Unscored'}</span>}
+                        </span>
+                        <span className={pulse.indicatorFreshness}>
+                            <small>{freshness}{observedAt && ' · Observed'}{conflict && ' · Disagrees with composite'}</small>
+                            {scored && <b className={pulse.indicatorDirection} data-direction={direction.endsWith('positive') ? 'up' : direction.endsWith('negative') ? 'down' : 'neutral'}>{marketReadingLabel(item.signal)}</b>}
+                            {!disabled && clock.ageFraction !== null && <meter className={base.indicatorAgeMeter} aria-label="Age against freshness limit" value={clock.ageFraction} data-stale={clock.stale} />}
+                        </span>
+                    </MetricGlossary>;
+                }
+                return <MetricGlossary key={key} metric={metricForIndicator(key)} onInspect={element => onSelect(key, element)} buttonProps={{ type: 'button', 'data-indicator': key, 'data-overflow': index >= 3, 'data-available': !!item && !disabled, className: styles.evidenceRow, 'aria-label': item?.display_name ?? getIndicatorDisplayName(key) }}>
                     <span>
                         <b>{item?.display_name ?? getIndicatorDisplayName(key)}</b>
-                        {clock ? <>
-                            <small className={clock.stale ? styles.caution : undefined}>
-                                {freshness}{clock.observedAt && ` · Observed ${fullDate(marketEvidenceDay(clock.observedAt))}`}
-                            </small>
-                            {!disabled && clock.ageFraction !== null && <meter className={base.indicatorAgeMeter} aria-label="Age against freshness limit" value={clock.ageFraction} data-stale={clock.stale} />}
-                        </> : <>
-                            <small className={status.startsWith('Stale') ? styles.caution : ''}>{status}</small>
-                            {item && <V8FreshnessLine as="small" label={hasRetrievalTimestamp(item) ? 'Retrieved' : 'Dated'} separator=" " value={fullDate(marketEvidenceDay(item.last_updated))} />}
-                        </>}
+                        <small className={status.startsWith('Stale') ? styles.caution : ''}>{status}</small>
+                        {item && <V8FreshnessLine as="small" label={hasRetrievalTimestamp(item) ? 'Retrieved' : 'Dated'} separator=" " value={fullDate(marketEvidenceDay(item.last_updated))} />}
                     </span>
                     <span>
                         <strong>{item ? formatRawValue(item, signal.metadata.market) : 'Unavailable'}</strong>
-                        {compactCards ? (
-                            <span className={styles.v9DirectionRow}>
-                                <span className={styles.direction} data-direction={direction}>
-                                    {disabled ? 'Disabled' : scored ? formatDirection(direction) : item ? 'Unscored' : 'No reading'}
-                                </span>
-                                {scored && <small className={styles.v9WeightTag}>{Math.round(item.weight * 100)}% wt</small>}
-                            </span>
-                        ) : (
-                            <span className={styles.direction} data-direction={direction}>{disabled ? 'Disabled' : scored ? `${signal.mode === 'contrarian' ? 'Contrarian' : 'Momentum'}: ${direction} · ${Math.round(item.weight * 100)}% wt` : item ? 'Context · not scored' : 'No reading'}</span>
-                        )}
+                        <span className={styles.direction} data-direction={direction}>{disabled ? 'Disabled' : scored ? `${signal.mode === 'contrarian' ? 'Contrarian' : 'Momentum'}: ${direction} · ${Math.round(item.weight * 100)}% wt` : item ? 'Context · not scored' : 'No reading'}</span>
                         {scored && <ImpactChip impact={inputImpact(item.score, item.weight)} />}
                         {conflict && <small>Disagrees with composite</small>}
                     </span>
-                    {compactCards && (series.length >= 2 ? (
-                        <IndicatorMiniSpark indicatorKey={key} series={series} direction={direction} unit={item?.metadata?.unit} />
-                    ) : hasDeltaHint && changeRow ? (
-                        <span className={styles.v9DeltaHint}>
-                            Prior {changeRow.previous_raw_value} → {changeRow.current_raw_value}{changeRow.current_unit ? ` ${changeRow.current_unit}` : ''}
-                        </span>
-                    ) : null)}
                 </MetricGlossary>;
             })}
             {compactCards && missing.map(key => {
@@ -345,7 +370,7 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                             'aria-label': getIndicatorDisplayName(key),
                             'aria-describedby': `${sourceDetailsId} ${scoringDetailsId}`,
                             title: disabled ? undefined : schedule ?? 'Release schedule unverified',
-                            className: `${styles.evidenceRow} ${styles.v9MissingCard}`,
+                            className: `${pulse.indicator} ${pulse.missingIndicator} ${styles.v9MissingCard}`,
                         }}
                     >
                         <span>

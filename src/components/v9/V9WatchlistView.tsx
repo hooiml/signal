@@ -18,8 +18,46 @@ import type { V9QuoteBatchStatus } from './useV9QuoteBatch';
 import { V9WatchlistInsights, watchlistInsight } from './V9WatchlistInsights';
 import { V9WeeklyReview } from './V9WeeklyReview';
 import styles from './v9-workspace.module.css';
+import watchlist from './v9-watchlist.module.css';
+import loadingStyles from './v9-loading.module.css';
+import { V9WatchlistLoading } from './V9WatchlistLoading';
 
 type Listing = Pick<ResearchRecord, 'symbol' | 'market'>;
+
+function WatchlistMoves({ records, quotes }: {
+    records: readonly Listing[];
+    quotes: ReadonlyMap<string, ResearchSnapshot['quote']>;
+}) {
+    const counts = { up: 0, flat: 0, down: 0, missing: 0 };
+    for (const { market, symbol } of records) {
+        const quote = quotes.get(`${market}:${symbol}`);
+        const move = quote?.dailyChangePercent;
+        if (quote?.price == null || move == null || !Number.isFinite(move)) counts.missing++;
+        else if (move > 0) counts.up++;
+        else if (move < 0) counts.down++;
+        else counts.flat++;
+    }
+    if (counts.missing === records.length) return null;
+    return <section className={watchlist.moves} aria-labelledby="watchlist-daily-moves">
+        <div>
+            <h2 id="watchlist-daily-moves">Daily moves</h2>
+            <p>{records.length - counts.missing} of {records.length} saved with a move</p>
+        </div>
+        <div>
+            <div className={watchlist.moveBar} aria-hidden="true">
+                {Object.entries(counts).filter(([, count]) => count > 0).map(([tone, count]) =>
+                    <span key={tone} data-tone={tone} style={{ flexGrow: count }} />)}
+            </div>
+            <div className={watchlist.moveCounts}>
+                <span data-tone="up">{counts.up} up</span>
+                <span>{counts.flat} flat</span>
+                <span data-tone="down">{counts.down} down</span>
+                {counts.missing > 0 && <span data-tone="missing">{counts.missing} unavailable</span>}
+            </div>
+        </div>
+    </section>;
+}
+
 type WeeklySession = {
     listings: Listing[];
     saved: number;
@@ -75,6 +113,10 @@ export function V9WatchlistView({
         window.history.pushState(null, '', url);
     };
     const [triggeredOnly, setTriggeredOnly] = useState(false);
+    const [triggeredRecheck, setTriggeredRecheck] = useState<{
+        records: readonly ResearchRecord[];
+        matches: ReadonlySet<string>;
+    } | null>(null);
     const [heldOnly, setHeldOnly] = useState(false);
     const [comparisonKeys, setComparisonKeys] = useState<readonly string[]>([]);
     const [session, setSession] = useState<WeeklySession | null>(null);
@@ -94,11 +136,23 @@ export function V9WatchlistView({
             alertsScan.scan();
         }
     };
+    const recheckTriggered = () => {
+        if (records && alertsScan.status === 'ready') {
+            setTriggeredRecheck({ records, matches: alertsScan.matchedListings });
+        }
+        alertsScan.scan();
+    };
 
     const status = error ? <p className={styles.watchlistStatus} role="alert">{error}{records && ' Previously loaded watchlist records remain visible.'}</p>
         : loading && records ? <p className={styles.watchlistStatus} role="status">Refreshing your watchlist…</p> : null;
 
-    const triggeredFilterActive = triggeredOnly && alertsScan.status === 'ready';
+    const retainingCheck = alertsScan.status === 'loading' || alertsScan.status === 'error';
+    if (triggeredRecheck && (!retainingCheck || triggeredRecheck.records !== records)) {
+        setTriggeredRecheck(null);
+    }
+    const previousMatches = triggeredRecheck && retainingCheck && triggeredRecheck.records === records
+        ? triggeredRecheck.matches : null;
+    const triggeredMatches = alertsScan.status === 'ready' ? alertsScan.matchedListings : previousMatches;
     const heldListings = new Set(portfolioHoldings?.snapshot?.holdings.map(({ market, symbol }) => researchListingKey(market, symbol)));
     const savedListings = new Map(records?.map(record => [researchListingKey(record.market, record.symbol), record]));
     const canCompare = new Set([...savedListings.values()].map(comparisonListingKey)).size >= 2;
@@ -113,7 +167,9 @@ export function V9WatchlistView({
     const holdingsUnavailable = portfolioHoldings?.status === 'invalid' || portfolioHoldings?.status === 'unavailable';
     const emptyMessage = heldOnly && holdingsUnavailable ? 'Accepted portfolio holdings could not be read.'
         : heldOnly && !heldListings.size ? 'No accepted portfolio holdings on this device.'
-            : triggeredFilterActive && !heldOnly ? 'No saved stocks currently have triggered rules or active alert conditions.' : undefined;
+            : triggeredOnly && triggeredMatches && !heldOnly ? previousMatches
+                ? 'The previous check found no stocks with triggered rules or active alerts.'
+                : 'No saved stocks currently have triggered rules or active alert conditions.' : undefined;
 
     // The list and its filters outlive the access check. Only an owner session ends on access loss.
     if (session && (!owner || health)) setSession(null);
@@ -135,8 +191,8 @@ export function V9WatchlistView({
         return record && watchlistReview(record, today).dueThisWeek;
     }).length : null;
 
-    return <section className={`${styles.card} ${styles.watchlistView}`} aria-labelledby="v9-watchlist-title">
-        <div className={styles.sectionHead}>
+    return <section className={`${styles.card} ${styles.watchlistView} ${watchlist.view}`} aria-labelledby="v9-watchlist-title">
+        <div className={watchlist.header}>
             <div>
                 <h1 id="v9-watchlist-title" className={styles.heroTitle}>Watchlist</h1>
                 {records && <p>{owner ? 'Owner workspace · Saved research' : 'Guest workspace · Saved on this device'}</p>}
@@ -153,8 +209,8 @@ export function V9WatchlistView({
                         onClick={toggleTriggered}
                     >
                         <span>Triggered rules</span>
-                        {alertsScan.status === 'ready' && (
-                            <span className={styles.triggeredCount}>{alertsScan.matchedListings.size}</span>
+                        {triggeredMatches && (
+                            <span className={styles.triggeredCount}>{triggeredMatches.size}</span>
                         )}
                     </button>
                 </div>
@@ -164,13 +220,19 @@ export function V9WatchlistView({
             <Link className={styles.uTab} href={href('research', { tab: 'watchlist' })} aria-current={!health ? 'page' : undefined}>Saved stocks</Link>
             <Link className={styles.uTab} href={href('research', { tab: 'watchlist', health: health ?? 'changes' })} aria-current={health ? 'page' : undefined}>Insights</Link>
         </nav>
+        {!health && !!records?.length && (quoteStatus === 'ready' || (quoteStatus === 'loading' && quotes.size > 0)
+            ? <WatchlistMoves records={records} quotes={quotes} />
+            : quoteStatus === 'loading' && <div className={watchlist.moves}>
+                <div><h2>Daily moves</h2><p>Loading quotes…</p></div>
+                <span aria-hidden="true" className={`${loadingStyles.bone} ${watchlist.movePending}`} />
+            </div>)}
         {health ? <>
             {status}
             {records ? <V9WatchlistInsights active={health} records={records} owner={owner} theme={theme} onOpenStock={onOpenStock} onStageEvidence={onStageEvidence} />
                 : error ? <div><button type="button" className={styles.ghostBtn} onClick={onReload}>Reload watchlist</button></div>
-                    : <p role="status">Loading your watchlist…</p>}
+                    : <V9WatchlistLoading message="Loading your watchlist…" />}
         </> : <>
-        {owner && session && complete && <section className={styles.card} aria-labelledby="weekly-recap-title">
+        {owner && session && complete && <section className={`${styles.card} ${watchlist.recap}`} aria-labelledby="weekly-recap-title">
             <div className={styles.dueHead}>
                 <div>
                     <h2 id="weekly-recap-title" ref={recapTitle} tabIndex={-1}>Weekly review recap</h2>
@@ -185,12 +247,14 @@ export function V9WatchlistView({
             </div>}
         </section>}
         {triggeredOnly && (
-            <div className={styles.triggeredStatusBar} role="status" data-testid="watchlist-triggered-status">
+            <div className={`${styles.triggeredStatusBar} ${watchlist.triggerState}`} role="status" data-testid="watchlist-triggered-status">
                 {alertsScan.status === 'loading' ? (
-                    <span>Checking {alertsScan.monitoredCount} saved stocks for triggered rules and active conditions…</span>
+                    <span>Checking {alertsScan.monitoredCount} saved stocks for triggered rules and active conditions…{previousMatches && ' Showing matches from the previous check.'}</span>
                 ) : alertsScan.status === 'error' ? (
                     <>
-                        <span>{alertsScan.error}</span>
+                        <span>{alertsScan.error} {previousMatches
+                            ? 'Showing matches from the previous check. These results may be out of date.'
+                            : 'Showing the list without the triggered rules filter.'}</span>
                         <button type="button" className={styles.textLink} onClick={alertsScan.scan}>Retry check</button>
                     </>
                 ) : alertsScan.status === 'ready' ? (
@@ -199,14 +263,15 @@ export function V9WatchlistView({
                             Showing stocks with active alerts or matched monitoring rules ({alertsScan.matchedListings.size} of {alertsScan.data?.monitoredCount ?? alertsScan.monitoredCount} checked) · On-demand check
                         </span>
                         <div className={styles.triggeredStatusActions}>
-                            <button type="button" className={styles.textLink} onClick={alertsScan.scan}>Re-check</button>
+                            <button type="button" className={styles.textLink} onClick={recheckTriggered}>Re-check</button>
                             <button type="button" className={styles.textLink} onClick={() => setTriggeredOnly(false)}>Clear filter</button>
                         </div>
                     </>
                 ) : null}
             </div>
         )}
-        <ResearchWatchlistV8
+        {records === null && !error ? <V9WatchlistLoading message="Loading your watchlist…" layout="list" /> : <ResearchWatchlistV8
+            workspace="v9"
             records={records}
             isUnsaved={isUnsaved}
             status={status}
@@ -228,16 +293,23 @@ export function V9WatchlistView({
             quotes={quotes}
             quoteStatus={quoteStatus}
             quoteError={quoteError}
-            extraFilter={heldOnly || triggeredFilterActive ? record => {
+            extraFilter={heldOnly || (triggeredOnly && triggeredMatches) ? record => {
                 const key = researchListingKey(record.market, record.symbol);
-                return (!heldOnly || heldListings.has(key)) && (!triggeredFilterActive || alertsScan.matchedListings.has(key));
+                return (!heldOnly || heldListings.has(key)) && (!triggeredOnly || !triggeredMatches || triggeredMatches.has(key));
             } : undefined}
             onClearExtraFilter={() => { setHeldOnly(false); setTriggeredOnly(false); }}
             extraEmptyMessage={emptyMessage}
-            listAction={canCompare && <div className={styles.watchlistCompare}>
-                <p ref={comparisonStatus} role="status" tabIndex={-1}>{first
-                    ? `${first.symbol} (${first.market})${second ? ` · ${second.symbol} (${second.market})` : ' selected for Compare'}`
-                    : 'Select two stocks to compare.'}</p>
+            listAction={canCompare && <div className={watchlist.compare}>
+                <div className={watchlist.comparePrompt}>
+                    <strong>Compare watchlist stocks</strong>
+                    <p ref={comparisonStatus} role="status" tabIndex={-1}>{first
+                        ? `${first.symbol} (${first.market})${second ? ` · ${second.symbol} (${second.market})` : ' selected for Compare'}`
+                        : 'Select two stocks to compare.'}</p>
+                </div>
+                <div className={watchlist.compareSlots} aria-hidden="true">
+                    <span data-selected={first ? '' : undefined}>{first?.symbol ?? '—'}</span>
+                    <span data-selected={second ? '' : undefined}>{second?.symbol ?? '—'}</span>
+                </div>
                 {compareHref && <Link prefetch={false} className={styles.ghostBtn} href={compareHref}>Compare selected stocks</Link>}
                 {first && <button type="button" className={styles.textLink} onClick={() => {
                     setComparisonKeys([]);
@@ -247,7 +319,7 @@ export function V9WatchlistView({
             rowAction={canCompare ? record => {
                 const key = researchListingKey(record.market, record.symbol);
                 const checked = selectedKeys.includes(key);
-                return <label className={styles.watchlistCompareChoice}>
+                return <label className={`${styles.watchlistCompareChoice} ${watchlist.choice}`}>
                     <input type="checkbox" checked={checked}
                         disabled={!checked && (selectedKeys.length === 2 || comparisonListingKey(record) === firstIdentity)}
                         aria-label={`Select ${record.symbol} (${record.market}) for Compare`}
@@ -261,7 +333,7 @@ export function V9WatchlistView({
                 window.history.pushState(null, '', href('discover'));
                 window.scrollTo(0, 0);
             }}
-        />
+        />}
         </>}
     </section>;
 }

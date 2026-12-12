@@ -728,15 +728,18 @@ try {
             const boxes = await wide.page.evaluate(() => {
                 const score = document.querySelector('[aria-label="Market assessment"]')?.getBoundingClientRect();
                 const fng = document.querySelector('[aria-label="CNN Fear & Greed"]')?.getBoundingClientRect();
+                const checks = document.querySelector('[aria-label="Cross-Market Check"]')?.getBoundingClientRect();
                 const chart = document.querySelector('[aria-label="Market score and history"]')?.getBoundingClientRect();
                 const headlines = document.querySelector('[aria-label="Market headlines"]')?.getBoundingClientRect();
                 const evidence = document.querySelector('[aria-label="Explore indicators"]')?.getBoundingClientRect();
-                return { score, fng, chart, headlines, evidence };
+                return { score, fng, checks, chart, headlines, evidence };
             });
             assert.ok(boxes.score && boxes.fng && boxes.chart && boxes.headlines && boxes.evidence, 'all Market sections rendered');
             assert.ok(boxes.chart.left >= boxes.score.right - 2, 'chart sits beside assessment');
             assert.ok(boxes.fng.top >= boxes.evidence.bottom - 2 && boxes.headlines.top >= boxes.evidence.bottom - 2, 'external context follows indicator evidence');
-            assert.ok(boxes.headlines.left >= boxes.fng.right - 2, 'headlines sit to the right of external sentiment');
+            assert.ok(boxes.checks && boxes.fng.left >= boxes.checks.right - 2 && Math.abs(boxes.fng.top - boxes.checks.top) <= 2,
+                'CNN sentiment sits beside cross-market checks');
+            assert.ok(boxes.headlines.top >= boxes.fng.bottom - 2, 'headlines follow external sentiment');
             assert.ok(await wide.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'no horizontal overflow');
             await wide.page.screenshot({ path: `${output}/market-top-stage-${wideWidth}-dark.png` });
         });

@@ -32,6 +32,7 @@ import {
 } from '@/lib/research/picker-presets';
 import type { DiscoveryScan } from './ResearchDiscoverV8';
 import { direction, ScanStatus, signedPercent } from './ResearchTrendingV8';
+import { DiscoveryLoadingRows } from '../v9/DiscoveryScanSummary';
 import { retrievedAt } from './research-v8-connected-data';
 import styles from './research-discover-v8.module.css';
 
@@ -234,7 +235,7 @@ export function ResearchPickerV8({
 
     return <div className={styles.picker}>
         <p className={styles.meta}>Set a rule and the Picker builds a diversified shortlist from the current trend scan. Scores describe current trend, quality and risk evidence; they are not a probability, price target or buy recommendation.</p>
-        <div className={styles.controls}>
+        <div className={styles.controls} data-picker-controls={isV9 || undefined}>
             <Select label="Measure over" value={config.horizon} options={[['1D', '1 day'], ['1W', '1 week'], ['1M', '1 month']]} onChange={update('horizon')} />
             <Select label="Risk profile" value={config.riskProfile} options={[['conservative', 'Conservative'], ['balanced', 'Balanced']]} onChange={update('riskProfile')} />
             <Select label="Minimum score" value={config.minimumScore} options={[[60, '60'], [70, '70'], [80, '80']]} onChange={update('minimumScore')} />
@@ -292,7 +293,8 @@ export function ResearchPickerV8({
                 )}
             </section>
         )}
-        {!scan.data || !trace ? <ScanStatus scan={scan} /> : <section aria-label="Picker shortlist">
+        {!scan.data || !trace ? <><ScanStatus scan={scan} />
+            {isV9 && !scan.error && <DiscoveryLoadingRows view="picker" />}</> : <section aria-label="Picker shortlist">
             <div className={styles.resultHead}>
                 <p className={styles.meta}>{trace.selected.length} of {trace.counts.scanned} ranked Trending candidates selected</p>
                 <button className={styles.primary} disabled={scan.enrichmentPending || !trace.selected.length || starting} onClick={() => void startBasket()}>{starting ? 'Capturing entry prices…' : 'Start paper basket'}</button>
@@ -314,7 +316,10 @@ export function ResearchPickerV8({
                                 </span>
                                 <small>{pick.name} · {pick.sector}</small>
                             </span>
-                            <span className={styles.score}><b>{pick.discoveryScore}</b><small>{pick.outlook}</small></span>
+                            <span className={styles.score}><b>{pick.discoveryScore}</b>
+                                {isV9 && <span data-score-meter="" aria-hidden="true"><i style={{ width: `${pick.discoveryScore}%` }} /></span>}
+                                <small>{pick.outlook}</small>
+                            </span>
                             <span className={styles.move} data-direction={direction(pick.momentum3MonthPercent)}><small>3M </small>{signedPercent(pick.momentum3MonthPercent)}</span>
                             <span className={styles.brief}><span>{brief.support}</span><small>{brief.riskOrUnknown} · evidence {brief.evidenceStatus}</small></span>
                         </button>

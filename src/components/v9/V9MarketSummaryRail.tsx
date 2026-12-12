@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { MarketInternalsPayload } from '@/app/api/signals/internals/route';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
@@ -9,11 +9,13 @@ import { getIndicatorBaseWeights, getIndicatorDisplayName } from '@/lib/indicato
 import { buildMarketBrief } from '@/lib/market-brief';
 import { marketEvidenceCoverage, marketEvidenceDay } from '@/lib/market-evidence-coverage';
 import { marketReadingLabel, marketTimestampLabel } from '@/lib/market-display';
-import { MARKET_SCORE_TIER_THRESHOLDS } from '@/lib/market-score-thresholds';
 import { signed } from '@/components/v8/market-v8-fixtures';
 import { MarketUnscored } from '@/components/v8/V8Primitives';
 import { confirmationBadge } from './V9MarketInternals';
-import { V9MiniSparkline, V9RadialTickGauge } from './V9Primitives';
+import { V9MiniSparkline } from './V9Primitives';
+import { V9MarketGauge } from './V9MarketGauge';
+import { PendingMarketDrivers } from './V9MarketPulse';
+import pulseStyles from './v9-market-pulse.module.css';
 import styles from './v9-workspace.module.css';
 
 type Tone = 'up' | 'neutral' | 'down';
@@ -21,68 +23,35 @@ type Tone = 'up' | 'neutral' | 'down';
 const toneForTier = (tier: MarketSignal['tier']): Tone =>
     tier === 'buy' || tier === 'strong-buy' ? 'up' : tier === 'sell' || tier === 'strong-sell' ? 'down' : 'neutral';
 
-function V9MarketScoreCard({ market, mode, badge, tone, timestamp, showModelInfo, children }: {
-    readonly market: 'US' | 'MY';
-    readonly mode: MarketSignal['mode'];
-    readonly badge: string;
-    readonly tone: Tone;
-    readonly timestamp?: ReactNode;
-    readonly showModelInfo?: boolean;
-    readonly children?: ReactNode;
-}) {
-    return (
-        <aside className={styles.v9SummaryRail} aria-label="Market summary">
-            <section className={`${styles.card} ${styles.v9ScoreCard}`} data-tone={tone} aria-label="Market assessment">
-                <div className={styles.v9ScoreHeaderRow}>
-                    <div className={styles.v9ScoreTitleBlock}>
-                        <h1>{market === 'MY' ? 'Malaysia · Bursa' : 'United States'}</h1>
-                        <div className={styles.v9ScoreSubRow}>
-                            <p className={styles.v9ScoreSub}>
-                                {mode === 'contrarian' ? 'Contrarian' : 'Momentum'}
-                                {timestamp && <> · {timestamp}</>}
-                            </p>
-                            {showModelInfo && (
-                                <details className={styles.v9InfoPopover}>
-                                    <summary aria-label="Model version info">i</summary>
-                                    <div className={styles.v9InfoPopoverCard}>
-                                        <b>{market === 'US' ? 'Model v2.2.0' : 'Malaysia v2'}</b>
-                                        <p>
-                                            {mode === 'contrarian'
-                                                ? 'Contrarian lens treats extreme pessimism as potential opportunity and crowding as risk.'
-                                                : 'Momentum lens tracks whether sentiment and volatility confirm trend strength.'}
-                                        </p>
-                                    </div>
-                                </details>
-                            )}
-                        </div>
-                    </div>
-                    <span className={styles.toneBadge} data-tone={tone}>{badge}</span>
-                </div>
-
-                {children}
-            </section>
-        </aside>
-    );
-}
-
-export function V9MarketSavedRail({ pulse, loading, briefAction }: {
+export function V9MarketSavedRail({ pulse, loading, briefAction, ageLabel, onRetry }: {
     readonly pulse: SavedMarketPulse;
     readonly loading: boolean;
     readonly briefAction: ReactNode;
+    readonly ageLabel: string;
+    readonly onRetry?: () => void;
 }) {
     return (
-        <V9MarketScoreCard
-            market={pulse.config.market}
-            mode={pulse.config.mode}
-            badge="Saved reading"
-            tone="neutral"
-            timestamp={<>Saved snapshot · <time dateTime={pulse.snapshotDate}>{marketTimestampLabel(pulse.snapshotDate)}</time></>}
-        >
-            <p className={styles.v9ScoreSub}>Saved daily score <strong data-testid="connected-score">{Math.round(pulse.score)}</strong>/100</p>
-            <p className={styles.v9ScoreSub}>Last updated <time dateTime={pulse.savedAt}>{marketTimestampLabel(pulse.savedAt)}</time></p>
-            <p className={styles.v9ScoreSub} role="status">{loading ? 'Refreshing market data…' : 'Live market data unavailable.'}</p>
-            {briefAction}
-        </V9MarketScoreCard>
+        <section className={`${pulseStyles.sentiment} ${pulseStyles.savedSentiment}`} data-tone="neutral" aria-label="Market assessment">
+            <h1 className={styles.visuallyHidden}>{pulse.config.market === 'MY' ? 'Malaysia · Bursa' : 'United States'}</h1>
+            <header className={pulseStyles.sentimentHead}>
+                <h2>Market sentiment</h2>
+                <span className={styles.toneBadge}>Saved reading</span>
+            </header>
+            <V9MarketGauge score={pulse.score} mode={pulse.config.mode} tone={toneForTier(pulse.tier)} label={marketReadingLabel(pulse.tier)} testId="connected-score" />
+            <div className={pulseStyles.savedDates}>
+                <p>Saved snapshot · <time dateTime={pulse.snapshotDate}>{marketTimestampLabel(pulse.snapshotDate)}</time>{ageLabel && ` · ${ageLabel}`}</p>
+                <p>Last updated <time dateTime={pulse.savedAt}>{marketTimestampLabel(pulse.savedAt)}</time></p>
+            </div>
+            {loading && <PendingMarketDrivers />}
+            <div className={pulseStyles.savedStatus}>
+                <p role="status">{loading ? 'Refreshing market data…' : 'Live market data unavailable.'}</p>
+                {!loading && onRetry && <button className={pulseStyles.link} type="button" onClick={onRetry}>Retry</button>}
+            </div>
+            <div className={pulseStyles.scoreActions}>
+                <a className={pulseStyles.settingsLink} href="#market-settings">Market settings</a>
+                {briefAction}
+            </div>
+        </section>
     );
 }
 
@@ -147,6 +116,7 @@ export function V9MarketSummaryRail({
     readonly onOpenScenarios: () => void;
     readonly onReviewEvidence: () => void;
 }) {
+    const coverageNoteId = useId();
     const snapshot = getLivePulseSnapshot(signal);
     const snapshotDay = snapshot?.snapshotDate;
     const timestamp = snapshot?.savedAt
@@ -175,12 +145,11 @@ export function V9MarketSummaryRail({
         const gap = brief.reasons.find(reason => reason.code === 'stale' || reason.code === 'unknown-date');
         if (gap) reasons.push(gap.text);
     }
-    for (const [key, label] of [[brief.supportKey, 'Leading support'], [brief.conflictKey, 'Leading conflict']] as const) {
-        if (key && reasons.length < 2) {
-            const input = signal.components[key];
-            reasons.push(`${label} · ${input.display_name || getIndicatorDisplayName(key)} (${marketReadingLabel(input.signal)}).`);
-        }
-    }
+    const leading = [{ key: brief.supportKey, label: 'Aligned' }, { key: brief.conflictKey, label: 'Differs' }]
+        .flatMap(({ key, label }) => key && signal.components[key] ? [{ key, label, input: signal.components[key] }] : []);
+    const limitedReason = brief.status === 'limited' ? primaryReason : null;
+    const limitedByMissingInputs = brief.status === 'limited' && !limitedReason;
+    const additionalLimits = limitedReason ? brief.reasons.filter(reason => reason !== limitedReason && reason.code !== 'missing') : [];
 
     const vixComponent = signal.components.vix;
     const effectiveSourceEnabled = signal.metadata.source_included ?? social;
@@ -202,84 +171,56 @@ export function V9MarketSummaryRail({
         : null;
 
     const missingLabels = coverage.unavailableKeys.map(getIndicatorDisplayName);
-    const coverageSubtext = [
-        `${coverage.scoredCount} of ${coverage.configuredCount} inputs`,
-        missingLabels.length > 0
-            ? `${missingLabels.join(', ')} missing`
-            : !social
-                ? market === 'MY'
-                    ? 'News off by setting'
-                    : 'Social off by setting'
-                : null,
-    ]
-        .filter(Boolean)
-        .join(' · ');
+    const inputCount = `${coverage.scoredCount} of ${coverage.configuredCount} inputs`;
+    const weightLabel = coverage.configuredWeightsVerified && observedPct !== null ? `Scored weight · ${Math.round(observedPct)}%` : 'Weight unavailable';
+    const sourceStatus = missingLabels.length > 0 ? `${missingLabels.join(', ')} missing` : !social ? (market === 'MY' ? 'News off' : 'Social off') : null;
+    const partitionAvailable = freshPct !== null && stalePct !== null && fallbackPct !== null;
+    const fallbackLabel = !partitionAvailable && coverage.configuredWeightsVerified && fallbackPct !== null
+        ? `${Math.round(fallbackPct)}% fallback · Freshness breakdown unavailable` : null;
 
     return (
-        <V9MarketScoreCard
-            market={market}
-            mode={mode}
-            badge={badge}
-            tone={tone}
-            timestamp={timestamp}
-            showModelInfo
-        >
-            {reasons.length > 0 && <ul className={styles.v9BriefLine}>{reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
-            {unavailable && <button type="button" className={styles.textLink} onClick={onReviewEvidence}>Review indicator evidence →</button>}
+        <section className={pulseStyles.sentiment} data-tone={tone} aria-label="Market assessment">
+            <h1 className={styles.visuallyHidden}>{market === 'MY' ? 'Malaysia · Bursa' : 'United States'}</h1>
+            <header className={pulseStyles.sentimentHead}>
+                <h2>Market sentiment</h2>
+                <details className={pulseStyles.sentimentInfo}>
+                    <summary aria-label="Model version info">ⓘ</summary>
+                    <div>
+                        <b>{market === 'US' ? 'Model v2.2.0' : 'Malaysia v2'} · {mode === 'contrarian' ? 'Contrarian' : 'Momentum'}</b>
+                        {timestamp && <p>{timestamp}</p>}
+                        <p>{mode === 'contrarian' ? 'Contrarian treats extreme pessimism as potential opportunity and crowding as risk.' : 'Momentum tracks whether sentiment and volatility confirm trend strength.'}</p>
+                        {additionalLimits.length > 0 && <ul aria-label="Additional evidence limits">{additionalLimits.map(reason => <li key={reason.text}>{reason.text}</li>)}</ul>}
+                    </div>
+                </details>
+            </header>
+            {unavailable && <><strong>{badge}</strong>{reasons.length > 0 && <ul className={styles.v9BriefLine}>{reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}</>}
             {unavailable ? (
                 snapshotDay && currentScore !== null && <p className={styles.v9ScoreSub}>Calculated daily score <strong data-testid="connected-score">{Math.round(currentScore)}</strong>/100 · <time dateTime={snapshotDay}>{marketTimestampLabel(snapshotDay)}</time></p>
-            ) : <div className={styles.v9HeroInstrument}>
-                <span className={styles.v9ScoreSub}>Daily score · {snapshotDay ? <time dateTime={snapshotDay}>{marketTimestampLabel(snapshotDay)}</time> : 'Snapshot date unavailable'}</span>
-                <V9RadialTickGauge score={currentScore} tone={tone} neutralLower={MARKET_SCORE_TIER_THRESHOLDS.neutralLower} neutralUpper={MARKET_SCORE_TIER_THRESHOLDS.neutralUpper}
-                    size="lg" scoreTestId="connected-score" ariaLabel={`Daily score ${currentScore} out of 100`} showScaleLabels />
-            </div>}
+            ) : currentScore !== null && <>
+                <V9MarketGauge score={currentScore} mode={mode} tone={tone} label={marketReadingLabel(signal.tier)} testId="connected-score" />
+            </>}
             {!comparisonNotice && (
-                <div className={styles.v9HeroDeltas}>
-                    <button type="button" className={styles.v9DeltaBtn} onClick={onOpenDrivers}>
-                        <span className={styles.v9DeltaLabel}>
-                            {unavailable && 'Calculated score '}
-                            {prevDate ? `vs ${marketTimestampLabel(prevDate)}` : 'vs prior'}
-                        </span>
-                        <span
-                            className={styles.v9DeltaVal}
-                            data-direction={!unavailable && typeof delta === 'number' && delta !== 0 ? (delta > 0 ? 'up' : 'down') : undefined}
-                        >
-                            {typeof delta === 'number' && Number.isFinite(delta)
-                                ? `${signed(delta, 1)} pts`
-                                : 'Details'}{' '}
-                            <span aria-hidden="true">↗</span>
-                        </span>
-                    </button>
-                </div>
+                <button type="button" className={pulseStyles.sentimentDelta} onClick={onOpenDrivers} aria-label={!unavailable && typeof delta === 'number' && Number.isFinite(delta)
+                    ? `Score change ${signed(delta, 1)} pts${prevDate ? ` since ${marketTimestampLabel(prevDate)}` : ''}` : undefined}>
+                    {unavailable ? `Calculated score ${prevDate ? `vs ${marketTimestampLabel(prevDate)}` : 'vs prior'} · ${typeof delta === 'number' && Number.isFinite(delta) ? `${signed(delta, 1)} pts` : 'Details'}` : typeof delta === 'number' && Number.isFinite(delta)
+                        ? <>{delta > 0 ? '↑ ' : delta < 0 ? '↓ ' : ''}{Math.abs(delta)} {Math.abs(delta) === 1 ? 'point' : 'points'}{prevDate && ` since ${marketTimestampLabel(prevDate)}`}</>
+                        : 'Score comparison details ↗'}
+                </button>
             )}
             {comparisonNotice && <p className={styles.v9Caution}>{comparisonNotice}</p>}
+            {leading.length > 0 && <ul className={pulseStyles.leadingSignals}>
+                {leading.map(({ key, label, input }) => <li key={key}>
+                    <strong>{input.display_name || getIndicatorDisplayName(key)}</strong>
+                    <span>{label} · {marketReadingLabel(input.signal)}</span>
+                </li>)}
+            </ul>}
+            {limitedReason && <p className={pulseStyles.limitedReason}><b>Limited evidence · {marketReadingLabel(signal.tier)}</b> {limitedReason.text}</p>}
 
             {elevatedWeights && (
                 <p className={styles.v9Caution}>
                     VIX is above 25, so its weight ramps smoothly to {(elevatedWeights.vix * 100).toFixed(0)}% of the US score (from its {(baselineUsVixWeight * 100).toFixed(0)}% baseline).
                 </p>
             )}
-
-            <div className={styles.v9TrustGrid} data-has-stale={topStale ? 'true' : 'false'}>
-                <div className={styles.v9CoverageBox}>
-                    <div className={styles.v9CoverageHead}>
-                        <span>Evidence coverage</span>
-                        <span>{coverage.configuredWeightsVerified && observedPct !== null ? `${Math.round(observedPct)}% of weight` : 'Weight unavailable'}</span>
-                    </div>
-                    {freshPct !== null && stalePct !== null && fallbackPct !== null ? (
-                        <div className={styles.v9CoverageTrack} role="img"
-                            aria-label={`Evidence weight: ${Math.round(freshPct)}% fresh, ${Math.round(stalePct)}% stale, ${Math.round(fallbackPct)}% fallback`}>
-                            {freshPct > 0 && <span className={styles.v9CovSegFresh} style={{ flex: freshPct }} />}
-                            {stalePct > 0 && <span className={styles.v9CovSegStale} style={{ flex: stalePct }} />}
-                            {fallbackPct > 0 && <span className={styles.v9CovSegMissing} style={{ flex: fallbackPct }} />}
-                        </div>
-                    ) : coverage.configuredWeightsVerified && fallbackPct !== null && (
-                        <small className={styles.v9CoverageNote}>
-                            {Math.round(fallbackPct)}% fallback · Freshness breakdown unavailable
-                        </small>
-                    )}
-                    <small className={styles.v9CoverageNote}>{coverageSubtext}</small>
-                </div>
 
                 {topStale && (
                     <div className={styles.v9StaleBox} role="note">
@@ -292,15 +233,35 @@ export function V9MarketSummaryRail({
                         </span>
                     </div>
                 )}
+            <div className={pulseStyles.coverageWrap}>
+                <button type="button" className={pulseStyles.coverageReview}
+                    aria-label={`Review indicator evidence · ${inputCount} · ${weightLabel}`}
+                    aria-describedby={sourceStatus || fallbackLabel ? coverageNoteId : undefined} onClick={onReviewEvidence}>
+                    <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.4" fill="none" aria-hidden="true"><path d="m2 6 8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/></svg>
+                    <span className={pulseStyles.coverageTitle}>Evidence coverage</span>
+                    <small className={pulseStyles.coverageCount}>{inputCount}</small>
+                    <span className={pulseStyles.coverageWeight}>{weightLabel}</span>
+                    <span className={pulseStyles.coverageArrow} aria-hidden="true">›</span>
+                </button>
+                {partitionAvailable && (
+                    <div className={styles.v9CoverageTrack} role="img" aria-label={`Evidence weight: ${Math.round(freshPct)}% fresh, ${Math.round(stalePct)}% stale, ${Math.round(fallbackPct)}% fallback`}>
+                        {freshPct > 0 && <span className={styles.v9CovSegFresh} style={{ flex: freshPct }} />}
+                        {stalePct > 0 && <span className={styles.v9CovSegStale} style={{ flex: stalePct }} />}
+                        {fallbackPct > 0 && <span className={styles.v9CovSegMissing} style={{ flex: fallbackPct }} />}
+                    </div>
+                )}
+                {(sourceStatus || fallbackLabel) && <div id={coverageNoteId} className={pulseStyles.coverageNotes}>
+                    {sourceStatus && <p>{limitedByMissingInputs && <span>Limited evidence · </span>}<span data-missing={missingLabels.length > 0 || undefined}>{sourceStatus}</span></p>}
+                    {fallbackLabel && <p>{fallbackLabel}</p>}
+                </div>}
             </div>
-
-            <div className={styles.v9CardFoot}>
-                <button type="button" className={styles.textLink} onClick={onOpenToday}>What changed today? →</button>
-                <button type="button" className={styles.textLink} onClick={onOpenScenarios}>Scenarios →</button>
-                <a className={styles.textLink} href="#market-settings">Market settings</a>
+            <div className={pulseStyles.scoreActions}>
+                <button type="button" className={pulseStyles.link} onClick={onOpenToday}>What changed today?</button>
+                <button type="button" className={pulseStyles.link} onClick={onOpenScenarios}>Scenarios</button>
+                <a className={pulseStyles.settingsLink} href="#market-settings">Market settings</a>
                 {briefAction}
             </div>
-        </V9MarketScoreCard>
+        </section>
     );
 }
 
@@ -321,11 +282,9 @@ export function V9CrossMarketStrip({
     const summaryBadge = hasInternals && internals ? overallCheckBadge(assessmentScore, internals) : null;
 
     return (
-        <section className={`${styles.card} ${styles.v9CrossStrip}`} aria-label="Cross-Market Check">
-            <div className={styles.v9CrossStripHead}>
-                <div className={styles.v9CrossStripTitle}>
-                    <div className={styles.v9CrossStripTitleRow}>
-                        <h3>Cross-Market Check</h3>
+        <section className={pulseStyles.crossChecks} aria-label="Cross-Market Check">
+            <div className={pulseStyles.panelHead}>
+                        <h2>Cross-market checks</h2>
                         {internalsLoading && !internals ? (
                             <span className={styles.toneBadge}>Loading</span>
                         ) : summaryBadge ? (
@@ -333,55 +292,54 @@ export function V9CrossMarketStrip({
                         ) : (
                             <span className={styles.toneBadge}>Unavailable</span>
                         )}
-                    </div>
-                    <p>{market === 'MY' ? 'KLCI, Ringgit & US credit' : 'Yahoo benchmarks'} · <MarketUnscored /></p>
-                </div>
-                {hasInternals && internals && (
-                    <button type="button" className={styles.textLink} onClick={onOpenContext}>
-                        Inspect {internals.items.length} baseline charts ↓
-                    </button>
-                )}
             </div>
 
             {hasInternals && internals ? (
-                <div className={styles.v9CrossStripGrid} data-cols="3">
+                <div>
                     {internals.items.map(item => {
                         const check = confirmationBadge(
                             assessmentScore,
                             item.tone,
                             market === 'MY' && item.id === 'global_credit',
                         );
+                        const latest = item.points.at(-1);
+                        const points = item.points.filter(point => Number.isFinite(point.value));
+                        const baseline = latest?.baseline;
+                        const deviation = latest && baseline != null && Number.isFinite(baseline) && Number.isFinite(latest.value)
+                            ? baseline !== 0 ? (latest.value - baseline) / Math.abs(baseline) * 100 : latest.value : null;
                         return (
-                            <div key={item.id} className={styles.v9CrossTile}>
-                                <div className={styles.v9CrossTileTop}>
+                            <div key={item.id} className={pulseStyles.crossRow}>
+                                <div>
                                     <b>{item.name}</b>
-                                    <span className={styles.v9StatusText} data-tone={check.tone}>
-                                        <span className={styles.v9StatusDot} aria-hidden="true" />
-                                        {check.label}
-                                    </span>
+                                    <small>{item.baselineLabel}</small>
                                 </div>
-                                <div className={styles.v9CrossTileMetricRow}>
-                                    <strong className={styles.v9CrossTileVal}>{item.latestLabel}</strong>
-                                    {item.points.length >= 2 && (
-                                        <V9MiniSparkline
-                                            values={item.points.map(pt => pt.value)}
-                                            tone={check.tone}
-                                            baseline={item.points.at(-1)?.baseline ?? null}
-                                        />
-                                    )}
+                                <strong>{item.latestLabel}</strong>
+                                <div className={pulseStyles.crossVisual}>
+                                    {points.length >= 2 && <span role="img" aria-label={`${item.name} trend, ${marketTimestampLabel(points[0].date)} to ${marketTimestampLabel(points.at(-1)?.date)}`}>
+                                        <V9MiniSparkline values={points.map(point => point.value)} tone={check.tone} baseline={baseline} width={112} height={22} />
+                                    </span>}
+                                    <div className={pulseStyles.crossTrack} aria-hidden="true">
+                                        {deviation !== null && <span className={pulseStyles.contributionBar} data-direction={item.tone} style={{
+                                            [deviation < 0 ? 'right' : 'left']: '50%', width: `${Math.min(50, Math.abs(deviation) * 5)}%`,
+                                        }} />}
+                                    </div>
                                 </div>
-                                <small className={styles.v9CrossTileMeta}>{item.baselineLabel}</small>
+                                <span className={styles.v9StatusText} data-tone={check.tone}>{check.label}</span>
                             </div>
                         );
                     })}
                 </div>
             ) : (
-                <p className={styles.v9FngFallback}>
+                <p className={`${styles.v9FngFallback} ${pulseStyles.trustNotice}`} role="status" data-state={internalsLoading ? 'loading' : undefined}>
                     {internalsLoading
                         ? 'Fetching cross-market confirmation series…'
                         : 'Cross-market reference feed is unavailable right now. Signal scoring is unaffected.'}
                 </p>
             )}
+            <div className={pulseStyles.briefLinks}>
+                <MarketUnscored />
+                {hasInternals && internals && <button type="button" className={pulseStyles.link} onClick={onOpenContext}>Inspect {internals.items.length} baseline charts ↓</button>}
+            </div>
         </section>
     );
 }

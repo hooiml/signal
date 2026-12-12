@@ -2,6 +2,7 @@ import { portfolioResearchReadiness } from '@/lib/portfolio/research-readiness';
 import type { PortfolioReconciledHolding } from '@/lib/portfolio/holdings';
 import type { V9QuoteBatchStatus } from './useV9QuoteBatch';
 import styles from '../v8/research-holdings-v8.module.css';
+import { V9PortfolioLoading } from './V9PortfolioLoading';
 
 export type HoldingsResearchReadinessContext = {
     readonly recordsStatus: 'loading' | 'ready' | 'error';
@@ -27,7 +28,8 @@ export function V9HoldingsResearchReadiness({ rows, recordsStatus, quoteStatus, 
 
     return <section className={styles.readiness} aria-labelledby="holdings-research-readiness">
         <h3 id="holdings-research-readiness">Research readiness</h3>
-        {pendingMessage ? <p role="status">{pendingMessage}</p>
+        {pendingMessage ? recordsStatus === 'error' ? <p role="status">{pendingMessage}</p>
+            : <V9PortfolioLoading message={pendingMessage} layout="metrics" />
             : summaries.length === 0 ? <p>No priced holdings</p>
                 : <>
                     <p>Shares use the priced value of saved holdings in each currency. Cash is excluded.</p>
@@ -39,7 +41,12 @@ export function V9HoldingsResearchReadiness({ rows, recordsStatus, quoteStatus, 
                                 <p><span>Total priced value</span><b>{new Intl.NumberFormat('en', {
                                     style: 'currency', currency: summary.currency,
                                 }).format(summary.pricedValue)}</b></p>
-                                {buckets.map(([key, label]) => <p key={key}>
+                                <div className={styles.readinessBar} aria-hidden="true">
+                                    {buckets.map(([key]) => (
+                                        <span key={key} data-bucket={key} style={{ flexGrow: summary[key] }} />
+                                    ))}
+                                </div>
+                                {buckets.map(([key, label]) => <p key={key} data-bucket={key}>
                                     <span>{label}</span><b>{percent.format(summary[key] / summary.pricedValue)}</b>
                                 </p>)}
                             </> : <p>No priced holdings</p>}

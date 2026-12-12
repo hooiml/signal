@@ -9,6 +9,11 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+For a focused V9 daily brief check, set `SIGNAL_QA_URL` to the local production build
+and run `node scripts/v9-workspace-qa.mjs --daily-brief-only`. This scenario also runs
+in the workspace suite. It covers MYT midnight, dated news, reopening, market isolation
+and dismissal across reloads.
+
 For PR-50, run `node scripts/v9-workspace-qa.mjs --shortcuts-only` with
 `SIGNAL_QA_URL` pointing to the local production server. Check all six module
 sequences, editable fields and selections, modifiers, sequence resets, and the

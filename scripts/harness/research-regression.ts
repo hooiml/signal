@@ -468,6 +468,26 @@ const runResearchQuoteBatchTests = async () => {
         data: { fetchedAt: '2026-07-29T00:00:00.000Z', items: results },
     });
     assertEqual(response.length, 7, 'quote batch client boundary accepts bounded partial results');
+    const withCloses = (recentCloses: unknown) => parseResearchQuoteBatchResponse({
+        success: true,
+        data: {
+            fetchedAt: '2026-07-29T00:00:00.000Z',
+            items: [{
+                success: true,
+                data: {
+                    symbol: 'AAPL', market: 'US', providerSymbol: 'AAPL', fetchedAt: '2026-07-29T00:00:00.000Z',
+                    quote: { name: 'Apple', currency: 'USD', price: 10, dailyChangePercent: 1, recentCloses },
+                },
+            }],
+        },
+    });
+    for (const closes of [[8, 10], [8, 9, 11, 9, 10]]) {
+        const [item] = withCloses(closes);
+        assertEqual(item?.success && item.data.quote.recentCloses?.join(','), closes.join(','), 'sidebar history preserves close order');
+    }
+    for (const invalid of [null, [1], [1, 0], [1, -3], [1, Infinity], [2, '3'], [1, 2, 3, 4, 5, 6]]) {
+        assertThrows(() => withCloses(invalid), 'quote batch rejects invalid sidebar history');
+    }
     assertThrows(
         () => parseResearchQuoteBatchResponse({
             success: true,

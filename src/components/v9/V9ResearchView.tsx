@@ -32,23 +32,27 @@ import type { V9GuestDrafts } from './useV9GuestDrafts';
 import { V9GuestResearchRecovery } from './V9GuestResearchRecovery';
 import { V9DecisionPacketExport } from './V9DecisionPacketExport';
 import type { V9ResearchDetail } from './V9ResearchDetails';
-import { V9DueComparison, V9ReviewPanel } from './V9ResearchReview';
+import { V9DueComparison, V9ResearchDecisionTimeline, V9ReviewPanel } from './V9ResearchReview';
 import { V9Navigation } from './v9-navigation';
-import { V9ResearchOverview } from './V9ResearchOverview';
+import { V9ResearchOverview, V9SecurityHeading } from './V9ResearchOverview';
+import { ResearchLoadingBody, ResearchLoadingPanel, ResearchLoadingStatus, V9ResearchOverviewLoading } from './V9ResearchLoading';
 import { V9ResearchPriceChart } from './V9ResearchPriceChart';
 import { V9ResearchThesis } from './V9ResearchThesis';
 import type { ChartRange } from './V9PriceChartPlot';
 import styles from './v9-workspace.module.css';
+import researchStyles from './v9-research.module.css';
 
 const FilingEvidence = dynamic(() => import('./V9FilingEvidence').then(module => module.V9FilingEvidence), {
-    loading: () => <p role="status">Loading cited evidence…</p>,
+    loading: () => <ResearchLoadingBody label="Loading cited evidence…" />,
 });
-const StructuredTriggerEditor = dynamic(() => import('@/components/v6/StructuredTriggerEditorV6').then(module => module.StructuredTriggerEditorV6));
+const StructuredTriggerEditor = dynamic(() => import('@/components/v6/StructuredTriggerEditorV6').then(module => module.StructuredTriggerEditorV6), {
+    loading: () => <ResearchLoadingBody label="Loading monitoring rules…" />,
+});
 const ResearchDetails = dynamic(() => import('./V9ResearchDetails').then(module => module.V9ResearchDetails), {
-    loading: () => <p role="status">Loading research tools…</p>,
+    loading: () => <ResearchLoadingPanel label="Loading research tools…" />,
 });
 const ResearchCompare = dynamic(() => import('./V9ResearchCompare').then(module => module.V9ResearchCompare), {
-    loading: () => <p role="status">Loading stock comparison…</p>,
+    loading: () => <><h2>Compare stocks</h2><ResearchLoadingBody label="Loading stock comparison…" /></>,
 });
 
 const readingPanels = [ ['overview', 'Overview'], ['technicals', 'Technicals'], ['financials', 'Financials & valuation'], ['filings', 'Filings'], ['peers', 'Peers'], ['compare', 'Compare'] ] as const;
@@ -165,11 +169,18 @@ export function V9ResearchView({
             .then(result => {
                 if (controller.signal.aborted) return;
                 setAssessmentTime(Date.now());
-                setSnapshot(result);
+                // Keep the old chart during the request. A new snapshot needs matching history.
+                setExtendedChart(null);
+                setHistoryError(false);
+                setSnapshot(previous => {
+                    if (!previous) return result;
+                    const previousTime = Date.parse(previous.fetchedAt);
+                    const nextTime = Date.parse(result.fetchedAt);
+                    return Number.isFinite(previousTime) && (!Number.isFinite(nextTime) || nextTime < previousTime) ? previous : result;
+                });
             })
             .catch(cause => {
                 if (!controller.signal.aborted) {
-                    setSnapshot(null);
                     setError(cause instanceof Error ? cause.message : 'Security research could not be loaded.');
                 }
             })
@@ -180,13 +191,13 @@ export function V9ResearchView({
     }, [symbol, market, attempt]);
 
     useEffect(() => {
-        if (panel !== 'overview' || range !== '5Y' || extendedChart !== null || !snapshot || loading) return;
+        if (panel !== 'overview' || range !== '5Y' || extendedChart !== null || historyError || !snapshot || loading) return;
         const controller = new AbortController();
         readResearchChart(symbol, market, controller.signal)
             .then(chart => { if (!controller.signal.aborted) setExtendedChart(chart); })
             .catch(() => { if (!controller.signal.aborted) setHistoryError(true); });
         return () => controller.abort();
-    }, [extendedChart, historyAttempt, loading, market, panel, range, snapshot, symbol]);
+    }, [extendedChart, historyAttempt, historyError, loading, market, panel, range, snapshot, symbol]);
 
     const pills = useMemo(() => {
         const seen = new Set<string>();
@@ -260,17 +271,18 @@ export function V9ResearchView({
     }
 
     function retryReading() {
+        if (loading) return;
         setError('');
         setLoading(true);
-        setExtendedChart(null);
-        setHistoryError(false);
         setAttempt(value => value + 1);
     }
 
-    const peers = useV9PeerSuggestions(noteRecords, market, symbol, snapshot, !error && (panel === 'overview' || panel === 'peers'));
+    const initialError = snapshot ? '' : error;
+    const initialLoading = loading && !snapshot;
+    const peers = useV9PeerSuggestions(noteRecords, market, symbol, snapshot, !initialError && (panel === 'overview' || panel === 'peers'));
     const displayedChart = range === '5Y' && extendedChart ? extendedChart : snapshot?.chart;
     const chartPoints = displayedChart?.points ?? [];
-    const peerCharts = useV9PeerCharts(market, selectedPeers, !error && panel === 'overview' && chartPoints.length > 1);
+    const peerCharts = useV9PeerCharts(market, selectedPeers, !initialError && panel === 'overview' && chartPoints.length > 1);
     const chartSuggestions = [...new Map([...peers.suggested.slice(0, 4), ...selectedPeers]
         .map(peer => [toYahooSymbol(peer, market), peer])).values()];
     const setChartOverlays = (next: readonly string[]) => {
@@ -286,6 +298,9 @@ export function V9ResearchView({
     const ownerRecord = owner ? savedRecord : null;
     const ownerPanel = ownerPanels.some(([id]) => id === panel);
     const todayUtc = useReviewDay();
+    const latestSession = displayedChart?.provenance?.regularSession;
+    const provisionalDay = latestSession ? (latestSession.confirmedAt ? undefined : latestSession.date)
+        : chartPoints.at(-1)?.time === todayUtc ? todayUtc : undefined;
     const [dismissedDueVisit, setDismissedDueVisit] = useState<string | null>(null);
     const dueReasons = useMemo(
         () => (ownerRecord ? dueReviewReasons(ownerRecord, todayUtc) : []),
@@ -295,70 +310,66 @@ export function V9ResearchView({
     const showDueReview = panel === 'overview' && !!ownerRecord && dueReasons.length > 0 && dismissedDueVisit !== dueVisitKey;
 
     return (
-        <>
-            <div className={styles.researchBar}>
-                <Link className={styles.textLink} href={v9Href('research', { market, tab: 'watchlist' })}>Full watchlist</Link>
-                <div className={styles.mobileQuickPills} role="group" aria-label="Quick tickers">
-                    {pills.map(item => (
-                        <button
-                            key={`${item.market}:${item.symbol}`}
-                            type="button"
-                            className={styles.quickPill}
-                            aria-pressed={item.symbol === symbol.toUpperCase() && item.market === market}
-                            onClick={() => onSelectStock(item.symbol, item.market)}
-                        >
-                            {item.market} {item.symbol}
-                        </button>
-                    ))}
-                </div>
+        <div className={researchStyles.page}>
+            <V9SecurityHeading symbol={symbol} market={market} snapshot={snapshot} instrument={instrument} showEarnings={panel === 'overview'}
+                sourcesHref={panelHref('sources')} watchlistHref={v9Href('research', { market, tab: 'watchlist' })}
+                loading={loading} refreshError={snapshot ? error : ''}
+                onRefresh={panel === 'overview' || detail || panel === 'compare' || panel === 'peers' ? retryReading : undefined}
+                tourSave={showTour && panel === 'overview' && workspace === 'guest' && !savedRecord && ready && (
+                    <button type="button" className={styles.ghostBtn} disabled={saving} onClick={handleSaveNote}>Save stock</button>
+                )} />
+            <div className={researchStyles.quickTickers} role="group" aria-label="Quick tickers">
+                {pills.map(item => (
+                    <button
+                        key={`${item.market}:${item.symbol}`}
+                        type="button"
+                        className={styles.quickPill}
+                        aria-pressed={item.symbol === symbol.toUpperCase() && item.market === market}
+                        onClick={() => onSelectStock(item.symbol, item.market)}
+                    >
+                        {item.market} {item.symbol}
+                    </button>
+                ))}
             </div>
 
-            <nav className={styles.underlineTabs} aria-label={equity ? 'Company research' : 'Security research'}>
+            <nav className={researchStyles.tabs} aria-label={equity ? 'Company research' : 'Security research'}>
                 {[...readingPanels, ...(ownerRecord ? ownerPanels : [])].map(([id, label]) => {
-                    if (id === 'financials' && snapshot && !equity) return <Link key="sources" className={styles.uTab} href={panelHref('sources')} aria-current={panel === 'sources' ? 'page' : undefined}>Sources &amp; coverage</Link>;
-                    return <Link key={id} className={styles.uTab} href={panelHref(id)} aria-current={activeReadingPanel === id ? 'page' : undefined}>{label}</Link>;
+                    if (id === 'financials' && snapshot && !equity) return <Link key="sources" href={panelHref('sources')} aria-current={panel === 'sources' ? 'page' : undefined}>Sources &amp; coverage</Link>;
+                    return <Link key={id} href={panelHref(id)} aria-current={activeReadingPanel === id ? 'page' : undefined}>{label}</Link>;
                 })}
             </nav>
 
             {showTour && <FirstVisitCallout tour={tour} surface="research" ready={ready} saved={!!savedRecord}
                 marketHref={v9Href('market', { market, tour: '1' })} researchHref={panelHref('overview')} />}
             {workspace === 'guest' && <V9GuestResearchRecovery drafts={guestDrafts} onOpen={onSelectStock} />}
-            {savedRecord && workspace !== 'checking' && <V9DecisionPacketExport key={`${workspace}:${marketMode}:${enableSocial}`} record={savedRecord}
-                snapshot={snapshot} history={packetHistory[workspace]}
-                guest={workspace === 'guest'} hasGuestDraft={dirtyNote} mode={marketMode} enableSocial={enableSocial} />}
-            {workspace === 'guest' && panel === 'overview' && <details className={styles.card}>
-                <summary>Preview owner research tools</summary>
-                <ul>{ownerPanels.map(([id, label]) => <li key={id}>
-                    <Link className={styles.textLink} href={panelHref(id)}>{label}</Link> · {ownerPreview[id]}
-                </li>)}</ul>
-            </details>}
-
-            {error && (panel === 'overview' || panel === 'peers') && (
+            {initialError && (panel === 'overview' || panel === 'peers') && (
                 <div className={styles.card} role="alert">
                     <strong>Could not load {symbol} ({market})</strong>
-                    <p style={{ margin: '6px 0 12px', color: 'var(--muted)' }}>{error}</p>
+                    <p style={{ margin: '6px 0 12px', color: 'var(--muted)' }}>{initialError}</p>
                     <button type="button" className={styles.ghostBtn} onClick={retryReading}>Retry research data</button>
                 </div>
             )}
 
-            {panel === 'filings' && <div className={styles.card}>
+            {panel === 'filings' && <div className={`${styles.card} ${researchStyles.detail} ${researchStyles.dataPanel} ${researchStyles.filings}`}>
                 <ResearchFilingsV8 symbol={symbol} market={market} record={ownerRecord ?? undefined}
                     reviewContext={{ access: workspaceUnavailable ? 'unavailable' : workspace, todayUtc }}
                     citationAction={workspace === 'checking' || (owner && !records) ? undefined : accession => workspace === 'guest'
                         ? { href: ownerUnlockHref(filingHref(accession)), label: 'Unlock to cite' }
                         : { href: filingHref(accession), label: ownerRecord ? 'Cite this filing' : 'Save stock to cite' }} />
             </div>}
-            {panel === 'peers' && !error && <div className={styles.card}><ResearchPeersV8 symbol={symbol} market={market} snapshot={snapshot} saved={noteRecords ?? []}
+            {panel === 'peers' && initialLoading && <ResearchLoadingPanel title="Peers" label="Loading peer context…" />}
+            {panel === 'peers' && !initialLoading && !initialError && <div className={`${styles.card} ${researchStyles.detail}`}><ResearchPeersV8 symbol={symbol} market={market} snapshot={snapshot} saved={noteRecords ?? []}
                 suggestions={peers.suggested} defaultPeers={peers.pending || !snapshot ? [] : peers.saved} classificationCoverage={peers.coverage} matches={peers.matches}
                 overlaidPeers={selectedPeers} overlayHref={peerOverlayHref} onOpen={onSelectStock} /></div>}
-            {panel === 'compare' && <div className={styles.card}>
-                <ResearchCompare records={noteRecords} subject={{ symbol, market, snapshot, instrument, loading, error, onRetry: retryReading }}
+            {panel === 'compare' && <div className={`${styles.card} ${researchStyles.detail} ${researchStyles.dataPanel}`} data-research-panel="compare">
+                <ResearchCompare records={noteRecords} subject={{ symbol, market, snapshot, instrument, loading: initialLoading, error: initialError, onRetry: retryReading }}
                     suggestions={peers.suggested} firstChoice={compareFirst} peerChoice={comparePeer} overviewHref={panelHref('overview')} />
             </div>}
             {detail && <ResearchDetails key={detail} detail={detail} symbol={symbol} market={market} snapshot={snapshot} instrument={instrument} ownerRecord={ownerRecord}
-                loading={loading} error={error} href={panelHref} onRetry={retryReading} />}
+                loading={initialLoading} error={initialError} href={panelHref} onRetry={retryReading} />}
 
-            {ownerPanel && (workspace === 'checking' || (owner && !records)) && <div className={styles.card} role="status">Loading saved research…</div>}
+            {ownerPanel && !workspaceUnavailable && (workspace === 'checking' || (owner && !records)) && <ResearchLoadingPanel
+                title={ownerPanels.find(([id]) => id === panel)?.[1]} label="Loading saved research…" />}
             {ownerPanel && workspace === 'guest' && <div className={styles.card}>
                 {ownerPanels.filter(([id]) => id === panel).map(([id, label]) => <div key={id}>
                     <h2>{label}</h2><p>{ownerPreview[id]} Unlock your owner workspace to use this tool.</p>
@@ -370,18 +381,21 @@ export function V9ResearchView({
                 <Link className={styles.ghostBtn} href={panelHref('overview')}>Open {symbol} overview</Link>
             </div>}
             {ownerRecord && panel === 'review' && (
-                <div className={styles.card}>
-                    {loading ? <p role="status">Loading {symbol} research…</p> : <V9ReviewPanel record={ownerRecord} snapshot={snapshot} theme={theme} writer={writer} stagedEvidence={stagedEvidence} onClearStagedEvidence={onClearStagedEvidence} />}
-                </div>
+                <>
+                    <div className={`${styles.card} ${researchStyles.detail} ${researchStyles.dataPanel} ${researchStyles.journal}`}>
+                        {initialLoading ? <ResearchLoadingBody label={`Loading ${symbol} research…`} /> : <V9ReviewPanel record={ownerRecord} snapshot={snapshot} theme={theme} writer={writer} stagedEvidence={stagedEvidence} onClearStagedEvidence={onClearStagedEvidence} />}
+                    </div>
+                    <V9ResearchDecisionTimeline record={ownerRecord} />
+                </>
             )}
-            {panel === 'evidence' && (ownerRecord || (owner && records && filingAccession)) && <div className={styles.card}>
+            {panel === 'evidence' && (ownerRecord || (owner && records && filingAccession)) && <div className={`${styles.card} ${researchStyles.detail}`}>
                 <FilingEvidence key={filingAccession ?? 'manual'} record={ownerRecord} symbol={symbol} accession={filingAccession}
                     filingsHref={panelHref('filings')} evidenceHref={panelHref('evidence')} onSaveStock={saveOwnerStock} theme={theme}
                     saving={writer.saving} saveError={writer.error} onSave={writer.save} onOpen={() => onSelectStock(symbol, market)} />
                 {writer.accessIssue && <OwnerAccessNotice issue={writer.accessIssue} resource={ownerRecord ? 'Cited evidence' : 'Saved research'} preserveDraft={!!ownerRecord} saveLabel="Save citations" />}
             </div>}
-            {ownerRecord && panel === 'monitoring' && <div className={styles.card}>
-                <h2>Monitoring rules for {symbol} · {market}</h2>
+            {ownerRecord && panel === 'monitoring' && <div className={`${styles.card} ${researchStyles.detail} ${researchStyles.dataPanel}`} data-research-panel="monitoring">
+                <div className={researchStyles.detailHeader}><h2>Monitoring rules for {symbol} · {market}</h2></div>
                 <StructuredTriggerEditor value={ownerRecord.monitoringRules.structuredTriggers}
                     planDraft={planInvalidationRuleDraft(ownerRecord.positionPlan, snapshot?.quote.currency)}
                     saving={writer.saving} saveError={writer.error} theme={theme}
@@ -389,11 +403,7 @@ export function V9ResearchView({
                 {writer.accessIssue && <OwnerAccessNotice issue={writer.accessIssue} resource="Monitoring rules" preserveDraft />}
             </div>}
 
-            {panel === 'overview' && loading && !snapshot && (
-                <div className={styles.card} role="status">
-                    Loading live quote and fundamentals for {symbol} ({market})…
-                </div>
-            )}
+            {panel === 'overview' && initialLoading && <V9ResearchOverviewLoading />}
 
             {panel === 'overview' && snapshot && (
                 <>
@@ -412,15 +422,14 @@ export function V9ResearchView({
                         assessmentTime={assessmentTime}
                         ownerRecord={ownerRecord}
                         panelHref={panelHref}
-                        tourSave={showTour && workspace === 'guest' && !savedRecord && ready && (
-                            <button type="button" className={styles.ghostBtn} disabled={saving} onClick={handleSaveNote}>Save stock</button>
-                        )}
                         chart={<>
                             <V9ResearchPriceChart
                                 symbol={snapshot.symbol}
                                 points={chartPoints}
+                                provisionalDay={provisionalDay}
                                 currency={displayedChart?.provenance ? displayedChart.provenance.currency : snapshot.quote.currency}
                                 range={range}
+                                loadingHistory={range === '5Y' && extendedChart === null && !historyError}
                                 reviewHistory={ownerRecord?.reviewHistory}
                                 peerSuggestions={chartSuggestions}
                                 peerMatches={peers.matches}
@@ -429,11 +438,13 @@ export function V9ResearchView({
                                 onOverlayChange={setChartOverlays}
                                 onRangeChange={next => { if (next !== range) setHistoryError(false); setRange(next); }}
                             />
-                            <ChartProvenance provenance={displayedChart?.provenance} />
+                            <ChartProvenance provenance={displayedChart?.provenance} className={researchStyles.provenance} />
                             {range === '5Y' && extendedChart === null && (historyError
                                 ? <div role="alert"><p>Five-year history is unavailable.{snapshot.chart.points.length > 0 ? ' Showing the daily closes supplied with the snapshot.' : ''}</p>
                                     <button type="button" className={styles.ghostBtn} onClick={() => { setHistoryError(false); setHistoryAttempt(value => value + 1); }}>Retry chart history</button></div>
-                                : <p role="status">Loading five-year history…</p>)}
+                                : chartPoints.length > 1
+                                    ? <p className={researchStyles.provenance} role="status">Loading five-year history. Showing available closes.</p>
+                                    : <ResearchLoadingStatus>Loading five-year history…</ResearchLoadingStatus>)}
                         </>}
                     >
                         <V9ResearchThesis
@@ -448,6 +459,15 @@ export function V9ResearchView({
                     </V9ResearchOverview>
                 </>
             )}
-        </>
+            {savedRecord && workspace !== 'checking' && <V9DecisionPacketExport key={`${workspace}:${marketMode}:${enableSocial}`} record={savedRecord}
+                snapshot={snapshot} history={packetHistory[workspace]}
+                guest={workspace === 'guest'} hasGuestDraft={dirtyNote} mode={marketMode} enableSocial={enableSocial} />}
+            {workspace === 'guest' && panel === 'overview' && <details className={`${styles.card} ${researchStyles.preview}`}>
+                <summary>Preview owner research tools</summary>
+                <ul>{ownerPanels.map(([id, label]) => <li key={id}>
+                    <Link className={styles.textLink} href={panelHref(id)}>{label}</Link> · {ownerPreview[id]}
+                </li>)}</ul>
+            </details>}
+        </div>
     );
 }

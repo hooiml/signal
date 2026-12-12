@@ -33,11 +33,30 @@ import { useV9GuestDrafts } from './useV9GuestDrafts';
 import { useV9QuoteBatch } from './useV9QuoteBatch';
 import { useV9AlertsScan } from './useV9AlertsScan';
 import { V9WorkspaceFrame } from './V9WorkspaceFrame';
+import { V9DailyBrief } from './V9DailyBrief';
 import { V9SettingsSourceHealth } from './V9SettingsSourceHealth';
 import { V9ShortcutPreference } from './V9ShortcutPreference';
 import styles from './v9-workspace.module.css';
+import loading from './v9-loading.module.css';
 
-const LearnWorkspace = dynamic(() => import('@/components/learn/LearnWorkspaceV9').then(module => module.LearnWorkspaceV9));
+const LearnWorkspace = dynamic(() => import('@/components/learn/LearnWorkspaceV9').then(module => module.LearnWorkspaceV9), {
+    loading: () => <div className={styles.workspaceSkeleton}>
+        <div aria-hidden="true"><span className={loading.bone} /><span className={loading.bone} /></div>
+        <section>
+            <div role="status">Loading lessons…</div>
+            <span aria-hidden="true" className={loading.bone} />
+            <span aria-hidden="true" className={loading.bone} />
+            <span aria-hidden="true" className={loading.bone} />
+        </section>
+    </div>,
+});
+
+const sidebarQuery = '(min-width: 861px)';
+function subscribeSidebar(notify: () => void) {
+    const query = window.matchMedia(sidebarQuery);
+    query.addEventListener('change', notify);
+    return () => query.removeEventListener('change', notify);
+}
 const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : 'Data could not be loaded.');
 function subscribeConnection(notify: () => void) {
     window.addEventListener('online', notify);
@@ -58,6 +77,8 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
     const [defaults, setDefaults] = useState<SignalConfig | null>(null);
     const { market, mode, enableSocial: social } = { ...(defaults ?? DEFAULT_SIGNAL_CONFIG), ...marketRouteConfig(searchParams) };
     const [revision, setRevision] = useState(0);
+    const reloadPulse = useCallback(() => setRevision(v => v + 1), []);
+    const [briefMarket, setBriefMarket] = useState<ResearchMarket | null>(null);
     const [lastStock, setLastStock] = useState<{symbol: string; market: ResearchMarket} | null>(null);
     const tickerMarket = market;
     const ticker = requestedTicker || (lastStock?.market === market ? lastStock.symbol : market === 'MY' ? '1155' : 'AAPL');
@@ -171,7 +192,9 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
 
     const portfolioCount = portfolioHoldings?.snapshot?.holdings.length ?? 0;
 
-    const quoteBatch = useV9QuoteBatch(records, view === 'portfolio' || showingWatchlist);
+    const sidebarVisible = useSyncExternalStore(subscribeSidebar, () => window.matchMedia(sidebarQuery).matches, () => false);
+    const needsAllQuotes = view === 'portfolio' || showingWatchlist;
+    const quoteBatch = useV9QuoteBatch(needsAllQuotes ? records : records?.slice(0, 8) ?? null, needsAllQuotes || sidebarVisible);
     const alertsScan = useV9AlertsScan(records);
 
     useEffect(() => {
@@ -298,12 +321,17 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                 showingWatchlist={showingWatchlist}
                 marketScore={activeSlot.signal?.composite_score ?? savedPulse?.score}
                 portfolioCount={portfolioCount}
+                quotes={quoteBatch.quotes}
+                quoteStatus={quoteBatch.status}
+                onRetryQuotes={quoteBatch.retry}
+                online={online}
                 records={records}
                 workspace={workspace}
                 utcDay={utcDay}
                 alertsScan={alertsScan}
                 isDark={isDark}
                 switchView={switchView}
+                onOpenBrief={() => setBriefMarket(market)}
                 openStock={openStock}
                 settings={
                     <V8Settings workspacePreferences={<><V9ShortcutPreference /><V9SettingsSourceHealth theme={isDark ? 'dark' : 'light'} /></>} hasUnsavedGuestNotes={guestDrafts.hasUnsaved} ownerBackup={workspace === 'owner' && loadedRecords && !refreshingWatchlist
@@ -317,6 +345,15 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                         } : undefined} />
                 }
             >
+                <V9DailyBrief
+                    market={briefMarket}
+                    onChange={setBriefMarket}
+                    config={{ market, mode, enableSocial: social }}
+                    ready={defaults !== null}
+                    online={online}
+                    pulse={view === 'market' ? activeSlot : null}
+                    onRetryPulse={reloadPulse}
+                />
                 {workspaceError && !showingWatchlist && <div className={styles.card} role="alert">
                     {workspaceError}{' '}
                     <button type="button" className={styles.textLink} onClick={() => { setWorkspaceError(''); setGuestTick(value => value + 1); }}>Retry workspace</button>
@@ -335,6 +372,8 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                 )}
                 {view === 'market' && (
                     <V9MarketView
+                        onOpenBrief={() => setBriefMarket(market)}
+                        utcDay={utcDay}
                         savedPulse={savedPulse}
                         market={market}
                         today={today}
@@ -348,7 +387,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                         onMarketChange={next => updateMarketPreference('market', next)}
                         onModeChange={next => updateMarketPreference('mode', next)}
                         onSocialChange={next => updateMarketPreference('enableSocial', String(next))}
-                        onReload={() => setRevision(v => v + 1)}
+                        onReload={reloadPulse}
                     />
                 )}
 

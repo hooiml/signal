@@ -9,6 +9,7 @@ import { DiscoveryRankHistory } from './DiscoveryRankHistory';
 import { QualityCoverage } from './DiscoveryQualityCoverage';
 import { discoveryEarningsUnavailable, discoveryTrendText, earningsTimingText } from './discovery-evidence-text';
 import styles from './discovery-comparison.module.css';
+import discover from './v9-discover.module.css';
 
 type Candidate = QualityDiscoveryResult & { rank: number };
 type Option = Candidate & { history: readonly DiscoveryRankHistoryEntry[] };
@@ -58,7 +59,7 @@ function CompareDialog({ options, generatedAt, earningsUnavailable, list, savedS
             {selection.map(row => <td key={row.symbol}>{value(row)}</td>)}</tr>;
     }
 
-    return <dialog ref={dialog} aria-labelledby={titleId} className={styles.dialog}
+    return <dialog ref={dialog} aria-labelledby={titleId} className={`${styles.dialog} ${discover.comparison}`}
         onCancel={event => { event.preventDefault(); onClose(); }}>
         <header className={styles.header}>
             <h2 id={titleId}>Compare candidates</h2>

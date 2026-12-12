@@ -14,6 +14,7 @@ import { retrievedAt } from './research-v8-connected-data';
 import styles from './research-discover-v8.module.css';
 import type { EarningsCalendarTarget } from '@/lib/research/earnings-ticket';
 import type { ScanParams } from '@/components/v9/discover-scan-navigation';
+import { DiscoveryScanLoading, DiscoveryScanSummary } from '@/components/v9/DiscoveryScanSummary';
 import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
 
 const labels: Record<DiscoverView, string> = { trending: 'Trending', early: 'Early trends', picker: 'Stock Picker', calendar: 'Calendar', alerts: 'Alerts' };
@@ -126,8 +127,8 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
     const savedSymbols = (records ?? []).filter(record => record.market === 'US').map(record => record.symbol);
     const content = <>
         <div className={styles.views} role="tablist" aria-label="Discover views">{discoverViews.map(value => <button key={value} role="tab" id={`discover-tab-${value}`} aria-selected={view === value} aria-controls="discover-panel" onClick={() => changeView(value)}>{labels[value]}</button>)}</div>
-        <div id="discover-panel" role="tabpanel" aria-labelledby={`discover-tab-${view}`} className={styles.body}>
-            {scanEnabled && completed && <div className={styles.scanRefresh}>
+        <div id="discover-panel" role="tabpanel" data-scan-view={embedded ? view : undefined} aria-labelledby={`discover-tab-${view}`} className={styles.body}>
+            {scanEnabled && completed && <div className={styles.scanRefresh} data-discover-scan-status={progressive ? status : undefined}>
                 <div>
                     <span>Scan from <time dateTime={completed.generatedAt}>{retrievedAt(completed.generatedAt)}</time></span>
                     <small>Checks use the one-hour scan cache.</small>
@@ -138,11 +139,14 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
                         {status === 'failed' && <>Could not check for a newer scan. <span>{error}</span></>}
                     </span>
                 </div>
-                <button className={styles.secondary} disabled={status === 'checking'} onClick={retry}>Check for a newer scan</button>
+                {embedded && (view === 'trending' || view === 'early') && <DiscoveryScanSummary data={completed} early={view === 'early'} />}
+                <button className={styles.secondary} disabled={status === 'checking'} onClick={retry} aria-label="Check for a newer scan">Check<span> for a newer scan</span></button>
             </div>}
             {scanEnabled && completed && ranked && (view === 'trending' || view === 'early') && <RankedRefreshPreview scan={ranked} view={view} />}
-            {scanEnabled && scan.enrichmentPending && (view === 'trending' || view === 'early') &&
-                <p role="status" className={styles.meta}>Ranked results are ready. Holder filings and earnings are loading.</p>}
+            {scanEnabled && !completed && !error && (view === 'trending' || view === 'early') && (
+                embedded && progressive ? <DiscoveryScanLoading ranked={ranked} early={view === 'early'} /> :
+                    scan.enrichmentPending && <p role="status" className={styles.meta}>Ranked results are ready. Holder filings and earnings are loading.</p>
+            )}
             {scanEnabled && view === 'calendar' && !completed && scan.error && <ScanStatus scan={scan} />}
             {view === 'trending' && <ResearchTrendingV8 key={listKey} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'early' && <ResearchEarlyTrendsV8 key={listKey} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}

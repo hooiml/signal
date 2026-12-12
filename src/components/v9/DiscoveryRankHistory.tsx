@@ -23,7 +23,9 @@ export function DiscoveryRankHistory({ columns }: { columns: readonly Column[] }
                     <th key={symbol} scope="col">{symbol}</th>)}</tr></thead>
                 <tbody>{dates.map(({ generatedAt }, index) => <tr key={generatedAt}>
                     <th scope="row"><time dateTime={generatedAt}>{retrievedAt(generatedAt)}</time></th>
-                    {columns.map(({ symbol, entries }) => <td key={symbol}>{reading(entries[index])}</td>)}
+                    {columns.map(({ symbol, entries }) => <td key={symbol}>
+                        <span data-rank-status={entries[index].status}>{reading(entries[index])}</span>
+                    </td>)}
                 </tr>)}</tbody>
             </table>}
     </section>;

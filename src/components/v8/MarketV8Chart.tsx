@@ -6,6 +6,7 @@ import { fullDate } from './MarketV8ConnectedData';
 import { getIndicatorDisplayName } from '@/lib/indicator-registry';
 import { MARKET_SCORE_TIER_THRESHOLDS } from '@/lib/market-score-thresholds';
 import styles from './market-v8.module.css';
+import pulseStyles from '@/components/v9/v9-market-pulse.module.css';
 
 type XY = { readonly x: number; readonly y: number };
 
@@ -161,11 +162,22 @@ function saveShowTrend(value: boolean) {
     window.dispatchEvent(new Event(TREND_PREFERENCE_KEY));
 }
 
-export function MarketChart({ points, selectedDate, onSelect, onRewind, turningDates, raw = false, name = 'Market condition score', sourced = false, replayAvailable = true, compactLegend = false, historyView, dateLabels, benchmarkOverlay, enableTrend = false, trendWindowDays = 14 }: {
+export function ScoreTrendToggle({ days, className }: { days: number; className: string }) {
+    const visible = useSyncExternalStore(subscribeToTrend, readShowTrend, defaultShowTrend);
+    return <label className={className} title="Show the trailing average alongside daily scores">
+        <input type="checkbox" checked={visible} onChange={event => saveShowTrend(event.target.checked)}
+            aria-label={`Show ${days}-day average`} />
+        <span>{days}d avg</span>
+    </label>;
+}
+
+export function MarketChart({ points, selectedDate, onSelect, onRewind, turningDates, raw = false, name = 'Market condition score', sourced = false, replayAvailable = true, compactLegend = false, historyView, dateLabels, benchmarkOverlay, enableTrend = false, trendWindowDays = 14, pulse = false, contrarian = false }: {
     points: Point[]; selectedDate?: string; onSelect?: (point: Point) => void; raw?: boolean; name?: string;
     onRewind?: (point: Point) => void; turningDates?: readonly string[];
     sourced?: boolean; replayAvailable?: boolean; compactLegend?: boolean; historyView?: ScoreHistoryView;
     dateLabels?: readonly [string, string, string]; benchmarkOverlay?: BenchmarkOverlaySeries; enableTrend?: boolean; trendWindowDays?: number;
+    pulse?: boolean;
+    contrarian?: boolean;
 }) {
     const id = useId().replace(/:/g, '');
     const [cursor, setCursor] = useState(() => {
@@ -198,6 +210,10 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
     const origin = historyView ? historyPointLabel(active, historyView)
         : compactLegend ? active.origin === 'observed' ? 'Observed' : active.origin === 'reconstructed' ? 'Reconstructed' : 'Origin unavailable'
             : `Origin: ${active.origin ?? 'unavailable'}`;
+    const pulseOrigin = active.origin === 'reconstructed' ? 'Reconstructed' : active.origin === 'observed' ? 'Observed' : 'Origin unavailable';
+    const recalculatedPoint = historyView === 'recalculated';
+    const pulseModel = recalculatedPoint ? 'Recalculated with v2.2.0' : active.modelVersion ? `Model v${active.modelVersion}` : 'Model version unknown';
+    const readoutOrigin = pulse ? `${recalculatedPoint ? 'Recalculated · ' : ''}${pulseOrigin}` : origin;
     const missingInputs = historyView === 'recalculated' ? active.recalculatedV220?.missing_inputs ?? [] : [];
     const missing = missingInputs.length > 0 ? `Partial · Neutral fallback for ${missingInputs.map(getIndicatorDisplayName).join(', ')}` : null;
     // V9's v2.2.0 recalculated scores share one scoring scale even when their input
@@ -256,7 +272,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
         }
     }
     const latestValue = points.at(-1)!.value;
-    const accentStroke = raw
+    const accentStroke = raw || pulse
         ? 'var(--chart-line)'
         : latestValue >= MARKET_SCORE_TIER_THRESHOLDS.neutralUpper
             ? 'var(--up-mark)'
@@ -267,7 +283,12 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
         left: `${((x + 8) / 816) * 100}%`,
         top: `${((y + 8) / 242) * 100}%`,
     });
-    const primaryDotY = selectedTrend === undefined ? position.y : yFor(selectedTrend);
+    const primaryDotY = selectedTrend === undefined || pulse ? position.y : yFor(selectedTrend);
+    const comparableRange = historyView !== 'recorded' || (!!points[0]?.modelVersion && points.every(point => point.modelVersion === points[0].modelVersion));
+    const extrema = pulse && comparableRange && points.length > 2 ? points.reduce(({ high, low }, point, index) => ({
+        high: point.value > points[high].value ? index : high,
+        low: point.value < points[low].value ? index : low,
+    }), { high: 0, low: 0 }) : null;
 
     function nearestIndex(clientX: number, svg: SVGSVGElement) {
         const box = svg.getBoundingClientRect();
@@ -303,12 +324,13 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
         const minPct = rawMin - padPct;
         const maxPct = rawMax + padPct;
         const pctSpan = maxPct - minPct || 1;
+        const pctY = (pct: number) => round2((1 - (pct - minPct) / pctSpan) * 226);
         const mapped = rawSeries.map(point => {
             const clampedMs = Math.max(firstMs, Math.min(lastMs, point.ms));
             return {
                 ...point,
                 x: round2(((clampedMs - firstMs) / duration) * 800),
-                y: round2((1 - (point.pct - minPct) / pctSpan) * 226),
+                y: pctY(point.pct),
             };
         });
         const pathD = smoothPath(mapped);
@@ -331,26 +353,33 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
             unitPrefix: benchmarkOverlay.unitPrefix ?? '',
             pathD,
             matched,
+            zeroY: minPct <= 0 && maxPct >= 0 ? pctY(0) : null,
             ticks: [formatTick(maxPct), formatTick((minPct + maxPct) / 2), formatTick(minPct)] as const,
         };
     })();
 
+    const benchmarkPath = overlayData && <path d={overlayData.pathD} data-testid="benchmark-overlay-path" fill="none" stroke="var(--benchmark-line, var(--subtle))" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />;
+    const separateSeries = pulse && sourced && !raw && !!overlayData;
     const compact = sourced && !raw && compactLegend;
     const date = <time dateTime={active.date}>{fullDate(active.date)}</time>;
-    const daily = <span className={styles.chartReading}>{trendAvailable && (compact ? 'Daily' : 'Daily score')} <b>{active.value.toFixed(raw ? 2 : 0)}{raw ? '' : ' /100'}</b></span>;
+    const daily = <span className={styles.chartReading}>{pulse && <i aria-hidden="true" className={pulseStyles.dailyLine} />}{trendAvailable && (compact ? 'Daily' : 'Daily score')} <b>{active.value.toFixed(raw ? 2 : 0)}{raw ? '' : ' /100'}</b></span>;
     const trend = trendReading !== undefined && <span className={styles.chartReading}>
+        {pulse && <i aria-hidden="true" className={pulseStyles.averageLine} />}
         {compact ? <abbr title={trendLabel}>{trendWindowDays}d avg</abbr> : trendLabel} <b>{trendReading} /100</b>
     </span>;
-    const overlayReading = overlayData?.matched && <span>{overlayData.shortLabel} {overlayData.unitPrefix}{overlayData.matched.close.toFixed(overlayData.matched.close >= 1000 ? 0 : 2)} ({overlayData.matched.pct >= 0 ? '+' : ''}{overlayData.matched.pct.toFixed(1)}%)</span>;
-    return <div className={styles.chart} data-compact={compact || undefined}>
-        {compact && <div className={styles.chartPresentation}>
+    const overlayReading = overlayData && (pulse || overlayData.matched) && <span className={styles.chartReading}>
+        {pulse && <i aria-hidden="true" data-testid="benchmark-overlay-legend" className={styles.benchmarkLegendLine} />}
+        {overlayData.shortLabel} {overlayData.matched ? `${overlayData.unitPrefix}${overlayData.matched.close.toFixed(overlayData.matched.close >= 1000 ? 0 : 2)} (${overlayData.matched.pct >= 0 ? '+' : ''}${overlayData.matched.pct.toFixed(1)}%)` : '—'}
+    </span>;
+    return <div className={`${styles.chart} ${pulse ? pulseStyles.chart : ''}`} data-compact={compact || undefined} data-contrarian={pulse ? contrarian : undefined}>
+        {compact && !pulse && <div className={styles.chartPresentation}>
             {trendAvailable && <div className={styles.chartPresentationToggle} role="group" aria-label="Score chart presentation">
                 <button type="button" aria-pressed={trendActive} onClick={() => saveShowTrend(true)}>Smooth trend</button>
                 <button type="button" aria-pressed={!trendActive} onClick={() => saveShowTrend(false)}>Daily scores</button>
             </div>}
             <ul className={styles.compactChartLegend} aria-label="Chart legend">
-                <li><span aria-hidden="true">━</span> {trendActive ? 'Trend' : historyView === 'recalculated' ? 'Observed inputs' : 'Observed'}</li>
-                <li><span aria-hidden="true">┄</span> {trendActive ? 'Daily · dashed backfill' : historyView === 'recalculated' ? 'Backfilled inputs' : historyView ? 'Backfilled' : 'Reconstructed'}</li>
+                <li><span aria-hidden="true">━</span> {trendActive && !pulse ? 'Trend' : historyView === 'recalculated' ? 'Observed inputs' : 'Observed'}</li>
+                <li><span aria-hidden="true">┄</span> {trendActive && !pulse ? 'Daily · dashed backfill' : historyView === 'recalculated' ? 'Backfilled inputs' : historyView && !pulse ? 'Backfilled' : 'Reconstructed'}</li>
                 <li><span aria-hidden="true" className={styles.neutralLegendSwatch} /> Neutral {MARKET_SCORE_TIER_THRESHOLDS.neutralLower}–{MARKET_SCORE_TIER_THRESHOLDS.neutralUpper - 1}</li>
                 {overlayData && <li><span aria-hidden="true" data-testid="benchmark-overlay-legend" className={styles.benchmarkLegendLine} /> {overlayData.shortLabel} (right, %)</li>}
             </ul>
@@ -359,16 +388,16 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
             {!compact && <span>{sourced ? raw ? 'Raw readings from archived snapshots' : `0–100 composite · axis ${minimum}–${maximum}` : raw ? 'Raw observations · illustrative' : '0–100 composite · illustrative history'}</span>}
             <output aria-live="polite">
                 {compact ? <span className={styles.chartActiveReading}>{date}{daily}{trend}</span> : <>{date}{daily}{trend}</>}
-                {sourced && !raw && <span>{origin}</span>}
+                {sourced && !raw && (!pulse || active.origin !== 'observed') && <span className={pulse ? pulseStyles.origin : undefined}>{pulse ? pulseOrigin : origin}</span>}
                 {overlayReading}
                 {missing && <span>{missing}</span>}
             </output>
         </div>
         {sourced && !raw && !compact && <p className={styles.chartLegend}>{comparableRecalculated ? 'Comparable recalculated scores connect across input origins; missing-history gaps remain. ' : '━━ Observed · ┄┄ Reconstructed · breaks separate origins · ' }Shaded band = neutral score tier {MARKET_SCORE_TIER_THRESHOLDS.neutralLower}–{MARKET_SCORE_TIER_THRESHOLDS.neutralUpper - 1}</p>}
-        <div className={styles.chartPlot}>
-            <div className={styles.axis}>{[maximum, (maximum + minimum) / 2, minimum].map(value => <span key={value}>{value.toFixed(0)}</span>)}</div>
+        <div className={`${styles.chartPlot} ${pulse ? pulseStyles.chartPlot : ''}`}>
+            <div className={`${styles.axis}${pulse ? ` ${pulseStyles.scoreAxis}` : ''}`} data-testid={pulse ? 'score-history-axis' : undefined}>{(pulse ? [maximum, maximum - (maximum - minimum) / 4, (maximum + minimum) / 2, minimum + (maximum - minimum) / 4, minimum] : [maximum, (maximum + minimum) / 2, minimum]).map(value => <span key={value}>{value.toFixed(0)}</span>)}</div>
             <div className={styles.chartSvgWrap}>
-                <svg viewBox="-8 -8 816 242" preserveAspectRatio="none" role={onSelect ? 'slider' : 'img'} tabIndex={onSelect ? 0 : undefined} aria-label={name} aria-valuemin={onSelect ? 0 : undefined} aria-valuemax={onSelect ? points.length - 1 : undefined} aria-valuenow={onSelect ? at : undefined} aria-valuetext={onSelect ? `${fullDate(active.date)}, score ${active.value}.${historyView || compact ? ` ${origin}.${missing ? ` ${missing}.` : ''}` : ''}${trendReading !== undefined ? ` ${trendLabel} ${trendReading} out of 100.` : ''} Arrow keys preview, Enter selects a preview.` : undefined}
+                <svg viewBox="-8 -8 816 242" preserveAspectRatio="none" role={onSelect ? 'slider' : 'img'} tabIndex={onSelect ? 0 : undefined} aria-label={name} aria-valuemin={onSelect ? 0 : undefined} aria-valuemax={onSelect ? points.length - 1 : undefined} aria-valuenow={onSelect ? at : undefined} aria-valuetext={onSelect ? `${fullDate(active.date)}, score ${active.value}.${historyView || compact ? ` ${readoutOrigin}.${missing ? ` ${missing}.` : ''}` : ''}${trendReading !== undefined ? ` ${trendLabel} ${trendReading} out of 100.` : ''} Arrow keys preview, Enter selects a preview.` : undefined}
                     onKeyDown={event => {
                         if (!onSelect) return;
                         if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
@@ -399,15 +428,23 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                             <stop stopColor={accentStroke} stopOpacity=".24" />
                             <stop offset="1" stopColor={accentStroke} stopOpacity=".01" />
                         </linearGradient>
+                        {pulse && <linearGradient id={`${id}-bands`} x1="0" y1="0" x2="0" y2="1">
+                            <stop stopColor="var(--zone-high)" stopOpacity=".12" /><stop offset=".52" stopColor="var(--muted)" stopOpacity=".025" /><stop offset="1" stopColor="var(--zone-low)" stopOpacity=".10" />
+                        </linearGradient>}
                     </defs>
-                    {!raw && <rect x="0" y={yFor(MARKET_SCORE_TIER_THRESHOLDS.neutralUpper)} width="800" height={yFor(MARKET_SCORE_TIER_THRESHOLDS.neutralLower) - yFor(MARKET_SCORE_TIER_THRESHOLDS.neutralUpper)} fill="var(--line-strong)" fillOpacity=".26" />}
+                    {!raw && (pulse ? <rect x="0" y="0" width="800" height="226" fill={`url(#${id}-bands)`} />
+                        : <rect x="0" y={yFor(MARKET_SCORE_TIER_THRESHOLDS.neutralUpper)} width="800" height={yFor(MARKET_SCORE_TIER_THRESHOLDS.neutralLower) - yFor(MARKET_SCORE_TIER_THRESHOLDS.neutralUpper)} fill="var(--line-strong)" fillOpacity=".26" />)}
                     {[0, 56.5, 113, 169.5, 226].map(y => <line key={y} x1="0" x2="800" y1={y} y2={y} stroke="currentColor" strokeOpacity=".10" strokeDasharray="3 5" />)}
                     {!raw && [MARKET_SCORE_TIER_THRESHOLDS.neutralLower, MARKET_SCORE_TIER_THRESHOLDS.neutralUpper].map(threshold => <line key={threshold} x1="0" x2="800" y1={yFor(threshold)} y2={yFor(threshold)} stroke="var(--subtle)" strokeOpacity=".72" strokeDasharray="4 4" />)}
-                    {overlayData && <path d={overlayData.pathD} data-testid="benchmark-overlay-path" fill="none" stroke="var(--benchmark-line, var(--subtle))" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+                    {pulse && overlayData?.zeroY != null && <line data-testid="benchmark-overlay-zero" aria-hidden="true" className={pulseStyles.benchmarkZero}
+                        x1="0" x2="800" y1={overlayData.zeroY} y2={overlayData.zeroY} vectorEffect="non-scaling-stroke">
+                        <title>{overlayData.shortLabel} 0% reference</title>
+                    </line>}
+                    {!separateSeries && benchmarkPath}
                     {sourced && !raw ? <>
                         {provenanceRuns.map((run, runIndex) => {
-                            if (comparableRecalculated || run.origin !== 'observed' || run.items.length < 2) return null;
-                            const runLine = smoothPath(trendActive ? trendRuns[runIndex].locations : run.items.map(item => item.location));
+                            if ((!pulse && (comparableRecalculated || run.origin !== 'observed')) || run.items.length < 2) return null;
+                            const runLine = smoothPath(trendActive && !pulse ? trendRuns[runIndex].locations : run.items.map(item => item.location));
                             const firstX = run.items[0].location.x;
                             const lastX = run.items[run.items.length - 1].location.x;
                             return (
@@ -418,9 +455,20 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                                 />
                             );
                         })}
+                        {separateSeries && <>
+                            {benchmarkPath}
+                            <g aria-hidden="true" className={pulseStyles.dailyOutline} fill="none" strokeLinecap="round" strokeLinejoin="round">
+                                {provenancePaths.map(({ point, connected }, index) => {
+                                    const path = connected && segmentByIndex.get(index);
+                                    const dashed = point.origin === 'reconstructed';
+                                    return path ? <path key={point.date} d={path} strokeWidth={dashed ? 4 : 4.4}
+                                        strokeDasharray={dashed ? '5 4' : undefined} vectorEffect="non-scaling-stroke" /> : null;
+                                })}
+                            </g>
+                        </>}
                         {provenancePaths.map(({ point, location, connected, continues }, index) => {
                             const isReconstructed = point.origin === 'reconstructed';
-                            const segStroke = trendActive ? 'var(--muted)' : isReconstructed ? 'var(--muted)' : accentStroke;
+                            const segStroke = pulse ? accentStroke : trendActive || isReconstructed ? 'var(--muted)' : accentStroke;
                             const segD = connected ? segmentByIndex.get(index) : undefined;
                             return (
                                 <g key={point.date} data-origin={point.origin ?? 'unavailable'}>
@@ -434,8 +482,8 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                                             d={segD}
                                             fill="none"
                                             stroke={segStroke}
-                                            strokeWidth={trendActive ? '1.3' : isReconstructed ? '2' : '2.4'}
-                                            strokeOpacity={trendActive ? 0.42 : 1}
+                                            strokeWidth={trendActive && !pulse ? '1.3' : isReconstructed ? '2' : '2.4'}
+                                            strokeOpacity={trendActive && !pulse ? 0.42 : 1}
                                             strokeLinecap="round"
                                             strokeLinejoin="round"
                                             strokeDasharray={isReconstructed ? '5 4' : undefined}
@@ -454,9 +502,9 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                                 data-testid="v9-score-trend-path"
                                 d={smoothPath(run.locations)}
                                 fill="none"
-                                stroke={comparableRecalculated ? accentStroke : run.origin === 'reconstructed' ? 'var(--muted)' : accentStroke}
-                                strokeWidth={comparableRecalculated ? '3' : run.origin === 'reconstructed' ? '2.4' : '3'}
-                                strokeDasharray={!comparableRecalculated && run.origin === 'reconstructed' ? '6 4' : undefined}
+                                stroke={pulse ? 'var(--muted)' : comparableRecalculated ? accentStroke : run.origin === 'reconstructed' ? 'var(--muted)' : accentStroke}
+                                strokeWidth={pulse ? '1.6' : comparableRecalculated ? '3' : run.origin === 'reconstructed' ? '2.4' : '3'}
+                                strokeDasharray={pulse || (!comparableRecalculated && run.origin === 'reconstructed') ? '6 4' : undefined}
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
                                 vectorEffect="non-scaling-stroke"
@@ -473,7 +521,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                         aria-hidden="true"
                     />
                 )}
-                {trendActive && selectedTrend !== undefined && (
+                {!pulse && trendActive && selectedTrend !== undefined && (
                     <span
                         className={`${styles.chartDot} ${styles.chartDotSecondary}`}
                         style={{ ...dotPos(position.x, position.y), borderColor: 'var(--muted)' }}
@@ -489,6 +537,13 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                     }}
                     aria-hidden="true"
                 />
+                {pulse && <span className={pulseStyles.chartScoreLabel} style={dotPos(position.x, position.y)} data-flip={position.x > 655} aria-hidden="true">{active.value.toFixed(0)}</span>}
+                {extrema && extrema.high !== extrema.low && hoverIndex === null && Object.entries(extrema).map(([type, index]) => index !== at && (
+                    <span key={type} className={pulseStyles.chartExtremum} style={dotPos(locations[index].x, locations[index].y)}
+                        data-low={type === 'low'} data-edge={locations[index].x < 70 ? 'start' : locations[index].x > 730 ? 'end' : undefined} aria-hidden="true">
+                        {type === 'low' ? 'Low' : 'High'} {points[index].value.toFixed(0)}
+                    </span>
+                ))}
                 {hoverIndex !== null && (
                     <div
                         className={styles.chartTooltip}
@@ -498,17 +553,18 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                     >
                         <div className={styles.chartTooltipDate}>{fullDate(active.date)}</div>
                         <div className={styles.chartTooltipRow}>
-                            <span className={styles.chartTooltipSwatch} style={{ background: trendActive ? 'var(--muted)' : accentStroke }} />
+                            <span className={styles.chartTooltipSwatch} style={{ background: trendActive && !pulse ? 'var(--muted)' : accentStroke }} />
                             <span>{raw ? 'Reading' : 'Daily score'}</span>
                             <b>{active.value.toFixed(raw ? 2 : 0)}{raw ? '' : ' /100'}</b>
                         </div>
                         {trendReading !== undefined && (
                             <div className={styles.chartTooltipRow}>
-                                <span className={styles.chartTooltipSwatch} style={{ background: accentStroke }} />
-                                <span>{trendLabel}</span>
+                                <span className={styles.chartTooltipSwatch} style={{ background: pulse ? 'var(--muted)' : accentStroke }} />
+                                <span>{pulse ? `${trendWindowDays}d avg` : trendLabel}</span>
                                 <b>{trendReading} /100</b>
                             </div>
                         )}
+                        {pulse && <span className={pulseStyles.origin}>{pulseOrigin}</span>}
                         {overlayData?.matched && (
                             <div className={styles.chartTooltipRow}>
                                 <span className={styles.chartTooltipSwatch} style={{ background: 'var(--benchmark-line, var(--subtle))' }} />
@@ -519,10 +575,22 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                     </div>
                 )}
             </div>
-            {overlayData && <div className={styles.axisRight} data-testid="benchmark-overlay-axis" aria-hidden="true">{overlayData.ticks.map((tick, index) => <span key={index}>{tick}</span>)}</div>}
+            {overlayData && <div className={`${styles.axisRight}${pulse ? ` ${pulseStyles.benchmarkAxis}` : ''}`} data-testid="benchmark-overlay-axis" aria-hidden="true">{overlayData.ticks.map((tick, index) => <span key={index}>{tick}</span>)}</div>}
         </div>
         <div className={overlayData ? `${styles.chartDates} ${styles.chartDatesWithRight}` : styles.chartDates}><span>{fullDate(firstDate)}</span><span>{fullDate(middleDate)}</span><span>{fullDate(lastDate)}</span></div>
-        {onSelect && <span className={styles.chartHint}>{compact
+        {pulse && <div className={pulseStyles.chartMeta}>
+            <div className={pulseStyles.zoneKey} aria-label="Score ranges">
+                <span>{contrarian ? 'Low risk' : 'Defensive'} &lt; {MARKET_SCORE_TIER_THRESHOLDS.neutralLower}</span>
+                <span>{contrarian ? 'Elevated' : 'Neutral'} {MARKET_SCORE_TIER_THRESHOLDS.neutralLower}–{MARKET_SCORE_TIER_THRESHOLDS.neutralUpper - 1}</span>
+                <span>{contrarian ? 'Cautionary' : 'Constructive'} ≥ {MARKET_SCORE_TIER_THRESHOLDS.neutralUpper}</span>
+            </div>
+            <details className={pulseStyles.chartSource}>
+                <summary>Source details</summary>
+                <p>{date} · {pulseOrigin} · {pulseModel}</p>
+                {overlayData?.zeroY != null && <p>The dashed {overlayData.shortLabel} guide marks 0% from the first benchmark close used for this range.</p>}
+            </details>
+        </div>}
+        {onSelect && !pulse && <span className={styles.chartHint}>{compact
             ? onRewind ? 'Hover or use ← → to preview. Click or press Enter to rewind.' : 'Hover, click or use ← → to inspect.'
             : historyView === 'recalculated' ? 'Hover, click or use arrow keys to inspect a recalculated score.' : sourced ? replayAvailable ? 'Hover, click or use arrow keys to preview. Use Open historical snapshot to enter replay.' : 'Hover, click or use arrow keys to inspect a stored score.' : 'Select a date to investigate · keyboard: ← → then Enter'}</span>}
     </div>;

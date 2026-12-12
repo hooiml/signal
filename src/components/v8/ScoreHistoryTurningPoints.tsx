@@ -80,7 +80,8 @@ export function useScoreHistoryTurningPoints(
     };
 }
 
-export function ScoreHistoryTurningPointCallouts({ turningPoints, onSelect, unavailable, retrying, onRetry }: {
+export function ScoreHistoryTurningPointCallouts({ turningPoints, onSelect, unavailable, retrying, onRetry, pulse = false }: {
+    readonly pulse?: boolean;
     readonly turningPoints: readonly ScoreHistoryTurningPoint[];
     readonly onSelect: (date: string) => void;
     readonly unavailable?: boolean;
@@ -88,12 +89,27 @@ export function ScoreHistoryTurningPointCallouts({ turningPoints, onSelect, unav
     readonly onRetry?: () => void;
 }) {
     return <>
-        {turningPoints.length > 0 && <ul className={styles.callouts} aria-label="Score history turning points" data-testid="score-history-turning-points">
+        {turningPoints.length > 0 && <ul className={styles.callouts} data-pulse={pulse || undefined} aria-label="Score history turning points" data-testid="score-history-turning-points">
             {turningPoints.map(point => (
                 <li key={point.date}>
-                    <button type="button" onClick={() => onSelect(point.date)} data-date={point.date} data-testid="score-history-turning-point">
+                    <button type="button" onClick={() => onSelect(point.date)} data-date={point.date} data-testid="score-history-turning-point"
+                        data-direction={pulse ? (point.scoreDelta > 0 ? 'up' : 'down') : undefined}
+                        aria-label={pulse ? `Replay ${marketTimestampLabel(point.date)}. Score ${signed(point.scoreDelta, 0)} points since ${marketTimestampLabel(point.previousDate)}. ${point.driverName} contribution changed by ${signed(point.driverDelta)} points.` : undefined}>
+                        {pulse ? <>
+                            <span className={styles.move} aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M2 12 6 8l3 2 5-6m-5 0h5v5" />
+                                </svg>
+                            </span>
+                            <span className={styles.reading}>
+                                <span><time dateTime={point.date}>{marketTimestampLabel(point.date)}</time> <b>{signed(point.scoreDelta, 0)} score pts</b></span>
+                                <span>{point.driverName} <span>contributed {signed(point.driverDelta)} pts</span></span>
+                            </span>
+                            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+                        </> : <>
                         <span className={styles.date}><time dateTime={point.date}>{marketTimestampLabel(point.date)}</time> <b>{signed(point.scoreDelta, 0)} score pts</b></span>
                         <span><span className={styles.label}>Archived contribution · </span>{point.driverName} {signed(point.driverDelta)} pts</span>
+                        </>}
                     </button>
                 </li>
             ))}

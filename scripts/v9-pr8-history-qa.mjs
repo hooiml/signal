@@ -24,6 +24,10 @@ function load(file) {
 }
 const { calculateMarketCalibration, selectSimilarScoreOutcomes } = load('src/lib/market-calibration.ts');
 const benchmarkFor = market => market === 'MY' ? 'FBM KLCI' : 'VOO';
+const rateGapLabel = (similar, baseline) => {
+    const gap = Math.round(similar) - Math.round(baseline);
+    return `${gap > 0 ? '+' : gap < 0 ? '−' : ''}${Math.abs(gap)} percentage ${Math.abs(gap) === 1 ? 'point' : 'points'} vs all scores`;
+};
 const snapshots = Array.from({ length: 7 }, (_, i) => ({ date: `2026-07-0${i + 1}`, score: i === 6 ? 75 : 50, tier: 'neutral', origin: i % 2 ? 'reconstructed' : 'observed' }));
 const prices = Array.from({ length: 70 }, (_, i) => ({ date: new Date(Date.UTC(2026, 6, i + 1)).toISOString().slice(0, 10), close: 100 + Math.sin(i / 3) * 5 + i / 10 }));
 const calibrate = (snapshots, benchmarkPrices = prices, market = 'US') => calculateMarketCalibration({
@@ -214,8 +218,11 @@ async function openComparison(page) {
 
 async function openHistoricalOutcomes(page) {
     const outcomes = page.getByTestId('similar-score-outcomes');
-    if (!await outcomes.isVisible()) await page.getByRole('button', { name: /^Historical outcomes/ }).press('Enter');
-    await outcomes.getByText(/Historical frequency.*Not forward-validated/).waitFor();
+    const disclosure = page.getByRole('button', { name: /^Historical outcomes/ });
+    // The score panel is already present while the live assessment is pending.
+    await outcomes.or(disclosure).filter({ visible: true }).first().waitFor();
+    if (!await outcomes.isVisible()) await disclosure.press('Enter');
+    await outcomes.getByText(new RegExp(`^Score ${signal.composite_score} · .*Not forward-validated$`)).waitFor();
     assert.doesNotMatch(await outcomes.innerText(), /\bestablished\b|\bpreliminary evidence\b/i);
     return outcomes;
 }
@@ -292,10 +299,16 @@ if (density) {
                     const article = outcomes.getByTestId(`similar-score-outcome-${days}`);
                     await article.getByText(`${cohort.sample_count} comparable periods · ${cohort.observed_count} observed · ${cohort.reconstructed_count} reconstructed`, { exact: true }).waitFor();
                     await article.getByText(`${cohort.positive_return_rate_pct}% went up`, { exact: true }).waitFor();
-                    await article.getByText(`${fmtReturn(cohort.median_forward_return_pct)} median return`, { exact: true }).first().waitFor();
-                    await article.getByText(`All-score baseline · ${baseline.sample_count} periods · ${baseline.positive_return_rate_pct}% up · ${fmtReturn(baseline.median_forward_return_pct)} median return`, { exact: true }).waitFor();
+                    await article.getByText(`All-score baseline · ${baseline.sample_count} periods · ${baseline.positive_return_rate_pct}% up`, { exact: true }).waitFor();
+                    assert.equal(await article.getByTestId(`outcome-rate-gap-${days}`).innerText(), rateGapLabel(cohort.positive_return_rate_pct, baseline.positive_return_rate_pct));
+                    const medians = article.getByRole('group', { name: 'Median return comparison' });
+                    await medians.getByText('Median return', { exact: true }).waitFor();
+                    assert.deepEqual(await medians.locator('span').allTextContents(), [
+                        'Periods', 'Return', 'Similar scores', String(cohort.sample_count), fmtReturn(cohort.median_forward_return_pct),
+                        'All scores', String(baseline.sample_count), fmtReturn(baseline.median_forward_return_pct),
+                    ]);
                 }
-                await outcomes.getByText(/Historical frequency.*Not forward-validated/).waitFor();
+                await outcomes.getByText(new RegExp(`^Score ${score} · .*Not forward-validated$`)).waitFor();
                 const method = outcomes.getByText('Return methodology', { exact: true });
                 assert.equal(await method.locator('..').getAttribute('open'), null);
                 await method.press('Enter');
@@ -303,11 +316,13 @@ if (density) {
                 const slider = page.getByRole('slider', { name: 'Market condition score' });
                 await slider.press('Home');
                 assert.match(await slider.getAttribute('aria-valuetext'), /Reconstructed/);
+                await page.getByRole('region', { name: 'Market score and history' }).locator('output').getByText('Reconstructed', { exact: true }).waitFor();
                 await slider.press('End');
                 assert.match(await slider.getAttribute('aria-valuetext'), /Observed/);
                 const model = page.getByRole('region', { name: 'Market score and history' }).locator('summary[aria-label="Score model details"]');
                 await model.press('Enter');
-                await page.getByText(/Rolling averages use recent daily scores and can lag/).waitFor();
+                await page.getByText(/Daily scores stay visible.*average smooths short swings and can lag/).waitFor();
+                await page.getByText(/Solid score lines use observed data.*reconstructed inputs/).waitFor();
                 await model.press('Enter');
                 const settings = page.locator('#market-settings summary', { hasText: 'About these settings' });
                 await settings.press('Enter');
@@ -548,10 +563,26 @@ try {
                 const frequency = up === all ? 'equally often' : up > all ? 'more often' : 'less often';
                 await article.getByTestId(`outcome-baseline-${days}`).getByText('All-score baseline', { exact: true }).waitFor();
                 assert.match(await article.getByTestId(`outcome-baseline-${days}`).innerText(), new RegExp(`7 periods · ${all}% up`));
+                assert.equal(await article.getByTestId(`outcome-rate-gap-${days}`).innerText(), rateGapLabel(up, all));
                 const track = bar.locator('[aria-hidden="true"]');
                 const trackBox = await track.boundingBox();
-                const fillWidth = await track.locator('span').evaluate(el => el.getBoundingClientRect().width);
+                const fill = await track.locator('span').evaluate(el => ({ width: el.getBoundingClientRect().width, image: getComputedStyle(el).backgroundImage, colour: getComputedStyle(el).backgroundColor }));
+                const fillWidth = fill.width;
                 assert.ok(trackBox.width > 100 && Math.abs(fillWidth - trackBox.width * up / 100) < 1);
+                assert.equal(fill.image, 'none', 'outcome fill uses a solid colour');
+                assert.equal(fill.colour, theme === 'dark' ? 'rgb(119, 135, 202)' : 'rgb(99, 114, 171)', 'outcome fill uses muted indigo');
+                const marker = article.getByTestId(`outcome-baseline-marker-${days}`);
+                const mark = await marker.evaluate(el => {
+                    const box = el.getBoundingClientRect();
+                    const expected = document.createElement('span');
+                    expected.style.color = 'var(--ink)';
+                    el.append(expected);
+                    const highContrast = getComputedStyle(el).backgroundColor === getComputedStyle(expected).color;
+                    expected.remove();
+                    return { middle: box.x + box.width / 2, highContrast };
+                });
+                assert.ok(mark.highContrast, 'baseline marker uses the theme ink');
+                assert.ok(Math.abs(mark.middle - (trackBox.x + trackBox.width * all / 100)) < 1, 'baseline marker stays at the reported rate');
                 const summary = article.locator('summary');
                 await summary.press('Enter');
                 assert.match(await comparison.innerText(), new RegExp(`The benchmark rose ${frequency}`));
@@ -609,6 +640,7 @@ try {
                 const all = Math.round(100 * observations.filter(row => row.forward_return_pct > 0).length / 21);
                 await article.getByTestId(`outcome-direction-${days}`).getByText(`${up}% went up`, { exact: true }).waitFor();
                 assert.match(await article.getByTestId(`outcome-baseline-${days}`).innerText(), new RegExp(`21 periods · ${all}% up`));
+                assert.equal(await article.getByTestId(`outcome-rate-gap-${days}`).innerText(), rateGapLabel(up, all));
             }
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
             await outcomes.screenshot({ path: `${output}/outcomes-reconstructed-${width}-${theme}.png` });
@@ -785,9 +817,24 @@ try {
         await article.getByTestId('outcome-direction-30').waitFor();
         await article.getByTestId('outcome-coverage-30').waitFor();
         await article.getByText('All-score baseline unavailable.', { exact: true }).waitFor();
+        assert.equal(await article.getByTestId('outcome-rate-gap-30').innerText(), 'Percentage-point gap unavailable');
+        assert.equal(await article.getByTestId('outcome-baseline-marker-30').count(), 0);
         assert.equal(await article.getByTestId('outcome-comparison-30').count(), 0);
     });
     await missingBaseline.context.close();
+    const fractionalCalibration = structuredClone(calibration);
+    const week = fractionalCalibration.horizons.find(horizon => horizon.days === 7);
+    week.cohorts.find(cohort => cohort.zone === 'mixed').positive_return_rate_pct = 44.51;
+    week.baseline.positive_return_rate_pct = 45.49;
+    const roundedRates = await setup(1280, 'light', { calibration: fractionalCalibration });
+    await scenario('equal displayed rates show a zero percentage-point gap', async () => {
+        const outcomes = await openHistoricalOutcomes(roundedRates.page);
+        const article = outcomes.getByTestId('similar-score-outcome-7');
+        await article.getByText('45% went up', { exact: true }).waitFor();
+        await article.getByTestId('outcome-baseline-7').getByText(/45% up/).waitFor();
+        assert.equal(await article.getByTestId('outcome-rate-gap-7').innerText(), '0 percentage points vs all scores');
+    });
+    await roundedRates.context.close();
 } finally {
     await browser.close();
     await writeFile(`${output}/report.json`, JSON.stringify(report, null, 2));

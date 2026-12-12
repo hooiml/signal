@@ -398,6 +398,58 @@
 .homeList li { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--card-shadow); overflow: hidden; }
 .homeList li > button { border: 0; border-radius: 0; }
 .homeList li > button:hover { background: var(--surface-subtle); }
+.homeList[data-quotes] li {
+    --direction: var(--benchmark-line);
+    border-radius: 15px;
+    background: radial-gradient(ellipse 85% 76% at 100% 0%, color-mix(in srgb, var(--direction) 12%, transparent), transparent), var(--surface);
+    border-color: color-mix(in srgb, var(--direction) 16%, var(--line));
+}
+.homeList[data-quotes] li:has([data-tone=up]) { --direction: var(--up-mark); }
+.homeList[data-quotes] li:has([data-tone=down]) { --direction: var(--down-mark); }
+.homeList[data-quotes] li > button { background: transparent; }
+.homeList[data-quotes] li > button:hover { background: color-mix(in srgb, var(--direction) 6%, transparent); }
+.homeList[data-quotes] li > button:focus-visible { outline-offset: -3px; }
+.homeList[data-workspace=v9] {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 224px), 1fr));
+}
+.homeList[data-workspace=v9] li > button {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    grid-template-areas: "mark symbol arrow" "mark name arrow" "mark meta arrow";
+    align-content: center;
+    column-gap: 10px;
+    padding: 12px 14px;
+}
+.listingMark {
+    grid-area: mark;
+    display: grid;
+    place-items: center;
+    align-self: center;
+    width: 35px;
+    height: 35px;
+    border: 1px solid color-mix(in srgb, var(--direction) 24%, var(--line));
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--direction) 12%, var(--surface));
+    color: var(--ink);
+    font: 650 .75rem/1 var(--font-mono);
+}
+.homeList[data-workspace=v9] li > button b { letter-spacing: -.01em; }
+.homeList[data-workspace=v9] .homeReview[data-review-status=overdue] b,
+.homeList[data-workspace=v9] .homeReview[data-review-status=today] b { color: var(--caution); }
+.homeList[data-workspace=v9] .homeReview time { text-align: start; }
+.homeList[data-workspace=v9] .homeReview a { min-height: 44px; }
+@container (max-width: 650px) {
+    .homeControls[data-workspace=v9] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 380px) {
+    .homeControls[data-workspace=v9] { grid-template-columns: minmax(0, 1fr); }
+}
+.homeList[data-quotes] .homeQuote { background: var(--surface-subtle); padding-block: 12px; }
+.homeList[data-quotes] .homeQuote strong { font-size: 16px; letter-spacing: -.025em; }
+.homeList[data-quotes] .homeQuote [data-tone] {
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--direction) 11%, transparent);
+}
 .homeQuote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 16px; border-top: 1px solid var(--line); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .homeQuote strong { color: var(--ink); font-weight: 650; }
 .homeQuote small { margin-left: auto; color: var(--muted); font-size: var(--text-xs); }

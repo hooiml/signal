@@ -32,7 +32,7 @@ function load(file) {
 }
 
 const { parseStoredComponentReadings, reconcileScoreChange } = load('src/lib/signal-change.ts');
-const { parseConnectedSignal, indicatorStatus, archivedSeries } = load('src/components/v8/MarketV8ConnectedData.ts');
+const { parseConnectedSignal, indicatorStatus, archivedSeries, aaiiSurveySeries } = load('src/components/v8/MarketV8ConnectedData.ts');
 const { marketEvidenceCoverage } = load('src/lib/market-evidence-coverage.ts');
 const { getMarketReplaySnapshot } = load('src/lib/market-replay.ts');
 const { parseMarketReplaySnapshot } = load('src/lib/types/market-replay.ts');
@@ -290,6 +290,22 @@ const seriesSnapshots = {
 assert.deepEqual(archivedSeries('vix', Object.keys(seriesSnapshots).map(date => ({ date })), seriesSnapshots, 'VIX Index', 'VIX points'), [
     [{ date: '2026-10-20', value: 20 }],
 ], 'An archive chart never labels unknown or incompatible units with the current unit.');
+
+const surveyArchive = Object.fromEntries([
+    ['2026-11-19', '2026-11-18', 33.3, 'observed'],
+    ['2026-11-20', '2026-11-18', 33.3, 'observed'],
+    ['2026-11-26', '2026-11-25', 33.3, 'observed'],
+    ['2026-12-03', '2026-12-02', 42.7, 'retrieved'],
+    ['2026-12-10', '2026-12-09', 41.5, 'observed'],
+    ['2026-12-11', '2026-12-16', 44, 'observed'],
+].map(([date, lastUpdated, rawValue, timestampBasis]) => [date, {
+    components: [{ key: 'aaii', rawValue, lastUpdated, timestampBasis, unit: '% bullish' }],
+}]));
+const surveyGroups = archivedSeries('aaii', Object.keys(surveyArchive).map(date => ({ date })), surveyArchive, 'AAII', '% bullish');
+assert.deepEqual(aaiiSurveySeries(surveyGroups, surveyArchive), [
+    [{ date: '2026-11-18', value: 33.3 }, { date: '2026-11-25', value: 33.3 }],
+    [{ date: '2026-12-09', value: 41.5 }],
+], 'Weekly AAII groups by survey date, keeps unchanged weeks, and preserves gaps without treating retrieval or future dates as surveys.');
 
 const originalArchive = archivedRow;
 for (const [record, expectedBasis] of [[repeatedProvider.snapshot, 'observed'], [unknownRefetch.snapshot, 'retrieved'], [legacyProviderSnapshot, null], [futureProviderSnapshot, null], [malformedRetrievalSnapshot, null]]) {

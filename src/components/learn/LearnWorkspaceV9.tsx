@@ -78,7 +78,10 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
             </section>
         ) : (
             <section className={styles.index} aria-labelledby="glossary-title">
-                <h1 id="glossary-title">Glossary</h1>
+                <div className={styles.glossaryHead}>
+                    <h1 id="glossary-title">Glossary</h1>
+                    <span role="status">{matches.length} of {glossaryTerms.length} terms</span>
+                </div>
                 <label className={styles.search}>Search glossary
                     <input type="search" value={query} onChange={event => setQuery(event.target.value)} />
                 </label>
@@ -88,7 +91,7 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
                         const entries = matches.filter(entry => entry.category === category);
                         if (!entries.length) return null;
                         return <section key={category} className={styles.group}>
-                            <h2>{category}</h2>
+                            <h2>{category}<span aria-hidden="true">{entries.length}</span></h2>
                             <ul>{entries.map(entry => <li key={entry.id}>
                                 <Link href={learnHref({ ...courseParams, term: entry.id })} prefetch={false}>{entry.label}</Link>
                             </li>)}</ul>

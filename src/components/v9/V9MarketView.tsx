@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MarketInternalsPayload } from '@/app/api/signals/internals/route';
 import { getLivePulseSnapshot, isCompletePulse, socialScoreExplanation } from '@/lib/v9-live-market-pulse';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
+import { marketTimestampLabel } from '@/lib/market-display';
 import { EmbeddedMarketView } from '@/components/v8/MarketV8Connected';
 import { marketSourceToggleStatus } from '@/components/v8/MarketV8ConnectedData';
 import type { MarketExposureWorkspace } from '@/components/v8/MarketV8Exposure';
@@ -18,9 +19,12 @@ import type { SignalSlot } from './useV9MarketSignal';
 import type { V9MarketTodayState } from './useV9MarketToday';
 import { V9SegmentedPill } from './V9Primitives';
 import styles from './v9-workspace.module.css';
+import pulse from './v9-market-pulse.module.css';
 
 export function V9MarketView({
+    onOpenBrief,
     market,
+    utcDay,
     today,
     mode,
     social,
@@ -36,6 +40,8 @@ export function V9MarketView({
     onReload,
 }: {
     readonly market: Market;
+    readonly onOpenBrief: () => void;
+    readonly utcDay: string;
     readonly today: V9MarketTodayState;
     readonly mode: Mode;
     readonly social: boolean;
@@ -53,7 +59,12 @@ export function V9MarketView({
     const { signal, loading, error, receivedAt } = activeSlot;
     const hasLiveReading = isCompletePulse(signal, { market, mode, enableSocial: social }, savedPulse);
     const socialExplanation = signal && hasLiveReading && !loading && !error ? socialScoreExplanation(signal, social) : null;
-    const observation = hasLiveReading ? getLivePulseSnapshot(signal)?.snapshotDate : savedPulse?.snapshotDate;
+    const snapshot = hasLiveReading ? getLivePulseSnapshot(signal) : savedPulse;
+    const observation = snapshot?.snapshotDate;
+    const age = observation ? (Date.parse(utcDay) - Date.parse(observation)) / 86_400_000 : NaN;
+    const ageLabel = age === 0 ? 'Today UTC' : age === 1 ? '1 day ago' : age > 1 ? `${age} days ago` : '';
+    const retained = observation ? [`Snapshot ${marketTimestampLabel(observation)}`, ageLabel,
+        snapshot?.savedAt ? `Saved ${marketTimestampLabel(snapshot.savedAt)}` : ''].filter(Boolean).join(' · ') : '';
     const [compareTab, setCompareTab] = useState<CompareTab | null>(null);
     const compareTrigger = useRef<HTMLButtonElement>(null);
     const [internalsByMarket, setInternalsByMarket] = useState<Partial<Record<Market, MarketInternalsPayload>>>({});
@@ -87,11 +98,12 @@ export function V9MarketView({
     }, [currentInternals, market]);
 
     return <EmbeddedMarketView
+        onOpenBrief={onOpenBrief}
         config={{ market, mode, enableSocial: social }}
         signal={signal}
         savedPulse={savedPulse}
         loading={loading}
-        error={error}
+        error={error && retained ? `${error} ${retained}` : error}
         receivedAt={receivedAt}
         isDark={isDark}
         exposureWorkspace={exposureWorkspace}
@@ -103,7 +115,8 @@ export function V9MarketView({
             snapshot={snapshot}
             internals={online && !loading && !error ? currentInternals : null}
         />}
-        renderSavedSummaryRail={(pulse, refreshing, briefAction) => <V9MarketSavedRail pulse={pulse} loading={refreshing} briefAction={briefAction} />}
+        renderSavedSummaryRail={(pulse, refreshing, briefAction) => <V9MarketSavedRail pulse={pulse} loading={refreshing} briefAction={briefAction}
+            ageLabel={ageLabel} onRetry={online && error ? onReload : undefined} />}
         renderSummaryRail={({ signal: railSignal, referenceDate, receivedAt: refreshedAt, comparisonNotice, briefAction, onOpenDrivers, onOpenToday, onOpenScenarios, onReviewEvidence }) => (
             <V9MarketSummaryRail
                 market={market}
@@ -139,8 +152,8 @@ export function V9MarketView({
             />
         )}
         renderToolbar={(advanced, toggleAdvanced, rewound) => (<>
-            {!rewound && !online && <p role="status">{hasLiveReading || savedPulse
-                ? <>Offline reading · {observation ? <>Snapshot <time dateTime={observation}>{observation}</time></> : 'Observation date unavailable'}</>
+            {!rewound && !online && <p className={pulse.trustNotice} data-state="offline" role="status">{hasLiveReading || savedPulse
+                ? <>Offline reading · {retained || 'Observation date unavailable'}</>
                 : 'Offline · No reading loaded for this configuration.'}</p>}
             {!rewound && compareTab && <V9MarketCompareStrip
                 tab={compareTab}

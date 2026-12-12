@@ -20,9 +20,9 @@ import {
 import type { DiscoveryRankHistoryEntry, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { DiscoveryScan } from './ResearchDiscoverV8';
 import { direction, ScanStatus, signedPercent } from './ResearchTrendingV8';
+import { DiscoveryLoadingRows } from '../v9/DiscoveryScanSummary';
 import styles from './research-discover-v8.module.css';
 
-const stageLabel = (row: QualityDiscoveryResult) => row.earlyTrendStage === 'emerging' ? 'Emerging' : 'Confirmed';
 
 // Controlled moves from the same scan that have not yet become extended; emerging stages rank first.
 export function ResearchEarlyTrendsV8({
@@ -72,7 +72,7 @@ export function ResearchEarlyTrendsV8({
         }
     }, [onSaveToWatchlist]);
 
-    if (!data) return <ScanStatus scan={scan} />;
+    if (!data) return isV9 && !scan.error ? <DiscoveryLoadingRows view="early" /> : <ScanStatus scan={scan} />;
 
     const top20 = new Set([...data.candidates.slice(0, 10), ...data.contenders.slice(0, 10)].map(row => row.symbol));
     const filteredRows = isV9 ? filterDiscoveryRows(rows, filters, savedSet) : rows;
@@ -85,10 +85,10 @@ export function ResearchEarlyTrendsV8({
 
     return <>
         <p className={styles.meta}>Trends that are starting, before the move is extended</p>
-        {isV9 && <p className={styles.meta}>Emerging first, then Confirmed. Within each stage, highest score first.</p>}
+        {isV9 && <p className={styles.meta}>Emerging first, then Uptrend. Within each stage, highest score first.</p>}
         <details className={styles.method}>
             <summary>How early trends are found</summary>
-            <p>Both stages require price above its 50-day and 200-day averages, a positive six-month trend, and a technical risk rating below High. <b>Emerging</b>: at least 5% over three months and up to 6% above the 50-day average. <b>Confirmed</b>: at least 8% over three months and more than 6% to 12% above the 50-day average. Moves above 35% in three months or more than 12% above the 50-day average are extended and left out. Use this shortlist for research.</p>
+            <p>Both stages require price above its 50-day and 200-day averages, a positive six-month trend, and a technical risk rating below High. <b>Emerging</b>: at least 5% over three months and up to 6% above the 50-day average. <b>{isV9 ? 'Uptrend' : 'Confirmed'}</b>: at least 8% over three months and more than 6% to 12% above the 50-day average. Moves above 35% in three months or more than 12% above the 50-day average are extended and left out. Use this shortlist for research.</p>
         </details>
         {isV9 && (
             <div className={styles.filterBar} data-testid="discover-filter-bar" role="group" aria-label="Filter early trend candidates">
@@ -144,12 +144,14 @@ export function ResearchEarlyTrendsV8({
             {filteredRows.map(row => {
                 const isSaved = savedSet.has(row.symbol.trim().toUpperCase());
                 const badges = isV9 ? formatDiscoveryBadges(row) : [];
+                const stage = row.earlyTrendStage === 'emerging' ? 'Emerging' : isV9 ? 'Uptrend' : 'Confirmed';
+                const stageDescription = stage === 'Uptrend' ? 'uptrend' : `${stage.toLowerCase()} trend`;
                 const riskSummary = discoveryTechnicalRiskEvidence(row).summary;
                 const valuationSummary = isV9 ? valuationScreenText(row.valuation) : '';
                 const description = [...badges.map(badge => badge.label), `Technical screen · ${riskSummary}`, valuationSummary].filter(Boolean).join('. ');
                 const descriptionId = `${listId}-${row.rank}`;
                 const rowButton = (
-                    <button type="button" className={styles.earlyRow} onClick={() => onSelect(row.symbol)} aria-label={`Read ${row.symbol}, ${row.name}, ${stageLabel(row).toLowerCase()} trend`} aria-describedby={descriptionId}>
+                    <button type="button" className={styles.earlyRow} onClick={() => onSelect(row.symbol)} aria-label={`Read ${row.symbol}, ${row.name}, ${stageDescription}`} aria-describedby={descriptionId}>
                         <span className={styles.rank}>{row.rank}</span>
                         <span className={styles.name}>
                             <span id={descriptionId} hidden>{description}</span>
@@ -161,9 +163,10 @@ export function ResearchEarlyTrendsV8({
                             <small>{row.name} · ${row.price.toFixed(2)}</small>
                             {isV9 && <small className={styles.screenSummary}>{valuationSummary}</small>}
                         </span>
-                        <span className={styles.stage} data-stage={row.earlyTrendStage}>{stageLabel(row)}<small>{signedPercent(row.distanceFromMa50Percent)} vs 50-day avg{top20.has(row.symbol) ? ' · also in Trending' : ''}</small></span>
+                        <span className={styles.stage} data-stage={row.earlyTrendStage}>{stage}<small>{signedPercent(row.distanceFromMa50Percent)} vs 50-day avg{top20.has(row.symbol) ? ' · also in Trending' : ''}</small></span>
                         <span className={styles.score}>
                             <b>{row.discoveryScore}</b>
+                            {isV9 && <span data-score-meter="" aria-hidden="true"><i style={{ width: `${row.discoveryScore}%` }} /></span>}
                             <small>Trend&nbsp;{row.trendScore} <span>Quality&nbsp;{row.qualityScore ?? '—'}</span></small>
                             {isV9 && <QualityCoverage coverage={row.qualityCoverage} compact />}
                         </span>
