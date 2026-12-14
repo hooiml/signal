@@ -24,8 +24,10 @@ function load(file) {
         if (id === 'rss-parser') return class FixtureParser {
             constructor(options = {}) { this.options = options; }
             async parseURL(url) {
-                assert.match(url, /when%3A1d/, 'MY RSS requests a bounded recent search.');
-                assert.equal(this.options.timeout, 8_000, 'The MY RSS request has a bounded provider timeout.');
+                if (url.includes('gl=MY')) {
+                    assert.match(url, /when%3A1d/, 'MY RSS requests a bounded recent search.');
+                    assert.equal(this.options.timeout, 8_000, 'The MY RSS request has a bounded provider timeout.');
+                }
                 return { items: rssItems };
             }
         };
@@ -104,6 +106,11 @@ rssItems = feedRows;
 const rss = await fetchMarketNews('MY');
 assert.equal(rss.length, 12);
 assert.equal(rss[0].title, 'Recent headline 0');
+const usFeed = await fetchMarketNews('US', 'sentiment');
+assert.equal(usFeed.filter(item => item.title.startsWith('Recent headline')).length, 14,
+    'All three US feeds are merged without per-feed or global truncation and syndicated duplicates count once.');
+assert.equal((await fetchMarketNews('US')).length, 11, 'Legacy previews keep the first 12 per feed, including a duplicate.');
+assert.equal((await fetchMarketNews('MY', 'sentiment')).length, 12, 'Malaysia retains its cap.');
 
 const eligibility = load('src/lib/source-indicator.ts');
 const now = Date.parse('2026-09-12T00:00:00.000Z');
@@ -207,6 +214,46 @@ assert.equal(oldRedditRaw.redditSentiment, 0, 'A stale Reddit post cannot affect
 assert.equal(oldRedditRaw.combinedSentiment, oldRedditRaw.newsSentiment * 0.8, 'Missing eligible Reddit evidence keeps its documented 20% contribution at zero.');
 
 const stamp = hoursBefore => new Date(now - hoursBefore * 3_600_000).toISOString();
+const usHeadlines = Array.from({ length: 13 }, (_, index) => ({
+    title: index === 12 ? 'Stocks surge' : `Market update ${index}`,
+    link: `https://example.test/market/${index}`, pubDate: stamp(1), source: 'Wire', contentSnippet: 'crash loss',
+}));
+const usNewsFixture = headlines => marketRequestFixture({ providerOverrides: {
+    fetchMarketNews: (market, scope) => {
+        assert.equal(market, 'US');
+        assert.equal(scope, 'sentiment');
+        return headlines;
+    },
+} });
+const excluded = [stamp(24.001), stamp(-0.001), '2026-09-11', 'not a date', ''].map((pubDate, index) => ({
+    ...usHeadlines[0], title: `Markets crash ${index}`, pubDate,
+}));
+const allNews = usNewsFixture([...usHeadlines, ...excluded]);
+for (const enabled of [true, false]) {
+    const query = `market=US&enableSocial=${enabled}`;
+    const expanded = await request(allNews, query);
+    const preview = await request(usNewsFixture(usHeadlines.slice(0, 10)), query);
+    assert.equal(preview.metadata.news_evidence.headline_sentiment_score, 50, 'Snippets are not counted as headlines.');
+    assert.equal(expanded.metadata.news_evidence.headline_sentiment_score, 54, 'Headline 13 affects the weighted mean.');
+    assert.equal(expanded.metadata.news_evidence.within_24h_count, 13);
+    assert.equal(expanded.metadata.articles.length, 6, 'The reading preview stays compact.');
+    assert.equal(expanded.composite_score, preview.composite_score);
+    assert.deepEqual(expanded.components, preview.components);
+    assert.deepEqual(expanded.metadata.counterfactuals, preview.metadata.counterfactuals);
+    assert.equal(expanded.components.social, undefined, 'A standalone news reading cannot activate social.');
+}
+const usBoundary = await request(usNewsFixture([
+    { ...usHeadlines[0], title: 'Stocks drop', pubDate: 'Fri, 11 Sep 2026 00:00:00 GMT' },
+    { ...usHeadlines[1], title: 'Stocks gain', pubDate: stamp(20) },
+]), 'market=US&enableSocial=false');
+assert.equal(usBoundary.metadata.news_evidence.within_24h_count, 2, 'Exactly 24h is eligible.');
+assert.equal(usBoundary.metadata.news_evidence.headline_sentiment_score, 57, 'Four-hour decay and sparse sample adjustment.');
+const withoutNews = await request(usNewsFixture(excluded), 'market=US&enableSocial=false');
+assert.equal(withoutNews.metadata.news_evidence.headline_sentiment_score, null, 'Missing evidence is distinct from neutral.');
+const invalid = structuredClone(usBoundary);
+invalid.metadata.news_evidence.headline_sentiment_score = 101;
+assert.throws(() => allNews.parseSignal({ success: true, data: invalid }, 'US', 'standard'));
+assert.equal(my.metadata.news_evidence.headline_sentiment_score, undefined);
 const article = (title, pubDate) => ({ title, pubDate, source: 'Fixture', link: 'https://example.test/feed' });
 const redditPost = (title, date) => ({ title, selftext: '', created_utc: typeof date === 'string' ? Date.parse(date) / 1000 : null, subreddit: 'bursabets' });
 const twit = (created_at, sentiment) => ({ body: 'Fixture post', created_at, sentiment });

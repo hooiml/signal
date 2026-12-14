@@ -1,4 +1,4 @@
-import { getIndicatorBaseWeights, INDICATOR_REGISTRY } from './indicator-registry';
+import { getIndicatorBaseWeights, getIndicatorStaleAfterDays, INDICATOR_REGISTRY } from './indicator-registry';
 import { isScoredSentimentIndicator, marketClockTime, parseMarketReportDate, scoredSentimentObservationAt, SCORED_SENTIMENT_WINDOW_MS } from './market-observation-date';
 import type { IndicatorData, MarketSignal } from './types/signal-v2';
 
@@ -100,7 +100,7 @@ export function marketEvidenceCoverage(signal: MarketSignal, snapshotDate: strin
     const unknownDateKeys: string[] = [];
     for (const key of scored) {
         const item = signal.components[key];
-        const state = marketIndicatorFreshness(item, snapshotDate, INDICATOR_REGISTRY[key]?.staleAfterDays);
+        const state = marketIndicatorFreshness(item, snapshotDate, getIndicatorStaleAfterDays(key, signal.metadata.market));
         if (state === 'fresh') { freshWeight += item.weight; freshKeys.push(key); }
         else if (state === 'stale') { staleWeight += item.weight; staleKeys.push(key); }
         else unknownDateKeys.push(key);

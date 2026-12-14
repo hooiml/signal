@@ -152,15 +152,17 @@ async function checkContextOrder(page, width) {
         const investigation = document.getElementById('investigation');
         const brief = document.querySelector('[aria-label="Market brief"]');
         const outcomes = document.querySelector('[aria-label="Historical outcomes"]');
-        const ordered = [indicators, checks, cnn, investigation, brief, ...(outcomes ? [outcomes] : [])];
+        const headlines = document.querySelector('aside[aria-label="Market headlines"]');
+        const ordered = [indicators, checks, cnn, investigation, ...(outcomes ? [outcomes] : []), headlines];
         const orderMatches = ordered.every((item, index) => item && (index === 0
             || Boolean(ordered[index - 1].compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING)));
         const first = checks?.getBoundingClientRect();
         const second = cnn?.getBoundingClientRect();
-        return { orderMatches, sameRow: first && second && Math.abs(first.top - second.top) < 2 && second.left >= first.right,
+        return { orderMatches, hasBrief: !!brief, sameRow: first && second && Math.abs(first.top - second.top) < 2 && second.left >= first.right,
             stacked: first && second && second.top >= first.bottom && Math.abs(first.left - second.left) < 2 };
     });
-    assert.ok(layout.orderMatches, 'Context follows indicators and precedes investigation, brief and outcomes');
+    assert.equal(layout.hasBrief, false, 'Market Pulse does not repeat the daily brief inline');
+    assert.ok(layout.orderMatches, 'Context follows indicators and precedes investigation, outcomes and headlines');
     assert.ok(width > 680 ? layout.sameRow : layout.stacked, 'External context follows the desktop row and phone stack');
 }
 

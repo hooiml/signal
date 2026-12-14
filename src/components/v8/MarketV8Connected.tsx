@@ -46,7 +46,7 @@ import { V8SegmentedControl } from './V8SegmentedControl';
 import { MarketAlertsV6 } from '@/components/v6/MarketAlertsV6';
 import { V9Navigation, workspaceHref } from '@/components/v9/v9-navigation';
 import { V9SegmentedPill } from '@/components/v9/V9Primitives';
-import { pulseHeadlines, V9PulseBreakdown, V9PulseBrief, V9PulseContext, V9PulseFooter, V9PulseIndicatorSlots, V9PulsePendingChart, V9PulsePendingRail, V9PulseProvenance, V9PulseTicker } from '@/components/v9/V9MarketPulse';
+import { pulseHeadlines, V9PulseBreakdown, V9PulseContext, V9PulseFooter, V9PulseIndicatorSlots, V9PulsePendingChart, V9PulsePendingRail, V9PulseProvenance, V9PulseTicker } from '@/components/v9/V9MarketPulse';
 import pulseStyles from '@/components/v9/v9-market-pulse.module.css';
 
 type ResponseState = { key: string; signal: MarketSignal | null; loading: boolean; error: string; received: string };
@@ -584,6 +584,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
         : 'Score comparison unavailable');
     const useV9TopStage = isV9Rail;
     const briefNews = useV9TopStage && data ? pulseHeadlines(data, receivedAt).slice(0, 2) : [];
+    const usNews = market === 'US' ? data?.metadata.news_evidence : undefined;
     const pulsePending = useV9TopStage && loading && !loadError && !data && !savedPreview;
     const awaitingCurrentInputs = pulsePending || Boolean(savedPreview && loading && !loadError);
     const hasBreakdown = useV9TopStage && data && hasScore && !historical;
@@ -891,21 +892,29 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
                                     {embedded?.renderSecondaryRail?.()}
                                 </div>
                                 {investigationSection && <div className={layout.v9InvestigationSlot}>{investigationSection}</div>}
-                                <V9PulseBrief signal={data} reference={assessmentReference} onOpen={embedded?.onOpenBrief} onEvidence={() => indicatorsRef.current?.focus()} />
                                 <V9PulseContext signal={data} onExplore={() => openTab('Context')} />
                                 {outcomeSection}
                                     <aside className={`${layout.v9HeadlinesRail} ${pulseStyles.headlines}`} aria-label="Market headlines">
                                         <div className={layout.v9HeadlinesHead}>
                                             <h2>What is moving {market === 'MY' ? 'Malaysia · Bursa' : 'US markets'}</h2>
-                                            <div><MarketUnscored /></div>
+                                            {usNews?.headline_sentiment_score == null && <div><MarketUnscored /></div>}
                                             <button type="button" className={styles.textButton} onClick={embedded?.onOpenBrief}>All headlines →</button>
                                         </div>
+                                        {usNews?.headline_sentiment_score !== undefined && (
+                                            <p className={layout.v9NewsSentiment}>
+                                                {usNews.headline_sentiment_score === null
+                                                    ? 'News sentiment unavailable. No verified headlines in the last 24 hours.'
+                                                    : <><strong>News sentiment {usNews.headline_sentiment_score}/100</strong>
+                                                        {' · '}{usNews.within_24h_count} {usNews.within_24h_count === 1 ? 'headline' : 'headlines'} in 24h
+                                                        {' · '}50 is neutral. Excluded from the market score.</>}
+                                            </p>
+                                        )}
                                         {briefNews.length > 0 ? (
                                             <div className={layout.v9HeadlinesList}>
                                                 {briefNews.map((article, idx) => {
                                                     const safeHref = article.link;
                                                     return (
-                                                        <article key={`${article.title}-${idx}`} className={`${layout.v9HeadlineItem} ${pulseStyles.headline}`}>
+                                                        <article key={`${article.title}-${idx}`} className={layout.v9HeadlineItem}>
                                                             <div className={layout.v9HeadlineTitle}>
                                                                 {safeHref ? (
                                                                     <a href={safeHref} target="_blank" rel="noreferrer">{article.title}</a>

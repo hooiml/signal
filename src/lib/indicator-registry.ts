@@ -145,6 +145,12 @@ export const INDICATOR_REGISTRY: Record<string, IndicatorDefinition> = {
     },
 };
 
+export function getIndicatorStaleAfterDays(key: string, market: Market) {
+    // Allow for long US weekends. Malaysia reuses the VIX slot for its volatility proxy.
+    if (market === 'US' && (key === 'vix' || key === 'put_call')) return 4;
+    return INDICATOR_REGISTRY[key]?.staleAfterDays;
+}
+
 export function getIndicatorReleaseSchedule(key: string, market: Market, unit?: string): IndicatorReleaseSchedule | null {
     if (key === 'vix' && market === 'MY' && unit !== 'VIX points') {
         return unit === 'scaled model points' ? myrVolatilityRelease : null;

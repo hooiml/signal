@@ -14,9 +14,9 @@ type DatedNewsItem = { readonly pubDate: string };
 type RedditEvidence = { readonly created_utc: number | null };
 type StockTwitsEvidence = { readonly created_at: string; readonly sentiment?: string };
 
-const isRecent = (timestamp: number, now: number) => Number.isFinite(timestamp)
+export const isRecentSentimentSample = (timestamp: number, now: number) => Number.isFinite(timestamp)
     && timestamp <= now
-    && now - timestamp <= MY_NEWS_FRESHNESS_WINDOW_MS;
+    && now - timestamp <= SCORED_SENTIMENT_WINDOW_MS;
 
 export function redditPublicationTime(post: RedditEvidence): number {
     return typeof post.created_utc === 'number' && post.created_utc > 0 ? post.created_utc * 1000 : Number.NaN;
@@ -28,14 +28,14 @@ export function getEligibleMyEvidence<T extends DatedNewsItem, R extends RedditE
     now = Date.now(),
 ) {
     return {
-        news: news.filter(item => isRecent(Date.parse(item.pubDate), now)),
-        reddit: reddit.filter(post => isRecent(redditPublicationTime(post), now)),
+        news: news.filter(item => isRecentSentimentSample(Date.parse(item.pubDate), now)),
+        reddit: reddit.filter(post => isRecentSentimentSample(redditPublicationTime(post), now)),
     };
 }
 
 const rfcMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-function newsPublicationTime(value: string): number {
+export function newsPublicationTime(value: string): number {
     const iso = marketClockTime(value);
     if (Number.isFinite(iso)) return iso;
     // RSS publication times generally use RFC 822. Require a complete clock and explicit zone.
@@ -62,7 +62,7 @@ export function getScoredSentimentObservation(
     const timestamps = market === 'MY'
         ? [...reddit, ...inputs.news.slice(0, NEWS_SENTIMENT_HEADLINE_LIMIT).map(item => newsPublicationTime(item.pubDate))]
         : [...reddit, ...stockTwits];
-    return timestamps.length > 0 && timestamps.every(timestamp => isRecent(timestamp, now))
+    return timestamps.length > 0 && timestamps.every(timestamp => isRecentSentimentSample(timestamp, now))
         ? new Date(Math.max(...timestamps)).toISOString() : null;
 }
 

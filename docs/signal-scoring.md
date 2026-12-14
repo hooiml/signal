@@ -232,9 +232,19 @@ The dashboard may still use `confidence` as an internal data-field name for back
 
 ## Freshness Rules
 
-Market Pulse uses the indicator registry's age limit and release cadence when displaying scored evidence. For example, a two-day-old AAII survey is within its 14-day limit. A Cboe put/call reading has a two-day limit. The service also retains its general 14-day component warning. The expected publisher schedule describes when another reading usually becomes available. Holiday schedules, delayed feeds and manually entered values can leave the next release time unknown. A retrieval by itself cannot reset an observation's age. [Indicator registry](../src/lib/indicator-registry.ts)
+Market Pulse uses the [indicator registry](../src/lib/indicator-registry.ts) to assess evidence against the snapshot date. US VIX and put/call readings become stale after four UTC calendar days to accommodate long weekends. A Friday observation stays within the limit through Tuesday and becomes stale on Wednesday. This fixed window applies on weekdays too. It affects the assessment and evidence labels without changing the score or its weights. Malaysia's volatility input retains its one-day limit and AAII retains its 14-day limit.
 
-For US social and MY news, the observation instant is the newest publication among the items used for that score, provided every contributing sample has a verifiable timestamp within the 24 hours ending at evaluation. US social uses Reddit and sentiment-tagged StockTwits posts. US RSS headlines are reading context. MY news uses up to the first ten eligible headlines and the eligible Bursa-focused Reddit posts. The response records evaluation and retrieval separately. A fresh contextual headline, a later refresh or an older snapshot without this evidence leaves the aggregate observation unknown. Publication evidence can change freshness coverage while the same inputs retain their scoring weights.
+The service also retains its general 14-day component warning. The expected publisher schedule describes when another reading usually becomes available. Holiday schedules, delayed feeds and manually entered values can leave the next release time unknown. A retrieval by itself cannot reset an observation's age.
+
+For US social and MY news, the observation instant is the newest publication among the items used for that score, provided every contributing sample has a verifiable timestamp within the 24 hours ending at evaluation. US social uses Reddit and sentiment-tagged StockTwits posts. US RSS headlines have a separate sentiment reading. MY news uses up to the first ten eligible headlines and the eligible Bursa-focused Reddit posts. The response records evaluation and retrieval separately. A fresh contextual headline, a later refresh or an older snapshot without this evidence leaves the aggregate observation unknown. Publication evidence can change freshness coverage while the same inputs retain their scoring weights.
+
+### US headline sentiment
+
+The US signal reads all entries returned by the three configured RSS feeds. After the personal-advice filter, it deduplicates by normalized link or title. Every remaining headline with a verified publication time between the evaluation instant minus 24 hours and the evaluation instant, inclusive, contributes once. The feed providers determine how many items they return. The six-article news preview and two-story Market Pulse display have independent limits.
+
+Each title contributes +1, 0 or −1 according to the balance of positive and negative keywords. Ties and titles without matches contribute zero. Snippets are excluded. The weighted mean uses a four-hour half-life and is multiplied by the smaller of 1 and the eligible count divided by 5. Signal maps the result to 0–100 with 50 neutral. This is a simple estimate of headline language and can miss context, negation or overlapping reports.
+
+The US response includes `metadata.news_evidence.headline_sentiment_score`, `within_24h_count` and `evaluated_at`. An empty window returns a null score. Older responses may omit it. This reading is independent of the social toggle, composite, history and validation.
 
 ## Article Feed Role
 

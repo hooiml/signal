@@ -92,7 +92,15 @@ const fixture = marketRequestFixture({ providerOverrides: {
         source: market === 'MY' ? 'Google News (MY)' : 'CNBC Finance',
         link: 'https://example.test/headline',
         pubDate: '2026-09-11T22:00:00Z',
-    }],
+    }, {
+        title: 'Investors weigh the outlook for interest rates as bond yields rise ahead of the next inflation report',
+        source: 'Market Wire',
+        link: 'https://example.test/rates',
+        pubDate: '2026-09-11T21:00:00Z',
+    }, ...(market === 'US' ? Array.from({ length: 12 }, (_, index) => ({
+        title: index === 11 ? 'Stocks gain' : `Market update ${index}`,
+        source: 'Market Wire', link: `https://example.test/news/${index}`, pubDate: '2026-09-11T20:00:00Z',
+    })) : [])],
 } });
 const seeds = {};
 for (const market of ['US', 'MY']) for (const mode of ['standard', 'contrarian']) for (const social of ['true', 'false']) {
@@ -188,7 +196,8 @@ const coverageCases = [
     { name: 'zero observed weight', inputs: {}, totals: [0, 1] },
     { name: 'zero aggregate with mismatched component', inputs: { vix: {} }, totals: [0, 1], weight: 'Weight unavailable' },
     { name: 'verified full', inputs: { vix: {}, put_call: {}, aaii: {}, social: {} }, totals: [1, 0], weight: 'Scored weight · 100%', partition: [100, 0, 0] },
-    { name: 'verified partial', inputs: { vix: {}, put_call: { last_updated: '2026-09-08' } }, totals: [.6, .4], weight: 'Scored weight · 60%', partition: [40, 20, 40] },
+    { name: 'four days old', inputs: { vix: { last_updated: '2026-09-08' }, put_call: { last_updated: '2026-09-08' } }, totals: [.6, .4], weight: 'Scored weight · 60%', partition: [60, 0, 40] },
+    { name: 'verified partial', inputs: { vix: {}, put_call: { last_updated: '2026-09-07' } }, totals: [.6, .4], weight: 'Scored weight · 60%', partition: [40, 20, 40] },
 ];
 
 function coverageResponse({ inputs, totals, weightOverrides = {} }) {
@@ -512,6 +521,26 @@ async function runAssessment() {
 }
 
 async function runWorkspace() {
+    const empty = await setup(375, 'light');
+    try {
+        await scenario('US news sentiment distinguishes missing evidence and legacy responses from neutral', async () => {
+            const payload = structuredClone(seeds['US:standard:false']);
+            payload.data.metadata.articles = [];
+            payload.data.metadata.news_evidence = {
+                count: 0, dated_count: 0, unknown_date_count: 0, within_24h_count: 0, headline_sentiment_score: null,
+                evaluated_at: '2026-09-12T00:00:00Z', oldest_published_at: null, newest_published_at: null,
+            };
+            await empty.context.route('**/api/signals/v2?*', route => route.fulfill({ json: payload }));
+            await empty.page.goto(`${base}/v9?market=US&mode=standard&enableSocial=false`, { waitUntil: 'domcontentloaded' });
+            const rail = empty.page.getByRole('complementary', { name: 'Market headlines' });
+            await rail.getByText(/News sentiment unavailable/).waitFor();
+            assert.doesNotMatch(await rail.innerText(), /50\/100/);
+            delete payload.data.metadata.news_evidence.headline_sentiment_score;
+            await empty.page.reload({ waitUntil: 'domcontentloaded' });
+            await rail.getByText(/No recent market headlines/).waitFor();
+            assert.doesNotMatch(await rail.innerText(), /News sentiment/);
+        });
+    } finally { await empty.context.close(); }
     for (const market of ['US', 'MY']) for (const width of [1280, 375]) for (const unknown of [false, true]) {
         const { context, page } = await setup(width, 'light', false, { market, unknown });
         await scenario(`V9 ${market} freshness ${unknown ? 'unknown' : 'observed'} ${width}`, async () => {
@@ -656,6 +685,29 @@ async function runWorkspace() {
                 await page.getByTestId('benchmark-overlay-zero').waitFor({ state: 'attached' });
             }
             await page.getByRole('region', { name: 'Explore indicators' }).waitFor();
+            const headlines = page.getByRole('complementary', { name: 'Market headlines' });
+            await headlines.getByRole('heading', { name: 'What is moving US markets' }).waitFor();
+            assert.match(await headlines.innerText(), /News sentiment \d+\/100 · 14 headlines in 24h · 50 is neutral\. Excluded from the market score\./);
+            assert.equal(await headlines.getByRole('article').count(), 2);
+            assert.equal(await page.locator('[aria-label="Market brief"]').count(), 0);
+            await headlines.getByRole('article').nth(1).waitFor();
+            assert.ok(await headlines.evaluate(panel => {
+                const bounds = panel.getBoundingClientRect();
+                const reading = panel.querySelector('p').getBoundingClientRect();
+                if (reading.top < panel.querySelector('button').getBoundingClientRect().bottom || reading.right > bounds.right) return false;
+                let bottom = reading.bottom;
+                return [...panel.querySelectorAll('article')].every(row => {
+                    const rect = row.getBoundingClientRect();
+                    const title = row.firstElementChild.getBoundingClientRect();
+                    const meta = row.lastElementChild.getBoundingClientRect();
+                    const fits = rect.top >= bottom && rect.left >= bounds.left && rect.right <= bounds.right
+                        && title.bottom <= meta.top && meta.bottom <= bounds.bottom && row.scrollWidth <= row.clientWidth;
+                    bottom = rect.bottom;
+                    return fits && getComputedStyle(row).borderRadius === '0px';
+                });
+            }), 'headlines are flat, separated and contained');
+            await headlines.screenshot({ path: `${output}/headlines-${width}-${theme}.png` });
+            await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
             const mainWidth = await page.locator('main:visible').first().evaluate(node => node.getBoundingClientRect().width);
             if (width === 375 && theme === 'light') {
@@ -749,6 +801,9 @@ async function runWorkspace() {
         await page.getByRole('button', { name: 'Malaysia · Bursa', exact: true }).click();
         await page.waitForURL(url => url.searchParams.get('market') === 'MY' && url.searchParams.get('tab') === 'today');
         await timeline.waitFor();
+        const myHeadlines = page.getByRole('complementary', { name: 'Market headlines' });
+        await myHeadlines.getByRole('heading', { name: /Malaysia/ }).waitFor();
+        assert.doesNotMatch(await myHeadlines.innerText(), /News sentiment/);
         assert.equal(await timeline.getByText(/VIX rose/).count(), 0);
     });
     await scenario('Today configuration switch preserves selection', async () => {
@@ -1280,8 +1335,15 @@ async function runDailyBrief() {
             await page.keyboard.press('Escape');
             await drawer.waitFor({ state: 'hidden' });
             await page.reload({ waitUntil: 'domcontentloaded' });
-            await page.getByRole('button', { name: 'Read full brief' }).waitFor();
+            const headlines = page.getByRole('complementary', { name: 'Market headlines' });
+            await headlines.getByText('Today in Kuala Lumpur').waitFor();
+            assert.equal(await page.locator('[aria-label="Market brief"]').count(), 0);
+            assert.equal(await headlines.getByRole('article').count(), 2);
             assert.equal(await drawer.count(), 0);
+            await headlines.getByRole('button', { name: /All headlines/ }).click();
+            await drawer.getByText('Undated story').waitFor();
+            await page.keyboard.press('Escape');
+            await page.locator('#daily-brief-title').waitFor({ state: 'detached' });
             await trigger.click();
             await drawer.getByText('Today in Kuala Lumpur').waitFor();
             await drawer.getByRole('button', { name: 'Close daily market brief' }).click();

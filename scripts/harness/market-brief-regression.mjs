@@ -242,8 +242,16 @@ const changeCases = [
         changeCode: 'observation-uncertain',
     },
     {
-        label: 'older observation',
+        label: 'older observation within the four-day limit',
         current: signal('US', 'standard', {}, { vix: { last_updated: '2026-10-18' } }),
+        previous: signal('US', 'standard'),
+        expected: 'older',
+        status: 'available',
+        changeCode: 'observation-uncertain',
+    },
+    {
+        label: 'older stale observation',
+        current: signal('US', 'standard', {}, { vix: { last_updated: '2026-10-15' } }),
         previous: signal('US', 'standard'),
         expected: 'older',
         status: 'limited',

@@ -13,7 +13,7 @@ import { fetchMarketContext } from './market-context';
 import { getIndicatorDisplayName } from './indicator-registry';
 import { calculateDriverChanges, parseStoredComponentContributions, parseStoredComponentReadings, parseStoredDriverContributions, reconcileScoreChange } from './signal-change';
 import type { MarketContextData } from './types/market-context';
-import { getEligibleMyEvidence, getScoredSentimentObservation, getSourceIndicatorCount, MY_NEWS_ELIGIBILITY_VERSION, MY_NEWS_FRESHNESS_WINDOW_MS, NEWS_SENTIMENT_HEADLINE_LIMIT, redditPublicationTime, shouldEnableSourceIndicator } from './source-indicator';
+import { getEligibleMyEvidence, getScoredSentimentObservation, getSourceIndicatorCount, isRecentSentimentSample, MY_NEWS_ELIGIBILITY_VERSION, NEWS_SENTIMENT_HEADLINE_LIMIT, newsPublicationTime, redditPublicationTime, shouldEnableSourceIndicator } from './source-indicator';
 import { getMarketCalibration } from './market-calibration-service';
 import { MARKET_SCORE_MODEL_VERSION } from './market-calibration';
 import { recalculateUsScoreV220 } from './market-score-history';
@@ -107,10 +107,25 @@ export const CONFIG = {
     }
 };
 
-/**
- * Calculate sentiment from News Headlines (Simple Keyword Match)
- * Essential for markets like MY where Reddit/StockTwits volume is low.
- */
+/** US reading only. Average one direction per headline so a larger feed cannot saturate a fixed divisor. */
+function usHeadlineSentiment(news: NewsItem[], evaluatedAt: number): number {
+    let weightedTone = 0;
+    let totalWeight = 0;
+    let count = 0;
+    for (const item of news) {
+        const published = newsPublicationTime(item.pubDate);
+        if (!isRecentSentimentSample(published, evaluatedAt)) continue;
+        const positive = item.title.match(/\b(?:profits?|records?|dividends?|grow\w*|surg\w+|jump\w*|gain\w*|highs?|strong\w*|buy\w*|upgrad\w+|deals?|rall(?:y|ies|ied)|ris(?:e|es|ing)|rose)\b/gi)?.length ?? 0;
+        const negative = item.title.match(/\b(?:loss(?:es)?|drop\w*|fall\w*|fell|weak\w*|cuts?|debt|scandals?|crash\w*|lows?|sell\w*|downgrad\w+|risks?|fail\w*|plung\w+|slid(?:e|es|ing)?)\b/gi)?.length ?? 0;
+        const weight = 2 ** (-(evaluatedAt - published) / (4 * 3_600_000));
+        weightedTone += Math.sign(positive - negative) * weight;
+        totalWeight += weight;
+        count++;
+    }
+    return totalWeight ? (weightedTone / totalWeight) * Math.min(1, count / 5) : 0;
+}
+
+/** Preserve Malaysia's existing headline and snippet scoring policy. */
 export function calculateNewsSentiment(news: NewsItem[]): number {
     const keywords = (text: string) => {
         const t = text.toLowerCase();
@@ -204,7 +219,7 @@ export const fetchSocialData = async (market: MarketType) => {
 
     const [redditPosts, newsItems, stockTwits] = await Promise.all([
         fetchMultipleSubreddits(config.subreddits, 10),
-        fetchMarketNews(market),
+        fetchMarketNews(market, 'sentiment'),
         // StockTwits is only relevant for US market
         market === 'US' ? fetchTrendingTwits(config.stocktwitsLimit) : Promise.resolve([])
     ]) as [RedditPost[], NewsItem[], StockTwit[]];
@@ -244,10 +259,11 @@ export const fetchRawMarketData = async (
         ? getEligibleMyEvidence(newsItems, redditPosts, Date.parse(socialEvidenceCapturedAt))
         : null;
     const redditInputs = eligibleMyEvidence?.reddit ?? redditPosts;
-    const newsInputs = eligibleMyEvidence?.news ?? newsItems;
     const redditSentiment = calculateRedditSentiment(redditInputs);
     const stockTwitsSentiment = market === 'US' ? calculateStockTwitsSentiment(stockTwits) : 0;
-    const newsSentiment = calculateNewsSentiment(newsInputs);
+    const newsSentiment = eligibleMyEvidence
+        ? calculateNewsSentiment(eligibleMyEvidence.news)
+        : usHeadlineSentiment(newsItems, Date.parse(socialEvidenceCapturedAt));
 
     // Weighted combination
     let combinedSentiment: number;
@@ -732,15 +748,18 @@ export const getSmartSignal = async (market: MarketType = 'US', mode: 'standard'
         }, evidenceEvaluationTime) : null;
         const newsDates = marketData.newsItems.flatMap(item => {
             if (!item.pubDate) return [];
-            const timestamp = Date.parse(item.pubDate);
+            const timestamp = market === 'US' ? newsPublicationTime(item.pubDate) : Date.parse(item.pubDate);
             return Number.isFinite(timestamp) ? [timestamp] : [];
         });
+        const recentNewsCount = newsDates.filter(timestamp => isRecentSentimentSample(timestamp, evidenceEvaluationTime)).length;
         const newsEvidence = {
             count: marketData.newsItems.length,
             dated_count: newsDates.length,
             unknown_date_count: marketData.newsItems.length - newsDates.length,
-            within_24h_count: newsDates.filter(timestamp => timestamp <= evidenceEvaluationTime
-                && evidenceEvaluationTime - timestamp <= MY_NEWS_FRESHNESS_WINDOW_MS).length,
+            within_24h_count: recentNewsCount,
+            ...(market === 'US' && {
+                headline_sentiment_score: recentNewsCount ? Math.round((marketData.newsSentiment + 1) * 50) : null,
+            }),
             ...(market === 'MY' ? { eligible_count: eligibleNewsCount } : {}),
             future_date_count: newsDates.filter(timestamp => timestamp > evidenceEvaluationTime).length,
             evaluated_at: socialEvidenceAt,
@@ -936,8 +955,8 @@ export const getSmartSignal = async (market: MarketType = 'US', mode: 'standard'
                 .map(n => ({
                     title: n.title,
                     source: n.source || 'News',
-                    url: n.link,
-                    pubDate: n.pubDate,
+                    url: n.link || undefined,
+                    pubDate: n.pubDate || undefined,
                     sentiment: undefined as 'bullish' | 'bearish' | 'neutral' | undefined
                 })),
             ...(enableSocial ? marketData.redditPosts

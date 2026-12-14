@@ -1,6 +1,6 @@
 import type { IndicatorData, MarketSignal } from '@/lib/types/signal-v2';
 import { hasRetrievalTimestamp, marketEvidenceDay, marketIndicatorFreshness, verifiedScoredObservationAt } from '@/lib/market-evidence-coverage';
-import { INDICATOR_REGISTRY } from '@/lib/indicator-registry';
+import { getIndicatorStaleAfterDays } from '@/lib/indicator-registry';
 import { isScoredSentimentIndicator, marketClockTime } from '@/lib/market-observation-date';
 import type { MarketReplaySnapshot, MarketReplaySummary } from '@/lib/types/market-replay';
 import type { Point } from './market-v8-fixtures';
@@ -186,6 +186,9 @@ function validNewsEvidence(value: unknown): boolean {
     return datedCount <= totalCount
         && unknownDateCount === totalCount - datedCount
         && recentCount <= datedCount
+        && (value.headline_sentiment_score === undefined
+            || (Number.isFinite(marketClockTime(value.evaluated_at))
+                && (recentCount === 0 ? value.headline_sentiment_score === null : percentage(value.headline_sentiment_score))))
         && (value.eligible_count === undefined || (count(value.eligible_count) && Number(value.eligible_count) <= recentCount))
         && (value.future_date_count === undefined || (count(value.future_date_count) && Number(value.future_date_count) + recentCount <= datedCount))
         && (value.evaluated_at === undefined || date(value.evaluated_at))
@@ -481,7 +484,7 @@ export function indicatorStatus(signal: MarketSignal, key: string, date: string)
     if (!indicator) return 'Not supplied';
     if (indicator.enabled === false) return 'Disabled';
     if (hasRetrievalTimestamp(indicator)) return 'Observation date unavailable';
-    const state = marketIndicatorFreshness(indicator, date, INDICATOR_REGISTRY[key]?.staleAfterDays ?? 1);
+    const state = marketIndicatorFreshness(indicator, date, getIndicatorStaleAfterDays(key, signal.metadata.market) ?? 1);
     if (state === 'unknown') return 'Freshness unknown';
     if (state === 'stale') return 'Stale · included by service';
     return 'Included';

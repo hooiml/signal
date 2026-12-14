@@ -108,7 +108,7 @@ span.placeholder {
 .savedStatus > p { color: var(--muted); }
 .savedStatus > button.link, .refreshNote > button.link { color: var(--brand); font-size: .78rem; min-height: 32px; }
 .refreshNote { display: flex; align-items: center; flex-wrap: wrap; gap: 0 9px; }
-.sentimentHead h2, .crossChecks h2, .brief h2 { font-size: 1.05rem; }
+.sentimentHead h2, .crossChecks h2 { font-size: 1.05rem; }
 .sentimentInfo { position: relative; }
 .sentimentInfo summary { list-style: none; display: grid; place-items: center; width: 32px; min-height: 32px; color: var(--muted); }
 .sentimentInfo summary::-webkit-details-marker { display: none; }
@@ -354,18 +354,13 @@ button.indicator:hover, button.indicator[aria-expanded="true"] { border-color: v
 .missingIndicator > span { display: grid; gap: 5px; }
 
 .contextPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; margin-bottom: 18px; }
-.brief { margin-bottom: 18px; }
-.brief, .crossChecks, .context, .outcomes {
+.crossChecks, .context, .outcomes {
     border: 1px solid var(--line);
     border-radius: 16px;
     background: var(--panel-fill, var(--surface));
     padding: 18px 20px;
     min-width: 0;
 }
-.brief header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding-bottom: 13px; border-bottom: 1px solid var(--line); }
-.brief header time { color: var(--muted); font-size: .74rem; }
-.brief h3 { font: 450 clamp(1.3rem, 2vw, 1.8rem)/1.18 Georgia, serif; letter-spacing: -.04em; margin: 15px 0 9px; }
-.brief p { font-size: .86rem; line-height: 1.48; margin: 0 0 7px; }
 .briefLinks { display: flex; flex-wrap: wrap; align-items: center; column-gap: 13px; margin-top: 3px; }
 .briefLinks button, :is(.anatomyAction, .briefLinks, .context, .scenarioDialog) button.link { min-height: 36px; }
 :is(.anatomyAction, .briefLinks, .context, .scenarioDialog) button.link { color: var(--brand); font-size: .78rem; font-weight: 650; padding: 0; text-align: start; }
@@ -509,12 +504,7 @@ button.indicator:hover, button.indicator[aria-expanded="true"] { border-color: v
 .internalEvidence[data-tone="down"] { --evidence-tone: var(--down); }
 .internalReading { row-gap: 5px; }
 .internalReading time { color: var(--muted); font-size: .74rem; }
-.headlines article.headline { border: 1px solid var(--line); border-radius: 9px; padding: 10px; background: color-mix(in srgb, var(--brand) 3%, var(--surface)); }
 .headlines { margin-bottom: 18px; }
-.headlines > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
-.headlines > div:first-child button { margin-left: auto; }
-.headlines article.headline time { white-space: nowrap; }
-.headlines > div:last-child { gap: 8px; }
 .exposureShare { max-width: 250px; margin-block: 10px; }
 .exposure [data-exposure] { border-color: var(--line); background: color-mix(in srgb, var(--brand) 3%, var(--surface)); }
 .exposure [data-exposure="higher"] { border-inline-start: 2px solid var(--caution); }
@@ -553,7 +543,7 @@ button.indicator:hover, button.indicator[aria-expanded="true"] { border-color: v
     .anatomyAction button { font-size: .72rem; }
     .indicatorHead { flex-wrap: nowrap; }
     .indicatorHead small { margin-inline-start: auto; }
-    .brief, .crossChecks, .context, .outcomes { padding: 15px; }
+    .crossChecks, .context, .outcomes { padding: 15px; }
     .crossRow { grid-template-columns: minmax(0, 1.3fr) auto minmax(28px, .55fr) auto; gap: 6px; }
     .context ul { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
     .context li:nth-child(odd) { border-inline-start: 0; padding-inline-start: 0; }

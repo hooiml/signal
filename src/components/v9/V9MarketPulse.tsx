@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { computeVixStress } from '@/components/v8/MarketStressTest';
 import { indexName } from '@/components/v8/MarketV8ContextSummary';
 import { signed } from '@/components/v8/market-v8-fixtures';
-import { buildMarketBrief } from '@/lib/market-brief';
+import type { buildMarketBrief } from '@/lib/market-brief';
 import { marketReadingLabel, marketTimestampLabel } from '@/lib/market-display';
 import { getIndicatorBaseWeights } from '@/lib/indicator-registry';
 import { marketEvidenceCoverage, marketEvidenceDay } from '@/lib/market-evidence-coverage';
@@ -195,30 +195,6 @@ export function pulseBriefSummary(signal: MarketSignal, brief: ReturnType<typeof
     const evidence = brief.status === 'limited' ? `Limited evidence. ${brief.reasons[0].text}`
         : `${coverage.freshKeys.length} of ${coverage.configuredCount} inputs were fresh at capture.`;
     return { headline, text: [reading, pulseConflict(signal, brief), context && context + '.', evidence].filter(Boolean).join(' ') };
-}
-
-export function V9PulseBrief({ signal, reference, onEvidence, onOpen }: {
-    signal: MarketSignal;
-    reference: string;
-    onEvidence: () => void;
-    onOpen?: () => void;
-}) {
-    const brief = buildMarketBrief(signal, reference);
-    const summary = pulseBriefSummary(signal, brief);
-    const snapshot = getLivePulseSnapshot(signal);
-    const displayDate = snapshot?.savedAt ?? snapshot?.snapshotDate;
-    return <section className={styles.brief} aria-label="Market brief">
-        <header>
-            <h2>Market brief</h2>
-            {displayDate && <time dateTime={displayDate}>{shortDate.format(new Date(displayDate))}{snapshot?.savedAt && ` · ${time.format(new Date(displayDate))} UTC`}</time>}
-        </header>
-        <h3>{summary.headline}</h3>
-        <p>{summary.text}</p>
-        <div className={styles.briefLinks}>
-            {onOpen && <button type="button" className={styles.link} onClick={onOpen}>Read full brief →</button>}
-            <button type="button" className={styles.link} onClick={onEvidence}>Indicator evidence ↗</button>
-        </div>
-    </section>;
 }
 
 export function V9PulseFooter({ signal, verified, social, loading, error, onRetry, onScenarios }: {

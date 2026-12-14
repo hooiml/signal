@@ -26,6 +26,8 @@ function loadTs(file) {
 const { computeScoreAnatomy } = loadTs('src/lib/market-score-anatomy.ts');
 const { getIndicatorReleaseSchedule } = loadTs('src/lib/indicator-registry.ts');
 const { marketIndicatorClock } = loadTs('src/lib/market-indicator-clock.ts');
+const { marketEvidenceCoverage } = loadTs('src/lib/market-evidence-coverage.ts');
+const { indicatorStatus } = loadTs('src/components/v8/MarketV8ConnectedData.ts');
 
 const fixture = marketRequestFixture({
     providerReadings: {
@@ -60,12 +62,23 @@ assert.equal(getIndicatorReleaseSchedule('unknown_xyz', 'US'), null);
 // The age bar distinguishes calendar reporting dates, rolling observations and retrieval only.
 const report = marketIndicatorClock(signal, 'put_call', '2026-09-12T17:00:00.000Z');
 assert.equal(report.observedAt, '2026-09-11');
-assert.equal(report.limitLabel, '2 calendar days');
-assert.equal(report.ageFraction, 0.5);
+assert.equal(report.limitLabel, '4 calendar days');
+assert.equal(report.ageFraction, 0.25);
 assert.equal(report.stale, false);
-assert.equal(marketIndicatorClock(signal, 'put_call', '2026-09-13').stale, false);
-assert.equal(marketIndicatorClock(signal, 'put_call', '2026-09-14').stale, true);
-assert.equal(marketIndicatorClock(signal, 'put_call', '2026-09-14').ageFraction, 1);
+const friday = structuredClone(signal);
+friday.components.vix.last_updated = '2026-09-11T20:00:00Z';
+friday.components.vix.metadata.timestamp_basis = 'observed';
+for (const key of ['vix', 'put_call']) {
+    for (const [day, stale] of [['2026-09-14', false], ['2026-09-15', false], ['2026-09-16', true]]) {
+        assert.equal(marketIndicatorClock(friday, key, day).stale, stale);
+        assert.equal(marketEvidenceCoverage(friday, day).staleKeys.includes(key), stale);
+        assert.equal(indicatorStatus(friday, key, day), stale ? 'Stale · included by service' : 'Included');
+    }
+    assert.equal(marketIndicatorClock(friday, key, '2026-09-15').ageFraction, 1);
+}
+const malaysia = { ...friday, metadata: { ...friday.metadata, market: 'MY' } };
+assert.equal(marketIndicatorClock(malaysia, 'vix', '2026-09-13').stale, true);
+assert.equal(indicatorStatus(malaysia, 'vix', '2026-09-13'), 'Stale · included by service');
 assert.equal(marketIndicatorClock(signal, 'aaii', '2026-09-14').ageFraction, null);
 
 const evaluatedAt = '2026-09-12T00:00:00.000Z';

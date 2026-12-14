@@ -131,6 +131,8 @@ export interface MarketSignal {
             dated_count: number;
             unknown_date_count: number;
             within_24h_count: number;
+            /** US headline tone, 0–100. Independent of the market score. */
+            headline_sentiment_score?: number | null;
             eligible_count?: number;
             future_date_count?: number;
             evaluated_at?: string;

@@ -1,4 +1,4 @@
-import { getIndicatorReleaseSchedule, INDICATOR_REGISTRY } from './indicator-registry';
+import { getIndicatorReleaseSchedule, getIndicatorStaleAfterDays } from './indicator-registry';
 import { hasRetrievalTimestamp, marketEvidenceDay, marketIndicatorAgeMs, verifiedScoredObservationAt } from './market-evidence-coverage';
 import { isScoredSentimentIndicator, marketClockTime, SCORED_SENTIMENT_WINDOW_MS } from './market-observation-date';
 import type { MarketSignal } from './types/signal-v2';
@@ -8,7 +8,7 @@ const DAY_MS = 86_400_000;
 export function marketIndicatorClock(signal: MarketSignal, key: string, reference: string) {
     const indicator = signal.components[key];
     const release = getIndicatorReleaseSchedule(key, signal.metadata.market, indicator?.metadata?.unit);
-    const staleAfterDays = INDICATOR_REGISTRY[key]?.staleAfterDays;
+    const staleAfterDays = getIndicatorStaleAfterDays(key, signal.metadata.market);
     const rolling = isScoredSentimentIndicator(key);
     const limitMs = rolling ? SCORED_SENTIMENT_WINDOW_MS : staleAfterDays === undefined ? null : staleAfterDays * DAY_MS;
     const limitLabel = rolling ? '24 hours' : staleAfterDays === undefined ? null : `${staleAfterDays} calendar day${staleAfterDays === 1 ? '' : 's'}`;
