@@ -232,21 +232,21 @@ button.sentimentDelta { color: var(--muted); font-size: .75rem; min-height: 32px
 }
 .historyPlot { min-width: 0; }
 .chart[data-compact] {
-    --chart-line: #087665;
-    --benchmark-line: #a44609;
+    --benchmark-line: #386bb0;
     --axis-ink: #526378;
     --daily-outline: #fff;
-    --zone-high: var(--up);
-    --zone-low: var(--down);
+    --zone-high: var(--pulse-constructive, var(--up));
+    --zone-neutral: #ab6100;
+    --zone-low: var(--pulse-defensive, var(--down));
     padding-inline: 18px;
 }
 :global(html[data-v8-theme=dark]) .chart[data-compact] {
-    --chart-line: #51d8bd;
-    --benchmark-line: #ffab62;
+    --benchmark-line: #80aff0;
+    --zone-neutral: var(--caution);
     --axis-ink: #94a3b8;
     --daily-outline: #161c22;
 }
-.chart[data-contrarian="true"] { --zone-high: var(--down); --zone-low: var(--up); }
+.chart[data-contrarian="true"] { --zone-high: var(--pulse-defensive, var(--down)); --zone-low: var(--pulse-constructive, var(--up)); }
 .chart .chartReadout { justify-content: flex-start; flex-wrap: wrap; gap: 2px 10px; margin-block: 3px 8px; }
 .chartOverlays { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
 .chartOverlays label { min-height: 28px; }
@@ -254,7 +254,7 @@ button.sentimentDelta { color: var(--muted); font-size: .75rem; min-height: 32px
 .chart[data-compact] output { padding-block: 3px; font-variant-numeric: tabular-nums; }
 .chart[data-compact] output > span:first-child { gap: 4px 12px; }
 .chart[data-compact] output b { padding: 0; background: transparent; }
-.dailyLine { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--chart-line); }
+.dailyLine { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 .averageLine { display: inline-block; width: 12px; border-top: 2px dashed var(--muted); }
 .chart .origin { align-self: center; padding-inline: 5px; border-radius: 4px; background: var(--surface-muted); color: var(--muted); }
 .chartMeta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin-block: 8px 3px; padding-block: 4px 0; border-top: 1px solid var(--line); }
@@ -276,7 +276,7 @@ button.sentimentDelta { color: var(--muted); font-size: .75rem; min-height: 32px
 .meetingTick { display: none; stroke: var(--ink); stroke-width: 2px; pointer-events: none; }
 .chart:has([data-policy-meetings][open]) .meetingTick { display: inline; }
 .zoneKey span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.zoneKey span::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--caution-mark); }
+.zoneKey span::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--zone-neutral); }
 .zoneKey span:first-child::before { background: var(--zone-low); }
 .zoneKey span:last-child::before { background: var(--zone-high); }
 @media (max-width: 480px) {
@@ -294,9 +294,9 @@ button.sentimentDelta { color: var(--muted); font-size: .75rem; min-height: 32px
 .dailyOutline { stroke: var(--daily-outline); pointer-events: none; }
 .benchmarkZero { stroke: var(--benchmark-line); stroke-width: 1px; stroke-opacity: .34; stroke-dasharray: 3 4; }
 .chartScoreLabel, .chartExtremum { position: absolute; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
-.chartScoreLabel { transform: translate(9px, -50%); padding: 2px 7px; background: var(--chart-line); color: var(--canvas); border-radius: 5px; font-size: .72rem; font-weight: 700; box-shadow: 0 0 0 1px var(--surface); }
+.chartScoreLabel { transform: translate(9px, -50%); padding: 2px 7px; color: var(--surface); border-radius: 5px; font-size: .72rem; font-weight: 700; box-shadow: 0 0 0 1px var(--surface); }
 .chartScoreLabel[data-flip="true"] { transform: translate(calc(-100% - 9px), -50%); }
-.chartExtremum { transform: translate(-50%, calc(-100% - 5px)); color: var(--muted); font-size: .67rem; }
+.chartExtremum { transform: translate(-50%, calc(-100% - 5px)); color: var(--ink); font-size: .67rem; font-weight: 620; text-shadow: 0 0 3px var(--surface), 0 0 5px var(--surface); }
 .chartExtremum[data-low="true"] { transform: translate(-50%, 5px); }
 .chartExtremum[data-edge="start"] { translate: 40% 0; }
 .chartExtremum[data-edge="end"] { translate: -40% 0; }
@@ -320,7 +320,7 @@ button.sentimentDelta { color: var(--muted); font-size: .75rem; min-height: 32px
 .breakdown dl { display: grid; gap: 16px; margin: 4px 0; }
 .breakdown dl > div { display: grid; align-items: center; grid-template-columns: minmax(6em, .75fr) minmax(0, 3fr) 3.2em; gap: 9px; }
 .breakdown dd { margin: 0; font-variant-numeric: tabular-nums; text-align: end; }
-.contributionTrack, .crossTrack { background: var(--surface-muted); position: relative; height: 10px; border-radius: 4px; }
+.contributionTrack { background: var(--surface-muted); position: relative; height: 10px; border-radius: 4px; }
 .contributionZero { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--muted); opacity: .7; }
 .contributionBar { position: absolute; inset-block: 0; border-radius: 2px; background: currentColor; opacity: .84; }
 .breakdownTotal { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -390,7 +390,8 @@ button.indicator:hover, button.indicator[aria-expanded="true"] { border-color: v
 .indicatorPlot { position: relative; display: block; margin-block: 3px 0; padding-inline: 14px; }
 .indicatorPlot svg { display: block; width: 100%; height: 48px; }
 .plotRange { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 5px; padding-block: 3px 5px; color: var(--muted); font-size: .67rem; }
-.plotRange > b { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 550; }
+.plotChange { display: block; border-top: 1px solid var(--line); padding-block: 5px; color: var(--muted); font-size: .71rem; }
+.plotChange b { color: var(--indicator-accent); font-variant-numeric: tabular-nums; }
 .noIndicatorPlot { padding: 8px 14px; min-height: 56px; align-content: center; color: var(--muted); font-size: .73rem; }
 .indicatorFoot { display: flex; flex-wrap: wrap; gap: 3px 6px; align-items: center; padding: 7px 0 3px; margin: auto 14px 0; border-top: 1px solid var(--line); font-size: .73rem; }
 .indicatorFoot b { margin-inline-start: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -421,15 +422,15 @@ button.indicator:hover, button.indicator[aria-expanded="true"] { border-color: v
 :is(.anatomyAction, .briefLinks, .context, .scenarioDialog) button.link { color: var(--brand); font-size: .78rem; font-weight: 650; padding: 0; text-align: start; }
 :is(.anatomyAction, .briefLinks, .context, .scenarioDialog) button.link:hover { text-decoration: underline; }
 .crossChecks .panelHead { margin-bottom: 9px; }
-.crossRow { display: grid; grid-template-columns: minmax(0, 1.4fr) auto minmax(30px, .7fr) auto; gap: 9px; align-items: center; border-top: 1px solid var(--line); padding-block: 9px; font-size: .78rem; }
+.crossRow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(44px, .8fr) minmax(86px, .9fr); gap: 10px; align-items: center; border-top: 1px solid var(--line); padding-block: 9px; font-size: .78rem; }
 .crossRow > div:first-child { display: grid; gap: 3px; }
 .crossRow small { color: var(--muted); font-size: .71rem; }
-.crossTrack { height: 7px; }
-.crossTrack::after { content: ''; position: absolute; width: 1px; inset-block: -2px; left: 50%; background: var(--muted); }
-.crossVisual { display: grid; gap: 5px; min-width: 0; }
+.crossVisual { min-width: 0; }
 .crossVisual [role="img"], .crossVisual svg { display: block; width: 100%; }
-.crossVisual svg { height: 22px; }
-.crossRow > span:last-child { text-align: right; }
+.crossVisual svg { height: 42px; }
+.crossResult { display: grid; gap: 3px; text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.crossResult > span { display: block; white-space: normal; line-height: 1.3; }
+.crossLegend { margin-inline-start: auto; color: var(--muted); font-size: .71rem; }
 .context h2 { font-size: 1rem; }
 .context .panelHead p { margin-top: 3px; color: var(--muted); font-size: .73rem; }
 .context ul { padding: 0; margin: 9px 0 0; list-style: none; }
@@ -548,8 +549,6 @@ button.indicator:hover, button.indicator[aria-expanded="true"] { border-color: v
 .deltaTrack > i { position: absolute; inset-block: 0; background: var(--up); }
 .deltaTrack > i[data-direction="down"] { background: var(--down); }
 
-.fearGreedReading { min-width: 0; padding: 8px; border-radius: 11px; border: 1px solid var(--line); background: var(--canvas); }
-.fearGreedAction { justify-content: flex-end; }
 .divergence[open] { margin-top: 12px; padding: 3px 10px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--canvas); }
 .divergence [data-notable="true"] { background: color-mix(in srgb, var(--caution) 7%, var(--surface)); }
 .divergence td:last-child .deltaTrack { height: 3px; margin-top: 4px; }
@@ -590,7 +589,7 @@ button.indicator:hover, button.indicator[aria-expanded="true"] { border-color: v
     .anatomyAction { justify-content: flex-start; }
     .anatomyAction button { font-size: .72rem; }
     .crossChecks, .context, .outcomes { padding: 15px; }
-    .crossRow { grid-template-columns: minmax(0, 1.3fr) auto minmax(28px, .55fr) auto; gap: 6px; }
+    .crossRow { gap: 6px; }
     .breakdown { padding-inline: 14px; }
     .chartTabs { gap: 10px; }
     .chartTabs button { font-size: .82rem; }

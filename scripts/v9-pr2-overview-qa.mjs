@@ -643,6 +643,14 @@ try {
             const finCard = page.getByTestId('v9-annual-financials');
             await finCard.waitFor();
             await finCard.getByText('Free Cash Flow', { exact: true }).waitFor();
+            const firstYear = finCard.getByRole('button', { name: /^2022-09-30\. Revenue/ });
+            await firstYear.press('Enter');
+            await finCard.getByText('FY 2022', { exact: true }).waitFor();
+            assert.equal(await firstYear.getAttribute('aria-pressed'), 'true');
+            assert.match(await finCard.innerText(), /394\.33B/);
+            await finCard.getByRole('button', { name: /^2024-09-30\. Revenue/ }).click();
+            await finCard.getByText('FY 2024', { exact: true }).waitFor();
+            assert.match(await finCard.innerText(), /108\.81B/);
             await finCard.getByRole('button', { name: 'Margins %' }).click();
             await finCard.getByText('Gross Margin %').waitFor();
             await finCard.getByText(/pp YoY/).first().waitFor();

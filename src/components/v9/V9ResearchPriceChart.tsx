@@ -5,7 +5,7 @@ import type { PeerSuggestionMatch } from '@/lib/research/peer-suggestions';
 import type { ResearchReviewSnapshot } from '@/lib/types/research';
 import type { ResearchChartPoint } from '@/lib/types/research-snapshot';
 import type { PeerCharts } from './useV9PeerCharts';
-import { PEER_COLORS, reportedVolume, useV9PriceChartPlot, V9PriceChartLayers, type ChartRange } from './V9PriceChartPlot';
+import { peerChartStyle, reportedVolume, useV9PriceChartPlot, V9PriceChartLayers, type ChartRange } from './V9PriceChartPlot';
 import { V9SegmentedPill } from './V9Primitives';
 import { fmtPrice } from './V9ResearchReview';
 import { ResearchChartSkeleton } from './V9ResearchLoading';
@@ -104,10 +104,9 @@ export function V9ResearchPriceChart({
     const first = coords[0]?.point ?? null;
     const activeVolume = active ? reportedVolume(active) : null;
     const provisional = !!provisionalDay && active?.time === provisionalDay;
+    const latestProvisional = !!provisionalDay && coords.at(-1)?.point.time === provisionalDay;
     const volumeLabel = activeVolume === null ? 'Vol unavailable' : `Vol ${activeVolume.toLocaleString()}`;
     const periodPct = active && first && first.close > 0 ? ((active.close - first.close) / first.close) * 100 : null;
-    const isUp = (periodPct ?? 0) >= 0;
-    const stroke = showRebased ? 'var(--brand)' : isUp ? 'var(--up-mark)' : 'var(--down-mark)';
 
     const activeCoord = coords[activeIdx] ?? null;
     const spanLeftIdx = validSpan ? Math.min(spanStart!, spanEnd!) : null;
@@ -134,14 +133,14 @@ export function V9ResearchPriceChart({
     const selectedPriceValue = active ? [
         active.time.slice(0, 10),
         showRebased ? rebasedReadout ?? `${symbol} rebased return unavailable` : fmtPrice(active.close, currency),
-        provisional ? `Provisional price and volume, ${volumeLabel}` : volumeLabel,
         ...peerReadouts,
+        provisional ? `Provisional price and volume, ${volumeLabel}` : volumeLabel,
     ].join(', ') : undefined;
 
     return (
         <div id="research-price-chart" ref={chartRef} className={styles.chartBox}>
             <div className={styles.chartControls}>
-                <div className={styles.chartControlLeft}>
+                <div className={`${styles.chartControlLeft} ${researchStyles.priceControlRow}`}>
                     <V9SegmentedPill
                         ariaLabel="Chart range"
                         size="sm"
@@ -174,28 +173,33 @@ export function V9ResearchPriceChart({
                         </button>
                     )}
                 </div>
-                <span className={styles.chartMeta}>
-                    {showRebased && active && !activePin ? (
+                {active && <div className={`${styles.chartMeta} ${researchStyles.priceReadout}`}>
+                    {showRebased && !activePin ? (
                         <>
-                            <strong>{rebasedReadout ?? `${symbol} rebased return unavailable`}</strong>
-                            {peerReadouts.map(readout => ` · ${readout}`)}
-                            {` · ${active.time.slice(0, 10)}`}
+                            <strong className={researchStyles.subjectReturn}>{rebasedReadout ?? `${symbol} rebased return unavailable`}</strong>
+                            {peerReadouts.map(readout => <span key={readout}>{readout}</span>)}
+                            <time dateTime={active.time.slice(0, 10)}>{active.time.slice(0, 10)}</time>
                         </>
                     ) : activePin ? (
-                        <>
+                        <span>
                             <strong>Review · {activePin.day}</strong> · {activePin.entry.decisionJournal.decision}
                             {activePin.entry.decisionJournal.observedPrice !== null
                                 ? ` at ${fmtPrice(activePin.entry.decisionJournal.observedPrice, activePin.entry.decisionJournal.observedCurrency ?? currency)}`
                                 : ''}
-                        </>
-                    ) : active ? (
+                        </span>
+                    ) : (
                         <>
-                            <strong>{fmtPrice(active.close, currency)}</strong> · {active.time.slice(0, 10)}
-                            {periodPct !== null && ` (${periodPct >= 0 ? '+' : ''}${periodPct.toFixed(2)}% over ${range})`}
+                            <strong className={researchStyles.priceValue}>{fmtPrice(active.close, currency)}</strong>
+                            {periodPct !== null && <span>
+                                <strong className={researchStyles.priceChange} data-direction={periodPct >= 0 ? 'up' : 'down'}>
+                                    {periodPct >= 0 ? '+' : ''}{periodPct.toFixed(2)}%
+                                </strong>{activeIdx === coords.length - 1 ? ` over ${range}` : ' since start'}
+                            </span>}
+                            <time dateTime={active.time.slice(0, 10)}>{active.time.slice(0, 10)}</time>
                         </>
-                    ) : null}
-                    {provisional && !activePin && ' · Provisional'}
-                </span>
+                    )}
+                    {provisional && !activePin && <span>Provisional</span>}
+                </div>}
             </div>
 
             {!!reviewHistory?.length && (
@@ -230,8 +234,8 @@ export function V9ResearchPriceChart({
                     <span className={styles.peerOverlayLabel}>Compare on chart</span>
                     <div className={styles.peerOverlayPills}>
                         {peerSuggestions.map(peer => {
-                            const selectedIdx = selectedPeers.indexOf(peer);
-                            const activePeer = selectedIdx !== -1;
+                            const activePeer = selectedPeers.includes(peer);
+                            const peerStyle = peerChartStyle(peer, selectedPeers);
                             const status = peerCharts[peer];
                             return (
                                 <button
@@ -244,8 +248,8 @@ export function V9ResearchPriceChart({
                                 >
                                     {activePeer && (
                                         <span
-                                            className={styles.peerSwatch}
-                                            style={{ background: PEER_COLORS[selectedIdx % PEER_COLORS.length] }}
+                                            className={researchStyles.peerLineSwatch}
+                                            style={{ color: peerStyle.color, borderTopStyle: peerStyle.dash === '1 3' ? 'dotted' : peerStyle.dash ? 'dashed' : 'solid' }}
                                             aria-hidden="true"
                                         />
                                     )}
@@ -371,8 +375,9 @@ export function V9ResearchPriceChart({
                         }}
                     >
                         <V9PriceChartLayers
-                            plot={plot} gradId={gradId} stroke={stroke} range={range} symbol={symbol}
-                            spanLeft={spanLeft} spanRight={spanRight} activeCoord={activeCoord} validSpan={validSpan}
+                            plot={plot} gradId={gradId} range={range} latestProvisional={latestProvisional}
+                            spanLeft={spanLeft} spanRight={spanRight}
+                            activeCoord={hoverIndex !== null || focusIndex !== null ? activeCoord : null} validSpan={validSpan}
                             activeReviewId={activeReviewId} setActiveReviewId={setActiveReviewId}
                         />
                     </svg>
@@ -410,11 +415,14 @@ export function V9ResearchPriceChart({
                 <span><strong>Vol</strong> · {activeVolume === null ? (active ? 'Unavailable for selected session' : 'Unavailable') : activeVolume.toLocaleString()}</span>
                 <span>{volume.count === 0 ? 'No reported volume in this range' : volume.count < coords.length
                     ? `Reported for ${volume.count} of ${coords.length} sessions`
-                    : volume.max === 0 ? 'All reported volumes are zero' : 'Reported trading volume'}</span>
+                    : volume.max === 0 ? 'All reported volumes are zero' : 'Reported trading volume'}
+                    {volume.max > 0 && ' · By close direction'}</span>
                 {provisionalDay && <span>Latest session provisional · Excluded from closing decline</span>}
             </p>}
             {(!loadingHistory || coords.length > 1) && <div className={styles.drawdownSummary} data-testid="v9-chart-drawdown">
-                <strong>Largest closing decline{drawdown?.kind === 'decline' && ` · ${drawdown.percentage < 0.005 ? '<0.01' : drawdown.percentage.toFixed(2)}%`}</strong>
+                <strong>Largest closing decline{drawdown?.kind === 'decline' && <span className={researchStyles.declineValue}>
+                    {drawdown.percentage < 0.005 ? '<0.01%' : `−${drawdown.percentage.toFixed(2)}%`}
+                </span>}</strong>
                 {drawdown?.kind === 'decline' ? <>
                     <span>{symbol}</span>
                     {milestones.map(mark => <span key={mark.label}>

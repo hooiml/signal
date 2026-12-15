@@ -11,6 +11,12 @@ import pulseStyles from '@/components/v9/v9-market-pulse.module.css';
 
 type XY = { readonly x: number; readonly y: number };
 
+function scoreColour(value: number) {
+    if (value < MARKET_SCORE_TIER_THRESHOLDS.neutralLower) return 'var(--zone-low)';
+    if (value >= MARKET_SCORE_TIER_THRESHOLDS.neutralUpper) return 'var(--zone-high)';
+    return 'var(--zone-neutral)';
+}
+
 function round2(value: number): number {
     return Math.round(value * 100) / 100;
 }
@@ -276,7 +282,8 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
         }
     }
     const latestValue = points.at(-1)!.value;
-    const accentStroke = raw || pulse
+    const tiered = pulse && sourced && !raw;
+    const accentStroke = tiered ? scoreColour(active.value) : raw
         ? 'var(--chart-line)'
         : latestValue >= MARKET_SCORE_TIER_THRESHOLDS.neutralUpper
             ? 'var(--up-mark)'
@@ -369,7 +376,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
     const separateSeries = pulse && sourced && !raw && !!overlayData;
     const compact = sourced && !raw && compactLegend;
     const date = <time dateTime={active.date}>{fullDate(active.date)}</time>;
-    const daily = <span className={styles.chartReading}>{pulse && <i aria-hidden="true" className={pulseStyles.dailyLine} />}{trendAvailable && (compact ? 'Daily' : 'Daily score')} <b>{active.value.toFixed(raw ? 2 : 0)}{raw ? '' : ' /100'}</b></span>;
+    const daily = <span className={styles.chartReading}>{pulse && <i aria-hidden="true" className={pulseStyles.dailyLine} style={{ backgroundColor: accentStroke }} />}{trendAvailable && (compact ? 'Daily' : 'Daily score')} <b>{active.value.toFixed(raw ? 2 : 0)}{raw ? '' : ' /100'}</b></span>;
     const trend = trendReading !== undefined && <span className={styles.chartReading}>
         {pulse && <i aria-hidden="true" className={pulseStyles.averageLine} />}
         {compact ? <abbr title={trendLabel}>{trendWindowDays}d avg</abbr> : trendLabel} <b>{trendReading} /100</b>
@@ -432,9 +439,30 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                         setCursor(nearest); (onRewind ?? onSelect)(points[nearest]);
                     }}>
                     <defs>
+                        {tiered && <>
+                            {/* Paint the curve in score coordinates. Paired stops switch at the
+                                actual Bézier crossing, even if one segment spans both thresholds. */}
+                            <linearGradient id={`${id}-tiers`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="226" y2="0">
+                                <stop offset={1 - yFor(MARKET_SCORE_TIER_THRESHOLDS.neutralLower) / 226} stopColor="var(--zone-low)" />
+                                <stop offset={1 - yFor(MARKET_SCORE_TIER_THRESHOLDS.neutralLower) / 226} stopColor="var(--zone-neutral)" />
+                                <stop offset={1 - yFor(MARKET_SCORE_TIER_THRESHOLDS.neutralUpper) / 226} stopColor="var(--zone-neutral)" />
+                                <stop offset={1 - yFor(MARKET_SCORE_TIER_THRESHOLDS.neutralUpper) / 226} stopColor="var(--zone-high)" />
+                            </linearGradient>
+                            <linearGradient id={`${id}-wash`} gradientUnits="userSpaceOnUse" x1="0" x2="800" y1="0" y2="0">
+                                {points.map((point, i) => {
+                                    const colour = scoreColour(point.value);
+                                    if (i && i < points.length - 1 && scoreColour(points[i - 1].value) === colour
+                                        && scoreColour(points[i + 1].value) === colour) return null;
+                                    return <stop key={point.date} offset={locations[i].x / 800} stopColor={colour} />;
+                                })}
+                            </linearGradient>
+                            <mask id={`${id}-area`} maskUnits="userSpaceOnUse" x="0" y="0" width="800" height="226">
+                                <rect width="800" height="226" fill={`url(#${id})`} />
+                            </mask>
+                        </>}
                         <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
-                            <stop stopColor={accentStroke} stopOpacity=".24" />
-                            <stop offset="1" stopColor={accentStroke} stopOpacity=".01" />
+                            <stop stopColor={tiered ? 'white' : accentStroke} stopOpacity=".24" />
+                            <stop offset="1" stopColor={tiered ? 'white' : accentStroke} stopOpacity=".01" />
                         </linearGradient>
                         {pulse && <linearGradient id={`${id}-bands`} x1="0" y1="0" x2="0" y2="1">
                             <stop stopColor="var(--zone-high)" stopOpacity=".05" /><stop offset=".52" stopColor="var(--muted)" stopOpacity="0" /><stop offset="1" stopColor="var(--zone-low)" stopOpacity=".045" />
@@ -464,7 +492,8 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                                 <path
                                     key={`fill-${run.items[0].point.date}`}
                                     d={`${runLine} L${lastX},226 L${firstX},226 Z`}
-                                    fill={`url(#${id})`}
+                                    fill={tiered ? `url(#${id}-wash)` : `url(#${id})`}
+                                    mask={tiered ? `url(#${id}-area)` : undefined}
                                 />
                             );
                         })}
@@ -481,13 +510,16 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                         </>}
                         {provenancePaths.map(({ point, location, connected, continues }, index) => {
                             const isReconstructed = point.origin === 'reconstructed';
-                            const segStroke = pulse ? accentStroke : trendActive || isReconstructed ? 'var(--muted)' : accentStroke;
+                            const pointColour = tiered ? scoreColour(point.value) : accentStroke;
+                            const segStroke = tiered
+                                ? connected && scoreColour(points[index - 1].value) !== pointColour ? `url(#${id}-tiers)` : pointColour
+                                : trendActive || isReconstructed ? 'var(--muted)' : accentStroke;
                             const segD = connected ? segmentByIndex.get(index) : undefined;
                             return (
                                 <g key={point.date} data-origin={point.origin ?? 'unavailable'}>
                                     {turningDates?.includes(point.date) && <circle
                                         data-turning-date={point.date} cx={location.x} cy={location.y} r={4}
-                                        fill="var(--surface)" stroke={accentStroke} strokeWidth={2}
+                                        fill="var(--surface)" stroke={pointColour} strokeWidth={2}
                                         vectorEffect="non-scaling-stroke"
                                     />}
                                     {segD && (
@@ -550,7 +582,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                     }}
                     aria-hidden="true"
                 />
-                {pulse && <span className={pulseStyles.chartScoreLabel} style={dotPos(position.x, position.y)} data-flip={position.x > 655} aria-hidden="true">{active.value.toFixed(0)}</span>}
+                {pulse && <span className={pulseStyles.chartScoreLabel} style={{ ...dotPos(position.x, position.y), backgroundColor: accentStroke }} data-flip={position.x > 655} aria-hidden="true">{active.value.toFixed(0)}</span>}
                 {extrema && extrema.high !== extrema.low && hoverIndex === null && Object.entries(extrema).map(([type, index]) => index !== at && (
                     <span key={type} className={pulseStyles.chartExtremum} style={dotPos(locations[index].x, locations[index].y)}
                         data-low={type === 'low'} data-edge={locations[index].x < 70 ? 'start' : locations[index].x > 730 ? 'end' : undefined} aria-hidden="true">

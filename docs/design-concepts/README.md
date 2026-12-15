@@ -28,16 +28,30 @@ Expand **History and comparison details** in the 1M or 3M recorded view to see
 turning points and replay their snapshots. Each shows the score change and the
 leading indicator’s contribution change separately. The evidence control shows input count and weight together.
 Green and red distinguish directional data, while amber flags incomplete coverage.
-Score history uses neutral slate axes. The teal daily line has a thin outline
-over the orange benchmark, which sits above the shaded area. The put/call chart
-plots archived ratios with a dashed neutral guide at 0.90 and shows the first
-and last values in the displayed period. AAII charts each dated weekly survey
-once, shades 32–38% bullish as the neutral range and compares the two latest
-surveys in percentage points. Both lines curve through the recorded points
+Score history uses neutral slate axes. The daily curve changes colour at the
+gauge boundaries. In Momentum, scores below 40 are red, 40–64 are amber and
+65 or above are mint. Contrarian reverses the low and high colours. The selected
+value, marker and key use the same colours. The dashed average stays neutral
+and the blue benchmark sits above the fading fill. Reconstructed observations
+retain their dash pattern. CNN Fear & Greed uses its own reported ratings for
+the historical line and remains outside the score. The put/call chart
+plots archived ratios with a dashed neutral guide at 0.90. AAII charts each
+dated weekly survey once and shades 32–38% bullish as the neutral range.
+The mini charts show the change across the displayed window for comparable
+raw values. The descriptions retain the first and last ratios and the two
+latest survey readings. Both lines curve through the recorded points
 without overshooting them. The signed score points measure score impact.
 Source details identify model versions. Outcomes compare rounded up rates in
 percentage points with the all-score baseline. Discover uses continuous indigo meters for
 scores, slate for scan coverage and a mint underline for the selected tab.
+
+In Stock Research the price marker tracks the latest observation. The price
+badge and closing decline exclude provisional readings. Peer overlays use a percentage axis with
+a zero reference. In Annual Financials, hover, focus or tap a fiscal year to
+inspect its values. The chart data table remains available for exact comparisons.
+Sidebar sparklines mark the last close and use the change from the first
+displayed close. The percentage alongside them remains the daily change.
+
 The Market Pulse badges show whether an input agrees with the reading and name
 its own tier. The contribution below the chart uses the neutral baseline of 50.
 The daily brief and inline summary share the score, comparable changes, index

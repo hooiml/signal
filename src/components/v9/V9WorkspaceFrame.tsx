@@ -64,11 +64,16 @@ const listingMarks: Record<string, ReactNode> = {
 function ClosingPrices({ closes }: { closes: readonly number[] }) {
     const min = Math.min(...closes);
     const span = Math.max(...closes) - min;
+    const last = closes[closes.length - 1];
+    const change = last - closes[0];
+    const y = (price: number) => span ? 19 - (price - min) / span * 16 : 11;
     const points = closes.map((price, index) =>
-        `${2 + index * 40 / (closes.length - 1)},${span ? 19 - (price - min) / span * 16 : 11}`).join(' ');
+        `${2 + index * 39 / (closes.length - 1)},${y(price)}`).join(' ');
     return <svg className={styles.closingPrices} viewBox="0 0 44 22" role="img"
+        data-tone={change > 0 ? 'up' : change < 0 ? 'down' : undefined}
         aria-label={`Last ${closes.length} closing prices: ${closes.map(value => value.toFixed(2)).join(', ')}`}>
         <polyline points={points} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" fill="none" />
+        <circle cx="41" cy={y(last)} r="2" fill="var(--surface)" stroke="currentColor" strokeWidth="1.4" />
     </svg>;
 }
 

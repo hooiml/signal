@@ -206,7 +206,37 @@
 }
 .panelHeading h2 { margin: 0; color: var(--ink); font-size: 1.125rem; font-weight: 700; letter-spacing: -.024em; }
 .panelHeading > span { color: var(--muted); font-size: .75rem; }
+.chartContent .priceControlRow { width: 100%; justify-content: space-between; }
+.chartContent .priceReadout {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 3px 9px;
+}
+.priceReadout .priceValue {
+    color: var(--ink);
+    font-size: clamp(1.3rem, 2vw, 1.75rem);
+    line-height: 1.2;
+    letter-spacing: -.035em;
+}
+.priceReadout time { margin-inline-start: auto; }
+.priceChange[data-direction="up"] { color: var(--up); }
+.priceChange[data-direction="down"], .chartContent .declineValue { color: var(--down); }
+.declineValue { margin-inline-start: 6px; }
+.subjectReturn { color: var(--chart-line); }
+.peerLineSwatch { width: 12px; border-top: 2px solid currentColor; flex: none; }
 .chartContent .pricePlot { height: auto; min-height: 0; overflow: visible; }
+.priceGridLine { stroke: var(--line-strong); stroke-opacity: .64; stroke-dasharray: 2 4; }
+.priceZeroLine { stroke: var(--muted); stroke-opacity: .7; stroke-dasharray: 5 4; }
+.priceMilestone {
+    font-size: 11px;
+    font-weight: 700;
+    paint-order: stroke;
+    stroke-width: 3px;
+    stroke-linejoin: round;
+}
+.latestPriceLabel { fill: var(--on-brand); font-size: 11px; font-weight: 700; }
 .chartEmpty {
     display: grid;
     justify-items: center;
@@ -296,13 +326,16 @@
 .thesis [aria-label="Research readiness summary"] { padding: 0 10px; background: var(--surface-subtle); border-radius: 10px; }
 .financialSummary { align-self: start; }
 .financialSummary .financialPlot {
-    grid-template-columns: none;
-    grid-auto-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
-    padding-inline: 5px;
-    border-radius: 8px;
-    background: repeating-linear-gradient(to top, transparent 0 33px, var(--line) 33px 34px);
+    --bar-height: 132px;
+    display: flex;
+    align-items: flex-start;
+    margin-top: 18px;
+    background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 25%)
+        left top / calc(100% - 48px) var(--bar-height) no-repeat;
 }
+.financialPlot > button { flex: 1; }
+.financialPlot > div { flex: 0 0 48px; }
+.financialPlot[data-mode="cushion"] { --bar-height: 84px; }
 .financialHistory { margin-top: 16px; padding: clamp(12px, 2vw, 18px); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .financialHistory table thead th { background: var(--brand-soft); }
 .comparison > div:first-of-type {

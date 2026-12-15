@@ -276,6 +276,9 @@ export function V9CrossMarketStrip({
 }) {
     const hasInternals = Boolean(internals && internals.available && internals.items.length > 0);
     const summaryBadge = hasInternals && internals ? overallCheckBadge(assessmentScore, internals) : null;
+    const hasBaselineTrace = hasInternals && internals?.items.some(item => item.points.some((point, index) =>
+        index > 0 && Number.isFinite(point.baseline) && Number.isFinite(item.points[index - 1].baseline),
+    ));
 
     return (
         <section className={pulseStyles.crossChecks} aria-label="Cross-Market Check">
@@ -298,29 +301,22 @@ export function V9CrossMarketStrip({
                             item.tone,
                             market === 'MY' && item.id === 'global_credit',
                         );
-                        const latest = item.points.at(-1);
                         const points = item.points.filter(point => Number.isFinite(point.value));
-                        const baseline = latest?.baseline;
-                        const deviation = latest && baseline != null && Number.isFinite(baseline) && Number.isFinite(latest.value)
-                            ? baseline !== 0 ? (latest.value - baseline) / Math.abs(baseline) * 100 : latest.value : null;
                         return (
                             <div key={item.id} className={pulseStyles.crossRow}>
                                 <div>
                                     <b>{item.name}</b>
                                     <small>{item.baselineLabel}</small>
                                 </div>
-                                <strong>{item.latestLabel}</strong>
                                 <div className={pulseStyles.crossVisual}>
                                     {points.length >= 2 && <span role="img" aria-label={`${item.name} trend, ${marketTimestampLabel(points[0].date)} to ${marketTimestampLabel(points.at(-1)?.date)}`}>
-                                        <V9MiniSparkline values={points.map(point => point.value)} tone={check.tone} baseline={baseline} width={112} height={22} />
+                                        <V9MiniSparkline points={points} tone={check.tone} width={112} height={42} />
                                     </span>}
-                                    <div className={pulseStyles.crossTrack} aria-hidden="true">
-                                        {deviation !== null && <span className={pulseStyles.contributionBar} data-direction={item.tone} style={{
-                                            [deviation < 0 ? 'right' : 'left']: '50%', width: `${Math.min(50, Math.abs(deviation) * 5)}%`,
-                                        }} />}
-                                    </div>
                                 </div>
-                                <span className={styles.v9StatusText} data-tone={check.tone}>{check.label}</span>
+                                <div className={pulseStyles.crossResult}>
+                                    <strong>{item.latestLabel}</strong>
+                                    <span className={styles.v9StatusText} data-tone={check.tone}>{check.label}</span>
+                                </div>
                             </div>
                         );
                     })}
@@ -335,6 +331,7 @@ export function V9CrossMarketStrip({
             <div className={pulseStyles.briefLinks}>
                 <MarketUnscored />
                 {hasInternals && internals && <button type="button" className={pulseStyles.link} onClick={onOpenContext}>Inspect {internals.items.length} baseline charts ↓</button>}
+                {hasBaselineTrace && <small className={pulseStyles.crossLegend}>Dashed line · Reference</small>}
             </div>
         </section>
     );

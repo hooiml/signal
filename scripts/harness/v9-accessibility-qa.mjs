@@ -131,9 +131,16 @@ export async function auditV9Accessibility({ page, base, zoom, runCheck, report,
         const drawer = page.getByRole('dialog', { name: 'MSFT' });
         await focusProof(drawer.getByRole('button', { name: 'Close quick peek' }));
         const save = drawer.getByRole('button', { name: 'Save to watchlist' });
-        if (await save.isVisible()) { await tab(); await focusProof(save); }
-        await tab();
-        await focusProof(drawer.getByRole('button', { name: 'Open full research' }));
+        const research = drawer.getByRole('button', { name: 'Open full research' });
+        // Glossary controls and evidence disclosures precede the footer actions.
+        const firstAction = await save.isVisible() ? save : research;
+        for (let step = 0; step < 16; step++) {
+            await tab();
+            assert.ok(await drawer.evaluate(element => element.contains(document.activeElement)));
+            if (await firstAction.evaluate(element => element === document.activeElement)) break;
+        }
+        await focusProof(firstAction);
+        if (firstAction === save) { await tab(); await focusProof(research); }
         await tab();
         assert.ok(await drawer.evaluate(element => element.contains(document.activeElement) || document.activeElement === document.body));
         await esc();

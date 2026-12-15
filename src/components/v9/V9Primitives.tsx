@@ -321,42 +321,51 @@ export function V9SegmentedPill<T extends string>({
  * EasyUI-inspired inline smooth SVG sparkline with soft gradient fill and endpoint beacon.
  */
 export function V9MiniSparkline({
-    values,
+    points,
     tone,
-    baseline = null,
     width = 96,
     height = 28,
 }: {
-    readonly values: readonly number[];
+    readonly points: readonly { readonly value: number; readonly baseline: number | null }[];
     readonly tone: V9Tone;
-    readonly baseline?: number | null;
     readonly width?: number;
     readonly height?: number;
 }) {
     const gradId = `v9-mini-spark-${useId().replace(/:/g, '')}`;
-    if (values.length < 2) return null;
+    if (points.length < 2) return null;
 
-    const all = baseline !== null && Number.isFinite(baseline) ? [...values, baseline] : values;
+    const all = points.flatMap(({ value, baseline }) => baseline !== null && Number.isFinite(baseline) ? [value, baseline] : [value]);
     const min = Math.min(...all);
     const max = Math.max(...all);
-    const span = max - min || 1;
+    const span = max - min;
+    const padX = 4;
     const padY = 4;
     const innerH = height - padY * 2;
-    const pts: XYPoint[] = values.map((val, idx) => ({
-        x: round2((idx / (values.length - 1)) * width),
-        y: round2(padY + (1 - (val - min) / span) * innerH),
+    const yFor = (value: number) => round2(padY + (span === 0 ? 0.5 : 1 - (value - min) / span) * innerH);
+    const pts: XYPoint[] = points.map(({ value }, idx) => ({
+        x: round2(padX + (idx / (points.length - 1)) * (width - padX * 2)),
+        y: yFor(value),
     }));
     const lineD = smoothSplinePath(pts);
     const last = pts[pts.length - 1];
     const areaD = `${lineD} L${last.x},${height} L${pts[0].x},${height} Z`;
-    const baseY = baseline !== null && Number.isFinite(baseline)
-        ? round2(padY + (1 - (baseline - min) / span) * innerH)
-        : null;
+    const baselinePaths: string[] = [];
+    let baselineRun: XYPoint[] = [];
+    points.forEach(({ baseline }, index) => {
+        if (baseline !== null && Number.isFinite(baseline)) {
+            baselineRun.push({ x: pts[index].x, y: yFor(baseline) });
+        } else {
+            if (baselineRun.length >= 2) baselinePaths.push(smoothSplinePath(baselineRun));
+            baselineRun = [];
+        }
+    });
+    if (baselineRun.length >= 2) baselinePaths.push(smoothSplinePath(baselineRun));
     const stroke = toneStrokeVar(tone);
 
     return (
         <svg
             viewBox={`0 0 ${width} ${height}`}
+            preserveAspectRatio="none"
             className={styles.v9MiniSparkSvg}
             aria-hidden="true"
         >
@@ -366,19 +375,17 @@ export function V9MiniSparkline({
                     <stop offset="100%" stopColor={stroke} stopOpacity="0" />
                 </linearGradient>
             </defs>
-            {baseY !== null && (
-                <line
-                    x1={0}
-                    x2={width}
-                    y1={baseY}
-                    y2={baseY}
-                    stroke="var(--line-strong)"
+            <path d={areaD} fill={`url(#${gradId})`} />
+            {baselinePaths.length > 0 && (
+                <path
+                    d={baselinePaths.join(' ')}
+                    fill="none"
+                    stroke="var(--subtle)"
                     strokeWidth="1"
-                    strokeDasharray="2 3"
-                    opacity="0.7"
+                    strokeDasharray="4 3"
+                    vectorEffect="non-scaling-stroke"
                 />
             )}
-            <path d={areaD} fill={`url(#${gradId})`} />
             <path
                 d={lineD}
                 fill="none"

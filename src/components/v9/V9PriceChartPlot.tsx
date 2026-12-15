@@ -7,14 +7,41 @@ import type { ResearchReviewSnapshot } from '@/lib/types/research';
 import type { PeerCharts } from './useV9PeerCharts';
 import { smoothSplinePath } from './V9Primitives';
 import styles from './v9-workspace.module.css';
+import researchStyles from './v9-research.module.css';
 
 export type ChartRange = '1M' | '3M' | '1Y' | '5Y';
-export const PEER_COLORS = ['var(--benchmark-line, var(--caution-mark))', 'var(--caution-mark)'] as const;
 const axisPrice = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const axisDate = new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const axisMonth = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 const axisVolume = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 export const reportedVolume = (point: ResearchChartPoint): number | null =>
     typeof point.volume === 'number' && Number.isFinite(point.volume) && point.volume >= 0 ? point.volume : null;
+
+const isBenchmark = (symbol: string) => ['VOO', 'KLCI', '^KLSE'].includes(symbol);
+
+export function peerChartStyle(symbol: string, selectedPeers: readonly string[]) {
+    if (isBenchmark(symbol)) return { color: 'var(--caution-mark)', dash: '4 3' };
+    return selectedPeers.find(peer => !isBenchmark(peer)) === symbol
+        ? { color: 'var(--selected-ink)', dash: undefined }
+        : { color: 'var(--benchmark-line)', dash: '1 3' };
+}
+
+function returnTicks(min: number, max: number) {
+    const interval = (max - min) / 4;
+    const magnitude = Math.pow(10, Math.floor(Math.log10(interval)));
+    const step = ([1, 2, 2.5, 5, 10].find(unit => unit * magnitude >= interval) ?? 10) * magnitude;
+    const format = new Intl.NumberFormat('en', {
+        notation: step >= 100 ? 'compact' : 'standard',
+        maximumFractionDigits: Math.min(20, Math.max(0, 1 - Math.floor(Math.log10(step)))),
+    });
+    const first = Math.ceil(min / step);
+    const last = Math.floor(max / step);
+    return Array.from({ length: last - first + 1 }, (_, index) => {
+        const multiple = first + index;
+        const value = multiple === 0 ? 0 : multiple * step;
+        return { value, label: `${format.format(value)}%` };
+    });
+}
 
 export function useV9PriceChartPlot(
     points: readonly ResearchChartPoint[],
@@ -91,10 +118,11 @@ export function useV9PriceChartPlot(
     const hasPins = reviewPins.length > 0;
     const w = width;
     const priceHeight = (w < 420 ? 176 : 230) + (hasPins ? 14 : 0);
-    const padTop = hasPins ? 30 : 14;
+    const padTop = hasPins ? 38 : 24;
     const padBottom = 24;
     const plotLeft = 7;
-    const plotRight = w - 58;
+    const priceAxisWidth = Math.max(axisPrice.format(bounds.min).length, axisPrice.format(bounds.max).length) * 7 + 16;
+    const plotRight = w - (rebased ? 56 : Math.max(58, priceAxisWidth));
     const plotBottom = priceHeight - padBottom;
 
     const coords = useMemo(() => {
@@ -119,28 +147,34 @@ export function useV9PriceChartPlot(
     }, [bounds.max, bounds.min, padTop, plotBottom, plotRight, rebased, sliced]);
 
     const volume = useMemo(() => {
+        const previousCloses = new Map(sliced.map((point, index) => [point, sliced[index - 1]?.close]));
         const values = coords.flatMap(({ x, point }) => {
             const value = reportedVolume(point);
-            return value === null ? [] : [{ x, value }];
+            return value === null ? [] : [{ x, value, point }];
         });
         const max = Math.max(0, ...values.map(({ value }) => value));
         const barWidth = Math.min(10, (plotRight - plotLeft) / Math.max(1, coords.length - 1) * 0.72);
-        const top = plotBottom + 12;
+        const top = plotBottom + 17;
         const bottom = top + 36;
-        const bars = max > 0 ? values.filter(({ value }) => value > 0).map(({ x, value }) => {
+        const paths = { up: [] as string[], down: [] as string[], flat: [] as string[] };
+        for (const { x, value, point } of values) {
+            if (value === 0) continue;
+            const previous = previousCloses.get(point);
+            const change = previous !== undefined && previous > 0 ? point.close - previous : 0;
+            const direction = change > 0 ? 'up' : change < 0 ? 'down' : 'flat';
             const height = (value / max) * (bottom - top);
-            return `M${(x - barWidth / 2).toFixed(2)} ${bottom}v-${height.toFixed(2)}h${barWidth.toFixed(2)}V${bottom}Z`;
-        }).join(' ') : '';
-        return { count: values.length, max, top, bottom, bars };
-    }, [coords, plotBottom, plotRight]);
-    const h = volume.count && coords.length > 1 ? volume.bottom + padBottom : priceHeight;
+            paths[direction].push(`M${(x - barWidth / 2).toFixed(2)} ${bottom}v-${height.toFixed(2)}h${barWidth.toFixed(2)}V${bottom}Z`);
+        }
+        return { count: values.length, max, top, bottom, paths };
+    }, [coords, plotBottom, plotRight, sliced]);
+    const h = (volume.count ? volume.bottom : plotBottom + 9) + padBottom;
 
     const rebasedPeerPaths = useMemo(() => {
         if (!rebased || !coords.length) return [];
         const plotH = plotBottom - padTop;
         const pctSpan = rebased.maxPct - rebased.minPct || 1;
         const denom = Math.max(1, rebased.subject.length - 1);
-        return rebased.peers.map((series, idx) => {
+        return rebased.peers.map(series => {
             const pts = series.points.map(pt => ({
                 x: plotLeft + (pt.index / denom) * (plotRight - plotLeft),
                 y: padTop + ((rebased.maxPct - pt.pct) / pctSpan) * plotH,
@@ -154,15 +188,10 @@ export function useV9PriceChartPlot(
                 latestPct: series.latestPct,
                 pts,
                 d,
-                color: PEER_COLORS[idx % PEER_COLORS.length],
-                dashed: idx === 1,
+                ...peerChartStyle(series.symbol, selectedPeers),
             };
         });
-    }, [coords.length, padTop, plotBottom, plotRight, rebased]);
-
-    const zeroBaselineY = rebased
-        ? padTop + ((rebased.maxPct - 0) / (rebased.maxPct - rebased.minPct || 1)) * (plotBottom - padTop)
-        : null;
+    }, [coords.length, padTop, plotBottom, plotRight, rebased, selectedPeers]);
 
     const linePath = smoothSplinePath(coords);
     const areaPath = !overlayActive && coords.length > 1
@@ -171,7 +200,7 @@ export function useV9PriceChartPlot(
 
     return {
         sliced, drawdown, milestones, rebased, reviewPins, hasPins, overlayActive, anchor,
-        w, h, padTop, plotLeft, plotRight, plotBottom, bounds, coords, rebasedPeerPaths, zeroBaselineY, linePath, areaPath, volume,
+        w, h, padTop, plotLeft, plotRight, plotBottom, bounds, coords, rebasedPeerPaths, linePath, areaPath, volume,
     };
 }
 
@@ -179,14 +208,13 @@ type PriceChartPlot = ReturnType<typeof useV9PriceChartPlot>;
 type ChartCoordinate = PriceChartPlot['coords'][number];
 
 export function V9PriceChartLayers({
-    plot, gradId, stroke, range, symbol, spanLeft, spanRight, activeCoord,
+    plot, gradId, range, latestProvisional, spanLeft, spanRight, activeCoord,
     validSpan, activeReviewId, setActiveReviewId,
 }: {
     readonly plot: PriceChartPlot;
     readonly gradId: string;
-    readonly stroke: string;
     readonly range: ChartRange;
-    readonly symbol: string;
+    readonly latestProvisional: boolean;
     readonly spanLeft: ChartCoordinate | null;
     readonly spanRight: ChartCoordinate | null;
     readonly activeCoord: ChartCoordinate | null;
@@ -195,11 +223,20 @@ export function V9PriceChartLayers({
     readonly setActiveReviewId: Dispatch<SetStateAction<string | null>>;
 }) {
     const {
-        w, h, padTop, plotLeft, plotRight, plotBottom, bounds, coords, overlayActive, rebased, zeroBaselineY,
+        w, h, padTop, plotLeft, plotRight, plotBottom, bounds, coords, overlayActive, rebased,
         areaPath, rebasedPeerPaths, linePath, hasPins, reviewPins, milestones, volume,
     } = plot;
-
-    const dateTicks = [0, Math.floor((coords.length - 1) / 2), coords.length - 1]
+    const stroke = 'var(--chart-line)';
+    const latest = coords.at(-1);
+    const latestLabel = !rebased && latest && !latestProvisional && w >= 260 ? axisPrice.format(latest.point.close) : null;
+    const axisBounds = rebased ? { min: rebased.minPct, max: rebased.maxPct } : bounds;
+    const axisSpan = axisBounds.max - axisBounds.min;
+    const yTicks = rebased ? returnTicks(axisBounds.min, axisBounds.max) : [0, 1 / 3, 2 / 3, 1].map(tick => {
+        const value = axisBounds.max - axisSpan * tick;
+        return { value, label: axisPrice.format(value) };
+    });
+    const dateFractions = w >= 470 && coords.length >= 5 ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1];
+    const dateTicks = dateFractions.map(fraction => Math.round((coords.length - 1) * fraction))
         .filter((index, i, indexes) => indexes.indexOf(index) === i)
         .map(index => {
             const coord = coords[index];
@@ -211,30 +248,26 @@ export function V9PriceChartLayers({
         <>
             <defs>
                 <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={stroke} stopOpacity="0.22" />
+                    <stop offset="0%" stopColor={stroke} stopOpacity="0.24" />
                     <stop offset="100%" stopColor={stroke} stopOpacity="0" />
                 </linearGradient>
             </defs>
             <g aria-hidden="true" pointerEvents="none" fill="var(--muted)" fontSize="11">
-                {[0, 0.5, 1].map(tick => {
-                    const y = padTop + (plotBottom - padTop) * tick;
-                    return <g key={tick}>
-                        <line x1={plotLeft} x2={plotRight} y1={y} y2={y} stroke="var(--line-strong)" strokeDasharray="2 4" />
-                        {!overlayActive && !rebased &&
-                            <text x={plotRight + 7} y={y + 4}>{axisPrice.format(bounds.max - (bounds.max - bounds.min) * tick)}</text>}
+                {yTicks.map(({ value, label }) => {
+                    const y = padTop + (axisBounds.max - value) / axisSpan * (plotBottom - padTop);
+                    const zero = !!rebased && value === 0;
+                    return <g key={value}>
+                        <line className={zero ? researchStyles.priceZeroLine : researchStyles.priceGridLine}
+                            x1={plotLeft} x2={plotRight} y1={y} y2={y} />
+                        {(!latestLabel || !latest || Math.abs(y - latest.y) >= 17) &&
+                            <text x={w - 2} y={y + 4} textAnchor="end">{label}</text>}
                     </g>;
                 })}
                 {dateTicks.map(tick => tick && <text key={tick.index} x={tick.x} y={h - 3}
                     textAnchor={tick.index === 0 ? 'start' : tick.index === coords.length - 1 ? 'end' : 'middle'}>
-                    {axisDate.format(tick.date)}
+                    {(range === '5Y' ? axisMonth : axisDate).format(tick.date)}
                 </text>)}
             </g>
-            {zeroBaselineY !== null && (
-                <>
-                    <line x1="0" y1={zeroBaselineY.toFixed(1)} x2={plotRight.toFixed(1)} y2={zeroBaselineY.toFixed(1)} stroke="var(--line-strong)" strokeWidth="1" strokeDasharray="4 4" />
-                    <text x={(plotRight + 6).toFixed(1)} y={(zeroBaselineY + 4).toFixed(1)} fill="var(--muted)" fontSize="11">0%</text>
-                </>
-            )}
             {spanLeft && spanRight && (
                 <>
                     <rect
@@ -250,41 +283,34 @@ export function V9PriceChartLayers({
                 </>
             )}
             {areaPath && <path d={areaPath} fill={`url(#${gradId})`} />}
-            {rebasedPeerPaths.map(peer => peer.available && peer.d ? (
-                <g key={peer.symbol} data-testid={`v9-peer-overlay-line-${peer.symbol}`}>
-                    <path
-                        d={peer.d}
-                        fill="none"
-                        stroke={peer.color}
-                        strokeWidth="2"
-                        strokeDasharray={peer.dashed ? '5 4' : undefined}
-                        strokeLinejoin="round"
-                        strokeLinecap="round"
-                    />
-                    {peer.pts.at(-1) && (
-                        <text
-                            x={(plotRight + 6).toFixed(1)}
-                            y={(peer.pts.at(-1)!.y + 4).toFixed(1)}
-                            fill={peer.color}
-                            fontSize="11"
-                            fontWeight="700"
-                        >
-                            {peer.symbol}
-                        </text>
-                    )}
-                </g>
-            ) : null)}
+            {rebasedPeerPaths.map(peer => {
+                const end = peer.pts.at(-1);
+                return peer.available && end ? (
+                    <g key={peer.symbol} data-testid={`v9-peer-overlay-line-${peer.symbol}`} aria-hidden="true" pointerEvents="none">
+                        <path
+                            d={peer.d}
+                            fill="none"
+                            stroke={peer.color}
+                            strokeWidth="2"
+                            strokeDasharray={peer.dash}
+                            strokeLinejoin="round"
+                            strokeLinecap="round"
+                        />
+                        <circle cx={end.x} cy={end.y} r="3" fill="var(--surface)" stroke={peer.color} strokeWidth="1.5" />
+                    </g>
+                ) : null;
+            })}
             <path key={`${range}-${overlayActive ? 'ov' : 'px'}`} d={linePath} fill="none" stroke={stroke} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" className={styles.chartLineReveal} />
-            {overlayActive && coords.at(-1) && (
-                <text
-                    x={(plotRight + 6).toFixed(1)}
-                    y={(coords.at(-1)!.y + 4).toFixed(1)}
-                    fill="var(--brand)"
-                    fontSize="11"
-                    fontWeight="700"
-                >
-                    {symbol}
-                </text>
+            {latest && (
+                <g aria-hidden="true" pointerEvents="none">
+                    <circle cx={latest.x} cy={latest.y} r="7" fill={stroke} opacity="0.18" />
+                    <circle cx={latest.x} cy={latest.y} r="3.5" fill="var(--surface)" stroke={stroke} strokeWidth="2" />
+                    {latestLabel && <>
+                        <rect x={plotRight + 6} y={latest.y - 9} width={w - plotRight - 6} height="18" rx="4" fill={stroke} />
+                        <text x={(plotRight + 6 + w) / 2} y={latest.y + 4} textAnchor="middle"
+                            className={researchStyles.latestPriceLabel}>{latestLabel}</text>
+                    </>}
+                </g>
             )}
             {spanLeft && spanRight && (
                 <>
@@ -326,7 +352,9 @@ export function V9PriceChartLayers({
             {volume.count > 0 && (
                 <g aria-hidden="true" pointerEvents="none" data-testid="v9-volume-histogram">
                     <line x1={plotLeft} x2={plotRight} y1={volume.bottom} y2={volume.bottom} stroke="var(--line-strong)" />
-                    <path d={volume.bars} fill="var(--brand)" fillOpacity=".45" />
+                    <path d={volume.paths.flat.join(' ')} fill="var(--muted)" fillOpacity=".48" />
+                    <path d={volume.paths.up.join(' ')} fill="var(--up-mark)" fillOpacity=".56" />
+                    <path d={volume.paths.down.join(' ')} fill="var(--down-mark)" fillOpacity=".56" />
                     <text x={plotRight + 7} y={volume.top + 9} fill="var(--muted)" fontSize="11">Vol</text>
                     <text x={plotRight + 7} y={volume.top + 23} fill="var(--muted)" fontSize="11">
                         <title>Maximum reported volume in this range</title>
@@ -346,7 +374,17 @@ export function V9PriceChartLayers({
                     // The overlay can omit a zero close when rebasing the subject.
                     const index = rebased ? rebased.subject.findIndex(point => point.date === mark.point.time) : mark.index;
                     const coord = coords[index];
-                    return coord && <path key={mark.label} data-drawdown-point={mark.label} d={mark.path} transform={`translate(${coord.x} ${coord.y})`} />;
+                    if (!coord) return null;
+                    const label = mark.label === 'Peak' ? `Peak ${axisPrice.format(mark.point.close)}` : mark.label;
+                    const labelHalfWidth = label.length * 3.5;
+                    const showLabel = !rebased && w >= 265 && !activeCoord && !spanLeft && mark.label !== 'Recovery'
+                        && labelHalfWidth * 2 < plotRight - plotLeft;
+                    const labelX = Math.max(plotLeft + labelHalfWidth, Math.min(plotRight - labelHalfWidth, coord.x));
+                    return <g key={mark.label}>
+                        <path data-drawdown-point={mark.label} d={mark.path} transform={`translate(${coord.x} ${coord.y})`} />
+                        {showLabel && <text x={labelX} y={coord.y + (mark.label === 'Peak' ? -10 : 15)}
+                            textAnchor="middle" className={researchStyles.priceMilestone}>{label}</text>}
+                    </g>;
                 })}
             </g>
         </>

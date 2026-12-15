@@ -203,7 +203,8 @@ export async function checkPeers({ page, base, records, output, width }) {
     assert.ok(!symbolReads.some(read => read.market === 'MY'));
     await second.selectOption('MY:1155');
     const loadingTrend = compare.getByRole('rowgroup', { name: 'Annual operating margins' });
-    await loadingTrend.getByText('Loading…').first().waitFor();
+    await compare.getByRole('status').filter({ hasText: 'Loading 1155 (MY)…' }).waitFor();
+    await loadingTrend.getByRole('cell').nth(1).locator('[aria-hidden="true"]').waitFor();
     releaseFirstPeer();
     await compare.getByText('Reading unavailable for 1155 (MY).').waitFor();
     await loadingTrend.getByText('Unavailable', { exact: true }).first().waitFor();

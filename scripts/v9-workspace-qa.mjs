@@ -603,8 +603,7 @@ async function runWorkspace() {
             await page.getByRole('heading', { name: 'Score history', exact: true }).waitFor();
             assert.ok(await page.getByRole('slider', { name: /market condition score/i }).count(), 'score chart');
             await page.getByTestId('benchmark-overlay-path').waitFor();
-            const dailyColour = theme === 'dark' ? 'rgb(81, 216, 189)' : 'rgb(8, 118, 101)';
-            const benchmarkColour = theme === 'dark' ? 'rgb(255, 171, 98)' : 'rgb(164, 70, 9)';
+            const benchmarkColour = theme === 'dark' ? 'rgb(128, 175, 240)' : 'rgb(56, 107, 176)';
             const benchmarkAppearance = await page.evaluate(() => {
                 const line = document.querySelector('[data-testid="benchmark-overlay-path"]');
                 const daily = document.querySelector('svg[role="slider"] g[data-origin] path');
@@ -646,8 +645,8 @@ async function runWorkspace() {
                     if (!element) throw new Error(`${label} is missing`);
                 }
             });
-            assert.equal(benchmarkAppearance.dailyColour, dailyColour, 'daily score uses teal');
-            assert.equal(benchmarkAppearance.lineColour, benchmarkColour, 'benchmark uses orange');
+            assert.notEqual(benchmarkAppearance.dailyColour, benchmarkColour, 'daily score stays distinct from the benchmark');
+            assert.equal(benchmarkAppearance.lineColour, benchmarkColour, 'benchmark uses blue');
             assert.ok(['none', ''].includes(benchmarkAppearance.lineDash), 'benchmark line is solid');
             assert.equal(benchmarkAppearance.markerColour, benchmarkColour, 'benchmark selected marker matches');
             assert.equal(benchmarkAppearance.legendColour, benchmarkColour, 'benchmark legend colour matches');
@@ -988,10 +987,10 @@ async function runWorkspace() {
                 // provenance; recorded history still keeps source/model breaks.
                 const syntheticRows = [
                     ['2026-08-01', 58, 'reconstructed'],
-                    ['2026-09-08', 54, 'reconstructed'],
-                    ['2026-09-09', 28, 'observed'],
+                    ['2026-09-08', 39, 'reconstructed'],
+                    ['2026-09-09', 40, 'observed'],
                     ['2026-09-10', 64, 'reconstructed'],
-                    ['2026-09-11', 32, 'observed'],
+                    ['2026-09-11', 65, 'observed'],
                     ['2026-09-12', 60, 'observed'],
                 ];
                 history.data.metadata.score_history = syntheticRows.map(([date, value, origin]) => ({
@@ -1007,6 +1006,23 @@ async function runWorkspace() {
                 assert.equal(await smoothGroups.nth(3).locator('path').count(), 1, 'source-switching inputs stay connected');
                 assert.equal(await score.getByTestId('v9-score-trend-path').count(), 1, 'single continuous recalculated trend after the genuine gap');
                 assert.match(await slider.getAttribute('aria-valuetext'), /score 60/, 'inspection keeps actual scores');
+                const tierColours = await score.getByLabel('Score ranges').locator('span').evaluateAll(nodes =>
+                    nodes.map(node => getComputedStyle(node, '::before').backgroundColor));
+                assert.equal(new Set(tierColours).size, 3, 'all three score bands have distinct colours');
+                const stops = await slider.locator('linearGradient[id$="-tiers"] stop').evaluateAll(nodes =>
+                    nodes.map(node => [node.offset.baseVal, getComputedStyle(node).stopColor]));
+                assert.deepEqual(stops.map(([, colour]) => colour), [tierColours[0], tierColours[1], tierColours[1], tierColours[2]]);
+                // These values yield a 30–70 score axis. The transition offsets use that scale.
+                assert.deepEqual(stops.map(([offset]) => offset), [.25, .25, .875, .875]);
+                assert.match(await smoothGroups.nth(2).locator('path').getAttribute('stroke'), /-tiers\)/, 'the 39–40 segment crosses into amber');
+                assert.equal(await smoothGroups.nth(3).locator('path').evaluate(path => getComputedStyle(path).stroke), tierColours[1]);
+                for (const [value, tier] of [[65, 2], [64, 1], [40, 1], [39, 0]]) {
+                    await slider.press('ArrowLeft');
+                    assert.match(await slider.getAttribute('aria-valuetext'), new RegExp(`score ${value}\\b`));
+                    assert.equal(await chartOutput.locator('i').first().evaluate(node => getComputedStyle(node).backgroundColor),
+                        tierColours[tier], `the selected ${value} reading matches the score key`);
+                }
+                await slider.press('End');
                 await average.uncheck();
                 assert.equal(await score.getByTestId('v9-score-trend-path').count(), 0, 'daily view hides the average');
                 assert.equal(await smoothGroups.nth(2).locator('path').count(), 1, 'daily view still connects comparable recalculated inputs');
@@ -1283,6 +1299,17 @@ async function runWorkspace() {
         await editor.getByText('Structured monitoring rules saved.').waitFor();
         assert.ok(report.requests.some(item => item.ownerWrite?.mode === 'settings' && item.ownerWrite?.symbol === 'AAPL'));
         assert.equal(new URL(owned.page.url()).pathname, '/v9');
+    });
+    await scenario('watchlist sparkline follows the closing window despite flat daily change', async () => {
+        const trend = owned.page.getByRole('img', { name: /^Last 5 closing prices: 96\.00, 99\.00, 100\.00, 98\.00, 200\.00$/ });
+        await trend.waitFor();
+        assert.equal(await trend.getAttribute('data-tone'), 'up');
+        assert.equal(await trend.evaluate(svg => {
+            const line = svg.querySelector('polyline');
+            const end = line.points.getItem(line.points.numberOfItems - 1);
+            const marker = svg.querySelector('circle');
+            return marker.cx.baseVal.value === end.x && marker.cy.baseVal.value === end.y;
+        }), true);
     });
     await scenario('portfolio manage exact match preserves ticker and market', async () => {
         await owned.page.goto(`${base}/v9?view=portfolio&market=MY&tab=manage`, { waitUntil: 'domcontentloaded' });

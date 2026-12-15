@@ -46,11 +46,13 @@ function IndicatorMiniSpark({
     series,
     unit,
     showThreshold,
+    descriptionId,
 }: {
     readonly indicatorKey: string;
     readonly series: readonly IndicatorSeriesPoint[];
     readonly unit?: string;
     readonly showThreshold: boolean;
+    readonly descriptionId: string;
 }) {
     const gradient = useId();
     const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -86,7 +88,6 @@ function IndicatorMiniSpark({
     const padY = 5;
     const ratioSeries = indicatorKey === 'put_call' && allRaw;
     const survey = indicatorKey === 'aaii' && allRaw;
-    const markedLine = survey || ratioSeries;
     const inset = survey ? 6 : padX;
     const xFor = (idx: number) => inset + (idx / (plotted.length - 1)) * (w - inset * 2);
     const yFor = (val: number) => padY + (1 - (val - padMin) / (padMax - padMin || 1)) * (h - padY * 2);
@@ -105,32 +106,47 @@ function IndicatorMiniSpark({
     const activeIdx = hoverIdx !== null ? Math.max(0, Math.min(coords.length - 1, hoverIdx)) : coords.length - 1;
     const active = coords[activeIdx];
     const stroke = 'var(--indicator-accent)';
+    const first = plotted[0];
     const previous = plotted[plotted.length - 2];
     const latest = plotted[plotted.length - 1];
     const decimals = Math.abs(active.pt.val) < 10 ? 2 : 1;
     const valueText = survey ? `${active.pt.val.toFixed(1)}% bullish` : `${active.pt.val.toFixed(decimals)}${unit ? ` ${unit}` : ''}`;
+    const percentage = survey || unit?.startsWith('%');
+    const vixPoints = indicatorKey === 'vix' && (showThreshold || unit === 'VIX points');
+    const changeDigits = percentage ? 1 : 2;
+    const windowChange = allRaw && (percentage || vixPoints || ratioSeries)
+        ? signed(Number((latest.val - first.val).toFixed(changeDigits)), changeDigits) + (percentage ? ' pp' : vixPoints ? ' pts' : '')
+        : null;
+    const comparison = survey
+        ? `The two latest surveys went from ${previous.val.toFixed(1)}% bullish on ${fullDate(previous.date)} to ${latest.val.toFixed(1)}% on ${fullDate(latest.date)} (${signed(latest.val - previous.val, 1)} percentage points).`
+        : ratioSeries ? `Archived ratio went from ${first.val.toFixed(2)} to ${latest.val.toFixed(2)}.` : null;
 
     return (
-        <span
-            className={pulse.indicatorPlot}
-            onPointerLeave={() => setHoverIdx(null)}
-            onPointerMove={event => {
-                const rect = event.currentTarget.getBoundingClientRect();
-                const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / (rect.width || 1)));
-                setHoverIdx(Math.round(ratio * (coords.length - 1)));
-            }}
-        >
-            <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
+        <span className={pulse.indicatorPlot}>
+            <svg
+                viewBox={`0 0 ${w} ${h}`}
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                onPointerLeave={() => setHoverIdx(null)}
+                onPointerMove={event => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / (rect.width || 1)));
+                    setHoverIdx(Math.round(ratio * (coords.length - 1)));
+                }}
+            >
                 <defs><linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1"><stop stopColor={stroke} stopOpacity=".76" /><stop offset="1" stopColor={stroke} stopOpacity=".17" /></linearGradient></defs>
-                {Array.from({ length: 9 }, (_, index) => <line key={index} x1={index * w / 8} x2={index * w / 8} y1="0" y2={h} stroke="var(--line)" strokeDasharray="2 4" />)}
                 {threshold?.kind === 'line' && <line x1="0" x2={w} y1={yFor(threshold.value)} y2={yFor(threshold.value)} stroke={ratioSeries ? 'var(--muted)' : stroke} strokeDasharray="4 4" opacity=".65" />}
                 {threshold?.kind === 'band' && <rect width={w} y={yFor(threshold.max)} height={yFor(threshold.min) - yFor(threshold.max)} fill={stroke} fillOpacity=".1" stroke={stroke} strokeOpacity=".28" strokeDasharray="4 4" />}
                 {chunks.map(group => {
-                    if (markedLine) return <g key={group[0].pt.date}>
-                        <path d={smoothSplinePath(group)} fill="none" stroke={stroke} strokeWidth="2" vectorEffect="non-scaling-stroke" />
-                        {group.map(({ x, y, pt }) => <circle key={pt.date} cx={x} cy={y} r={survey ? 3.2 : 2.3} fill={stroke} />)}
-                    </g>;
-                    if (group.length === 1) return <circle key={group[0].pt.date} cx={group[0].x} cy={group[0].y} r="2.5" fill={stroke} />;
+                    if (group.length === 1) return <circle key={group[0].pt.date} cx={group[0].x} cy={group[0].y} r={survey ? 3.2 : 2.5} fill={stroke} />;
+                    if (survey || ratioSeries) {
+                        const line = smoothSplinePath(group);
+                        return <g key={group[0].pt.date}>
+                            {ratioSeries && <path d={`${line} L${group.at(-1)!.x},${h} L${group[0].x},${h} Z`} fill={`url(#${gradient})`} opacity=".38" />}
+                            <path d={line} fill="none" stroke={stroke} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+                            {survey && group.map(({ x, y, pt }) => <circle key={pt.date} cx={x} cy={y} r="3.2" fill={stroke} />)}
+                        </g>;
+                    }
                     const line = group.map(({ x, y }) => `${x},${y}`).join(' ');
                     return <g key={group[0].pt.date}>
                         <polygon fill={`url(#${gradient})`} opacity=".38" points={`${group[0].x},${h} ${line} ${group.at(-1)?.x},${h}`} />
@@ -142,16 +158,15 @@ function IndicatorMiniSpark({
                 )}
                 <circle cx={active.x} cy={active.y} r={survey ? 4 : 3} fill="var(--surface)" stroke={stroke} strokeWidth="2" />
             </svg>
-            {survey && hoverIdx === null ? <span className={pulse.plotRange}>
-                <b>{previous.val.toFixed(1)}% → {latest.val.toFixed(1)}%</b>
-                <span title="Change in percentage points between surveys">{signed(latest.val - previous.val, 1)} pp · {observationDate.format(new Date(previous.date))} – {observationDate.format(new Date(latest.date))}</span>
-            </span> : <span className={pulse.plotRange}>
-                {ratioSeries && hoverIdx === null
-                    ? <b>Ratio {plotted[0].val.toFixed(2)} → {plotted.at(-1)!.val.toFixed(2)}</b>
-                    : <span>{survey ? 'AAII survey' : ratioSeries ? 'Archived ratio' : 'Archived readings'}</span>}
-                {hoverIdx !== null ? <span><b>{fullDate(active.pt.date)}</b> · {valueText}</span>
-                    : <span><time dateTime={plotted[0].date}>{observationDate.format(new Date(plotted[0].date))}</time> – <time dateTime={plotted.at(-1)!.date}>{fullDate(plotted.at(-1)!.date)}</time></span>}
-            </span>}
+            <span className={pulse.plotRange}>
+                <time dateTime={active.pt.date} title={fullDate(active.pt.date)}>{observationDate.format(new Date(active.pt.date))}</time>
+                <span>{hoverIdx !== null ? valueText : survey ? 'Weekly' : 'Archived'}</span>
+            </span>
+            <span className={pulse.plotChange} id={descriptionId} title={comparison ?? undefined}>
+                {windowChange !== null ? <><b>{windowChange}</b> since <time dateTime={first.date} title={fullDate(first.date)}>{first.date.slice(0, 4) === latest.date.slice(0, 4) ? observationDate.format(new Date(first.date)) : fullDate(first.date)}</time></>
+                    : <><time dateTime={first.date}>{observationDate.format(new Date(first.date))}</time> – <time dateTime={latest.date}>{fullDate(latest.date)}</time></>}
+                {comparison && <span className={base.visuallyHidden}>. {comparison}</span>}
+            </span>
         </span>
     );
 }
@@ -303,6 +318,8 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                     const observedAt = clock.observedAt;
                     const frequency = INDICATOR_REGISTRY[key]?.frequency;
                     const showThreshold = key !== 'vix' || signal.metadata.market === 'US';
+                    const plotDescriptionId = `${detailsId}-${key}-history`;
+                    const hasPlot = series.filter(point => Number.isFinite(point.raw) || Number.isFinite(point.score)).length >= 2;
                     const metricMark = !disabled && item && Number.isFinite(item.value)
                         ? pulseMetricKey(signal.metadata.market, key, item.metadata?.unit)
                         : undefined;
@@ -315,7 +332,8 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                     return <MetricGlossary key={key} metric={metricForIndicator(key)} onInspect={element => onSelect(key, element)} buttonProps={{
                         type: 'button', 'data-indicator': key, 'data-overflow': index >= 4, 'data-available': !!item && !disabled,
                         'data-signal-metric': metricMark,
-                        className: pulse.indicator, 'aria-label': item?.display_name ?? getIndicatorDisplayName(key), title: clock.release?.expectation ?? 'Release schedule unverified',
+                        className: pulse.indicator, 'aria-label': item?.display_name ?? getIndicatorDisplayName(key),
+                        'aria-describedby': hasPlot ? plotDescriptionId : undefined, title: clock.release?.expectation ?? 'Release schedule unverified',
                     }}>
                         <span className={pulse.indicatorHead}>
                             <b>{item?.display_name ?? getIndicatorDisplayName(key)}</b>
@@ -323,7 +341,7 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                         </span>
                         <span className={pulse.indicatorValue}><strong>{pulseValue}</strong>{key === 'aaii' && item && <span>bullish</span>}{threshold && <small>{threshold.label}</small>}</span>
                         <small className={pulse.indicatorDate}>{observedAt ? <time dateTime={observedAt} title={fullDate(marketEvidenceDay(observedAt))}>{observationDate.format(new Date(observedAt))}</time> : 'Undated'}{frequency && ` · ${frequency[0].toUpperCase()}${frequency.slice(1)}`}</small>
-                        {series.length >= 2 ? <IndicatorMiniSpark indicatorKey={key} series={series} unit={item?.metadata?.unit} showThreshold={showThreshold} />
+                        {hasPlot ? <IndicatorMiniSpark indicatorKey={key} series={series} unit={item?.metadata?.unit} showThreshold={showThreshold} descriptionId={plotDescriptionId} />
                             : <span className={pulse.noIndicatorPlot}>{hasDeltaHint && changeRow
                                 ? `Prior ${changeRow.previous_raw_value} → ${changeRow.current_raw_value}${changeRow.current_unit ? ` ${changeRow.current_unit}` : ''}`
                                 : historyLoading ? 'Loading indicator history…' : 'Indicator history unavailable'}</span>}

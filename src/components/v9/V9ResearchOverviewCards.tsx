@@ -33,11 +33,61 @@ const FINANCIALS_MODE_OPTIONS: readonly { readonly value: FinancialsMode; readon
 const isPositive = (value: number | null | undefined): value is number =>
     typeof value === 'number' && Number.isFinite(value) && value > 0;
 
-function FinancialChartData({ columns, rows }: {
+function AnnualBars({ mode, columns, rows }: {
+    readonly mode: FinancialsMode;
     readonly columns: readonly string[];
-    readonly rows: readonly (readonly [string, ...string[]])[];
+    readonly rows: readonly {
+        period: string;
+        values: readonly (number | null)[];
+        display: readonly string[];
+        change?: number | null;
+    }[];
 }) {
-    return (
+    const [selected, setSelected] = useState<string>();
+    const [hovered, setHovered] = useState<string>();
+    const active = rows.find(row => row.period === (hovered ?? selected))
+        ?? rows.reduce((latest, row) => row.period > latest.period ? row : latest);
+    const magnitude = (value: number) => mode === 'margins' ? Math.abs(value) : Math.max(0, value);
+    const max = Math.max(1, ...rows.flatMap(row => row.values.map(value => magnitude(value ?? 0))));
+    const scale = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+    const negativeMargins = mode === 'margins' && rows.some(row => row.values.some(value => value !== null && value < 0));
+    return <>
+        <div className={styles.finReading} aria-hidden="true">
+            <strong>FY {active.period.slice(0, 4)}</strong>
+            {active.display.map((value, i) => <span key={columns[i]}>
+                {mode === 'cushion' ? i === 1 && 'YoY ' : <i data-series={i === 0 ? 'primary' : mode} />}
+                {value}
+            </span>)}
+        </div>
+        <div className={researchStyles.financialPlot} data-mode={mode} onPointerLeave={() => setHovered(undefined)}>
+            {rows.map(({ period, values, display, change }) => (
+                <button type="button" key={period} className={styles.finCol}
+                    aria-label={`${period}. ${columns.map((name, i) => `${name} ${display[i]}`).join(', ')}`}
+                    aria-pressed={active.period === period}
+                    onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(period); }}
+                    onFocus={() => { setHovered(undefined); setSelected(period); }}
+                    onClick={() => setSelected(period)}>
+                    <span className={styles.finPair} aria-hidden="true">
+                        {values.map((value, i) => <span key={columns[i]}
+                            data-series={i === 0 ? 'primary' : mode}
+                            data-negative={value !== null && value < 0 || undefined}
+                            style={{ height: `${magnitude(value ?? 0) / max * 100}%` }} />)}
+                    </span>
+                    <small>{period.slice(0, 4)}</small>
+                    {mode === 'margins' && <span className={styles.finSubValue}>
+                        {values[1] !== null ? display[1] : display[0]}
+                    </span>}
+                    {mode === 'cushion' && <span className={styles.shareDelta}
+                        data-tone={change == null || change === 0 ? 'neutral' : change < 0 ? 'up' : 'down'}>
+                        {change == null ? '—' : `${change >= 0 ? '+' : ''}${change.toFixed(1)}%`}
+                    </span>}
+                </button>
+            ))}
+            <div className={styles.finAxis} aria-hidden="true">
+                {[max, max / 2, 0].map(v => <span key={v}>{scale.format(v)}{mode === 'margins' && '%'}</span>)}
+            </div>
+        </div>
+        {negativeMargins && <p className={styles.finNote}>Bar height shows magnitude. Red marks negative margins.</p>}
         <details className={styles.finChartData}>
             <summary>View chart data</summary>
             <table>
@@ -46,7 +96,7 @@ function FinancialChartData({ columns, rows }: {
                     <tr><th scope="col">Fiscal period</th>{columns.map(column => <th scope="col" key={column}>{column}</th>)}</tr>
                 </thead>
                 <tbody>
-                    {rows.map(([period, ...values]) => (
+                    {rows.map(({ period, display: values }) => (
                         <tr key={period}>
                             <th scope="row">{period}</th>
                             {columns.map((column, index) => <td key={column}>{values[index]}</td>)}
@@ -55,7 +105,7 @@ function FinancialChartData({ columns, rows }: {
                 </tbody>
             </table>
         </details>
-    );
+    </>;
 }
 
 export function V9AnnualFinancialsCard({
@@ -72,10 +122,6 @@ export function V9AnnualFinancialsCard({
     const sourceLabel = fundamentals.source ?? 'Provider statements';
 
     const annuals = useMemo(() => (fundamentals.history ?? []).slice(-5), [fundamentals.history]);
-    const maxAnnualVal = useMemo(() => {
-        const vals = annuals.flatMap(a => [a.annualRevenue ?? 0, Math.max(0, a.freeCashFlow ?? 0)]);
-        return Math.max(1, ...vals);
-    }, [annuals]);
     const hasNegativeFcf = useMemo(
         () => annuals.some(a => a.freeCashFlow !== null && a.freeCashFlow < 0),
         [annuals],
@@ -100,11 +146,6 @@ export function V9AnnualFinancialsCard({
             .sort((a, b) => Date.parse(a.reportingPeriod) - Date.parse(b.reportingPeriod))
             .slice(-5);
     }, [grossSeries, opSeries]);
-
-    const maxMarginAbs = useMemo(() => {
-        const vals = marginPeriods.flatMap(p => [Math.abs(p.gross ?? 0), Math.abs(p.operating ?? 0)]);
-        return Math.max(1, ...vals);
-    }, [marginPeriods]);
 
     const cushion = useMemo(() => balanceSheetCushion(fundamentals), [fundamentals]);
     const shareSeries = useMemo(() => annualShareSeries(fundamentals), [fundamentals]);
@@ -146,24 +187,14 @@ export function V9AnnualFinancialsCard({
                             <span><i className={styles.finSwatchRev} aria-hidden="true" />Revenue</span>
                             <span><i className={styles.finSwatchFcf} aria-hidden="true" />Free Cash Flow</span>
                         </div>
-                        <div className={`${styles.finBars} ${researchStyles.financialPlot}`} aria-hidden="true">
-                            {annuals.map(period => {
-                                const revH = Math.max(0, (period.annualRevenue ?? 0) / maxAnnualVal) * 106;
-                                const fcfH = Math.max(0, (period.freeCashFlow ?? 0) / maxAnnualVal) * 106;
-                                return (
-                                    <div key={period.reportingPeriod} className={styles.finCol} title={`Rev: ${fmtCompact(period.annualRevenue, period.currency)} · FCF: ${fmtCompact(period.freeCashFlow, period.currency)}`}>
-                                        <div className={styles.finPair}>
-                                            <span className={styles.finBarRev} style={{ height: revH }} />
-                                            <span className={styles.finBarFcf} style={{ height: fcfH }} />
-                                        </div>
-                                        <small>{period.reportingPeriod.slice(0, 4)}</small>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                        <FinancialChartData
+                        <AnnualBars
+                            mode="revenue"
                             columns={['Revenue', 'Free cash flow']}
-                            rows={annuals.map(period => [period.reportingPeriod, fmtCompact(period.annualRevenue, period.currency), fmtCompact(period.freeCashFlow, period.currency)])}
+                            rows={annuals.map(period => ({
+                                period: period.reportingPeriod,
+                                values: [period.annualRevenue, period.freeCashFlow],
+                                display: [fmtCompact(period.annualRevenue, period.currency), fmtCompact(period.freeCashFlow, period.currency)],
+                            }))}
                         />
                         {hasNegativeFcf && (
                             <p className={styles.finNote}>
@@ -205,43 +236,14 @@ export function V9AnnualFinancialsCard({
                                 )}
                             </div>
                         </div>
-                        <div className={`${styles.finBars} ${researchStyles.financialPlot}`} aria-hidden="true">
-                            {marginPeriods.map(period => {
-                                const grossH = (Math.abs(period.gross ?? 0) / maxMarginAbs) * 96;
-                                const opH = (Math.abs(period.operating ?? 0) / maxMarginAbs) * 96;
-                                return (
-                                    <div
-                                        key={period.reportingPeriod}
-                                        className={styles.finCol}
-                                        title={`Gross: ${financialPercentage(period.gross)} · Operating: ${financialPercentage(period.operating)}`}
-                                    >
-                                        <div className={styles.finPair}>
-                                            {period.gross !== null && (
-                                                <span
-                                                    className={styles.finBarGross}
-                                                    data-negative={period.gross < 0 ? 'true' : undefined}
-                                                    style={{ height: grossH }}
-                                                />
-                                            )}
-                                            {period.operating !== null && (
-                                                <span
-                                                    className={styles.finBarOp}
-                                                    data-negative={period.operating < 0 ? 'true' : undefined}
-                                                    style={{ height: opH }}
-                                                />
-                                            )}
-                                        </div>
-                                        <small>{period.reportingPeriod.slice(0, 4)}</small>
-                                        <span className={styles.finSubValue}>
-                                            {period.operating !== null ? `${period.operating.toFixed(0)}%` : period.gross !== null ? `${period.gross.toFixed(0)}%` : '—'}
-                                        </span>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                        <FinancialChartData
+                        <AnnualBars
+                            mode="margins"
                             columns={['Gross margin', 'Operating margin']}
-                            rows={marginPeriods.map(period => [period.reportingPeriod, financialPercentage(period.gross), financialPercentage(period.operating)])}
+                            rows={marginPeriods.map(period => ({
+                                period: period.reportingPeriod,
+                                values: [period.gross, period.operating],
+                                display: [financialPercentage(period.gross), financialPercentage(period.operating)],
+                            }))}
                         />
                     </>
                 ) : hasLatestMargins ? (
@@ -326,37 +328,16 @@ export function V9AnnualFinancialsCard({
                             )}
                         </div>
                         {shareSeries && sharePoints.length > 0 ? (
-                            <>
-                            <div className={styles.shareBars} aria-hidden="true">
-                                {sharePoints.map(pt => (
-                                    <div
-                                        key={pt.reportingPeriod}
-                                        className={styles.shareCol}
-                                        title={`${pt.reportingPeriod}: ${compactShareCount(pt.shares)}`}
-                                    >
-                                        <div className={styles.shareBarWrap}>
-                                            <span
-                                                className={styles.shareBar}
-                                                style={{ height: pt.heightPercent === 0 ? 0 : Math.max(10, Math.round(pt.heightPercent * 0.72)) }}
-                                            />
-                                        </div>
-                                        <small>{pt.reportingPeriod.slice(0, 4)}</small>
-                                        {pt.shareChangePercent !== null && (
-                                            <span
-                                                className={styles.shareDelta}
-                                                data-tone={pt.shareChangePercent < 0 ? 'up' : pt.shareChangePercent > 0 ? 'down' : 'neutral'}
-                                            >
-                                                {pt.shareChangePercent >= 0 ? '+' : ''}{pt.shareChangePercent.toFixed(1)}%
-                                            </span>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
-                            <FinancialChartData
+                            <AnnualBars
+                                mode="cushion"
                                 columns={[shareSeries.shareBasisLabel, 'Annual change']}
-                                rows={sharePoints.map(point => [point.reportingPeriod, compactShareCount(point.shares), financialPercentage(point.shareChangePercent)])}
+                                rows={sharePoints.map(point => ({
+                                    period: point.reportingPeriod,
+                                    values: [point.shares],
+                                    display: [compactShareCount(point.shares), financialPercentage(point.shareChangePercent)],
+                                    change: point.shareChangePercent,
+                                }))}
                             />
-                            </>
                         ) : (
                             <p className={styles.finEmpty}>
                                 Comparable multi-year share counts were not supplied.
