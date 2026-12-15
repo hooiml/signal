@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="135 0 730 130" preserveAspectRatio="none">
+<defs>
+<pattern id="art-comparegrid" width="24" height="24" patternUnits="userSpaceOnUse">
+<path d="M0 24V0H24" fill="none" stroke="#b197ff" stroke-width=".55" opacity=".35"/>
+<path d="M0 3V0H3" fill="none" stroke="#b197ff" opacity=".65"/>
+</pattern>
+<linearGradient id="art-comparesun" x2="0" y2="1">
+<stop stop-color="#b197ff" stop-opacity=".75"/>
+<stop offset="1" stop-color="#b197ff" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="art-comparebeam" x2="0" y2="1">
+<stop stop-color="#b197ff" stop-opacity=".64"/>
+<stop offset="1" stop-color="#b197ff" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<rect x="160" y="0" width="706" height="146" rx="0" fill="url(#art-comparegrid)" opacity="0.5"/>
+<path d="M180 45 C310 -17 323 116 416 88 S564 8 647 77 S779 56 853 60" fill="none" stroke="#b197ff" opacity="1" stroke-width="1.85" />
+<path d="M180 45 C310 -16.4 323 115.3 416 87.1 S564 8.8 647 75.9 S779 53.5 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -15.8 323 114.6 416 86.2 S564 9.6 647 74.8 S779 51 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -15.2 323 113.9 416 85.3 S564 10.4 647 73.7 S779 48.5 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -14.6 323 113.2 416 84.4 S564 11.2 647 72.6 S779 46 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -14 323 112.5 416 83.5 S564 12 647 71.5 S779 43.5 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -13.4 323 111.8 416 82.6 S564 12.8 647 70.4 S779 41 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -12.8 323 111.1 416 81.7 S564 13.6 647 69.3 S779 38.5 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -12.2 323 110.4 416 80.8 S564 14.4 647 68.2 S779 36 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -11.6 323 109.7 416 79.9 S564 15.2 647 67.1 S779 33.5 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -11 323 109 416 79 S564 16 647 66 S779 31 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -10.4 323 108.3 416 78.1 S564 16.8 647 64.9 S779 28.5 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -9.8 323 107.6 416 77.2 S564 17.6 647 63.8 S779 26 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -9.2 323 106.9 416 76.3 S564 18.4 647 62.7 S779 23.5 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -8.6 323 106.2 416 75.4 S564 19.2 647 61.6 S779 21 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -8 323 105.5 416 74.5 S564 20 647 60.5 S779 18.5 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -7.4 323 104.8 416 73.6 S564 20.8 647 59.4 S779 16 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 45 C310 -6.8 323 104.1 416 72.7 S564 21.6 647 58.3 S779 13.5 853 60" fill="none" stroke="#b197ff" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 150 339 9 431 43 S558 119 635 48 S773 47 859 77" fill="none" stroke="#57e2be" opacity="1" stroke-width="1.85" />
+<path d="M180 65 C321 147.4 339 9.5 431 44.3 S558 118.2 635 48.7 S773 49.5 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 144.8 339 10 431 45.6 S558 117.4 635 49.4 S773 52 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 142.2 339 10.5 431 46.9 S558 116.6 635 50.1 S773 54.5 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 139.6 339 11 431 48.2 S558 115.8 635 50.8 S773 57 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 137 339 11.5 431 49.5 S558 115 635 51.5 S773 59.5 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 134.4 339 12 431 50.8 S558 114.2 635 52.2 S773 62 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 131.8 339 12.5 431 52.1 S558 113.4 635 52.9 S773 64.5 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 129.2 339 13 431 53.4 S558 112.6 635 53.6 S773 67 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 126.6 339 13.5 431 54.7 S558 111.8 635 54.3 S773 69.5 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 124 339 14 431 56 S558 111 635 55 S773 72 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 121.4 339 14.5 431 57.3 S558 110.2 635 55.7 S773 74.5 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 118.8 339 15 431 58.6 S558 109.4 635 56.4 S773 77 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 116.2 339 15.5 431 59.9 S558 108.6 635 57.1 S773 79.5 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 113.6 339 16 431 61.2 S558 107.8 635 57.8 S773 82 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 111 339 16.5 431 62.5 S558 107 635 58.5 S773 84.5 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 108.4 339 17 431 63.8 S558 106.2 635 59.2 S773 87 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+<path d="M180 65 C321 105.8 339 17.5 431 65.1 S558 105.4 635 59.9 S773 89.5 859 77" fill="none" stroke="#57e2be" opacity="0.52" stroke-width="0.65" />
+</svg>

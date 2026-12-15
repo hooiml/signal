@@ -168,10 +168,11 @@ export function V9MarketView({
                 onSelectMode={onModeChange}
                 onClose={() => { setCompareTab(null); compareTrigger.current?.focus(); }}
             />}
-            <div className={styles.marketToolbar}>
+            <div className={`${styles.marketToolbar} ${pulse.toolbar}`}>
                 <div className={styles.marketControlGroup}>
                     <V9SegmentedPill
                         ariaLabel="Select market"
+                        size="sm"
                         value={market}
                         onChange={onMarketChange}
                         options={[
@@ -181,6 +182,7 @@ export function V9MarketView({
                     />
                     <V9SegmentedPill
                         ariaLabel="Interpretation lens"
+                        size="sm"
                         value={mode}
                         onChange={onModeChange}
                         options={[
@@ -210,11 +212,11 @@ export function V9MarketView({
                         </div>
                     </details>
                 </div>
-                {!rewound && <div className={styles.marketControlGroup}>
+                {!rewound && <div className={`${styles.marketControlGroup} ${pulse.toolbarActions}`}>
                     <button
                         ref={compareTrigger}
                         type="button"
-                        className={styles.ghostBtn}
+                        className={`${styles.ghostBtn} ${pulse.compareAction}`}
                         aria-expanded={compareTab !== null}
                         onClick={() => setCompareTab(tab => tab === null ? 'markets' : null)}
                     >

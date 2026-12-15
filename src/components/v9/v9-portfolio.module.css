@@ -15,8 +15,8 @@
     place-items: center;
     border: 1px solid color-mix(in srgb, var(--brand) 26%, var(--line));
     border-radius: 12px;
-    background: var(--brand-soft);
-    color: var(--brand);
+    background: color-mix(in srgb, var(--benchmark-line) 11%, var(--surface));
+    color: var(--benchmark-line);
 }
 .headingMark svg { width: 21px; height: 21px; }
 
@@ -56,8 +56,8 @@
     --portfolio-tone: var(--brand);
     min-width: 0;
     border: 1px solid var(--line);
-    border-radius: 17px;
-    background: radial-gradient(ellipse at 100% 0, color-mix(in srgb, var(--portfolio-tone) 7%, transparent), transparent 58%), var(--panel-fill, var(--surface));
+    border-radius: 15px;
+    background: radial-gradient(ellipse 70% 180px at 100% 0, color-mix(in srgb, var(--portfolio-tone) 5%, transparent), transparent 72%), var(--panel-fill, var(--surface));
     box-shadow: var(--card-shadow);
 }
 .panel[data-tone="indigo"], .embedded[data-tone="indigo"] { --portfolio-tone: var(--benchmark-line); }

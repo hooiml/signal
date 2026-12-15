@@ -17,6 +17,10 @@
     --brand-soft: #e8eff6;
     --selected-ink: #1d4ed8;
     --selected-bg: #e8f0fe;
+    --current-ink: #ffffff;
+    --current-bg: #18312f;
+    --illustration: .26;
+    --engraving: .58;
     --secondary-hover: #e2e9ee;
     --on-brand: #fff;
     --up: #08734f;
@@ -60,12 +64,12 @@
 }
 :global(html[data-v8-theme=dark]):has(.shell[data-collapsed]),
 :global(html[data-v8-theme=dark]) .shell[data-collapsed] {
-    --canvas: #0a0d11;
-    --surface: #151a20;
-    --surface-subtle: #191f26;
-    --surface-muted: #222a32;
-    --sidebar-bg: #101419;
-    --line: #2c333c;
+    --canvas: #080a0d;
+    --surface: #121619;
+    --surface-subtle: #181d21;
+    --surface-muted: #20272c;
+    --sidebar-bg: #0d1013;
+    --line: #2a3036;
     --line-strong: #475462;
     --ink: #f4f7fb;
     --muted: #b2bdc9;
@@ -76,11 +80,15 @@
     --brand-soft: #202d39;
     --selected-ink: #60a5fa;
     --selected-bg: #1b2a44;
+    --current-ink: #0e1a19;
+    --current-bg: #e9f2ef;
+    --illustration: .54;
+    --engraving: .42;
     --on-brand: #101820;
-    --chart-line: #55cbbb;
-    --score-mark: var(--brand);
-    --cta: #d7e3ee;
-    --cta-hover: #ecf3fa;
+    --chart-line: #57e1be;
+    --score-mark: var(--chart-line);
+    --cta: #ddf9ef;
+    --cta-hover: #baf1df;
     --on-cta: var(--on-brand);
     --focus: #a6cff3;
     --link: #d6e0eb;
@@ -97,7 +105,7 @@
     --caution-soft: #30271a;
     --benchmark-line: #abbaff;
     --shadow: #03060b;
-    --sheen: #ffffff08;
+    --sheen: #ffffff04;
     --card-shadow: inset 0 1px #ffffff08, 0 10px 24px -18px #0008;
     --avatar-us-bg: #232c43;
     --avatar-us-ink: #bdcaff;
@@ -183,7 +191,7 @@
 }
 .navCaption { margin: 7px 10px; }
 .shell[data-collapsed=true] .navCaption { display: none; }
-.versionTag { font-size: 11px; letter-spacing: 0; font-weight: 650; padding: 1px 6px; border-radius: 5px; background: var(--surface-muted); color: var(--muted); border: 1px solid var(--line); }
+.versionTag { font-size: 11px; letter-spacing: 0; font-weight: 650; padding: 2px 5px; border-radius: 5px; background: color-mix(in srgb,var(--signal-mark) 12%,var(--sidebar-bg)); color: var(--signal-mark); }
 .collapseBtn {
     width: 34px;
     height: 34px;
@@ -213,7 +221,8 @@
     min-height: 44px;
     padding: 8px 10px;
     border-radius: 10px;
-    color: var(--muted);
+    color: color-mix(in srgb, var(--ink) 80%, var(--muted));
+    text-decoration: none;
     font-size: 14px;
     font-weight: 550;
     transition: background .15s, color .15s;
@@ -222,19 +231,20 @@
 .navBtn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 .navBtn:hover { background: var(--surface-muted); color: var(--ink); }
 .navBtn[aria-current=page] {
-    background: var(--selected-bg);
-    color: var(--selected-ink);
+    background: var(--current-bg);
+    color: var(--current-ink);
     font-weight: 650;
-    box-shadow: inset 3px 0 0 currentColor;
 }
 .navBadge {
     margin-left: auto;
-    padding: 0 2px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: color-mix(in srgb, currentColor 8%, transparent);
     color: inherit;
     max-width: 55px;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-size: 13px;
+    font-size: 11.5px;
     font-weight: 600;
 }
 .navBtn[aria-current=page] .navBadge { opacity: 1; }
@@ -328,7 +338,7 @@
     color: var(--muted);
 }
 .sideFootLink:hover { background: var(--surface-muted); color: var(--ink); }
-.sideFootLink[aria-current=page] { background: var(--selected-bg); color: var(--selected-ink); font-weight: 650; box-shadow: inset 3px 0 0 currentColor; }
+.sideFootLink[aria-current=page] { background: var(--current-bg); color: var(--current-ink); font-weight: 650; }
 .shell[data-collapsed=true] .sideFooter { display: none; }
 
 /* Main column + Sticky Topbar */
@@ -341,19 +351,88 @@
     grid-template-columns: minmax(0, 1fr) minmax(180px, min(32vw, 356px)) auto;
     align-items: center;
     gap: 16px;
-    min-height: 70px;
+    min-height: 68px;
     padding: 10px 28px;
     background: color-mix(in srgb, var(--canvas) 94%, transparent);
     backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--line);
 }
 .topLead { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* Decorative backplates only. The chart, evidence and readings have their own data. */
+.shell[data-section=market] { --scene: url('/v9-art/market.svg'); --accent: var(--signal-mark); }
+.shell[data-section=research] { --scene: url('/v9-art/research.svg'); --accent: var(--chart-line); }
+.shell[data-section=watchlist] { --scene: url('/v9-art/watch.svg'); --accent: var(--brand); }
+.shell[data-section=compare] { --scene: url('/v9-art/compare.svg'); --accent: var(--benchmark-line); }
+.shell[data-section=portfolio] { --scene: url('/v9-art/portfolio.svg'); --accent: var(--benchmark-line); }
+.shell[data-section=discover] { --scene: url('/v9-art/discover.svg'); --accent: var(--brand); }
+.shell[data-section=learn] { --accent: var(--signal-mark); }
+/* The source and unit select each engraving. Missing observations have no marker. */
+.shell [data-signal-metric] { container: metric / inline-size; }
+.shell [data-signal-metric=vix] { --mark: url('/v9-art/vix.svg'); }
+.shell [data-signal-metric=fx] { --mark: url('/v9-art/fx.svg'); }
+.shell [data-signal-metric=aaii] { --mark: url('/v9-art/aaii.svg'); }
+.shell [data-signal-metric=put_call] { --mark: url('/v9-art/put-call.svg'); }
+.shell [data-signal-metric=klci_trend] { --mark: url('/v9-art/range.svg'); }
+.shell [data-signal-metric=my_breadth] { --mark: url('/v9-art/breadth.svg'); }
+.shell [data-signal-metric=news] { --mark: url('/v9-art/news.svg'); }
+.shell [data-signal-metric=social] { --mark: url('/v9-art/social.svg'); }
+.shell [data-signal-metric=priceEarnings] { --mark: url('/v9-art/pe.svg'); --metric-color: var(--brand); }
+.shell [data-signal-metric=freeCashFlowYieldPercent] { --mark: url('/v9-art/yield.svg'); --metric-color: var(--benchmark-line); }
+.shell [data-signal-metric=operatingMarginPercent] { --mark: url('/v9-art/margin.svg'); --metric-color: var(--signal-mark); }
+.shell [data-signal-metric=revenueGrowthPercent] { --mark: url('/v9-art/revenue.svg'); --metric-color: var(--caution); }
+@media (min-width: 731px) and (forced-colors: none) {
+    @container metric (min-width: 120px) {
+        .shell [data-signal-metric] > strong {
+            position: relative;
+            padding-inline-end: min(30cqw, 62px);
+            overflow-wrap: anywhere;
+        }
+        .shell [data-signal-metric] > strong::after {
+            content: '';
+            position: absolute;
+            inset: 0 0 0 auto;
+            margin-block: auto;
+            width: min(27cqw, 56px);
+            height: min(28cqw, 44px);
+            mask: var(--mark, linear-gradient(transparent,transparent)) center / contain no-repeat;
+            background: var(--metric-color, var(--signal-mark));
+            opacity: var(--engraving);
+            pointer-events: none;
+        }
+    }
+}
+.mainCol {
+    background: radial-gradient(ellipse 64% 205px at 37% 20px, color-mix(in srgb, var(--accent) 8%, transparent), transparent);
+}
+.topbar::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 auto 0 0;
+    width: calc(100% - min(32vw, 356px) - 248px);
+    background: var(--scene, none) right center / min(100%, 615px) 100% no-repeat,
+                radial-gradient(ellipse at 62% 110%, color-mix(in srgb,var(--accent) 25%,transparent), transparent 70%);
+    mask-image: linear-gradient(to right, transparent 10%, #0002 32%, black 59%, black 81%, transparent);
+    opacity: var(--illustration);
+    pointer-events: none;
+}
+.shell[data-section=research] .topbar::before { opacity: calc(var(--illustration) * .68); }
+@media (max-width: 1040px) {
+    .topbar::before { width: 53%; opacity: calc(var(--illustration) * .6); }
+}
+@media (max-width: 860px) {
+    .topbar::before { width: 48%; background-size: cover; }
+}
+@media (forced-colors: active) {
+    .topbar::before { display: none; }
+    .shell [aria-current=page] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
 .breadcrumb {
     display: inline-flex;
     align-items: center;
     gap: 10px;
     min-width: 0;
-    font: 640 clamp(18px, 1.65vw, 24px)/1.2 var(--font-display);
+    font: 635 clamp(18px, 1.85vw, 28px)/1.2 var(--font-display);
     letter-spacing: -.04em;
 }
 .breadcrumb > span {
@@ -393,8 +472,8 @@
     padding: 0;
     border-radius: 10px;
     color: var(--muted);
-    background: var(--canvas);
-    border: 1px solid var(--line);
+    background: transparent;
+    border: 1px solid transparent;
     font-size: 16px;
     font-weight: 550;
     box-shadow: none;
@@ -683,9 +762,9 @@
     width: 100%;
     max-width: 1680px;
     margin: 0 auto;
-    padding: 24px 28px 48px;
+    padding: 20px 28px 48px;
     display: grid;
-    gap: 20px;
+    gap: 16px;
 }
 
 /* Shared cards & headings */
@@ -699,7 +778,7 @@
 
 .card {
     padding: 20px 22px;
-    border-radius: 18px;
+    border-radius: 15px;
     border: 1px solid var(--line);
     background: var(--panel-fill);
     box-shadow: var(--card-shadow);
@@ -776,7 +855,7 @@ a.ghostBtn { color: var(--link); }
     bottom: -1px;
     height: 2px;
     border-radius: 2px;
-    background: var(--brand);
+    background: var(--signal-mark);
 }
 .segLink {
     display: inline-flex;
@@ -1090,7 +1169,7 @@ a.ghostBtn { color: var(--link); }
 }
 .portfolioPage .pageSub { font-size: 13px; }
 .portfolioPage .card {
-    background: radial-gradient(ellipse 54% 145px at 100% 0, color-mix(in srgb, var(--benchmark-line) 7%, transparent), transparent), var(--panel-fill);
+    background: var(--panel-fill);
 }
 .portfolioPage .factorBarTrack { height: 9px; }
 .portfolioPage .factorTable tbody tr:hover { background: var(--surface-subtle); }
@@ -1101,8 +1180,9 @@ a.ghostBtn { color: var(--link); }
     padding: 4px;
 }
 .portfolioTabs .segLink[aria-current=page] {
-    background: var(--brand-soft);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 24%, transparent);
+    background: var(--current-bg);
+    color: var(--current-ink);
+    box-shadow: var(--control-shadow);
 }
 @media (max-width: 720px) {
     .portfolioTabs {
@@ -1166,11 +1246,11 @@ a.ghostBtn { color: var(--link); }
 /* The market and interpretation switches also need a selected state before the slider is measured. */
 .marketControlGroup .segWrap .segPillIndicator,
 .marketControlGroup .segWrap:not([data-sliding=true]) .segBtn[aria-pressed=true] {
-    background: var(--selected-bg);
+    background: var(--current-bg);
     border: 0;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--selected-ink) 50%, transparent), 0 1px 3px #0002;
+    box-shadow: 0 1px 3px #0002;
 }
-.marketControlGroup .segWrap .segBtn[aria-pressed=true] { color: var(--selected-ink); font-weight: 650; }
+.marketControlGroup .segWrap .segBtn[aria-pressed=true] { color: var(--current-ink); font-weight: 650; }
 
 /* EasyUI-inspired liquid toggle switch */
 .v9LiquidSwitch {
@@ -1214,7 +1294,7 @@ a.ghostBtn { color: var(--link); }
     pointer-events: none;
     transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.v9LiquidSwitch[data-checked=true] .v9LiquidTrack { background: var(--selected-ink); }
+.v9LiquidSwitch[data-checked=true] .v9LiquidTrack { background: var(--signal-mark); }
 .v9LiquidThumb {
     width: 16px;
     height: 16px;
@@ -2939,7 +3019,7 @@ a.ghostBtn { color: var(--link); }
         line-height: 1.1;
     }
     .mobileNavBtn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-    .mobileNavBtn[aria-current=page] { color: var(--selected-ink); background: var(--selected-bg); box-shadow: inset 0 3px 0 currentColor; }
+    .mobileNavBtn[aria-current=page] { color: var(--current-ink); background: var(--current-bg); }
 }
 @media (max-width: 720px) {
     .v9SummaryRail, .v9InternalsGrid { grid-template-columns: minmax(0, 1fr); }
@@ -3286,7 +3366,10 @@ a.ghostBtn { color: var(--link); }
 
 /* Native workspace dialogs keep their original keyboard and dismissal behaviour. */
 .topbar dialog, .attentionPopover {
-    background: radial-gradient(ellipse 80% 210px at top right, color-mix(in srgb,var(--brand) 9%,transparent), transparent), var(--surface);
+    background: radial-gradient(ellipse 80% 170px at top right, color-mix(in srgb,var(--accent) 6%,transparent), transparent), var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 22px 76px -20px color-mix(in srgb, var(--shadow) 48%, transparent);
 }
 .topbar dialog h2, .attentionHead h2 { font-weight: 660; letter-spacing: -.035em; }
 .topbar dialog :is(h3,legend) { font-size: .94rem; letter-spacing: -.018em; color: var(--ink); }

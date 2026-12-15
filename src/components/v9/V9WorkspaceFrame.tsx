@@ -26,6 +26,7 @@ type WorkspaceFrameProps = {
     market: ResearchMarket;
     ticker: string;
     showingWatchlist: boolean;
+    showingCompare: boolean;
     marketScore?: number;
     portfolioCount: number;
     quotes: V9QuoteBatchState['quotes'];
@@ -72,7 +73,7 @@ function ClosingPrices({ closes }: { closes: readonly number[] }) {
 }
 
 export function V9WorkspaceFrame({
-    view, market, ticker, showingWatchlist, marketScore, portfolioCount, quotes, quoteStatus, onRetryQuotes, online, records, workspace,
+    view, market, ticker, showingWatchlist, showingCompare, marketScore, portfolioCount, quotes, quoteStatus, onRetryQuotes, online, records, workspace,
     utcDay, alertsScan, isDark, switchView, openStock, onOpenBrief, settings, children,
 }: WorkspaceFrameProps) {
     const href = useContext(V9Navigation)!;
@@ -112,11 +113,13 @@ export function V9WorkspaceFrame({
         : view === 'portfolio' ? 'Portfolio'
         : view === 'discover' ? 'Discover'
         : view === 'learn' ? 'Learn'
-        : showingWatchlist ? 'Watchlist' : 'Stock Research';
+        : showingWatchlist ? 'Watchlist' : showingCompare ? 'Compare stocks' : 'Stock Research';
+    const section = showingWatchlist ? 'watchlist' : showingCompare ? 'compare' : view;
+    const compareHref = href('research', { market, ticker, tab: 'compare' });
     const context = view === 'market' ? market : view === 'research' && !showingWatchlist ? ticker : null;
 
     return (
-        <div className={`${base.tokens} ${styles.shell}`} data-collapsed={collapsed} data-testid="v9-workspace">
+        <div className={`${base.tokens} ${styles.shell}`} data-collapsed={collapsed} data-section={section} data-testid="v9-workspace">
             <aside className={styles.sidebar} aria-label="Workspace sidebar">
                 <div className={styles.brandRow}>
                     <button
@@ -149,7 +152,7 @@ export function V9WorkspaceFrame({
                             className={styles.navBtn}
                             aria-label={collapsed ? item.label : undefined}
                             title={collapsed ? item.label : undefined}
-                            aria-current={view === item.id ? 'page' : undefined}
+                            aria-current={section === item.id ? 'page' : undefined}
                             onClick={() => switchView(item.id)}
                         >
                             <svg viewBox="0 0 24 24" aria-hidden="true">{navIcons[item.id]}</svg>
@@ -157,6 +160,18 @@ export function V9WorkspaceFrame({
                             {item.badge && <span className={styles.navBadge}>{item.badge}</span>}
                         </button>
                     ))}
+                    <button type="button" className={styles.navBtn} aria-label="Watchlist"
+                        title={collapsed ? 'Watchlist' : undefined} aria-current={showingWatchlist ? 'page' : undefined}
+                        onClick={() => switchView('watchlist')}>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-5-7 5Z" /></svg>
+                        <span className={styles.navText}>Watchlist</span>
+                        {!!records?.length && <span className={styles.navBadge}>{records.length}</span>}
+                    </button>
+                    <Link className={styles.navBtn} aria-label="Compare stocks" title={collapsed ? 'Compare stocks' : undefined}
+                        aria-current={showingCompare ? 'page' : undefined} href={compareHref} prefetch={false}>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h4l8-10h6m-4-4 4 4-4 4M3 7h4l2 2.5m6 7.5h6m-4-4 4 4-4 4" /></svg>
+                        <span className={styles.navText}>Compare stocks</span>
+                    </Link>
                 </nav>
 
                 <div className={styles.sideSection} data-offline={!online}>
@@ -280,6 +295,7 @@ export function V9WorkspaceFrame({
                             if (event.target instanceof Element && event.target.closest('a,button')) event.currentTarget.hidePopover();
                         }}>
                             <Link href={href('research', { tab: 'watchlist' })}>Watchlist</Link>
+                            <Link href={compareHref} prefetch={false}>Compare stocks</Link>
                             <Link href={href('learn')}>Learn &amp; Glossary</Link>
                             <button type="button" onClick={() => setV8ThemeChoice(isDark ? 'light' : 'dark')}>
                                 Switch to {isDark ? 'light' : 'dark'} theme

@@ -29,7 +29,7 @@ export function V9MarketGauge({ score, mode, label, tone, testId }: {
         <svg viewBox="0 0 300 153" aria-hidden="true">
             {sectors.map(({ start, end }, index) => <path key={start}
                 d={`M${gaugePoint(start, 132).join(' ')} A132 132 0 0 1 ${gaugePoint(end, 132).join(' ')}`}
-                fill="none" stroke={sectors[mode === 'contrarian' ? sectors.length - 1 - index : index].color} strokeWidth="11" strokeLinecap="round" />)}
+                fill="none" stroke={sectors[mode === 'contrarian' ? sectors.length - 1 - index : index].color} strokeWidth="5.5" strokeLinecap="round" />)}
             {Array.from({ length: 51 }, (_, index) => {
                 const major = index % 5 === 0;
                 const [x1, y1] = gaugePoint(index * 2, major ? 108 : 112);
@@ -37,9 +37,9 @@ export function V9MarketGauge({ score, mode, label, tone, testId }: {
                 return <line key={index} x1={x1} x2={x2} y1={y1} y2={y2} stroke="var(--muted)" opacity={major ? 0.8 : 0.42} />;
             })}
             {marker && <>
-                <circle cx={marker[0]} cy={marker[1]} r="17" fill="var(--gauge-tone)" opacity=".19" />
-                <circle cx={marker[0]} cy={marker[1]} r="9" fill="var(--surface)" stroke="var(--ink)" strokeWidth="3" />
-                <circle cx={marker[0]} cy={marker[1]} r="4" fill="var(--gauge-tone)" />
+                <circle cx={marker[0]} cy={marker[1]} r="11" fill="var(--gauge-tone)" opacity=".19" />
+                <circle cx={marker[0]} cy={marker[1]} r="7" fill="var(--surface)" stroke="var(--ink)" strokeWidth="2" />
+                <circle cx={marker[0]} cy={marker[1]} r="3" fill="var(--gauge-tone)" />
             </>}
         </svg>
         <div className={styles.gaugeReading} aria-hidden="true">

@@ -26,6 +26,11 @@ const placeholder = `${loading.bone} ${styles.placeholder}`;
 const indexMoves = (signal: MarketSignal) => (signal.metadata.index_trend ?? []).filter(index => Number.isFinite(index.changePercent));
 const direction = (value: number) => value > 0 ? 'up' : value < 0 ? 'down' : 'neutral';
 
+export function pulseMetricKey(market: MarketSignal['metadata']['market'], key: string, unit?: string | null) {
+    if (market !== 'MY' || key !== 'vix' || unit === 'VIX points') return key;
+    return unit === 'scaled model points' ? 'fx' : undefined;
+}
+
 export function V9PulseTicker({ market, signal, saved, pending = false }: { market: 'US' | 'MY'; signal?: MarketSignal | null; saved?: SavedMarketPulse; pending?: boolean }) {
     const indices = signal ? indexMoves(signal) : [];
     const snapshot = signal ? getLivePulseSnapshot(signal) : saved;
@@ -82,7 +87,7 @@ export function V9PulseIndicatorSlots({ market, social, pending, saved }: {
             <div className={styles.panelHead}><h2>Archived indicators</h2><time dateTime={saved.snapshotDate}>{marketTimestampLabel(saved.snapshotDate)}</time></div>
             <p>{indicators.length ? `Recorded coverage · ${number.format(coverage * 100)}% of score weight.` : 'Indicator coverage unavailable for this saved score.'} {note}</p>
             <div className={styles.indicatorGrid}>
-                {indicators.map(item => <article key={item.key} className={styles.indicatorSlot}>
+                {indicators.map(item => <article key={item.key} className={styles.indicatorSlot} data-signal-metric={pulseMetricKey(market, item.key, item.unit)}>
                     <h3>{item.name}</h3>
                     <strong>{number.format(item.value)} {item.unit || '· Unit not recorded'}</strong>
                     <span>Score {number.format(item.score)}/100 · Weight {number.format(item.weight * 100)}%</span>
@@ -110,8 +115,8 @@ export function V9PulseContext({ signal, onExplore }: { signal: MarketSignal; on
     return <section className={styles.context} aria-label="Market context">
         <div className={styles.panelHead}>
             <div>
-                <span className={styles.kicker}>Market context · Outside the score</span>
-                <h2>{indices.length ? `${up} rose · ${down} fell${indices.length > up + down ? ` · ${indices.length - up - down} unchanged` : ''}` : 'Index moves unavailable'}</h2>
+                <h2>Market indexes</h2>
+                <p>{indices.length ? `${up} rose · ${down} fell${indices.length > up + down ? ` · ${indices.length - up - down} unchanged` : ''}` : 'Index moves unavailable'} · Outside the score</p>
             </div>
             <button type="button" className={styles.link} onClick={onExplore}>Explore market context ↗</button>
         </div>

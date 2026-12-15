@@ -16,7 +16,7 @@
 .heading h1 {
     margin: 0;
     color: var(--ink);
-    font: 700 clamp(1.45rem, 3vw, 2rem)/1.12 var(--font-sans, system-ui);
+    font: 640 clamp(1.45rem, 2.5vw, 1.9rem)/1.12 var(--font-sans, system-ui);
     letter-spacing: -.04em;
 }
 .heading p { margin: 0; color: var(--muted); font-size: .8125rem; }
@@ -53,8 +53,8 @@
 }
 .page [role="tablist"] button[aria-selected="true"] {
     background: transparent;
-    border-bottom-color: var(--selected-ink);
-    color: var(--selected-ink);
+    border-bottom-color: var(--signal-mark);
+    color: var(--ink);
     box-shadow: none;
 }
 .page [role="tablist"] button:focus-visible { outline-offset: -2px; }

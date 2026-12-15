@@ -16,6 +16,7 @@ import { metricForIndicator } from '@/lib/learn/metric-links';
 import { V8FreshnessLine } from './V8Primitives';
 import { signed } from './market-v8-fixtures';
 import { smoothSplinePath } from '@/components/v9/V9Primitives';
+import { pulseMetricKey } from '@/components/v9/V9MarketPulse';
 import pulse from '@/components/v9/v9-market-pulse.module.css';
 
 export type IndicatorSeriesPoint = {
@@ -194,7 +195,7 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
     const resetAnatomy = () => setExcludedState({ scope: signalScopeKey, keys: [] });
     // Observations come first; unavailable configured inputs remain inspectable.
     const ordered = [...inputKeys].sort((a, b) => Number(!!signal.components[b]) - Number(!!signal.components[a]) || (signal.components[b]?.weight ?? configured[b] ?? 0) - (signal.components[a]?.weight ?? configured[a] ?? 0));
-    // Inputs with no observation share one compact row in V8 or fill the 2x2 grid in V9.
+    // Keep unavailable cards together after observed readings in the compact V9 grid.
     const observed = ordered.filter(key => signal.components[key]);
     const missing = ordered.filter(key => !signal.components[key]);
     const changeComponents = signal.metadata.change_reconciliation?.components ?? [];
@@ -302,6 +303,9 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                     const observedAt = clock.observedAt;
                     const frequency = INDICATOR_REGISTRY[key]?.frequency;
                     const showThreshold = key !== 'vix' || signal.metadata.market === 'US';
+                    const metricMark = !disabled && item && Number.isFinite(item.value)
+                        ? pulseMetricKey(signal.metadata.market, key, item.metadata?.unit)
+                        : undefined;
                     const threshold = showThreshold ? INDICATOR_THRESHOLDS[key] : undefined;
                     const weight = (item?.weight ?? 0) * 100;
                     const impact = item ? inputImpact(item.score, item.weight) : 0;
@@ -309,20 +313,16 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                         : (key === 'vix' && signal.metadata.market === 'US') || key === 'put_call' ? item.value.toFixed(2)
                         : key === 'aaii' ? `${item.value.toFixed(1)}%` : formatRawValue(item, signal.metadata.market);
                     return <MetricGlossary key={key} metric={metricForIndicator(key)} onInspect={element => onSelect(key, element)} buttonProps={{
-                        type: 'button', 'data-indicator': key, 'data-overflow': index >= 3, 'data-available': !!item && !disabled,
+                        type: 'button', 'data-indicator': key, 'data-overflow': index >= 4, 'data-available': !!item && !disabled,
+                        'data-signal-metric': metricMark,
                         className: pulse.indicator, 'aria-label': item?.display_name ?? getIndicatorDisplayName(key), title: clock.release?.expectation ?? 'Release schedule unverified',
                     }}>
                         <span className={pulse.indicatorHead}>
-                            <span className={pulse.indicatorIcon} aria-hidden="true">
-                                <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d={key === 'aaii' ? 'M3 16v-4m5 4V8m5 8V3m5 13V9' : key === 'put_call' ? 'M2 6h15l-4-4M18 14H3l4 4' : 'M1 11h4l3-8 4 14 3-8h4'}/>
-                                </svg>
-                            </span>
                             <b>{item?.display_name ?? getIndicatorDisplayName(key)}</b>
-                            <small>{observedAt ? <time dateTime={observedAt} title={fullDate(marketEvidenceDay(observedAt))}>{observationDate.format(new Date(observedAt))}</time> : 'Undated'}{frequency && ` · ${frequency[0].toUpperCase()}${frequency.slice(1)}`}</small>
                             <span aria-hidden="true">↗</span>
                         </span>
                         <span className={pulse.indicatorValue}><strong>{pulseValue}</strong>{key === 'aaii' && item && <span>bullish</span>}{threshold && <small>{threshold.label}</small>}</span>
+                        <small className={pulse.indicatorDate}>{observedAt ? <time dateTime={observedAt} title={fullDate(marketEvidenceDay(observedAt))}>{observationDate.format(new Date(observedAt))}</time> : 'Undated'}{frequency && ` · ${frequency[0].toUpperCase()}${frequency.slice(1)}`}</small>
                         {series.length >= 2 ? <IndicatorMiniSpark indicatorKey={key} series={series} unit={item?.metadata?.unit} showThreshold={showThreshold} />
                             : <span className={pulse.noIndicatorPlot}>{hasDeltaHint && changeRow
                                 ? `Prior ${changeRow.previous_raw_value} → ${changeRow.current_raw_value}${changeRow.current_unit ? ` ${changeRow.current_unit}` : ''}`
@@ -373,14 +373,17 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                             className: `${pulse.indicator} ${pulse.missingIndicator} ${styles.v9MissingCard}`,
                         }}
                     >
-                        <span>
-                            <b>{getIndicatorDisplayName(key)}</b>
+                        <span className={pulse.indicatorHead}>
+                            <b>{getIndicatorDisplayName(key)}</b><span aria-hidden="true">↗</span>
+                        </span>
+                        <span className={pulse.indicatorValue}><strong aria-hidden="true">—</strong></span>
+                        <span className={pulse.missingObservation}>
                             <span id={sourceDetailsId} className={styles.v9MissingSources}>
                                 {sources.length > 0 ? sources.map(source => <small key={source}>{source}</small>)
                                     : <small>{disabled ? 'Switched off in market settings' : 'No current reading'}</small>}
                             </span>
                         </span>
-                        <span id={scoringDetailsId}>
+                        <span id={scoringDetailsId} className={pulse.missingWeight}>
                             <span className={styles.v9UnavailablePill}>{disabled ? 'Disabled' : 'Unavailable'}</span>
                             {!disabled && configuredPct > 0 && <small>{Number(configuredPct.toFixed(1))}% {neutralFallbackScore === undefined ? 'configured weight' : `weight · counted at ${neutralFallbackScore}/100 (neutral)`}</small>}
                         </span>
@@ -392,7 +395,7 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
             <span><b>{missing.length} {missing.length === 1 ? 'input' : 'inputs'} unavailable</b><small>No current observation · select one for details</small></span>
             <span className={styles.missingList}>{missing.map(key => <MetricGlossary key={key} metric={metricForIndicator(key)} onInspect={element => onSelect(key, element)} buttonProps={{ type: 'button', 'data-indicator': key, 'data-available': false, 'aria-label': getIndicatorDisplayName(key), className: styles.missingChip }}><span>{getIndicatorDisplayName(key)}</span><small>{(configured[key] ?? 0) > 0 ? `${((configured[key] ?? 0) * 100).toFixed(1)}% configured weight · neutral reserve` : 'No configured scoring weight'}</small></MetricGlossary>)}</span>
         </div>}
-        {observed.length > 3 && <button className={`${base.textButton} ${styles.expandEvidence}`} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? 'Show fewer inputs' : `Show all ${observed.length} observed inputs`} {expanded ? '↑' : '↓'}</button>}
+        {observed.length > (compactCards ? 4 : 3) && <button className={`${base.textButton} ${styles.expandEvidence}`} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? 'Show fewer inputs' : `Show all ${observed.length} observed inputs`} {expanded ? '↑' : '↓'}</button>}
         {!compactCards && <p className={styles.evidenceNote}>Unavailable observations are not neutral sentiment. Configured missing weight may use neutral fallback.</p>}
     </section>;
 }

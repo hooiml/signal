@@ -9,11 +9,11 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(240px, auto);
     align-items: center;
-    gap: 14px 24px;
-    padding: clamp(16px, 2vw, 24px);
+    gap: 10px 24px;
+    padding: clamp(14px, 1.5vw, 20px);
     border: 1px solid var(--line);
     border-radius: 16px;
-    background: linear-gradient(120deg, color-mix(in srgb, var(--brand) 6%, var(--surface)), var(--surface) 72%);
+    background: linear-gradient(120deg, color-mix(in srgb, var(--signal-mark) 5%, var(--surface)), var(--surface) 58%);
     box-shadow: var(--card-shadow);
 }
 
@@ -21,7 +21,7 @@
 .identity h1 {
     margin: 6px 0 0;
     color: var(--ink);
-    font: 700 clamp(1.45rem, 3vw, 2.2rem)/1.12 var(--font-sans, system-ui);
+    font: 640 clamp(1.45rem, 2.5vw, 1.9rem)/1.12 var(--font-sans, system-ui);
     letter-spacing: -.04em;
     overflow-wrap: anywhere;
 }
@@ -185,7 +185,7 @@
 
 .overview {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.52fr);
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
     gap: 16px;
     align-items: start;
 }
@@ -194,7 +194,7 @@
 .planning { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
 .chartPanel.chartPanel {
     padding: 0;
-    background: linear-gradient(145deg, color-mix(in srgb, var(--brand) 7%, var(--surface)), var(--surface) 64%);
+    background: radial-gradient(ellipse at 80% 50%,color-mix(in srgb,var(--chart-line) 5%,transparent),transparent 65%),var(--panel-fill);
 }
 .chartContent { padding: clamp(14px, 2vw, 22px); }
 .panelHeading {
@@ -235,7 +235,7 @@
 .tooltipVolume { display: block; }
 
 .overview .ladder { background: linear-gradient(140deg, color-mix(in srgb, var(--benchmark-line, var(--brand)) 6%, var(--surface)), var(--surface) 64%); }
-.assessmentColumn { display: grid; grid-row: span 2; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.assessmentColumn { display: grid; grid-row: 1 / span 2; grid-column: 2; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 .ladder table { width: 100%; margin-top: 10px; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .8125rem; }
 .ladder :is(th, td) { padding: 7px 4px; border-bottom: 1px solid var(--line); text-align: right; }
 .ladder th:first-child { text-align: left; padding-left: 0; }
@@ -321,15 +321,25 @@
 .metrics {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
-    border-top: 1px solid var(--line);
+    gap: 8px;
+    padding: 0 12px 12px;
 }
-.metrics > div { min-width: 0; padding: 13px clamp(10px, 1.5vw, 20px); }
-.metrics > div + div { border-inline-start: 1px solid var(--line); }
+.metrics > div {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+}
+.metrics > [data-signal-metric] {
+    background: radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--metric-color) 9%,transparent),transparent 70%),var(--surface);
+}
 .metrics small, .metrics > div > span { display: block; color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
 .metrics strong { display: block; margin: 3px 0; color: var(--ink); font-size: 1.1rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.metrics [data-signal-metric] strong { font-size: clamp(1.15rem, 1.55vw, 1.5rem); font-weight: 630; letter-spacing: -.035em; margin: 8px 0; }
 
 .overview .assessment {
-    background: linear-gradient(145deg, color-mix(in srgb, var(--brand) 5%, var(--surface)), var(--surface) 52%);
+    background: var(--surface);
 }
 .evidenceHeader {
     display: flex;
@@ -376,8 +386,6 @@
 
 @media (min-width: 1024px) and (max-width: 1240px), (max-width: 640px) {
     .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .metrics > div:nth-child(odd) { border-inline-start: 0; }
-    .metrics > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
 }
 @media (max-width: 1023px) {
     .overview { grid-template-columns: minmax(0, 1fr); }

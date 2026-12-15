@@ -609,6 +609,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
         <V9SegmentedPill
             ariaLabel="Chart range"
             size="sm"
+            className={pulseStyles.chartRange}
             value={range}
             onChange={setRange}
             options={V9_CHART_RANGES.filter(value => !historical || Date.parse(historical.date) >= historyCutoff(latest, value))
@@ -619,16 +620,24 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
             {chartRanges.map(value => <button type="button" key={value} aria-pressed={range === value} onClick={() => setRange(value)}>{value}</button>)}
         </div>
     );
+    const chartOverlays = useV9TopStage && (chartPoints.length > 0 || (!historical && !savedPreview))
+        ? <div className={pulseStyles.chartOverlays}>
+            {chartPoints.length > 0 && <ScoreTrendToggle days={averageDays} className={layout.v9OverlayToggle} />}
+            {!historical && !savedPreview && <label className={layout.v9OverlayToggle}>
+                <input type="checkbox" aria-label={`Overlay ${benchmarkLabel}`} checked={showBenchmarkOverlay}
+                    onChange={event => setShowBenchmarkOverlay(event.target.checked)} />
+                <span>{benchmarkShortLabel}</span>
+            </label>}
+        </div>
+        : undefined;
     const chart = <>
         <div className={useV9TopStage ? `${styles.chartHeader} ${layout.v9ChartHeader}` : styles.chartHeader}>
             <div className={layout.v9ChartTitleRow}>
                 {hasBreakdown || pulsePending ? <div className={pulseStyles.chartTabs} role="group" aria-label="Market score view">
                     <h2><button type="button" aria-pressed={!showingBreakdown} onClick={() => setTopPane('history')}>
-                        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M2 2v15h16M5 12l4-5 4 3 5-7"/></svg>
                         Score history
                     </button></h2>
                     <button type="button" aria-pressed={showingBreakdown} disabled={pulsePending} onClick={() => setTopPane('breakdown')}>
-                        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 17v-6m5 6V6m5 11V2m5 15V9"/></svg>
                         Breakdown
                     </button>
                 </div> : <h2>{useV9TopStage ? 'Score history' : 'Market condition score'}</h2>}
@@ -665,21 +674,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
                     </details>
                 )}
             </div>
-            {useV9TopStage ? (
-                <div className={layout.v9ChartControls} hidden={showingBreakdown}>
-                    {chartPoints.length > 0 && <ScoreTrendToggle days={averageDays} className={layout.v9OverlayToggle} />}
-                    {!historical && !savedPreview && <label className={layout.v9OverlayToggle}>
-                        <input
-                            type="checkbox"
-                            aria-label={`Overlay ${benchmarkLabel}`}
-                            checked={showBenchmarkOverlay}
-                            onChange={event => setShowBenchmarkOverlay(event.target.checked)}
-                        />
-                        <span>{benchmarkShortLabel}</span>
-                    </label>}
-                    {rangeControl}
-                </div>
-            ) : rangeControl}
+            {(!useV9TopStage || !showingBreakdown) && rangeControl}
         </div>
         {!useV9TopStage && chartView && !historical && <div className={layout.historyViewControls}>
             <div className={styles.range} role="group" aria-label="Chart score history">
@@ -694,7 +689,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
         </div>}
         {showingBreakdown && data && <V9PulseBreakdown signal={data} verified={currentAccountingVerified} social={social} />}
         <div className={useV9TopStage ? pulseStyles.historyPlot : undefined} hidden={showingBreakdown}>
-        {pulsePending ? <V9PulsePendingChart /> : <>
+        {pulsePending ? <><div className={pulseStyles.pendingOverlays}>{chartOverlays}</div><V9PulsePendingChart /></> : <>
         {useV9TopStage && unavailableChartDate && (
             <p className={layout.v9ChartStatus} role="status">
                 No recalculated score on {fullDate(unavailableChartDate)}.{preview && ` Showing ${fullDate(preview.date)}.`}
@@ -704,17 +699,13 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
         <MarketChart key={`${key}-${range}-${latest}-${chartView}`} points={chartPoints} sourced compactLegend={isEmbedded}
             historyView={chartView} replayAvailable={!savedPreview && advanced && !recalculated} benchmarkOverlay={activeBenchmarkOverlay} enableTrend={isEmbedded}
             trendWindowDays={averageDays} pulse={useV9TopStage} contrarian={mode === 'contrarian'}
+            controls={chartOverlays}
             policyMarket={useV9TopStage ? market : undefined}
             dateLabels={recalculated && windowHistory.length > 0 ? [windowHistory[0].date, windowHistory[Math.floor(windowHistory.length / 2)].date, windowHistory.at(-1)!.date] : undefined}
             selectedDate={embedded ? preview?.date : historical ? replayPoint?.date ?? historical.date : currentPoint?.date}
             onRewind={canRewind ? enterReplay : undefined}
             turningDates={turns.turningPoints.map(point => point.date)}
             onSelect={point => historical ? setReplayPoint(point) : setCurrentPoint(point)} />
-        <ScoreHistoryTurningPointCallouts pulse={useV9TopStage} turningPoints={turns.turningPoints} unavailable={turns.unavailable}
-            onRetry={turns.retry} retrying={turns.retrying} onSelect={date => {
-            const point = chartPoints.find(item => item.date === date);
-            if (point) enterReplay(point);
-        }} />
         {savedCoverageNote && <div className={styles.chartFoot}><span>{savedCoverageNote}</span></div>}
         </>}
         </div>
@@ -755,7 +746,14 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
             {data && !savedPreview && !showingBreakdown && <>
                 {recalculated ? !useV9TopStage && <div className={styles.chartFoot}><span>Snapshot replay is available from observed points in As recorded.</span></div>
                 : !(isEmbedded && historical) && (!useV9TopStage || advanced) && <div className={styles.chartFoot}>{!embedded && <span>{preview ? `${fullDate(preview.date)} · ${preview.value}/100 · ${preview.origin ?? 'Origin unavailable'}` : 'Select a point to preview its evidence.'}</span>}{!useV9TopStage && previewCoverage && <span className={styles.v81PreviewCoverage}>{previewCoverage}</span>}{advanced && <button className={styles.textButton} disabled={!preview || !previewArchive?.hasFullEvidence} onClick={() => preview && enterReplay(preview)}>Open historical snapshot</button>}<span>{advanced && preview && (!archiveData || archiveData.loading) ? 'Checking snapshot availability…' : advanced && preview && !previewArchive?.hasFullEvidence ? 'No full archived snapshot is available for this point.' : ''}</span></div>}
-            <details className={layout.historyDetails}><summary>History and comparison details</summary><div className={styles.chartFoot}><span>{recalculated ? `${chartPoints.length} recalculated scores shown (${range})` : `${chartPoints.length} snapshots shown (${range}) · ${history.length} in returned history · observed and ${chartView ? 'backfilled' : 'reconstructed'}`}</span>{advanced && <button className={styles.textButton} disabled={!!historical} onClick={() => openTab('History')}>Historical calibration →</button>}{!recalculated && <span>{historical ? `Selected snapshot ${fullDate(historical.date)}` : snapshotDay ? `Snapshot ${fullDate(snapshotDay)}` : referenceLabel}</span>}</div>
+            <details className={layout.historyDetails}>
+                <summary>History and comparison details</summary>
+                {canRewind && <ScoreHistoryTurningPointCallouts pulse turningPoints={turns.turningPoints} unavailable={turns.unavailable}
+                    onRetry={turns.retry} retrying={turns.retrying} onSelect={date => {
+                        const point = chartPoints.find(item => item.date === date);
+                        if (point) enterReplay(point);
+                    }} />}
+                <div className={styles.chartFoot}><span>{recalculated ? `${chartPoints.length} recalculated scores shown (${range})` : `${chartPoints.length} snapshots shown (${range}) · ${history.length} in returned history · observed and ${chartView ? 'backfilled' : 'reconstructed'}`}</span>{advanced && <button className={styles.textButton} disabled={!!historical} onClick={() => openTab('History')}>Historical calibration →</button>}{!recalculated && <span>{historical ? `Selected snapshot ${fullDate(historical.date)}` : snapshotDay ? `Snapshot ${fullDate(snapshotDay)}` : referenceLabel}</span>}</div>
                 {useV9TopStage && <div className={styles.seriesSummary}>
                     {recalculated && <span>Switch to As recorded to replay an observed snapshot.</span>}
                     {previewCoverage && <span>{previewCoverage}</span>}
@@ -790,7 +788,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
         </MarketMobileSection>
     ) : null;
 
-    const marketSettings = embedded && <div key="market-settings" id="market-settings" className={layout.v9Settings} tabIndex={-1}>{embedded.renderToolbar(advanced, toggleAdvanced, Boolean(historical))}</div>;
+    const marketSettings = embedded && <div key="market-settings" id="market-settings" className={`${layout.v9Settings} ${pulseStyles.toolbarSlot}`} tabIndex={-1}>{embedded.renderToolbar(advanced, toggleAdvanced, Boolean(historical))}</div>;
     const noSavedForMarket = Boolean(
         isEmbedded
         && !advanced
@@ -846,10 +844,10 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
                             </div>}
                             <section className={`${styles.scorePanel} ${!historical ? pulseStyles.scorePanel : pulseStyles.replayChart}`} aria-label="Market score and history" aria-busy={pulsePending || undefined} ref={chartPanel}>
                                 {scorePanelBody}
+                                {pulsePending ? <div className={pulseStyles.stageFoot} role="status">Loading current scores, evidence coverage and score history…</div>
+                                    : !historical && data && hasScore ? <V9PulseFooter signal={data} verified={currentAccountingVerified && assessmentScore !== null} social={social} loading={loading} error={loadError} onRetry={reload} onScenarios={() => openTab('Scenarios')} />
+                                    : !historical && savedPreview ? <div className={pulseStyles.stageFoot}>Archived score history · Saved snapshot</div> : null}
                             </section>
-                            {pulsePending ? <div className={pulseStyles.stageFoot} role="status">Loading current scores, evidence coverage and score history…</div>
-                                : !historical && data && hasScore ? <V9PulseFooter signal={data} verified={currentAccountingVerified && assessmentScore !== null} social={social} loading={loading} error={loadError} onRetry={reload} onScenarios={() => openTab('Scenarios')} />
-                                : !historical && savedPreview ? <div className={pulseStyles.stageFoot}>Archived score history · Saved snapshot</div> : null}
                             {historical && embedded && <div>
                                 <MarketSameScoreComparison key={historical.date} point={historical} snapshot={archived}
                                     loadingSnapshot={historical.origin === 'observed' && (replay.date !== historical.date || replay.loading)}
@@ -888,12 +886,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
                                     {selected && <aside className={`${styles.rail} ${layout.inspector} ${layout.desktopInspector} ${pulseStyles.inspector}`} ref={rail} tabIndex={-1} id="indicator-inspector" aria-label="Selected indicator">{inspector}</aside>}
                                 </div>
                                 <div className={pulseStyles.contextPair}>
-                                    {embedded?.renderBelowTopStage?.({ assessmentScore, onOpenContext: () => openTab('Context') })}
-                                    {embedded?.renderSecondaryRail?.()}
-                                </div>
-                                {investigationSection && <div className={layout.v9InvestigationSlot}>{investigationSection}</div>}
-                                <V9PulseContext signal={data} onExplore={() => openTab('Context')} />
-                                {outcomeSection}
+                                    <V9PulseContext signal={data} onExplore={() => openTab('Context')} />
                                     <aside className={`${layout.v9HeadlinesRail} ${pulseStyles.headlines}`} aria-label="Market headlines">
                                         <div className={layout.v9HeadlinesHead}>
                                             <h2>What is moving {market === 'MY' ? 'Malaysia · Bursa' : 'US markets'}</h2>
@@ -936,6 +929,13 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
                                             </p>
                                         )}
                                     </aside>
+                                </div>
+                                <div className={pulseStyles.contextPair}>
+                                    {embedded?.renderBelowTopStage?.({ assessmentScore, onOpenContext: () => openTab('Context') })}
+                                    {embedded?.renderSecondaryRail?.()}
+                                </div>
+                                {investigationSection && <div className={layout.v9InvestigationSlot}>{investigationSection}</div>}
+                                {outcomeSection}
                             </>
                         ) : (
                             <>

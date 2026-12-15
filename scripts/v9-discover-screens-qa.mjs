@@ -145,6 +145,7 @@ export async function runScreenQA({ setupContext, runCheck, assertNoOverflow, ba
             const changes = page.locator('[data-screen-changes]');
             await changes.filter({ hasText: 'No earlier visit' }).waitFor();
             await tab('Early trends').click();
+            await page.getByTestId('research-early-trends').waitFor();
             await button('Saved filters').click();
             await button('Apply Quality screen').click();
             await page.waitForURL(url => url.searchParams.has('earlyScreen') && url.searchParams.has('screen'));

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, useSyncExternalStore } from 'react';
+import { useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Point } from './market-v8-fixtures';
 import { fullDate } from './MarketV8ConnectedData';
 import { getIndicatorDisplayName } from '@/lib/indicator-registry';
@@ -172,7 +172,7 @@ export function ScoreTrendToggle({ days, className }: { days: number; className:
     </label>;
 }
 
-export function MarketChart({ points, selectedDate, onSelect, onRewind, turningDates, raw = false, name = 'Market condition score', sourced = false, replayAvailable = true, compactLegend = false, historyView, dateLabels, benchmarkOverlay, enableTrend = false, trendWindowDays = 14, pulse = false, contrarian = false, policyMarket }: {
+export function MarketChart({ points, selectedDate, onSelect, onRewind, turningDates, raw = false, name = 'Market condition score', sourced = false, replayAvailable = true, compactLegend = false, historyView, dateLabels, benchmarkOverlay, enableTrend = false, trendWindowDays = 14, pulse = false, contrarian = false, policyMarket, controls }: {
     points: Point[]; selectedDate?: string; onSelect?: (point: Point) => void; raw?: boolean; name?: string;
     onRewind?: (point: Point) => void; turningDates?: readonly string[];
     sourced?: boolean; replayAvailable?: boolean; compactLegend?: boolean; historyView?: ScoreHistoryView;
@@ -180,6 +180,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
     pulse?: boolean;
     contrarian?: boolean;
     policyMarket?: 'US' | 'MY';
+    controls?: ReactNode;
 }) {
     const id = useId().replace(/:/g, '');
     const [cursor, setCursor] = useState(() => {
@@ -196,6 +197,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
     );
     const trendActive = trendAvailable && showTrend;
     if (!points.length) return <div className={styles.chartEmpty}>
+        {controls}
         {historyView === 'recalculated' ? 'No recalculated scores are available in this range.' : 'No historical observations are supplied.'}
     </div>;
     const axis = raw ? { minimum: Math.floor(Math.min(...points.map(p => p.value)) * 0.75), maximum: Math.ceil(Math.max(...points.map(p => p.value)) * 1.15) } : scoreAxis(points.map(p => p.value));
@@ -376,7 +378,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
         {pulse && <i aria-hidden="true" data-testid="benchmark-overlay-legend" className={styles.benchmarkLegendLine} />}
         {overlayData.shortLabel} {overlayData.matched ? `${overlayData.unitPrefix}${overlayData.matched.close.toFixed(overlayData.matched.close >= 1000 ? 0 : 2)} (${overlayData.matched.pct >= 0 ? '+' : ''}${overlayData.matched.pct.toFixed(1)}%)` : '—'}
     </span>;
-    return <div className={`${styles.chart} ${pulse ? pulseStyles.chart : ''}`} data-compact={compact || undefined} data-contrarian={pulse ? contrarian : undefined}>
+    return <div className={`${styles.chart} ${pulse ? pulseStyles.chart : ''}`} data-compact={compact || undefined} data-contrarian={pulse ? contrarian : undefined} data-benchmark={pulse && overlayData ? 'true' : undefined}>
         {compact && !pulse && <div className={styles.chartPresentation}>
             {trendAvailable && <div className={styles.chartPresentationToggle} role="group" aria-label="Score chart presentation">
                 <button type="button" aria-pressed={trendActive} onClick={() => saveShowTrend(true)}>Smooth trend</button>
@@ -389,7 +391,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                 {overlayData && <li><span aria-hidden="true" data-testid="benchmark-overlay-legend" className={styles.benchmarkLegendLine} /> {overlayData.shortLabel} (right, %)</li>}
             </ul>
         </div>}
-        <div className={styles.chartTopline}>
+        <div className={`${styles.chartTopline}${pulse ? ` ${pulseStyles.chartReadout}` : ''}`}>
             {!compact && <span>{sourced ? raw ? 'Raw readings from archived snapshots' : `0–100 composite · axis ${minimum}–${maximum}` : raw ? 'Raw observations · illustrative' : '0–100 composite · illustrative history'}</span>}
             <output aria-live="polite">
                 {compact ? <span className={styles.chartActiveReading}>{date}{daily}{trend}</span> : <>{date}{daily}{trend}</>}
@@ -397,6 +399,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                 {overlayReading}
                 {missing && <span>{missing}</span>}
             </output>
+            {controls}
         </div>
         {sourced && !raw && !compact && <p className={styles.chartLegend}>{comparableRecalculated ? 'Comparable recalculated scores connect across input origins; missing-history gaps remain. ' : '━━ Observed · ┄┄ Reconstructed · breaks separate origins · ' }Shaded band = neutral score tier {MARKET_SCORE_TIER_THRESHOLDS.neutralLower}–{MARKET_SCORE_TIER_THRESHOLDS.neutralUpper - 1}</p>}
         <div className={`${styles.chartPlot} ${pulse ? pulseStyles.chartPlot : ''}`}>
@@ -434,13 +437,13 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                             <stop offset="1" stopColor={accentStroke} stopOpacity=".01" />
                         </linearGradient>
                         {pulse && <linearGradient id={`${id}-bands`} x1="0" y1="0" x2="0" y2="1">
-                            <stop stopColor="var(--zone-high)" stopOpacity=".12" /><stop offset=".52" stopColor="var(--muted)" stopOpacity=".025" /><stop offset="1" stopColor="var(--zone-low)" stopOpacity=".10" />
+                            <stop stopColor="var(--zone-high)" stopOpacity=".05" /><stop offset=".52" stopColor="var(--muted)" stopOpacity="0" /><stop offset="1" stopColor="var(--zone-low)" stopOpacity=".045" />
                         </linearGradient>}
                     </defs>
                     {!raw && (pulse ? <rect x="0" y="0" width="800" height="226" fill={`url(#${id}-bands)`} />
                         : <rect x="0" y={yFor(MARKET_SCORE_TIER_THRESHOLDS.neutralUpper)} width="800" height={yFor(MARKET_SCORE_TIER_THRESHOLDS.neutralLower) - yFor(MARKET_SCORE_TIER_THRESHOLDS.neutralUpper)} fill="var(--line-strong)" fillOpacity=".26" />)}
-                    {[0, 56.5, 113, 169.5, 226].map(y => <line key={y} x1="0" x2="800" y1={y} y2={y} stroke="currentColor" strokeOpacity=".10" strokeDasharray="3 5" />)}
-                    {!raw && [MARKET_SCORE_TIER_THRESHOLDS.neutralLower, MARKET_SCORE_TIER_THRESHOLDS.neutralUpper].map(threshold => <line key={threshold} x1="0" x2="800" y1={yFor(threshold)} y2={yFor(threshold)} stroke="var(--subtle)" strokeOpacity=".72" strokeDasharray="4 4" />)}
+                    {[0, 56.5, 113, 169.5, 226].map(y => <line key={y} x1="0" x2="800" y1={y} y2={y} stroke={pulse ? 'var(--muted)' : 'currentColor'} strokeOpacity={pulse ? '.23' : '.10'} strokeDasharray="3 5" />)}
+                    {!raw && [MARKET_SCORE_TIER_THRESHOLDS.neutralLower, MARKET_SCORE_TIER_THRESHOLDS.neutralUpper].map(threshold => <line key={threshold} x1="0" x2="800" y1={yFor(threshold)} y2={yFor(threshold)} stroke="var(--subtle)" strokeOpacity={pulse ? '.35' : '.72'} strokeDasharray="4 4" />)}
                     {pulse && overlayData?.zeroY != null && <line data-testid="benchmark-overlay-zero" aria-hidden="true" className={pulseStyles.benchmarkZero}
                         x1="0" x2="800" y1={overlayData.zeroY} y2={overlayData.zeroY} vectorEffect="non-scaling-stroke">
                         <title>{overlayData.shortLabel} 0% reference</title>
@@ -587,7 +590,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
             </div>
             {overlayData && <div className={`${styles.axisRight}${pulse ? ` ${pulseStyles.benchmarkAxis}` : ''}`} data-testid="benchmark-overlay-axis" aria-hidden="true">{overlayData.ticks.map((tick, index) => <span key={index}>{tick}</span>)}</div>}
         </div>
-        <div className={overlayData ? `${styles.chartDates} ${styles.chartDatesWithRight}` : styles.chartDates}><span>{fullDate(firstDate)}</span><span>{fullDate(middleDate)}</span><span>{fullDate(lastDate)}</span></div>
+        <div className={`${styles.chartDates}${overlayData ? ` ${styles.chartDatesWithRight}` : ''}${pulse ? ` ${pulseStyles.plotDates}` : ''}`}><span>{fullDate(firstDate)}</span><span>{fullDate(middleDate)}</span><span>{fullDate(lastDate)}</span></div>
         {pulse && <div className={pulseStyles.chartMeta}>
             <div className={pulseStyles.zoneKey} aria-label="Score ranges">
                 <span>{contrarian ? 'Low risk' : 'Defensive'} &lt; {MARKET_SCORE_TIER_THRESHOLDS.neutralLower}</span>

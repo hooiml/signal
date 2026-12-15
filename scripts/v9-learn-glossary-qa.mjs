@@ -120,7 +120,9 @@ for (const theme of ['light', 'dark']) for (const width of [1280, 768, 375]) {
             await page.getByRole('link', { name: 'Operating margin', exact: true }).waitFor();
             await search.fill('no-such-term-xyz');
             assert.equal(await page.getByRole('link', { name: 'Operating margin', exact: true }).count(), 0);
-            assert.equal(await page.getByRole('status').innerText(), 'No matching terms.');
+            const statuses = page.getByRole('status');
+            await statuses.filter({ hasText: /^0 of \d+ terms$/ }).waitFor();
+            await statuses.filter({ hasText: /^No matching terms\.$/ }).waitFor();
             await search.fill(''); await page.screenshot({ path: `${output}/index-${width}-${theme}.png`, fullPage: true });
             await page.getByRole('link', { name: 'Operating margin', exact: true }).click();
             await page.waitForURL(url => url.searchParams.get('term') === 'operating-margin');

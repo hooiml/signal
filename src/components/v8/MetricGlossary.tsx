@@ -14,7 +14,7 @@ type Props = {
     researchReading?: { market: string; ticker: string; reading: string; reported?: string; observed?: string };
     children?: ReactNode;
     /** Preserve an existing metric selection button, without nesting another control. */
-    buttonProps?: ButtonHTMLAttributes<HTMLButtonElement> & { 'data-indicator'?: string; 'data-overflow'?: boolean; 'data-available'?: boolean | string };
+    buttonProps?: ButtonHTMLAttributes<HTMLButtonElement> & { 'data-indicator'?: string; 'data-overflow'?: boolean; 'data-available'?: boolean | string; 'data-signal-metric'?: string };
     onInspect?: (trigger: HTMLButtonElement) => void;
 };
 

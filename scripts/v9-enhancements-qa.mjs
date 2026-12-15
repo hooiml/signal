@@ -461,7 +461,7 @@ try {
             const settings = page.locator('#market-settings details').filter({ hasText: 'About these settings' });
             if (await settings.getAttribute('open') === null) await settings.locator('summary').press('Enter');
         }
-        for (const [width, theme] of [[1280, 'dark'], [768, 'light'], [375, 'dark']]) {
+        for (const [width, theme] of [[1280, 'dark'], [768, 'light'], [700, 'light'], [375, 'dark']]) {
             const { context, page } = await createPage(width, theme);
             await runCheck(`social source coverage ${width} ${theme}`, async () => {
                 await page.goto(`${base}/v9?view=market&market=US&mode=standard&enableSocial=true`, { waitUntil: 'domcontentloaded' });
@@ -482,24 +482,38 @@ try {
                 const tiles = await evidence.locator('button[data-indicator]').evaluateAll(buttons => Object.fromEntries(buttons.map(button => {
                     const { left, top, bottom, right } = button.getBoundingClientRect();
                     const label = button.querySelector('b').getBoundingClientRect();
-                    // Observed cards start with an icon. Missing inputs start with the label itself.
-                    const icon = button.querySelector('svg')?.parentElement.getBoundingClientRect();
-                    return [button.dataset.indicator, { left, top, bottom, right, contentLeft: icon?.left ?? label.left,
-                        labelLeft: label.left, labelRight: label.right, labelTop: label.top, iconRight: icon?.right }];
+                    const value = button.querySelector('strong');
+                    const mark = getComputedStyle(value.parentElement, '::after');
+                    const reserved = parseFloat(getComputedStyle(value.parentElement).paddingRight);
+                    return [button.dataset.indicator, { left, top, bottom, right, contentLeft: label.left,
+                        labelRight: label.right, labelTop: label.top, metric: button.dataset.signalMetric,
+                        mask: mark.maskImage, reserved, markWidth: parseFloat(mark.width), valueRight: value.getBoundingClientRect().right }];
                 })));
                 assert.equal(Object.keys(tiles).length, 4);
                 for (const tile of Object.values(tiles)) {
-                    assert.ok(Math.abs(tile.contentLeft - tile.left - 17) <= 1, '16px content inset inside the card border');
+                    assert.ok(Math.abs(tile.contentLeft - tile.left - 15) <= 1, '14px content inset inside the card border');
                     assert.ok(tile.labelRight <= tile.right && tile.labelTop >= tile.top && tile.labelTop < tile.bottom);
-                    if (tile.iconRight) assert.ok(tile.labelLeft >= tile.iconRight + 7, 'heading clears its icon');
+                    if (tile.metric && width === 1280) {
+                        assert.match(tile.mask, /v9-art/);
+                        assert.ok(tile.reserved >= tile.markWidth + 12 && tile.valueRight <= tile.right - tile.reserved + 1, 'engraving clears the reading');
+                    } else assert.equal(tile.mask, 'none', 'no mark for missing readings or narrow cards');
                 }
-                assert.ok(Math.abs(tiles.social.contentLeft - tiles.vix.contentLeft) <= 1, 'Social heading aligns with the VIX icon');
-                assert.ok(tiles.social.top >= tiles.put_call.bottom + 11, 'Social clears the last observed card');
-                if (width > 680) {
+                assert.equal(tiles.social.metric, undefined);
+                assert.equal(tiles.vix.metric, 'vix');
+                assert.equal(tiles.aaii.metric, 'aaii');
+                assert.equal(tiles.put_call.metric, 'put_call');
+                if (width >= 768) {
+                    assert.ok(tiles.vix.right < tiles.aaii.left && tiles.aaii.right < tiles.put_call.left && tiles.put_call.right < tiles.social.left);
+                    assert.ok([tiles.aaii, tiles.put_call, tiles.social].every(tile => Math.abs(tile.top - tiles.vix.top) <= 1), 'all four indicators share one row');
+                } else if (width === 700) {
                     assert.ok(tiles.vix.right < tiles.aaii.left && tiles.aaii.right < tiles.put_call.left);
-                    assert.ok([tiles.aaii, tiles.put_call].every(tile => Math.abs(tile.top - tiles.vix.top) <= 1), 'observed cards share one row');
+                    assert.ok([tiles.aaii, tiles.put_call].every(tile => Math.abs(tile.top - tiles.vix.top) <= 1), 'three cards fit on the first row');
+                    assert.ok(tiles.social.top >= Math.max(tiles.vix.bottom, tiles.aaii.bottom, tiles.put_call.bottom) + 11);
+                    assert.ok(Math.abs(tiles.social.left - tiles.vix.left) <= 1, 'fourth card wraps to the start of the second row');
                 } else {
                     assert.ok(tiles.vix.bottom < tiles.aaii.top && tiles.aaii.bottom < tiles.put_call.top, 'observed cards stack on phones');
+                    assert.ok(Math.abs(tiles.social.contentLeft - tiles.vix.contentLeft) <= 1);
+                    assert.ok(tiles.social.top >= tiles.put_call.bottom + 11, 'Social clears the last observed card');
                 }
                 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'no horizontal overflow');
                 await evidence.screenshot({ path: `${output}/market-social-${width}-${theme}.png` });
@@ -515,8 +529,9 @@ try {
                 await page.goto(`${base}/v9?view=market&market=US&mode=contrarian&enableSocial=true`, { waitUntil: 'domcontentloaded' });
                 const availableSocial = evidence.locator('button[data-indicator="social"][data-available="true"]');
                 await availableSocial.waitFor({ state: 'attached' });
-                await evidence.getByRole('button', { name: /Show all 4 observed inputs/ }).click();
+                assert.equal(await evidence.getByRole('button', { name: /Show all 4 observed inputs/ }).count(), 0);
                 await availableSocial.waitFor();
+                assert.equal(await availableSocial.getAttribute('data-signal-metric'), 'social');
                 const pair = socialSignals[1].data.metadata.counterfactuals.source_toggle;
                 await openMarketSettings(page);
                 await comparison.getByText(`Score with social ${Math.round(pair.with_source_score)}/100. Without social ${Math.round(pair.without_source_score)}/100.`, { exact: false }).waitFor();
@@ -742,15 +757,18 @@ try {
                 const checks = document.querySelector('[aria-label="Cross-Market Check"]')?.getBoundingClientRect();
                 const chart = document.querySelector('[aria-label="Market score and history"]')?.getBoundingClientRect();
                 const headlines = document.querySelector('[aria-label="Market headlines"]')?.getBoundingClientRect();
+                const indices = document.querySelector('[aria-label="Market context"]')?.getBoundingClientRect();
                 const evidence = document.querySelector('[aria-label="Explore indicators"]')?.getBoundingClientRect();
-                return { score, fng, checks, chart, headlines, evidence };
+                return { score, fng, checks, chart, headlines, indices, evidence };
             });
             assert.ok(boxes.score && boxes.fng && boxes.chart && boxes.headlines && boxes.evidence, 'all Market sections rendered');
             assert.ok(boxes.chart.left >= boxes.score.right - 2, 'chart sits beside assessment');
             assert.ok(boxes.fng.top >= boxes.evidence.bottom - 2 && boxes.headlines.top >= boxes.evidence.bottom - 2, 'external context follows indicator evidence');
             assert.ok(boxes.checks && boxes.fng.left >= boxes.checks.right - 2 && Math.abs(boxes.fng.top - boxes.checks.top) <= 2,
                 'CNN sentiment sits beside cross-market checks');
-            assert.ok(boxes.headlines.top >= boxes.fng.bottom - 2, 'headlines follow external sentiment');
+            assert.ok(boxes.indices && boxes.headlines.left >= boxes.indices.right && Math.abs(boxes.headlines.top - boxes.indices.top) <= 2,
+                'headlines sit beside market indexes');
+            assert.ok(boxes.fng.top >= boxes.headlines.bottom - 2, 'external sentiment follows headlines');
             assert.ok(await wide.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'no horizontal overflow');
             await wide.page.screenshot({ path: `${output}/market-top-stage-${wideWidth}-dark.png` });
         });

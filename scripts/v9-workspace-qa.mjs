@@ -603,7 +603,7 @@ async function runWorkspace() {
             await page.getByRole('heading', { name: 'Score history', exact: true }).waitFor();
             assert.ok(await page.getByRole('slider', { name: /market condition score/i }).count(), 'score chart');
             await page.getByTestId('benchmark-overlay-path').waitFor();
-            const dailyColour = theme === 'dark' ? 'rgb(89, 186, 255)' : 'rgb(7, 91, 182)';
+            const dailyColour = theme === 'dark' ? 'rgb(81, 216, 189)' : 'rgb(8, 118, 101)';
             const benchmarkColour = theme === 'dark' ? 'rgb(255, 171, 98)' : 'rgb(164, 70, 9)';
             const benchmarkAppearance = await page.evaluate(() => {
                 const line = document.querySelector('[data-testid="benchmark-overlay-path"]');
@@ -646,7 +646,7 @@ async function runWorkspace() {
                     if (!element) throw new Error(`${label} is missing`);
                 }
             });
-            assert.equal(benchmarkAppearance.dailyColour, dailyColour, 'daily score uses blue');
+            assert.equal(benchmarkAppearance.dailyColour, dailyColour, 'daily score uses teal');
             assert.equal(benchmarkAppearance.lineColour, benchmarkColour, 'benchmark uses orange');
             assert.ok(['none', ''].includes(benchmarkAppearance.lineDash), 'benchmark line is solid');
             assert.equal(benchmarkAppearance.markerColour, benchmarkColour, 'benchmark selected marker matches');
@@ -722,23 +722,27 @@ async function runWorkspace() {
                 report.checks.push({ name: 'mobile geometry', viewport: await page.evaluate(() => ({ innerWidth, clientWidth: document.documentElement.clientWidth })), geometry });
             }
             assert.ok(width > 768 || mainWidth >= width * .88, `market main uses only ${mainWidth}px of ${width}px viewport`);
-            const palette = await page.getByTestId('v9-workspace').filter({ visible: true }).evaluate(node => {
-                const css = getComputedStyle(node);
-                return Object.fromEntries(['--canvas', '--surface', '--surface-muted', '--surface-subtle', '--line', '--brand', '--brand-soft', '--ink', '--muted', '--cta', '--on-cta', '--secondary-hover', '--up', '--down', '--caution', '--benchmark-line'].map(key => [key, css.getPropertyValue(key).trim().toLowerCase()]));
-            });
-            report.checks.push({ name: `palette ${width} ${theme}`, palette });
             const dark = theme === 'dark';
-            assert.deepEqual(palette, dark ? {
-                '--canvas': '#0a0d11', '--surface': '#151a20', '--surface-muted': '#222a32', '--surface-subtle': '#191f26', '--line': '#2c333c',
+            const palette = dark ? {
+                '--canvas': '#080a0d', '--surface': '#121619', '--surface-muted': '#20272c', '--surface-subtle': '#181d21', '--line': '#2a3036',
                 '--brand': '#9cbad4', '--brand-soft': '#202d39', '--ink': '#f4f7fb', '--muted': '#b2bdc9',
-                '--cta': '#d7e3ee', '--on-cta': '#101820', '--secondary-hover': '#2e3944',
+                '--cta': '#ddf9ef', '--on-cta': '#101820', '--secondary-hover': '#2e3944',
                 '--up': '#58dfb4', '--down': '#ff8387', '--caution': '#ffc06a', '--benchmark-line': '#abbaff',
             } : {
                 '--canvas': '#f3f5f8', '--surface': '#fff', '--surface-muted': '#edf1f5', '--surface-subtle': '#f7f9fb', '--line': '#dce2e9',
                 '--brand': '#365f84', '--brand-soft': '#e8eff6', '--ink': '#151e2c', '--muted': '#485769',
                 '--cta': '#365f84', '--on-cta': '#fff', '--secondary-hover': '#e2e9ee',
                 '--up': '#08734f', '--down': '#bb343f', '--caution': '#884700', '--benchmark-line': '#4c5db3',
-            });
+            };
+            // Check each token once per theme. Verify rendered controls at every breakpoint.
+            if (width === 1280) {
+                const actual = await page.getByTestId('v9-workspace').filter({ visible: true }).evaluate((node, keys) => {
+                    const css = getComputedStyle(node);
+                    return Object.fromEntries(keys.map(key => [key, css.getPropertyValue(key).trim().toLowerCase()]));
+                }, Object.keys(palette));
+                report.checks.push({ name: `palette ${theme}`, palette: actual });
+                assert.deepEqual(actual, palette);
+            }
             const hexToRgb = hex => `rgb(${hex.slice(1).match(/../g).map(value => Number.parseInt(value, 16)).join(', ')})`;
             const shellBackground = await page.getByTestId('v9-workspace').filter({ visible: true }).evaluate(node => getComputedStyle(node).backgroundColor);
             assert.equal(shellBackground, hexToRgb(palette['--canvas']), 'canvas uses the resolved V9 theme');
@@ -748,8 +752,8 @@ async function runWorkspace() {
                 const css = getComputedStyle(node);
                 return { background: css.backgroundColor, text: css.color };
             });
-            assert.equal(navAppearance.background, hexToRgb(dark ? '#1b2a44' : '#e8f0fe'), 'active navigation has a blue background');
-            assert.equal(navAppearance.text, hexToRgb(dark ? '#60a5fa' : '#1d4ed8'), 'active navigation uses the selection accent');
+            assert.equal(navAppearance.background, hexToRgb(dark ? '#e9f2ef' : '#18312f'), 'active navigation inverts the workspace surface');
+            assert.equal(navAppearance.text, hexToRgb(dark ? '#0e1a19' : '#ffffff'), 'active navigation uses contrasting neutral text');
             assert.notEqual(navAppearance.text, hexToRgb(palette['--up']), 'navigation is distinct from positive returns');
             if (width > 960) {
                 const market = page.getByRole('group', { name: 'Select market', exact: true });
@@ -833,6 +837,7 @@ async function runWorkspace() {
         }
         const advanced = page.getByRole('button', { name: 'Advanced Market' });
         await advanced.click();
+        await page.getByRole('button', { name: 'Advanced Market', pressed: true }).waitFor();
         assert.equal(await advanced.getAttribute('aria-pressed'), 'true');
         assert.equal(new URL(page.url()).pathname, '/v9');
     });

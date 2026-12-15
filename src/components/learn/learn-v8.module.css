@@ -36,8 +36,8 @@
 }
 .embedded .courseTools, .embedded .group, .embedded .term {
     --lesson-color: var(--brand);
-    background: radial-gradient(ellipse 75% 140px at 98% 0, color-mix(in srgb, var(--lesson-color) 10%, transparent), transparent), var(--panel-fill);
-    border-radius: 16px;
+    background: radial-gradient(ellipse 70% 120px at 98% 0, color-mix(in srgb, var(--lesson-color) 5%, transparent), transparent), var(--panel-fill);
+    border-radius: 15px;
     box-shadow: var(--card-shadow);
 }
 .embedded .group:nth-child(3n+2) { --lesson-color: var(--benchmark-line); }

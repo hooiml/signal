@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="135 0 730 130" preserveAspectRatio="none">
+<defs>
+<pattern id="art-watchgrid" width="24" height="24" patternUnits="userSpaceOnUse">
+<path d="M0 24V0H24" fill="none" stroke="#7ec7ef" stroke-width=".55" opacity=".35"/>
+<path d="M0 3V0H3" fill="none" stroke="#7ec7ef" opacity=".65"/>
+</pattern>
+<linearGradient id="art-watchsun" x2="0" y2="1">
+<stop stop-color="#7ec7ef" stop-opacity=".75"/>
+<stop offset="1" stop-color="#7ec7ef" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="art-watchbeam" x2="0" y2="1">
+<stop stop-color="#7ec7ef" stop-opacity=".64"/>
+<stop offset="1" stop-color="#7ec7ef" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<g transform="rotate(-9 500 64)">
+<rect x="115" y="-3" width="761" height="33" rx="0" fill="url(#art-watchgrid)" opacity="0.9"/>
+<path d="M145 -3H850M145 30H850" fill="none" stroke="#7ec7ef" opacity="0.61" stroke-width="0.8" />
+<text x="121" y="20" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">USD</text>
+<rect x="171" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="175" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="179" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="183" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="206" y="20" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">MYR</text>
+<rect x="256" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="260" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="264" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="268" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="291" y="20" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">CHF</text>
+<rect x="341" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="345" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="349" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="353" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="376" y="20" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">SGD</text>
+<rect x="426" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="430" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="434" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="438" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="461" y="20" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">GBP</text>
+<rect x="511" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="515" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="519" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="523" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="546" y="20" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">JPY</text>
+<rect x="596" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="600" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="604" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="608" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="631" y="20" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">EUR</text>
+<rect x="681" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="685" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="689" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="693" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="716" y="20" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">AUD</text>
+<rect x="766" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="770" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="774" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="778" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="801" y="20" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">CAD</text>
+<rect x="851" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="855" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="859" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="863" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="886" y="20" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">HKD</text>
+<rect x="936" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="940" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="944" y="7" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="948" y="10" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="115" y="36" width="761" height="33" rx="0" fill="url(#art-watchgrid)" opacity="0.9"/>
+<path d="M145 36H850M145 69H850" fill="none" stroke="#7ec7ef" opacity="0.61" stroke-width="0.8" />
+<text x="163" y="59" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.96">CHF</text>
+<rect x="213" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="217" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="221" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="225" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="248" y="59" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.96">SGD</text>
+<rect x="298" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="302" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="306" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="310" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="333" y="59" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.96">GBP</text>
+<rect x="383" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="387" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="391" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="395" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="418" y="59" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.96">JPY</text>
+<rect x="468" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="472" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="476" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="480" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="503" y="59" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.96">EUR</text>
+<rect x="553" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="557" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="561" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="565" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="588" y="59" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.96">AUD</text>
+<rect x="638" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="642" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="646" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="650" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="673" y="59" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.96">CAD</text>
+<rect x="723" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="727" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="731" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="735" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="758" y="59" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.96">HKD</text>
+<rect x="808" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="812" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="816" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="820" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="843" y="59" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.96">USD</text>
+<rect x="893" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="897" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="901" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="905" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="928" y="59" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.96">MYR</text>
+<rect x="978" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="982" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="986" y="46" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="990" y="49" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="115" y="75" width="761" height="33" rx="0" fill="url(#art-watchgrid)" opacity="0.9"/>
+<path d="M145 75H850M145 108H850" fill="none" stroke="#7ec7ef" opacity="0.61" stroke-width="0.8" />
+<text x="121" y="98" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">GBP</text>
+<rect x="171" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="175" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="179" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="183" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="206" y="98" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">JPY</text>
+<rect x="256" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="260" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="264" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="268" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="291" y="98" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">EUR</text>
+<rect x="341" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="345" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="349" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="353" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="376" y="98" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">AUD</text>
+<rect x="426" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="430" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="434" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="438" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="461" y="98" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">CAD</text>
+<rect x="511" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="515" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="519" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="523" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="546" y="98" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">HKD</text>
+<rect x="596" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="600" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="604" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="608" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="631" y="98" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">USD</text>
+<rect x="681" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="685" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="689" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="693" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="716" y="98" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">MYR</text>
+<rect x="766" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="770" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="774" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="778" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="801" y="98" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">CHF</text>
+<rect x="851" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="855" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="859" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="863" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<text x="886" y="98" font-family="Consolas,monospace" font-size="19" letter-spacing="2" font-weight="700" fill="#7ec7ef" opacity="0.62">SGD</text>
+<rect x="936" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="940" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="944" y="85" width="1.7" height="13" rx="0" fill="#7ec7ef" opacity="0.65"/>
+<rect x="948" y="88" width="1.7" height="7" rx="0" fill="#7ec7ef" opacity="0.65"/>
+</g>
+</svg>

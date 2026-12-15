@@ -229,7 +229,7 @@ export function V9MarketSummaryRail({
                         </span>
                     </div>
                 )}
-            <div className={pulseStyles.coverageWrap}>
+            <div className={pulseStyles.coverageWrap} data-limited={brief.status === 'limited' || unavailable || undefined}>
                 <button type="button" className={pulseStyles.coverageReview}
                     aria-label={`Review indicator evidence · ${inputCount} · ${weightLabel}`}
                     aria-describedby={sourceStatus || fallbackLabel ? coverageNoteId : undefined} onClick={onReviewEvidence}>

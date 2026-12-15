@@ -12,18 +12,23 @@ tracks the prioritized V9 enhancements and refinements. The HTML prototypes belo
 Market Pulse pairs a segmented score gauge with the trend chart and an input breakdown.
 The arc follows the selected Momentum or Contrarian interpretation. The VIX scenario
 uses the current signal and leaves its saved score unchanged. Index moves and historical
-outcomes are separate from the assessment. CNN Fear & Greed sits beside the
-cross-market checks directly after the scored indicators. It does not affect the score.
+outcomes are separate from the assessment. Index moves and headlines follow the
+indicators. CNN Fear & Greed sits beside the cross-market checks and does not affect the score.
 
-V9 uses a mint logo and neutral control text. The active workspace has a blue
-edge and label. Market and interpretation switches use the same selection colours.
+V9 uses a mint logo and a high-contrast neutral selection for the active workspace,
+market and interpretation. The sidebar links to Watchlist and Compare stocks within
+Research. The compact menu offers the same destinations on phones.
+The illustrations in `public/v9-art` are decorative. The metric determines the
+engraving, including the distinction between scaled FX volatility and a US VIX fallback.
+Unavailable readings and narrow phone layouts omit the engravings.
 Score history always shows daily values. The optional trailing average uses a
 window matched to the selected range. The model information explains observed
 and reconstructed readings, while the chart key follows the interpretation lens.
-Turning points separate each score move from the change in its leading
-indicator’s contribution. The evidence control shows input count and weight together.
+Expand **History and comparison details** in the 1M or 3M recorded view to see
+turning points and replay their snapshots. Each shows the score change and the
+leading indicator’s contribution change separately. The evidence control shows input count and weight together.
 Green and red distinguish directional data, while amber flags incomplete coverage.
-Score history uses neutral slate axes. The blue daily line has a thin outline
+Score history uses neutral slate axes. The teal daily line has a thin outline
 over the orange benchmark, which sits above the shaded area. The put/call chart
 plots archived ratios with a dashed neutral guide at 0.90 and shows the first
 and last values in the displayed period. AAII charts each dated weekly survey
@@ -32,7 +37,7 @@ surveys in percentage points. Both lines curve through the recorded points
 without overshooting them. The signed score points measure score impact.
 Source details identify model versions. Outcomes compare rounded up rates in
 percentage points with the all-score baseline. Discover uses continuous indigo meters for
-scores, slate for scan coverage and blue for selected tabs and Peek actions.
+scores, slate for scan coverage and a mint underline for the selected tab.
 The Market Pulse badges show whether an input agrees with the reading and name
 its own tier. The contribution below the chart uses the neutral baseline of 50.
 The daily brief and inline summary share the score, comparable changes, index

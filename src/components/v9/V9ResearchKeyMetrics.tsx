@@ -39,7 +39,7 @@ export function V9ResearchKeyMetrics({ snapshot, instrument }: { readonly snapsh
                 ...(period && { reported: period }),
                 ...(isValuation && snapshot.quote.observedAt && { observed: snapshot.quote.observedAt }),
             };
-            return <div key={id} data-metric={id}>
+            return <div key={id} data-metric={id} data-signal-metric={!gap && display ? id : undefined}>
                 <small><MetricGlossary {...glossary} researchReading={researchReading}>{label}</MetricGlossary></small>
                 <strong>{reading}</strong>
                 {gap ? <>

@@ -321,6 +321,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                 market={market}
                 ticker={ticker}
                 showingWatchlist={showingWatchlist}
+                showingCompare={view === 'research' && searchParams.get('tab') === 'compare'}
                 marketScore={activeSlot.signal?.composite_score ?? savedPulse?.score}
                 portfolioCount={portfolioCount}
                 quotes={quoteBatch.quotes}

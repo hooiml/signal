@@ -57,6 +57,21 @@ const history = [
     ['2026-09-12', 50, 'observed'],
 ];
 const signal = seeds['US:standard:false'].data;
+if (density) {
+    // Two dated inputs keep the context visible without an intervening single-category warning.
+    const { calculateCompositeScoreV2 } = load('src/lib/sentiment-calculator-v2.ts');
+    for (const market of ['US', 'MY']) {
+        const seed = seeds[`${market}:standard:true`].data;
+        const observed = { enabled: true, score: 50, last_updated: '2026-09-11', metadata: { timestamp_basis: 'observed' } };
+        const reading = calculateCompositeScoreV2([
+            { ...seed.components.vix, ...observed, metadata: { ...seed.components.vix.metadata, ...observed.metadata } },
+            market === 'US'
+                ? { ...observed, name: 'put_call', display_name: 'Put/call ratio', value: .8 }
+                : { ...observed, name: 'klci_trend', display_name: 'KLCI 52w Trend', value: 50 },
+        ], { market, mode: 'standard' });
+        Object.assign(seed, reading, { metadata: { ...seed.metadata, ...reading.metadata } });
+    }
+}
 signal.composite_score = 50;
 signal.metadata.historical_validation = calibration;
 signal.metadata.score_history = history.map(([date, score, origin]) => ({ date, score, origin, model_version: '2.2.0', tier: 'neutral' }));
@@ -238,15 +253,21 @@ async function measureDensity(page) {
         const svg = rect(chart.querySelector('svg[role="slider"]'));
         const card = rect(chart);
         const turning = rect(chart.querySelector('[data-testid="score-history-turning-points"]'));
+        const historySummary = rect(chart.querySelector(':scope > details > summary'));
         const toolbar = document.querySelector('#market-settings');
         const toolbarRows = [...toolbar.querySelectorAll('[role="group"], label, summary, button')]
             .filter(element => element.getClientRects().length && !element.closest('[role="group"], details > div')?.contains(element.parentElement))
             .map(rect);
-        const hero = rect(document.querySelector('[aria-label="Market assessment"]'));
+        const assessment = document.querySelector('[aria-label="Market assessment"]');
+        const hero = rect(assessment);
+        const context = assessment.querySelector('[data-testid="pulse-regime"]');
+        const evidence = assessment.querySelector('button[aria-label^="Review indicator evidence"]');
+        const evidenceGap = context && evidence && rect(context).height && rect(evidence).height
+            ? rect(evidence).y - rect(context).bottom : null;
         const readout = rect(chart.querySelector('output'));
         const activeReading = [...chart.querySelectorAll('output > span:has(time) > *')].map(rect);
         return {
-            card, svg, turning, toolbar: rect(toolbar), toolbarRows, hero, readout, activeReading,
+            card, svg, turning, historySummary, toolbar: rect(toolbar), toolbarRows, hero, evidenceGap, readout, activeReading,
             plotShare: svg.height / card.height,
             preChartHeight: svg.y - card.y,
             scrollWidth: document.documentElement.scrollWidth,
@@ -263,14 +284,39 @@ if (density) {
         report.geometry = [];
         const beforeReport = '.tmp/pr51-market-density/before/report.json';
         const baseline = !before && existsSync(beforeReport) ? JSON.parse(readFileSync(beforeReport, 'utf8')).geometry : [];
-        for (const market of ['US', 'MY']) for (const width of [1440, 1280, 768, 390, 375]) for (const theme of ['light', 'dark']) {
+        for (const market of ['US', 'MY']) for (const width of [1669, 1440, 1280, 768, 390, 375]) for (const theme of ['light', 'dark']) {
             const { context, page } = await setup(width, theme, { market });
             await scenario(`Market Pulse density ${market} ${width} ${theme}`, async () => {
-                await page.getByTestId('score-history-turning-points').waitFor();
+                const turns = page.getByTestId('score-history-turning-points');
+                await turns.waitFor({ state: 'attached' });
+                if (!before) {
+                    assert.equal(await turns.evaluate(node => node.closest('details')?.open), false, 'history starts collapsed');
+                    await turns.waitFor({ state: 'hidden' });
+                }
                 await page.evaluate(async () => { window.scrollTo(0, 0); await document.fonts.ready; });
                 const geometry = await measureDensity(page);
-                report.geometry.push({ market, width, theme, ...geometry });
                 await page.screenshot({ path: `${output}/${market}-${width}-${theme}.png` });
+                if (!before) {
+                    const regime = page.getByTestId('pulse-regime');
+                    const checkGap = (gap, state) => {
+                        assert.ok(Number.isFinite(gap), `${state}: score context and evidence must both be visible`);
+                        assert.ok(gap >= 0 && gap <= 32, `${state}: expected 0–32px between context and evidence, got ${gap}px`);
+                    };
+                    checkGap(geometry.evidenceGap, 'collapsed');
+                    assert.equal(await regime.getAttribute('open'), null);
+                    await regime.locator('summary').press('Enter');
+                    assert.equal(await regime.evaluate(node => node.open), true);
+                    geometry.expandedEvidenceGap = (await measureDensity(page)).evidenceGap;
+                    checkGap(geometry.expandedEvidenceGap, 'expanded');
+                    await regime.locator('summary').press('Enter');
+                    const historyToggle = page.getByText('History and comparison details', { exact: true });
+                    await historyToggle.press('Enter');
+                    await turns.waitFor({ state: 'visible' });
+                    geometry.historyOpenGap = (await measureDensity(page)).evidenceGap;
+                    checkGap(geometry.historyOpenGap, 'history open');
+                    await historyToggle.press('Enter');
+                }
+                report.geometry.push({ market, width, theme, ...geometry });
                 const outcomes = page.getByTestId('similar-score-outcomes');
                 if (!await outcomes.isVisible()) await page.getByRole('button', { name: /^Historical outcomes/ }).press('Enter');
                 await outcomes.screenshot({ path: `${output}/${market}-outcomes-${width}-${theme}.png` });
@@ -281,10 +327,11 @@ if (density) {
                 const readingCenters = geometry.activeReading.map(({ y, height }) => y + height / 2);
                 assert.equal(readingCenters.length, 3, 'reading carries date, daily score and trend');
                 assert.ok(Math.max(...readingCenters) - Math.min(...readingCenters) <= 2, 'active date and both readings use one line');
+                assert.equal(geometry.turning.height, 0, 'turning points start folded into history details');
                 if (width >= 1280) {
                     const centers = geometry.toolbarRows.map(({ y, height }) => y + height / 2);
                     assert.ok(Math.max(...centers) - Math.min(...centers) <= 2, `toolbar has one row (${centers.join(', ')})`);
-                    assert.ok(geometry.turning.bottom <= geometry.fold && geometry.hero.bottom <= geometry.fold, 'hero, chart and turning points fit above desktop fold');
+                    assert.ok(geometry.historySummary.bottom <= geometry.fold && geometry.hero.bottom <= geometry.fold, 'hero and history disclosure fit above desktop fold');
                 }
                 const previous = baseline.find(row => row.market === market && row.width === width && row.theme === theme);
                 if (previous) {
@@ -604,7 +651,15 @@ try {
             const recorded = score.getByRole('button', { name: 'As recorded', exact: true });
             if (await recorded.count() === 0) await score.locator('summary[aria-label="Score model details"]').click();
             await recorded.click();
-            await page.getByTestId('score-history-turning-points').waitFor();
+            const turns = score.getByTestId('score-history-turning-points');
+            await turns.waitFor({ state: 'attached' });
+            assert.equal(await turns.isVisible(), false, 'driver cards stay hidden until details are opened');
+            const historySummary = score.getByText('History and comparison details', { exact: true });
+            const assessment = page.getByRole('region', { name: 'Market assessment' });
+            const closedHeight = (await assessment.boundingBox()).height;
+            await historySummary.press('Enter');
+            await turns.waitFor();
+            assert.ok((await assessment.boundingBox()).height <= closedHeight + 1, 'expanding chart details does not stretch the score panel');
             assert.equal(await page.getByTestId('score-history-turning-point').count(), 2);
             await score.getByRole('button', { name: '6M', exact: true }).click();
             assert.equal(await page.getByTestId('score-history-turning-point').count(), 0);
@@ -612,6 +667,8 @@ try {
             await page.getByTestId('score-history-turning-points').waitFor();
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'document overflow');
             await score.screenshot({ path: `${output}/history-${width}-${theme}.png` });
+            await historySummary.press('Enter');
+            assert.equal(await turns.isVisible(), false);
             for (const days of [7, 30]) await page.getByTestId(`similar-score-outcome-${days}`).locator('summary').click();
             await outcomes.screenshot({ path: `${output}/outcomes-${width}-${theme}.png` });
             if (width === 375) for (const days of [7, 30]) {
@@ -724,6 +781,7 @@ try {
         await compare.waitFor();
         await comparisonHeading.waitFor();
         await happy.page.getByRole('region', { name: 'Explore indicators' }).waitFor();
+        await score.getByText('History and comparison details', { exact: true }).click();
         await happy.page.getByTestId('score-history-turning-point').first().click();
         await happy.page.getByRole('region', { name: 'Historical snapshot' }).waitFor();
         await happy.page.getByRole('button', { name: /Return to latest/ }).click();
@@ -777,6 +835,7 @@ try {
         const score = retry.page.getByRole('region', { name: 'Market score and history' });
         await score.locator('summary[aria-label="Score model details"]').click();
         await score.getByRole('button', { name: 'As recorded', exact: true }).click();
+        await score.getByText('History and comparison details', { exact: true }).click();
         await retry.page.getByTestId('score-history-turning-points-status').waitFor();
         assert.equal(await retry.page.getByTestId('score-history-turning-point').count(), 0);
         outage.active = false;
