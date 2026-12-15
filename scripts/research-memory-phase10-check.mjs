@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createResearchDecisionCalibration, parseResearchDecisionCalibration, summarizeResearchDecisionCalibration } from '../src/lib/research/research-decision-calibration.ts';
+import { researchReadFixture } from './harness/research-read-fixture.mjs';
+
+const { createResearchDecisionCalibration, parseResearchDecisionCalibration, summarizeResearchDecisionCalibration } =
+    researchReadFixture().load('src/lib/research/research-decision-calibration.ts');
 
 const draft = createResearchDecisionCalibration({ ticker: 'msft', reviewId: 'review-1', reviewedAt: '2026-08-01T00:00:00Z', originalDecision: 'Wait for price', originalObservedPrice: 400 }, new Date('2026-08-30T00:00:00Z'));
 const parsed = parseResearchDecisionCalibration({ ...draft, laterPrice: 460, thesisQuality: 'strong', evidenceQuality: 'strong', valuationDiscipline: 'mixed', triggerDiscipline: 'weak', hindsightRisk: true, processVerdict: 'adjust' });

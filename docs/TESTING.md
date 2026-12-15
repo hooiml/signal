@@ -309,6 +309,13 @@ score-only dates, selection changes during a replay request, and return to the
 latest evidence. Captures and the request report are under `.tmp/v9-pr8-qa/`.
 The current gauge shows the change from the previous reading. Expand **History
 and comparison details** for the longer-term change and its comparison date.
+Check that recorded 1M and 3M turning points appear inside this disclosure,
+can open a snapshot and leave the score panel compact when expanded.
+The `--density` matrix requires visible score context and evidence coverage.
+It measures their gap with both disclosures closed, then with the score context
+and history expanded separately by keyboard. Each gap must be between 0 and
+32 CSS pixels. The workspace suite checks the
+full palette once per theme and rendered controls at each viewport.
 These checks use historical fixtures. Prospective registration requires the
 separate [v2.2.0 approval and feasibility evidence](FORWARD_VALIDATION_V220.md#feasibility-and-registration-gate).
 
@@ -640,8 +647,9 @@ Navigation checks cover 1280/768/375px, keyboard/focus, current-view semantics, 
 and rendered/middle-click fragment destinations after an in-page evidence jump.
 Run affected Settings and provenance checks, and `qa:market` for retained Market tools.
 Historical V7 interaction suites now target `/market/tools` and advanced `/research`;
-their old-alias assertions expect redirects. `v8-version-navigation-qa.mjs` forwards to the
-new suite. See [LEGACY_ROUTE_RETIREMENT.md](LEGACY_ROUTE_RETIREMENT.md) for coverage and
+their old-alias assertions expect redirects. Run `npm run qa:legacy-routes` only once.
+`v8-version-navigation-qa.mjs` is a compatibility alias for that same suite.
+See [LEGACY_ROUTE_RETIREMENT.md](LEGACY_ROUTE_RETIREMENT.md) for coverage and
 the explicit boundary between retiring aliases and migrating advanced jobs.
 
 For G5/E21 first visit, run `npm run qa:v8-first-visit` against the owned production
@@ -1077,6 +1085,12 @@ for connected Market, `node scripts/v8-research-connected-qa.mjs` for saved Rese
 `node scripts/v8-exploration-qa.mjs` for labelled demos. All accept `SIGNAL_QA_URL`; connected
 suites require populated existing local read APIs. They intercept boundary cases without
 changing saved records and save evidence under `.tmp/`.
+
+Without a local database, run `node scripts/v8-connected-qa.mjs --fixture` for the
+connected Market scenarios using isolated readings. Only the default command
+verifies the unmocked service. Run `node scripts/v8-history-qa.mjs` for the
+five-date replay fixture, including gaps in the indicator inspector. Archived
+VIX readings need a matching display name and unit to be comparable.
 
 Set `SIGNAL_QA_URL` or pass `--base-url` when the local server uses another port.
 
@@ -1642,7 +1656,7 @@ provider regressions. The browser suites write JSON reports and PNG captures und
 
 For responsive connected Market/Research review, verify 1280px, 768px and 375px widths, plus 1440px and 390px reference captures. Check the unified Market assessment (the "since your visit" tag on the score line appears only after this browser has seen an earlier snapshot for the same market and mode, and only when the score or an input moved; impact chips are `(score − 50) × weight` points that, with the neutral 50, rebuild the composite; the coverage ring legend opens each included input), named leading evidence and coverage limitations near the verdict, chart/evidence alignment on desktop, chart-first DOM and visual order at every width, and all configured inputs: observed inputs as rows (Show all when more than three) and unavailable inputs as one row of buttons that open each input's detail. Raw indicator history lives in its inspector rather than repeated mini-charts in every row. Opening details must retain the main chart, contain mobile focus, and restore the originating control and scroll on close. Missing snapshot dates must not acquire retrieval-time freshness, and context-only inputs must not be called scored model readings.
 
-For the compact V9 Market Pulse, run `node scripts/v9-pr8-history-qa.mjs --density` against the owned loopback build. The suite checks the settled chart and toolbar at 1440, 1280, 768, 390 and 375 pixels in both themes for US and Malaysia. For comparison, point `SIGNAL_QA_URL` at the baseline server and add `--before`. The reports and captures go under `.tmp/pr51-market-density/`. Check each market's benchmark, comparable and baseline counts, return metrics, observation origins, and the visible **Not forward-validated** label. Open the settings, model and return disclosures by keyboard. Run the History suite without flags for rewind, retry and partial archives, and `node scripts/v9-enhancements-qa.mjs --social-only` for missing and available social inputs through settings changes. Indicator cards show freshness beside the observation date. The release schedule is available from the card's hover tooltip and the indicator detail reached by keyboard or touch.
+For the compact V9 Market Pulse, run `node scripts/v9-pr8-history-qa.mjs --density` against the owned loopback build. The suite checks the settled chart and toolbar at 1669, 1440, 1280, 768, 390 and 375 pixels in both themes for US and Malaysia. For comparison, point `SIGNAL_QA_URL` at the baseline server and add `--before`. The reports and captures go under `.tmp/pr51-market-density/`. Check each market's benchmark, comparable and baseline counts, return metrics, observation origins, and the visible **Not forward-validated** label. Open the settings, model and return disclosures by keyboard. Run the History suite without flags for rewind, retry and partial archives, and `node scripts/v9-enhancements-qa.mjs --social-only` for missing and available social inputs through settings changes. Indicator cards show freshness beside the observation date. The release schedule is available from the card's hover tooltip and the indicator detail reached by keyboard or touch.
 
 In Research, selected identity leads; Change security exposes the existing search. The compact financial assessment status remains above the primary tabs, with detailed assessment only in Overview. Verify price history independently of financial availability (mouse hover shows a crosshair and read-out without changing the selected close; 1Y/All include the provider 52-week band in the scale, 1M/3M show only 52-week lines in view; saved reviews in range appear as markers and as a text list), quote observation versus retrieval dates, a compact user-authored saved decision, and optional checks after the investigation. Financials, Valuation, Thesis, Review, workspaces and editing links remain reachable. Market navigation must preserve US/MY context. These approved hierarchy changes supersede older V8 layout expectations in the legacy connected screenshot scripts; use `research-unsaved-qa.mjs`, `v81-ui-qa.mjs` and `v81-presentation-qa.mjs` for the current connected layout.
 

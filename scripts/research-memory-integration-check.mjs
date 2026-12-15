@@ -30,7 +30,8 @@ assert.match(dashboard, /presentation === 'v6' \? <h1 className="sr-only">Resear
 assert.match(dashboard, /<h1 className=\{liveStyles\.researchIdentityTitle\}>Selected security<\/h1>/, 'V7 selected-security state must expose one page heading');
 assert.match(dashboard, /ticker=\{selected\.symbol\}/, 'Dashboard must pass the selected ticker directly');
 assert.match(dashboard, /record=\{savedSelectedRecord\}/, 'Dashboard must pass the selected saved record directly');
-assert.match(dashboard, /snapshot=\{liveSnapshots\.current\.get\(selected\.symbol\)/, 'Dashboard must share the selected provider snapshot');
+assert.match(dashboard, /selectedKey = selected \? researchListingKey\(selected\.market, selected\.symbol\)/, 'Snapshot selection includes the market');
+assert.match(dashboard, /snapshot=\{liveSnapshots\.current\.get\(selectedKey\)/, 'Dashboard must share the selected listing snapshot');
 assert.match(dock, /data-testid="research-memory-dock"/, 'Decision-memory surface must remain test-addressable');
 assert.doesNotMatch(dock, /createPortal|document\.querySelector|document\.createElement|MutationObserver/, 'Decision memory must remain in the React tree without DOM injection');
 assert.doesNotMatch(dock, /\/api\/research\/watchlist|\/api\/research\/symbol\//, 'Decision memory must reuse dashboard-owned Research state');
@@ -40,7 +41,8 @@ assert.match(reviewTools, /activeTool === 'expectations'/, 'Expectation review m
 assert.match(reviewTools, /activeTool === 'valuation'/, 'Valuation review must be conditionally mounted by the integrated owner');
 assert.match(reviewTools, /activeTool === 'decision-review'/, 'Decision review must be conditionally mounted by the integrated owner');
 assert.doesNotMatch(reviewTools, /createPortal|document\.querySelector|document\.createElement|MutationObserver/, 'Review tools must remain in deterministic React source order');
-assert.match(detail, /onSnapshotState\(ticker\.symbol, 'error', message\)/, 'Provider failure must become an explicit Decision Memory state');
+assert.match(detail, /listingKey = researchListingKey\(ticker\.market, ticker\.symbol\)/);
+assert.match(detail, /onSnapshotState\(listingKey, 'error', message\)/, 'Provider failure belongs to the requested listing');
 assert.match(dock, /workspace=replay/, 'Decision memory must preserve a handoff to the existing Replay workspace');
 assert.match(adapter, /signal-research-memory-history-v1/, 'Point-in-time history must use a versioned storage key');
 assert.match(adapter, /slice\(-maxSnapshotsPerTicker\)/, 'Local point-in-time history must stay bounded');
@@ -56,6 +58,9 @@ assert.match(today, /data-quiet=\{quiet \? 'true' : 'false'\}/, 'Today must dist
 
 // Feed the Memory adapter through the real saved-record store mapping and watchlist route.
 const fixture = researchReadFixture();
+const { researchListingKey } = fixture.load('src/lib/research/listing-identity.ts');
+assert.notEqual(researchListingKey('US', 'ABC'), researchListingKey('MY', 'ABC'), 'Same-symbol listings must not share snapshot state');
+assert.equal(researchListingKey('MY', ' abc '), researchListingKey('MY', 'ABC'), 'Equivalent symbols share the same listing');
 const legacyRow = fixture.getRows()[0];
 const savedRecord = async (row) => {
     fixture.setRows([row]);
