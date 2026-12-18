@@ -1114,6 +1114,11 @@ Use `--no-screenshots` for a fast assertion-only pass. Same-origin console error
 
 ### Targeted Research Calendar QA
 
+Run `node scripts/harness/policy-meetings-regression.mjs` for the maintained policy dates and
+30/90-day UTC year-rollover regression. It runs within the Research harness and verifies
+historical dates, the revised tentative FOMC schedule, strategy-only meetings, and missing
+year/provider coverage without network access. Research continues to fetch the live Fed calendar.
+
 For the Calendar workspace, run the deterministic consolidated check against a local Signal server:
 
 ```powershell

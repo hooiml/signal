@@ -4,7 +4,7 @@ import type {
     ResearchMacroCategory,
     ResearchMacroEvent,
 } from '../types/research-calendar';
-import { BNM_MPC_SCHEDULE, BNM_URL, FOMC_URL } from '../policy-meetings';
+import { BNM_2027_SCHEDULE_URL, BNM_MPC_SCHEDULE, BNM_URL, FOMC_STRATEGY_DATES, FOMC_URL } from '../policy-meetings';
 
 const BLS_URL = 'https://www.bls.gov/schedule/news_release/bls.ics';
 const DOSM_URL = 'https://api.data.gov.my/data-catalogue?id=arc_dosm&limit=1000';
@@ -55,7 +55,7 @@ const baseEvent = (
     trackedSymbols: [],
 });
 
-export const parseFomcCalendarHtml = (html: string): readonly ResearchMacroEvent[] => {
+export const parseFomcCalendarHtml = (html: string, now = new Date()): readonly ResearchMacroEvent[] => {
     const headingPattern = /<h4\b[^>]*>[\s\S]*?(\d{4})\s+FOMC Meetings[\s\S]*?<\/h4>/gi;
     const headings = [...html.matchAll(headingPattern)];
     const events: ResearchMacroEvent[] = [];
@@ -74,15 +74,21 @@ export const parseFomcCalendarHtml = (html: string): readonly ResearchMacroEvent
             if (!month || !Number.isInteger(year) || !Number.isInteger(decisionDay)) continue;
             const date = `${year}-${month}-${String(decisionDay).padStart(2, '0')}`;
             const projections = dateText.includes('*');
+            const strategyOnly = FOMC_STRATEGY_DATES.includes(date) || /monetary policy strategy meeting/i.test(dateText);
+            const tentative = date >= utcDate(now);
+            const title = strategyOnly ? 'FOMC monetary policy strategy meeting' : 'FOMC interest-rate decision';
+            const detail = strategyOnly
+                ? 'Strategy-only meeting; no interest-rate decision is scheduled.'
+                : projections ? 'Scheduled decision day with an economic projections release.' : 'Scheduled Federal Open Market Committee decision day.';
             events.push(baseEvent(
                 'US',
                 'monetary-policy',
-                'FOMC interest-rate decision',
+                tentative ? `${title} (tentative)` : title,
                 date,
                 null,
                 'Federal Reserve',
                 FOMC_URL,
-                projections ? 'Scheduled decision day with an economic projections release.' : 'Scheduled Federal Open Market Committee decision day.',
+                tentative ? `${detail} Dates remain tentative until confirmed by the Federal Reserve.` : detail,
             ));
         }
     }
@@ -175,7 +181,7 @@ const bnmEventsForYears = (years: readonly number[]): {
         date,
         null,
         'Bank Negara Malaysia',
-        BNM_URL,
+        year === 2027 ? BNM_2027_SCHEDULE_URL : BNM_URL,
         'Maintained annual MPC schedule; confirm the official page before acting on a date.',
     ))),
     missingYears: years.filter((year) => !(year in BNM_MPC_SCHEDULE)),
@@ -220,15 +226,21 @@ export const fetchResearchMacroCalendar = async (
     fetcher: Fetcher = fetch,
 ): Promise<{ readonly events: readonly ResearchMacroEvent[]; readonly warnings: readonly string[] }> => {
     const providers = await Promise.allSettled([
-        fetchText(FOMC_URL, fetcher).then(parseFomcCalendarHtml),
+        fetchText(FOMC_URL, fetcher).then((html) => parseFomcCalendarHtml(html, now)),
         fetchText(BLS_URL, fetcher).then(parseBlsCalendarIcs),
         fetchText(DOSM_URL, fetcher).then((text) => parseDosmReleaseCalendar(JSON.parse(text))),
     ]);
     const startYear = now.getUTCFullYear();
     const endYear = new Date(`${addUtcDays(utcDate(now), rangeDays)}T00:00:00.000Z`).getUTCFullYear();
-    const bnm = bnmEventsForYears([...new Set([startYear, endYear])]);
+    const years = [...new Set([startYear, endYear])];
+    const bnm = bnmEventsForYears(years);
+    const fomc = providers[0];
+    const missingFomcYears = fomc?.status === 'fulfilled'
+        ? years.filter((year) => !fomc.value.some((event) => event.date.startsWith(`${year}-`)))
+        : [];
     const warnings = [
-        providers[0]?.status === 'rejected' ? 'Federal Reserve meeting coverage is temporarily unavailable.' : null,
+        fomc?.status === 'rejected' ? 'Federal Reserve meeting coverage is temporarily unavailable.' : null,
+        missingFomcYears.length > 0 ? `Federal Reserve meeting dates were not found for ${missingFomcYears.join(', ')}.` : null,
         providers[1]?.status === 'rejected' ? 'U.S. inflation and employment release coverage is temporarily unavailable.' : null,
         providers[2]?.status === 'rejected' ? 'Malaysia economic-release coverage is temporarily unavailable.' : null,
         bnm.missingYears.length > 0 ? `BNM MPC dates are not maintained for ${bnm.missingYears.join(', ')}.` : null,
