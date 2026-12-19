@@ -18,6 +18,7 @@ let activeScan: Promise<DiscoveryResponse> | undefined;
 
 const discoveryError = (error: unknown) => error instanceof Error ? error.message : 'Trend discovery is temporarily unavailable.';
 
+// Refresh provider evidence on rollout without invalidating comparable historical ranks.
 const getCachedTrendDiscovery = unstable_cache(async () => {
     if (activeScan) return activeScan;
 
@@ -33,7 +34,7 @@ const getCachedTrendDiscovery = unstable_cache(async () => {
     } finally {
         activeScan = undefined;
     }
-}, ['quality-trend-discovery-ranked-history', DISCOVERY_RANKING_VERSION], { revalidate: 3600 });
+}, ['quality-trend-discovery-ranked-history', DISCOVERY_RANKING_VERSION, 'coverage-v2'], { revalidate: 3600 });
 
 const finishRead = (read: DiscoveryRead, event: DiscoveryStreamEvent) => {
     activeRead = undefined;

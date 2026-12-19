@@ -98,7 +98,7 @@ let cacheStale = false;
 let cacheReads = 0;
 const revalidations = [];
 const unstableCache = (load, keyParts, options) => {
-    assert.deepEqual(keyParts, ['quality-trend-discovery-ranked-history', '4']);
+    assert.deepEqual(keyParts, ['quality-trend-discovery-ranked-history', '4', 'coverage-v2']);
     assert.deepEqual(options, { revalidate: 3600 });
     const cacheResult = async () => {
         const result = await load();
