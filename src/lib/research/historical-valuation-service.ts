@@ -42,6 +42,6 @@ const fetchHistoricalValuationReport = async (
 
 export const getHistoricalValuationReport = unstable_cache(
     fetchHistoricalValuationReport,
-    ['historical-valuation-v1'],
+    ['historical-valuation-v2-annual-facts'],
     { revalidate: 21_600 },
 );

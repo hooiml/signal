@@ -4270,6 +4270,111 @@ const runDiscoveryQualityTests = () => {
 
 const runSecCompanyFactsTests = () => {
     const annual = (start: string, end: string, val: number, filed: string) => ({ start, end, val, filed, form: '10-K', fp: 'FY' });
+    const usd = (...entries: unknown[]) => ({ units: { USD: entries } });
+    const company = (facts: Record<string, unknown>) => ({ facts: { 'us-gaap': facts } });
+    const tower = (val: number) => ({ ...annual('2025-01-01', '2025-12-31', val, '2026-02-24'), accn: '0001053507-26-000035' });
+    const towerFacts = company({
+        RevenueFromContractWithCustomerExcludingAssessedTax: usd(tower(935_900_000)),
+        Revenues: usd(tower(10_644_600_000), { ...tower(10_127_200_000), start: '2024-01-01', end: '2024-12-31' }),
+        OperatingIncomeLoss: usd(tower(4_845_800_000)),
+        ProfitLoss: usd(tower(2_628_500_000)),
+        NetIncomeLossAvailableToCommonStockholdersBasic: usd(tower(2_529_500_000)),
+        NetIncomeLossAvailableToCommonStockholdersDiluted: usd(tower(2_529_500_000)),
+    });
+    const towerResult = parseSecCompanyFacts(towerFacts);
+    assertEqual(towerResult.annualRevenue, 10_644_600_000, 'total revenue includes leasing revenue outside customer contracts');
+    assertEqual(towerResult.annualNetIncome, 2_529_500_000, 'reported common earnings outrank consolidated profit');
+    assertEqual(towerResult.operatingMarginPercent, 45.5, 'operating margin uses total revenue');
+    assertEqual(towerResult.revenueGrowthPercent, 5.1, 'growth uses consolidated comparatives');
+
+    const cyber = (val: number) => ({ ...annual('2025-02-01', '2026-01-31', val, '2026-03-05'), accn: '0001535527-26-000010' });
+    const cyberFacts = company({
+        RevenueFromContractWithCustomerIncludingAssessedTax: usd(cyber(4_812_005_000)),
+        Revenues: usd({ ...cyber(99), dimensions: { segment: 'services' } }, { ...cyber(99), start: '2025-11-01' },
+            { ...cyber(99), start: '2024-02-01' }, { ...cyber(99), filed: '2026-01-30' }, { ...cyber(99), fp: 'Q4' }),
+        NetIncomeLoss: usd(cyber(-162_502_000)),
+        ProfitLoss: usd(cyber(-161_165_000)),
+        NetCashProvidedByUsedInOperatingActivities: usd(cyber(1_612_349_000)),
+        PaymentsToAcquirePropertyPlantAndEquipment: usd(cyber(302_108_000)),
+    });
+    const cyberResult = parseSecCompanyFacts(cyberFacts);
+    assertEqual(cyberResult.reportingPeriod, '2026-01-31', 'tax-inclusive revenue anchors the non-calendar fiscal year');
+    assertEqual(cyberResult.history[0].annualNetIncome, -162_502_000, 'history retains the parent loss');
+    assertEqual(cyberResult.freeCashFlow, 1_310_241_000, 'aligned operating cash less PP&E');
+    const multiples = calculateValuation({ ...cyberResult, price: 100, shares: 100_000_000, netCash: null });
+    assertEqual(multiples.priceSales, 2.08, 'tax-inclusive sales support P/S with valid market cap inputs');
+    assertEqual(multiples.priceEarnings, null, 'a loss cannot support positive P/E');
+    for (const [facts, cik, concept] of [
+        [towerFacts, '0001053507', 'Revenues'],
+        [cyberFacts, '0001535527', 'RevenueFromContractWithCustomerIncludingAssessedTax'],
+    ] as const) {
+        const current = parseSecCompanyFacts(facts);
+        const observation = buildHistoricalValuationReport({
+            symbol: 'EXAMPLE', market: 'US', cik, companyName: null, companyFacts: facts, chartPayload: null,
+        }).observations[0];
+        assertEqual(observation.facts[0].concept, concept, 'historical evidence names the selected revenue tag');
+        assertEqual(observation.annualRevenue, current.annualRevenue, 'consistent filing revenue across adapters');
+        assertEqual(observation.annualNetIncome, current.annualNetIncome, 'consistent filing earnings across adapters');
+        assertEqual(observation.freeCashFlow, current.freeCashFlow, 'consistent cash flow across adapters');
+    }
+
+    const bank = parseSecCompanyFacts(company({
+        RevenuesNetOfInterestExpense: usd(tower(100)),
+        NetIncomeLoss: usd(tower(15)),
+        NetIncomeLossAvailableToCommonStockholdersBasic: usd(tower(12)),
+        NetIncomeLossAvailableToCommonStockholdersDiluted: usd(tower(11)),
+        NetCashProvidedByUsedInOperatingActivities: usd(tower(10)),
+        PaymentsToAcquireProductiveAssets: usd(tower(6)),
+    }));
+    assertEqual(bank.annualRevenue, 100, 'net revenues after interest expense are supported');
+    assertEqual(bank.annualNetIncome, 12, 'use reported common earnings before hypothetical conversion adjustments');
+    assertEqual(parseSecCompanyFacts(company({ Revenues: usd(tower(90)), ProfitLoss: usd(tower(20)) })).annualNetIncome,
+        null, 'missing outside income does not establish that consolidated earnings are attributable');
+    assertEqual(parseSecCompanyFacts(company({ Revenues: usd(tower(90)),
+        NetIncomeLossAvailableToCommonStockholdersDiluted: usd(tower(20)) })).annualNetIncome,
+    null, 'a diluted numerator alone cannot establish reported common earnings');
+    assertEqual(bank.freeCashFlow, 4, 'productive asset purchases support capex when PP&E is absent');
+    const amended = { ...tower(200), filed: '2026-03-01', form: '10-K/A', accn: '0001053507-26-000036' };
+    const revised = parseSecCompanyFacts(company({
+        Revenues: usd(amended, tower(100)),
+        NetIncomeLoss: usd({ ...amended, val: 30, start: '2025-02-01' }, tower(15)),
+        OperatingIncomeLoss: usd(tower(10)),
+        GrossProfit: usd({ ...amended, val: 70, segment: 'business' }),
+        NetCashProvidedByUsedInOperatingActivities: usd(amended),
+        PaymentsToAcquirePropertyPlantAndEquipment: usd(tower(6)),
+    }));
+    assertEqual(revised.annualRevenue, 200, 'a later amendment supersedes the original filing');
+    assertEqual(revised.annualNetIncome, null, 'neither a different fiscal start nor an older accession can fill a gap');
+    assertEqual(revised.operatingMarginPercent, null, 'margins do not mix filings');
+    assertEqual(revised.grossMarginPercent, null, 'segment gross profit cannot supply a consolidated margin');
+    assertEqual(revised.freeCashFlow, null, 'do not mix cash inputs from different accessions');
+    assertEqual(parseSecCompanyFacts(company({ Revenues: usd(tower(90), tower(100)) })).annualRevenue, null,
+        'conflicting same-context values fail closed');
+    assertEqual(parseSecCompanyFacts(company({ Revenues: usd(tower(90)), ProfitLoss: usd(tower(20)),
+        NetIncomeLossAttributableToNoncontrollingInterest: usd(tower(1)) })).annualNetIncome, null,
+        'profit including known outside interests cannot stand in for common earnings');
+    // Mastercard FY2025 Note 4 explicitly reports $14,968m as the EPS numerator.
+    const epsFact = (val: number) => ({ ...tower(val), accn: '0001141391-26-000013', filed: '2026-02-11' });
+    const epsContext = {
+        Revenues: usd(epsFact(32_791_000_000)), ProfitLoss: usd(epsFact(14_968_000_000)),
+        NetIncomeLossAttributableToNoncontrollingInterest: usd(epsFact(21_000_000)),
+        EarningsPerShareBasic: { units: { 'USD/shares': [epsFact(16.54)] } },
+        EarningsPerShareDiluted: { units: { 'USD/shares': [epsFact(16.52)] } },
+        WeightedAverageNumberOfSharesOutstandingBasic: { units: { shares: [epsFact(905_000_000)] } },
+        WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: [epsFact(906_000_000)] } },
+    };
+    assertEqual(parseSecCompanyFacts(company(epsContext)).annualNetIncome, 14_968_000_000,
+        'both reported EPS figures confirm the original profit amount');
+    assertEqual(parseSecCompanyFacts(company({ ...epsContext, NetIncomeLossAttributableToNoncontrollingInterest: undefined })).annualNetIncome,
+        14_968_000_000, 'both EPS figures remain mandatory when outside income is absent');
+    for (const invalid of [
+        { EarningsPerShareBasic: { units: { 'USD/shares': [epsFact(16.53)] } } },
+        { EarningsPerShareDiluted: { units: { 'USD/shares': [{ ...epsFact(16.52), start: '2025-02-01' }] } } },
+        { EarningsPerShareDiluted: { units: { 'USD/shares': [{ ...epsFact(16.52), accn: '0001141391-26-000014' }] } } },
+        { WeightedAverageNumberOfSharesOutstandingBasic: { units: { shares: [{ ...epsFact(905_000_000), segment: 'A' }] } } },
+        { NetIncomeLossAttributableToNoncontrollingInterest: usd(epsFact(100_000)) },
+    ]) assertEqual(parseSecCompanyFacts(company({ ...epsContext, ...invalid })).annualNetIncome, null,
+        'inconsistent, mismatched or ambiguous earnings evidence cannot verify consolidated profit');
     const sourceUrl = 'https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json';
     const parsed = parseSecCompanyFacts({ facts: { 'us-gaap': {
         RevenueFromContractWithCustomerExcludingAssessedTax: { units: { USD: [annual('2021-02-01', '2022-01-30', 26_914, '2022-03-18')] } },
