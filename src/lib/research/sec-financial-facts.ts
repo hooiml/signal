@@ -8,7 +8,6 @@ export const revenueConcepts = [
 ] as const;
 
 export const netIncomeConcepts = [
-    'NetIncomeLossAvailableToCommonStockholdersDiluted',
     'NetIncomeLossAvailableToCommonStockholdersBasic',
     'NetIncomeLoss',
     'ProfitLoss',
@@ -31,9 +30,10 @@ type IncomeFact = {
 export function shareholderIncome<T extends IncomeFact>(
     income: T | null, outside: T | null, facts: Record<string, unknown>,
 ) {
-    if (income?.concept !== 'ProfitLoss' || !outside || outside.value === 0) return income;
-    if (!income.accession || income.accession !== outside.accession || income.value <= 0
-        || income.start !== outside.start || income.end !== outside.end || income.filed !== outside.filed || income.form !== outside.form) return null;
+    if (income?.concept !== 'ProfitLoss') return income;
+    if (!income.accession || income.value <= 0) return null;
+    if (outside && (income.accession !== outside.accession || income.start !== outside.start
+        || income.end !== outside.end || income.filed !== outside.filed || income.form !== outside.form)) return null;
     const read = (name: string, unit: string) => {
         const concept = facts[name] as { units?: Record<string, unknown> } | undefined;
         const rows = concept?.units?.[unit];
@@ -49,7 +49,7 @@ export function shareholderIncome<T extends IncomeFact>(
     if (!basic || !diluted || diluted <= basic || !Number.isSafeInteger(basic) || !Number.isSafeInteger(diluted)) return null;
     const reconciles = (shares: number, eps: number | null) => eps !== null
         && Math.abs(income.value / shares - eps) < 0.005
-        && Math.abs((income.value - outside.value) / shares - eps) > 0.005;
+        && (!outside?.value || Math.abs((income.value - outside.value) / shares - eps) > 0.005);
     return reconciles(basic, read('EarningsPerShareBasic', 'USD/shares'))
         && reconciles(diluted, read('EarningsPerShareDiluted', 'USD/shares')) ? income : null;
 }

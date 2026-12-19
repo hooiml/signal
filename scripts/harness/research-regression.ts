@@ -4278,11 +4278,12 @@ const runSecCompanyFactsTests = () => {
         Revenues: usd(tower(10_644_600_000), { ...tower(10_127_200_000), start: '2024-01-01', end: '2024-12-31' }),
         OperatingIncomeLoss: usd(tower(4_845_800_000)),
         ProfitLoss: usd(tower(2_628_500_000)),
+        NetIncomeLossAvailableToCommonStockholdersBasic: usd(tower(2_529_500_000)),
         NetIncomeLossAvailableToCommonStockholdersDiluted: usd(tower(2_529_500_000)),
     });
     const towerResult = parseSecCompanyFacts(towerFacts);
     assertEqual(towerResult.annualRevenue, 10_644_600_000, 'total revenue includes leasing revenue outside customer contracts');
-    assertEqual(towerResult.annualNetIncome, 2_529_500_000, 'diluted common earnings outrank consolidated profit');
+    assertEqual(towerResult.annualNetIncome, 2_529_500_000, 'reported common earnings outrank consolidated profit');
     assertEqual(towerResult.operatingMarginPercent, 45.5, 'operating margin uses total revenue');
     assertEqual(towerResult.revenueGrowthPercent, 5.1, 'growth uses consolidated comparatives');
 
@@ -4326,7 +4327,12 @@ const runSecCompanyFactsTests = () => {
         PaymentsToAcquireProductiveAssets: usd(tower(6)),
     }));
     assertEqual(bank.annualRevenue, 100, 'net revenues after interest expense are supported');
-    assertEqual(bank.annualNetIncome, 11, 'diluted common earnings take priority over basic and parent income');
+    assertEqual(bank.annualNetIncome, 12, 'use reported common earnings before hypothetical conversion adjustments');
+    assertEqual(parseSecCompanyFacts(company({ Revenues: usd(tower(90)), ProfitLoss: usd(tower(20)) })).annualNetIncome,
+        null, 'missing outside income does not establish that consolidated earnings are attributable');
+    assertEqual(parseSecCompanyFacts(company({ Revenues: usd(tower(90)),
+        NetIncomeLossAvailableToCommonStockholdersDiluted: usd(tower(20)) })).annualNetIncome,
+    null, 'a diluted numerator alone cannot establish reported common earnings');
     assertEqual(bank.freeCashFlow, 4, 'productive asset purchases support capex when PP&E is absent');
     const amended = { ...tower(200), filed: '2026-03-01', form: '10-K/A', accn: '0001053507-26-000036' };
     const revised = parseSecCompanyFacts(company({
@@ -4359,6 +4365,8 @@ const runSecCompanyFactsTests = () => {
     };
     assertEqual(parseSecCompanyFacts(company(epsContext)).annualNetIncome, 14_968_000_000,
         'both reported EPS figures confirm the original profit amount');
+    assertEqual(parseSecCompanyFacts(company({ ...epsContext, NetIncomeLossAttributableToNoncontrollingInterest: undefined })).annualNetIncome,
+        14_968_000_000, 'both EPS figures remain mandatory when outside income is absent');
     for (const invalid of [
         { EarningsPerShareBasic: { units: { 'USD/shares': [epsFact(16.53)] } } },
         { EarningsPerShareDiluted: { units: { 'USD/shares': [{ ...epsFact(16.52), start: '2025-02-01' }] } } },
