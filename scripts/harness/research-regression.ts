@@ -4347,6 +4347,26 @@ const runSecCompanyFactsTests = () => {
     assertEqual(parseSecCompanyFacts(company({ Revenues: usd(tower(90)), ProfitLoss: usd(tower(20)),
         NetIncomeLossAttributableToNoncontrollingInterest: usd(tower(1)) })).annualNetIncome, null,
         'profit including known outside interests cannot stand in for common earnings');
+    // Mastercard FY2025 Note 4 explicitly reports $14,968m as the EPS numerator.
+    const epsFact = (val: number) => ({ ...tower(val), accn: '0001141391-26-000013', filed: '2026-02-11' });
+    const epsContext = {
+        Revenues: usd(epsFact(32_791_000_000)), ProfitLoss: usd(epsFact(14_968_000_000)),
+        NetIncomeLossAttributableToNoncontrollingInterest: usd(epsFact(21_000_000)),
+        EarningsPerShareBasic: { units: { 'USD/shares': [epsFact(16.54)] } },
+        EarningsPerShareDiluted: { units: { 'USD/shares': [epsFact(16.52)] } },
+        WeightedAverageNumberOfSharesOutstandingBasic: { units: { shares: [epsFact(905_000_000)] } },
+        WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: [epsFact(906_000_000)] } },
+    };
+    assertEqual(parseSecCompanyFacts(company(epsContext)).annualNetIncome, 14_968_000_000,
+        'both reported EPS figures confirm the original profit amount');
+    for (const invalid of [
+        { EarningsPerShareBasic: { units: { 'USD/shares': [epsFact(16.53)] } } },
+        { EarningsPerShareDiluted: { units: { 'USD/shares': [{ ...epsFact(16.52), start: '2025-02-01' }] } } },
+        { EarningsPerShareDiluted: { units: { 'USD/shares': [{ ...epsFact(16.52), accn: '0001141391-26-000014' }] } } },
+        { WeightedAverageNumberOfSharesOutstandingBasic: { units: { shares: [{ ...epsFact(905_000_000), segment: 'A' }] } } },
+        { NetIncomeLossAttributableToNoncontrollingInterest: usd(epsFact(100_000)) },
+    ]) assertEqual(parseSecCompanyFacts(company({ ...epsContext, ...invalid })).annualNetIncome, null,
+        'inconsistent, mismatched or ambiguous earnings evidence cannot verify consolidated profit');
     const sourceUrl = 'https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json';
     const parsed = parseSecCompanyFacts({ facts: { 'us-gaap': {
         RevenueFromContractWithCustomerExcludingAssessedTax: { units: { USD: [annual('2021-02-01', '2022-01-30', 26_914, '2022-03-18')] } },

@@ -35,7 +35,9 @@ The strict-next-close rule is conservative because Company Facts supplies a file
 
 Both valuation paths prefer `Revenues`, then `RevenuesNetOfInterestExpense`, `SalesRevenueNet`, and contract revenue excluding or including assessed tax, in that order. Contract revenue can cover only part of an issuer's business, such as non-lease services. The adapters use concept priority even when a lower-priority amount is larger.
 
-Earnings prefer income available to common shareholders on a diluted basis, then basic, then `NetIncomeLoss`. The final fallback, `ProfitLoss`, is withheld when the filing reports nonzero income or loss attributable to noncontrolling interests. Capital spending uses `PaymentsToAcquirePropertyPlantAndEquipment` or, when absent, `PaymentsToAcquireProductiveAssets`. The latter can include software and intangible assets. The two amounts are never added together. Issuers may define free cash flow differently.
+Earnings prefer income available to common shareholders on a diluted basis, then basic, then `NetIncomeLoss`. The final fallback, `ProfitLoss`, needs extra evidence when the filing reports nonzero income or loss attributable to noncontrolling interests. In that case the reported profit must reproduce both basic and diluted EPS to the cent using distinct weighted share counts from the same filing and period. Subtracting outside income must fail both checks. Otherwise the app withholds the amount. [Mastercard's FY2025 filing, Note 4](https://www.sec.gov/Archives/edgar/data/1141391/000114139126000013/ma-20251231.htm) shows this case.
+
+Capital spending uses `PaymentsToAcquirePropertyPlantAndEquipment` or, when absent, `PaymentsToAcquireProductiveAssets`. The latter can include software and intangible assets. The two amounts are never added together. Issuers may define free cash flow differently.
 
 The chart connects discrete filing observations for readability. It is not a daily multiple series. The accessible table is the complete alternative and carries fiscal period, filing/form, price date, formulas, gaps, amendment status, and source links.
 

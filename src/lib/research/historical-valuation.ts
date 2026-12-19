@@ -248,7 +248,7 @@ const buildObservations = (
     const raw = anchors.map((anchor): HistoricalValuationObservation => {
         const revenue = firstMatchingFact(revenues, anchor, revenueConcepts);
         const netIncome = shareholderIncome(firstMatchingFact(netIncomeValues, anchor, netIncomeConcepts),
-            firstMatchingFact(outsideIncome, anchor, noncontrollingConcepts));
+            firstMatchingFact(outsideIncome, anchor, noncontrollingConcepts), usGaap);
         const operatingCash = firstMatchingFact(operatingCashValues, anchor, operatingCashConcepts);
         const capex = firstMatchingFact(capexValues, anchor, capexConcepts);
         const dilutedShares = firstMatchingFact(dilutedSharesValues, anchor, dilutedSharesConcepts);
