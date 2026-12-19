@@ -22,6 +22,10 @@ for saved-listing filters, exclusions and partial coverage.
 
 For Discovery and upcoming events, run the research harness for scan deadlines,
 classification, partial calendar responses, release timing and historical comparisons.
+For focused history checks, run `node scripts/harness/discover-scan-storage-regression.mjs`
+and `node scripts/harness/discovery-scan-regression.mjs`. They simulate cold setup,
+transient failures, a lost save acknowledgement, timed-out reads and writes,
+and a shared refresh across JSON and streaming readers without a live database.
 Use `node scripts/harness/us-macro-schedule-regression.mjs --live` to check public feeds.
 Set `SIGNAL_QA_URL` to the isolated production preview and run
 `node scripts/v9-pr4-discover-qa.mjs --events-only` or the full Discover suite.

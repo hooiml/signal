@@ -182,6 +182,44 @@ assert.deepEqual(timely.scanCoverage.missingSymbols, ['AAPL']);
 assert.ok(timely.warnings.some(warning => warning.includes('pending at the scan deadline: AAPL')));
 assert.deepEqual(timely.emergingCandidates, [], 'Measured flat charts produce no Early trends entries');
 
+const historyTimers = new Map();
+let readSignal, writeSignal;
+let chartsStarted = 0;
+const hungStorage = loadFixture({
+    ...modules,
+    './discovery-store': {
+        listDiscoverySnapshots: signal => {
+            readSignal = signal;
+            return new Promise(() => {});
+        },
+        saveDiscoverySnapshot: (...args) => {
+            writeSignal = args.at(-1);
+            return new Promise(() => {});
+        },
+    },
+}, async (url) => {
+    chartsStarted++;
+    return chart(new URL(url).pathname.split('/').at(-1), prices.flat);
+}, (callback, milliseconds) => {
+    if (milliseconds !== 2_500 && milliseconds !== 3_000) return setTimeout(callback, milliseconds);
+    historyTimers.set(milliseconds, { callback, chartsStarted });
+    return undefined;
+});
+const stalledHistory = hungStorage('src/lib/research/discovery.ts').getTrendDiscovery();
+await new Promise(setImmediate);
+assert.equal(historyTimers.get(2_500).chartsStarted, discoveryUniverse.length, 'the rank wait starts after chart collection');
+assert.equal(readSignal.aborted, false);
+historyTimers.get(2_500).callback();
+await new Promise(setImmediate);
+assert.equal(readSignal.aborted, true);
+assert.equal(writeSignal.aborted, false, 'a read timeout does not preempt the save');
+historyTimers.get(3_000).callback();
+const live = await stalledHistory;
+assert.equal(writeSignal.aborted, true);
+assert.equal(live.scannedCount, discoveryUniverse.length);
+assert.equal(live.scanComparison, null);
+assert.equal(live.warnings.filter(warning => /Discovery history/i.test(warning)).length, 2);
+
 const offline = loadFixture(modules, async () => new Response(null, { status: 429 }));
 const previousWrites = writes.length;
 await assert.rejects(offline('src/lib/research/discovery.ts').getTrendDiscovery(() => assert.fail('A full outage cannot emit an empty ranked scan')), /No symbols returned usable/);

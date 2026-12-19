@@ -151,4 +151,8 @@ When a newer rank arrives during a check, Trending and Early trends show its unf
 
 Only the completed result enters the one-hour cache, the document's last-completed state and the existing hourly history write. A cache hit can return a single `complete` frame. Overlapping callers on one running server share the scan, including callers using the original JSON response. A disconnected reader stops receiving updates. Other readers can finish. The process-local behavior and timing were verified on loopback. [Prototype verification](discover-scan-latency.md)
 
+The history read starts alongside price checks. It has an eight-second request deadline and can hold up ready rankings for at most 2.5 seconds. The database returns up to 841 hourly snapshots across 35 days, including both partial hours. A failed read leaves comparisons unavailable but still allows the completed scan to save. A failed or unconfirmed save leaves previous comparisons and their snapshot count visible. Cached responses keep the warnings from that scan. A cache hit never retries a save.
+
+The completed scan has three seconds to save. One SQL statement removes snapshots older than 90 days and stores the latest scan per UTC hour. A missing table triggers setup. Otherwise, a transient connection or database failure can retry once within the same deadline. An equal or older timestamp cannot overwrite the saved scan. The database requests bypass the fetch cache.
+
 `/api/research/discovery` deduplicates up to 36 displayed candidates across the three lists for Nasdaq earnings and ownership reads. At most eight ownership reads run concurrently. The scan reports gaps in prices, fundamentals, earnings, ownership and history independently.

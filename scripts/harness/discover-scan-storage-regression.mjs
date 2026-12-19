@@ -18,14 +18,34 @@ class ScanDate extends Date {
 }
 
 const stored = new Map();
-const sql = async (parts, ...values) => {
-    const query = parts.join('?').trim().replace(/\s+/g, ' ');
-    if (query.startsWith('CREATE ') || query.startsWith('DELETE FROM discovery_snapshots ')) return [];
-    if (query.startsWith('SELECT generated_at, candidates FROM discovery_snapshots ')) return structuredClone([...stored.values()]);
-    if (query.startsWith('INSERT INTO discovery_snapshots ')) {
+const statements = [];
+let failRead;
+let failWrite;
+let loseAcknowledgement = false;
+const queryHistory = async (statement, values, { fetchOptions }) => {
+    assert.equal(fetchOptions.cache, 'no-store');
+    assert.equal(fetchOptions.signal.aborted, false);
+    const query = statement.trim().replace(/\s+/g, ' ');
+    statements.push(query.split(' ')[0]);
+    if (query.startsWith('CREATE ')) return [];
+    if (query.startsWith('SELECT generated_at, candidates FROM discovery_snapshots ')) {
+        assert.match(query, /'35 days' AND NOW\(\) ORDER BY generated_at DESC LIMIT 841$/);
+        failRead?.();
+        return structuredClone([...stored.values()]);
+    }
+    if (query.startsWith('WITH expired AS ')) {
+        assert.match(query, /DELETE FROM discovery_snapshots WHERE generated_at < NOW\(\) - INTERVAL '90 days' \) INSERT INTO discovery_snapshots/);
+        assert.match(query, /ON CONFLICT \(snapshot_hour\) DO UPDATE .* WHERE discovery_snapshots.generated_at < EXCLUDED.generated_at$/);
+        failWrite?.();
         const [hour, generated_at, candidates] = values;
-        snapshotWrites += 1;
-        stored.set(hour, { generated_at, candidates: JSON.parse(candidates) });
+        if (!stored.has(hour) || stored.get(hour).generated_at < generated_at) {
+            snapshotWrites += 1;
+            stored.set(hour, { generated_at, candidates: JSON.parse(candidates) });
+        }
+        if (loseAcknowledgement) {
+            loseAcknowledgement = false;
+            throw Object.assign(new Error('Connection dropped'), { sourceError: new TypeError('fetch failed') });
+        }
         return [];
     }
     assert.fail(`Unexpected Discover fixture statement: ${query}`);
@@ -95,7 +115,7 @@ const unstableCache = (load, keyParts, options) => {
     };
 };
 const stubs = {
-    '@/lib/db': { sql },
+    '@/lib/db': { sql: { query: queryHistory } },
     './yahoo-research': { fetchYahooResearch: quote, YahooChartRequestError: class extends Error {} },
     './sec-edgar': { fetchSecFundamentals: fundamentals },
     'next/cache': { unstable_cache: fn => fn },
@@ -132,6 +152,7 @@ const { parseSecCompanyFacts } = load('src/lib/research/sec-edgar.ts');
 const { parseDiscoveryResponseV6 } = load('src/components/v6/research-discovery-response-v6.ts');
 const { defaultDiscoveryFilterState, discoveryCandidateRankHistory } = load('src/lib/research/discover-v9.ts');
 const first = await getTrendDiscovery();
+assert.deepEqual(statements, ['SELECT', 'WITH'], 'the existing table needs no DDL even on cold start');
 assert.equal(first.scanComparison, null);
 assert.deepEqual(first.scanCoverage.universe, load('src/lib/research/discovery-universe.ts').discoveryUniverse);
 assert.deepEqual(first.scanCoverage.checkedSymbols, first.scanCoverage.universe, 'the first scan supplies coverage without a history comparison');
@@ -456,4 +477,49 @@ assert.equal((await nextEvent(recoveredReader)).phase, 'ranked');
 assert.equal((await nextEvent(recoveredReader)).phase, 'complete');
 assert.equal(await nextEvent(recoveredReader), null);
 assert.equal(snapshotWrites, priorWrites + 3, 'a retry can commit its single completed snapshot after an unsuccessful stream');
+assert.equal(statements.filter(statement => statement === 'WITH').length, snapshotWrites,
+    'cache hits and overlapping requests never attempt duplicate writes');
 console.log('Discover progressive route passed rank, completion, cache, history, abort and error scenarios.');
+
+const historyWarnings = (scan) => scan.warnings.filter(warning => /Discovery history/i.test(warning));
+const outage = code => Object.assign(new Error('SQL fixture failure'), { code });
+now = '2027-01-02T13:00:00.000Z';
+failRead = () => {
+    failRead = undefined;
+    throw outage('57P03');
+};
+loseAcknowledgement = true;
+const beforeRetry = snapshotWrites;
+const retried = await getTrendDiscovery();
+assert.deepEqual(statements.slice(-4), ['SELECT', 'SELECT', 'WITH', 'WITH']);
+assert.equal(snapshotWrites, beforeRetry + 1, 'a lost acknowledgement cannot write the same scan twice');
+assert.equal(retried.scanComparison.previousGeneratedAt, '2027-01-02T12:00:00.000Z');
+assert.deepEqual(historyWarnings(retried), []);
+
+now = '2027-01-02T14:00:00.000Z';
+failWrite = () => { throw outage('42501'); };
+const failedSave = await getTrendDiscovery();
+assert.equal(failedSave.historySnapshotCount, stored.size);
+assert.equal(failedSave.scanComparison.previousGeneratedAt, retried.generatedAt);
+assert.match(historyWarnings(failedSave).join(), /Could not confirm/);
+assert.equal(stored.has(now), false);
+assert.deepEqual(statements.slice(-2), ['SELECT', 'WITH'], 'permission errors are not retried');
+failWrite = undefined;
+failRead = () => { throw outage('42501'); };
+const failedRead = await getTrendDiscovery();
+assert.equal(failedRead.scanComparison, null);
+assert.equal(failedRead.historySnapshotCount, 0);
+assert.match(historyWarnings(failedRead).join(), /could not be loaded/);
+assert.ok(stored.has(now), 'the current scan still saves after a failed read');
+
+now = '2027-01-02T15:00:00.000Z';
+failRead = () => {
+    failRead = undefined;
+    throw outage('42P01');
+};
+stored.clear();
+const bootstrap = await getTrendDiscovery();
+assert.deepEqual(statements.slice(-5), ['SELECT', 'CREATE', 'CREATE', 'SELECT', 'WITH']);
+assert.deepEqual(historyWarnings(bootstrap), []);
+assert.equal(stored.size, 1);
+console.log('Discover history passed cold setup, transient retry, lost acknowledgement and separate read/write warnings.');
