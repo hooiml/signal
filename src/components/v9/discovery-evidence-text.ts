@@ -1,4 +1,4 @@
-import { DISCOVERY_EARNINGS_UNAVAILABLE_WARNING, type DiscoveryCatalyst, type DiscoveryResponse, type InstitutionalOwnershipEvidence, type QualityDiscoveryResult } from '../../lib/types/research-discovery';
+import { DISCOVERY_EARNINGS_UNAVAILABLE_WARNING, EARNINGS_COVERAGE_PARTIAL_WARNING, type DiscoveryCatalyst, type DiscoveryResponse, type InstitutionalOwnershipEvidence, type QualityDiscoveryResult } from '../../lib/types/research-discovery';
 import { discoveryValuationEvidence } from '../../lib/research/discovery-opportunity';
 import { discoveryTechnicalRiskEvidence } from '../../lib/research/discovery-score';
 import { hasDiscoveryTrend, stageLabels } from '../../lib/research/discovery-screen';
@@ -79,7 +79,13 @@ export const earningsTimingText = (timing: DiscoveryCatalyst['timing']) =>
     timing === 'pre-market' ? 'before open' : timing === 'after-hours' ? 'after close' : 'time not supplied';
 
 export const discoveryEarningsUnavailable = (scan: DiscoveryResponse | null) =>
-    scan?.warnings.includes(DISCOVERY_EARNINGS_UNAVAILABLE_WARNING) ?? false;
+    scan?.warnings.some(warning => warning === DISCOVERY_EARNINGS_UNAVAILABLE_WARNING || warning === EARNINGS_COVERAGE_PARTIAL_WARNING) ?? false;
+
+export function nextCatalystText(row: QualityDiscoveryResult, pending: boolean, unavailable: boolean) {
+    if (pending) return 'Earnings loading…';
+    if (row.catalyst) return `Earnings ${row.catalyst.date} · Estimated · ${earningsTimingText(row.catalyst.timing)}`;
+    return unavailable ? 'Earnings coverage incomplete' : 'No earnings date supplied through day 20';
+}
 
 // Quarterly holder filings describe reported positions.
 export function holderFilingsText(ownership: InstitutionalOwnershipEvidence | null, pending: boolean) {

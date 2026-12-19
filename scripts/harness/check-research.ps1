@@ -22,6 +22,9 @@ try {
     node scripts/harness/policy-meetings-regression.mjs
     if ($LASTEXITCODE -ne 0) { throw "Policy meeting year-rollover regression failed with exit code $LASTEXITCODE" }
 
+    node scripts/harness/us-macro-schedule-regression.mjs
+    if ($LASTEXITCODE -ne 0) { throw "US economic calendar regression failed with exit code $LASTEXITCODE" }
+
     node scripts/harness/since-review-regression.mjs
     if ($LASTEXITCODE -ne 0) { throw "Since your review regression failed with exit code $LASTEXITCODE" }
 
@@ -33,6 +36,9 @@ try {
 
     node scripts/harness/discover-scan-storage-regression.mjs
     if ($LASTEXITCODE -ne 0) { throw "Discover scan storage regression failed with exit code $LASTEXITCODE" }
+
+    node scripts/harness/discovery-scan-regression.mjs
+    if ($LASTEXITCODE -ne 0) { throw "Discover scan regression failed with exit code $LASTEXITCODE" }
 }
 finally {
     Pop-Location

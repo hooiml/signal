@@ -94,6 +94,7 @@ type EmbeddedMarket = {
     isDark?: boolean;
     exposureWorkspace?: MarketExposureWorkspace;
     todayPanel: ReactNode;
+    upcomingEvents?: ReactNode;
     onReload: () => void;
     renderToolbar: (advanced: boolean, toggleAdvanced: () => void, rewound: boolean) => ReactNode;
     renderBriefAction?: (snapshot: DisplayedMarketSnapshot) => ReactNode;
@@ -859,6 +860,7 @@ function MarketView({ initialConfig, initialPreferenceError, embedded, toolbarFi
                         </div>
                     )}
                     {!toolbarFirst && marketSettings}
+                    {!historical && embedded?.upcomingEvents}
                     {!historical && (pulsePending || savedPreview) && useV9TopStage && <V9PulseIndicatorSlots market={market} social={social} pending={awaitingCurrentInputs} saved={savedPreview} />}
                     {data && hasScore && !(useV9TopStage && historical) && <>
                         {historical && <div className={styles.historyBanner}><span>{fullDate(historical.date)} · {archived?.summary.origin ?? data.metadata.score_history?.find(point=>point.date===historical.date)?.origin ?? 'Origin unavailable'}</span><button onClick={returnCurrent}>Return to current ↗</button></div>}

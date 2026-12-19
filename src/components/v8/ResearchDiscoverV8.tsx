@@ -153,9 +153,11 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
                     <span role={status === 'failed' ? 'alert' : 'status'}>{status === 'checking' && 'Checking for a newer scan…'}
                         {status === 'unchanged' && 'No newer scan is available.'}
                         {status === 'newer' && 'Showing a newer scan.'}
-                        {progressive && status === 'ready' && 'Scan complete.'}
+                        {progressive && status === 'ready' && completed.scannedCount === completed.universeSize && 'Price scan complete.'}
                         {status === 'failed' && <>Could not check for a newer scan. <span>{error}</span></>}
                     </span>
+                    {completed.scannedCount < completed.universeSize && <small>Partial scan · {completed.universeSize - completed.scannedCount} missing. Rankings may change.</small>}
+                    {!!completed.scanCoverage?.partialSymbols?.length && <small>Partial financial data · {completed.scanCoverage.partialSymbols.length} stocks</small>}
                 </div>
                 {embedded && (view === 'trending' || view === 'early') && <DiscoveryScanSummary data={completed} early={view === 'early'} />}
                 <button className={styles.secondary} disabled={status === 'checking'} onClick={retry} aria-label="Check for a newer scan">Check<span> for a newer scan</span></button>
@@ -169,7 +171,7 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
             {view === 'trending' && <ResearchTrendingV8 key={listKey} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'early' && <ResearchEarlyTrendsV8 key={listKey} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'picker' && <ResearchPickerV8 scan={scan} savedSymbols={records === null ? undefined : savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
-            {view === 'calendar' && <ResearchCalendarV8 key={calendarTarget ? `${calendarTarget.market}:${calendarTarget.symbol}:${calendarTarget.date}` : 'watchlist'} target={calendarTarget} records={records} trending={completed}
+            {view === 'calendar' && <ResearchCalendarV8 key={calendarTarget ? `${calendarTarget.market}:${calendarTarget.symbol}:${calendarTarget.date}` : 'watchlist'} target={calendarTarget} records={records} trending={ranked ?? completed}
                 trendingPending={progressive && scanEnabled && !completed && !scan.error} portfolioHoldings={portfolioHoldings} onSelect={select} />}
             {view === 'alerts' && <ResearchAlertsV8 records={records} portfolioHoldings={portfolioHoldings} workspace={workspace} onSelect={select} />}
         </div>

@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useId, useRef } from 'react';
+import { useContext, useEffect, useId, useRef } from 'react';
+import Link from 'next/link';
+import { V9Navigation } from './v9-navigation';
 import { formatDiscoveryBadges } from '@/lib/research/discover-v9';
 import type { DiscoveryContender, DiscoveryRankedList, DiscoveryRankHistoryEntry, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { DiscoveryRankHistory } from './DiscoveryRankHistory';
@@ -44,6 +46,7 @@ export function V9DiscoverQuickPeekDrawer({
     readonly onSaveToWatchlist?: (symbol: string, name: string) => void;
 }) {
     const titleId = useId();
+    const href = useContext(V9Navigation);
     const dialogRef = useRef<HTMLDialogElement>(null);
     const hasRow = row !== null;
 
@@ -166,9 +169,10 @@ export function V9DiscoverQuickPeekDrawer({
                             <p className={styles.quickPeekCatalyst}>
                                 <strong>Earnings · {row.catalyst.date}</strong> · {earningsTimingText(row.catalyst.timing)}
                                 <span>Unconfirmed · {row.catalyst.source}</span>
+                                {href && <Link prefetch={false} href={href('discover', { discover: 'calendar', market: 'US', ticker: row.symbol, calendarDate: row.catalyst.date })}>View in Calendar →</Link>}
                             </p>
                         ) : (
-                            <p className={styles.quickPeekMeta}>{earningsUnavailable ? 'Earnings coverage unavailable' : 'No upcoming earnings date supplied.'}</p>
+                            <p className={styles.quickPeekMeta}>{earningsUnavailable ? 'Earnings coverage incomplete' : 'No earnings date supplied through day 20.'}</p>
                         )}
                     </section>
 

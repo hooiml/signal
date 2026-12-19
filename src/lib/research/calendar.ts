@@ -7,7 +7,7 @@ import type {
     ResearchCalendarResponse,
     ResearchMacroEvent,
 } from '../types/research-calendar';
-import { fetchUpcomingCatalysts } from './catalysts';
+import { earningsCoverageWarning, fetchUpcomingCatalysts, type UpcomingCatalysts } from './catalysts';
 import { researchListingKey } from './listing-identity';
 import { fetchResearchMacroCalendar } from './macro-calendar';
 
@@ -21,7 +21,9 @@ const addUtcDays = (date: string, days: number): string => {
 
 const inRange = (date: string, start: string, end: string): boolean => date >= start && date <= end;
 
-const listingHref = ({ symbol, market }: ResearchCalendarInput) => `/research?ticker=${encodeURIComponent(symbol)}&market=${market}`;
+type CalendarListing = Pick<ResearchCalendarInput, 'symbol' | 'market'>;
+
+const listingHref = ({ symbol, market }: CalendarListing) => `/research?ticker=${encodeURIComponent(symbol)}&market=${market}`;
 
 const scheduledReviewEvent = (input: ResearchCalendarInput, start: string, end: string): ResearchCalendarEvent | null => {
     const sourceDate = input.nextReviewAt;
@@ -69,7 +71,7 @@ const staleReviewEvent = (input: ResearchCalendarInput, start: string, end: stri
     };
 };
 
-const earningsEvent = (input: ResearchCalendarInput, catalyst: ResearchCalendarCatalyst, start: string, end: string): ResearchCalendarEvent | null => {
+const earningsEvent = (input: CalendarListing, catalyst: ResearchCalendarCatalyst, start: string, end: string): ResearchCalendarEvent | null => {
     if (!inRange(catalyst.date, start, end)) return null;
     const timing = catalyst.timing === 'pre-market' ? 'Before market open' : catalyst.timing === 'after-hours' ? 'After market close' : 'Timing not supplied';
     return {
@@ -151,17 +153,23 @@ export const getResearchCalendar = async (
     const selectedInputs = inputs.filter((input) =>
         (query.market === 'ALL' || input.market === query.market)
         && (query.ticker === 'ALL' || input.symbol === query.ticker));
-    const usSymbols = (query.type === 'ALL' || earningsOnly ? selectedInputs : [])
+    const savedSymbols = (query.type === 'ALL' || earningsOnly ? selectedInputs : [])
         .filter((input) => input.market === 'US' && input.earningsWithinDays !== null)
         .map((input) => input.symbol);
+    const discoverySymbols = query.type === 'ALL' && query.market === 'ALL' && query.ticker === 'ALL' ? query.discoverySymbols : undefined;
+    const usSymbols = [...new Set([...savedSymbols, ...(discoverySymbols ?? [])])];
+    const emptyCatalysts: UpcomingCatalysts = { catalysts: new Map(), coverage: 'complete' };
     const [catalystResult, macroResult] = await Promise.allSettled([
-        usSymbols.length > 0 ? catalystFetcher(usSymbols, query.rangeDays, now) : Promise.resolve(new Map()),
+        usSymbols.length > 0 ? catalystFetcher(usSymbols, query.rangeDays, now) : Promise.resolve(emptyCatalysts),
         earningsOnly ? Promise.resolve({ events: [], warnings: [] }) : macroFetcher(inputs, query.rangeDays, now),
     ]);
-    const catalystMap = catalystResult.status === 'fulfilled'
+    const upcoming = catalystResult.status === 'fulfilled'
         ? catalystResult.value
-        : new Map();
-    const catalysts: ResearchCalendarCatalyst[] = [...catalystMap.entries()].map(([symbol, catalyst]) => ({ symbol, ...catalyst }));
+        : { ...emptyCatalysts, coverage: 'unavailable' as const };
+    const savedSymbolSet = new Set(savedSymbols);
+    const catalysts: ResearchCalendarCatalyst[] = [...upcoming.catalysts.entries()]
+        .filter(([symbol]) => savedSymbolSet.has(symbol)).map(([symbol, catalyst]) => ({ symbol, ...catalyst }));
+    const earningsWarning = earningsCoverageWarning(upcoming.coverage);
     const macroEvents = macroResult.status === 'fulfilled' ? macroResult.value.events : [];
     const calendar = buildResearchCalendar({
         inputs: selectedInputs,
@@ -170,13 +178,22 @@ export const getResearchCalendar = async (
         now,
         rangeDays: query.rangeDays,
         warnings: [
-            ...(catalystResult.status === 'rejected' ? ['Upcoming earnings coverage is temporarily unavailable.'] : []),
+            ...(earningsWarning ? [earningsWarning] : []),
             ...(macroResult.status === 'rejected' ? ['Macro-event coverage is temporarily unavailable.'] : macroResult.value.warnings),
         ],
     });
+    const start = utcDate(now);
+    const end = addUtcDays(start, query.rangeDays);
+    const discoveryEarnings = discoverySymbols?.flatMap((symbol) => {
+        const catalyst = upcoming.catalysts.get(symbol);
+        if (!catalyst) return [];
+        const event = earningsEvent({ symbol, market: 'US' }, { symbol, ...catalyst }, start, end);
+        return event ? [event] : [];
+    }).sort(eventOrder);
     return {
         ...calendar,
         events: filterResearchCalendarEvents(calendar.events, query),
         macroEvents: calendar.macroEvents.filter((event) => query.market === 'ALL' || event.market === query.market),
+        ...(discoveryEarnings ? { discoveryEarnings } : {}),
     };
 };

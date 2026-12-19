@@ -9,6 +9,15 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+For Discovery and upcoming events, run the research harness for scan deadlines,
+classification, partial calendar responses, release timing and historical comparisons.
+Use `node scripts/harness/us-macro-schedule-regression.mjs --live` to check public feeds.
+Set `SIGNAL_QA_URL` to the isolated production preview and run
+`node scripts/v9-pr4-discover-qa.mjs --events-only` or the full Discover suite.
+Check the Market Pulse countdown, past data, retry, Recovery and Quick Peek calendar links
+at 1280, 768 and 375 pixels in both themes. Run `node scripts/v9-calendar-download-qa.mjs`
+for saved versus Discovery events, overlapping listings and personal download scope.
+
 For V9.9, run `node scripts/harness/v9-9-portfolio-regression.mjs` or the full harness.
 Set `SIGNAL_QA_URL=http://127.0.0.1:3199` for the production preview, then run
 `node scripts/v9-5-insights-qa.mjs --portfolio-intelligence` for the V9.5 and V9.9 matrices.

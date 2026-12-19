@@ -6,7 +6,7 @@ import { DiscoveryScanFilters } from '@/components/v9/DiscoveryScanFilters';
 import { DiscoveryScanHeader } from '@/components/v9/DiscoveryScanHelp';
 import { QualityCoverage } from '@/components/v9/DiscoveryQualityCoverage';
 import { DiscoveryCandidateComparison } from '@/components/v9/DiscoveryCandidateComparison';
-import { stockProfiles, tradingRiskSummary, discoveryEarningsUnavailable, hasDiscoveryTrend, holderFilingsText, signedPercent, valuationScreenText } from '@/components/v9/discovery-evidence-text';
+import { stockProfiles, tradingRiskSummary, discoveryEarningsUnavailable, hasDiscoveryTrend, holderFilingsText, nextCatalystText, signedPercent, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { V9Navigation } from '@/components/v9/v9-navigation';
@@ -35,8 +35,9 @@ export function ScanStatus({ scan }: { scan: DiscoveryScan }) {
     return <p role="status">Scanning liquid US trend candidates… The first scan of the hour can take up to a minute.</p>;
 }
 
-function ScanUniverse({ coverage, rows }: {
+function ScanUniverse({ coverage, rows, recoveries }: {
     coverage: DiscoveryResponse['scanCoverage'];
+    recoveries: readonly Row[];
     rows: readonly { row: Row; rank: number; group: 'Leader' | 'Contender' }[];
 }) {
     const [query, setQuery] = useState('');
@@ -45,8 +46,10 @@ function ScanUniverse({ coverage, rows }: {
     function lookup() {
         if (!symbol) return '';
         if (ranked) return `${symbol} is ranked #${ranked.rank} in Trending (${ranked.group.toLowerCase()}).`;
+        if (recoveries.some(row => row.symbol === symbol)) return `${symbol} is in Recovery.`;
         if (!coverage) return 'Ticker coverage is unavailable for this scan.';
         if (!coverage.universe.includes(symbol)) return `${symbol} is outside this scan’s universe.`;
+        if (coverage.partialSymbols?.includes(symbol)) return `${symbol} has incomplete financial evidence.`;
         if (coverage.checkedSymbols.includes(symbol)) return `${symbol} was checked and is unranked in Trending.`;
         return `Ranking data unavailable for ${symbol} in this scan.`;
     }
@@ -55,6 +58,8 @@ function ScanUniverse({ coverage, rows }: {
         {coverage
             ? <p>Curated US universe ({coverage.universe.length} stocks) · {coverage.universe.join(', ')}</p>
             : <p>The universe list is unavailable for this scan.</p>}
+        {!!coverage?.missingSymbols?.length && <p>Missing price or trading data · {coverage.missingSymbols.join(', ')}</p>}
+        {!!coverage?.partialSymbols?.length && <p>Incomplete financial evidence · {coverage.partialSymbols.join(', ')}</p>}
         <label className={styles.tickerLookup}>Check a ticker
             <input value={query} onChange={event => setQuery(event.target.value)} autoCapitalize="characters" spellCheck={false} />
         </label>
@@ -98,7 +103,7 @@ export function ResearchTrendingV8({
 
     const screenRows = useMemo(() => allRows.map(item => item.row), [allRows]);
     const sectors = useMemo(
-        () => extractDiscoverySectors([...allRows.map(item => item.row), ...(data?.scanComparison?.candidates ?? [])]),
+        () => extractDiscoverySectors([...allRows.map(item => item.row), ...(data?.recoveryCandidates ?? []), ...(data?.scanComparison?.candidates ?? [])]),
         [allRows, data],
     );
 
@@ -136,14 +141,17 @@ export function ResearchTrendingV8({
     const currentPeek = peek?.generatedAt === data.generatedAt ? allRows.find(({ row }) => row.symbol === peek.row.symbol)?.row : undefined;
     const peekRow = currentPeek ?? peek?.row ?? null;
     const earningsUnavailable = discoveryEarningsUnavailable(data);
+    const recoveries = data.recoveryCandidates ?? [];
+    const matchingRecovery = filterDiscoveryRows(recoveries, filters, savedSet, data.generatedAt);
     const peekHistory = currentPeek && !enrichmentPending
         ? discoveryCandidateRankHistory(data.rankHistory, 'candidates', currentPeek.symbol, filters, savedSet) : peek?.history ?? [];
 
     return <>
         <p className={styles.meta}>Price and trend data for {data.scannedCount} of {data.universeSize} stocks</p>
-        {isV9 && <ScanUniverse coverage={data.scanCoverage} rows={allRows} />}
+        {isV9 && <ScanUniverse coverage={data.scanCoverage} rows={allRows} recoveries={recoveries} />}
         <details className={styles.method}>
             <summary>How this list is built</summary>
+            {data.recoveryCandidates && <p>Trending requires positive three- and six-month returns and a price above both the 50-day and 200-day averages. Recovery shows shorter rebounds separately.</p>}
             {isV9 ? <p>Trending starts with the 25 highest trend scores among stocks priced at least $5 with at least $20 million in average daily trading value and a trading risk score below 40. The combined score orders up to 10 leaders and 10 contenders. Stocks with unconfirmed quality can still rank on trend points. The scan excludes stocks with weak financials even after allowing for missing inputs. Quarterly 13F filings show past holdings.</p> :
             <p>The list uses 3- and 6-month momentum and business quality from available SEC fundamentals. Stocks with unconfirmed quality can still rank on trend points. Stocks with high technical risk or a fundamentally unsupported classification are excluded. Holder filings describe past positions from delayed quarterly 13F disclosures. Use this shortlist for research.</p>}
         </details>
@@ -174,10 +182,9 @@ export function ResearchTrendingV8({
                 const riskSummary = isV9 ? tradingRiskSummary(evidence) : evidence.summary;
                 const valuationSummary = isV9 ? valuationScreenText(row.valuation) : '';
                 const ownership = holderFilingsText(row.ownership, enrichmentPending);
-                const earnings = enrichmentPending ? 'Earnings loading…' : row.catalyst ? `Earnings ${row.catalyst.date}`
-                    : earningsUnavailable ? 'Earnings coverage unavailable' : 'No earnings date supplied';
+                const earnings = nextCatalystText(row, enrichmentPending, earningsUnavailable);
                 const description = [isV9 && stockProfiles[row.category][0], ...badges.map(badge => badge.label), `${isV9 ? 'Trading risk checks' : 'Technical screen'} · ${riskSummary}`, valuationSummary,
-                    ...(enrichmentPending ? [ownership, earnings] : [])].filter(Boolean).join('. ');
+                    ownership, earnings].filter(Boolean).join('. ');
                 const descriptionId = `${listId}-${rank}`;
                 const rowButton = (
                     <button type="button" onClick={() => onSelect(row.symbol)} aria-label={`Read ${row.symbol}, ${row.name}, rank ${rank}`} aria-describedby={descriptionId}>
@@ -237,6 +244,21 @@ export function ResearchTrendingV8({
             })}
         </ol>}
         {(contenderCount > 0 || showContenders) && <button className={styles.more} aria-expanded={showContenders} onClick={toggleContenders}>{showContenders ? 'Hide contenders' : revealLabel}</button>}
+        {isV9 && data.recoveryCandidates && <details className={styles.method}>
+            <summary>Recovery · {matchingRecovery.length} {filtersActive ? 'matching' : 'stocks'}</summary>
+            <p>Up over three months and above the 50-day average. These stocks still have a flat or negative six-month return or sit at or below the 200-day average. They stay out of Trending and Stock Picker.</p>
+            {!matchingRecovery.length && <p>{filtersActive ? 'No recoveries match these filters.' : 'No recoveries this scan.'}</p>}
+            <ul className={styles.recovery}>
+                {matchingRecovery.map(row => <li key={row.symbol}>
+                    <button type="button" onClick={() => onSelect(row.symbol)}>
+                        <span><b>{row.symbol}</b> · {row.name}</span>
+                        <span>3M {signedPercent(row.momentum3MonthPercent)} · 6M {signedPercent(row.momentum6MonthPercent)}</span>
+                        <small>{!row.aboveMa200 ? 'At or below 200-day average' : 'Six-month return still flat or negative'}</small>
+                        <small>{nextCatalystText(row, enrichmentPending, earningsUnavailable)}</small>
+                    </button>
+                </li>)}
+            </ul>
+        </details>}
         {data.warnings.map(warning => <p key={warning} className={styles.meta}>{warning}</p>)}
         {isV9 && (
             <V9DiscoverQuickPeekDrawer

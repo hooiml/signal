@@ -15,6 +15,7 @@ import {
 import type { PickerConfig } from '../../src/lib/research/picker';
 import type { QualityDiscoveryResult } from '../../src/lib/types/research-discovery';
 import { checkDiscoveryScreens } from './discovery-screen-regression';
+import './event-history-regression';
 
 const makeRow = (overrides: Partial<QualityDiscoveryResult>): QualityDiscoveryResult => ({
     symbol: 'MSFT',
@@ -168,7 +169,7 @@ assert.deepEqual(partialComparison?.previousScannedSymbols, ['MSFT'], 'exclude b
 assert.deepEqual(partialComparison?.currentScannedSymbols, ['MSFT', 'NVDA']);
 assert.deepEqual(partialComparison?.earlyCandidates, [], 'an observed empty list is distinct from unknown list membership');
 assert.equal(partialComparison?.partialCoverage, true);
-assert.equal(calculateHistorySignals('NVDA', 80, 1, currentTime, scanScope, [partialPrevious]).isNewToRankedList, true, 'same-scope badges still use quote coverage');
+assert.equal(calculateHistorySignals('NVDA', 80, 1, currentTime, scanScope, [partialPrevious]).isNewToRankedList, false, 'a prior quote alone cannot prove a new entry');
 
 const damagedTime = '2026-11-29T09:55:00.000Z';
 const damaged = parseDiscoverySnapshot(damagedTime, [

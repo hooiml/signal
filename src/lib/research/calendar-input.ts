@@ -16,6 +16,7 @@ export class ResearchCalendarInputError extends Error {
 }
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+const discoverySymbolLimit = 50;
 export const isResearchCalendarSymbol = (symbol: string): boolean => /^[A-Z0-9.-]{1,15}$/.test(symbol);
 
 export const isResearchCalendarDate = (value: string): boolean => {
@@ -77,10 +78,20 @@ export const parseResearchCalendarQuery = (params: URLSearchParams): ResearchCal
     if (market !== 'ALL' && market !== 'US' && market !== 'MY') throw new ResearchCalendarInputError('Invalid calendar market.');
     const ticker = normalizeResearchListingSymbol(params.get('ticker') ?? 'ALL');
     if (ticker !== 'ALL' && !isResearchCalendarSymbol(ticker)) throw new ResearchCalendarInputError('Invalid calendar ticker.');
+    const type = eventTypeValue(params.get('type'));
+    const discoverySymbolsValue = params.get('discoverySymbols');
+    if (discoverySymbolsValue !== null && (type !== 'ALL' || ticker !== 'ALL' || market !== 'ALL')) {
+        throw new ResearchCalendarInputError('Discovery symbols are available only in the full calendar.');
+    }
+    const discoverySymbols = discoverySymbolsValue?.split(',').map(normalizeResearchListingSymbol);
+    if (discoverySymbols && (discoverySymbols.length > discoverySymbolLimit || discoverySymbols.some((symbol) => !isResearchCalendarSymbol(symbol)))) {
+        throw new ResearchCalendarInputError(`Provide up to ${discoverySymbolLimit} valid Discovery symbols.`);
+    }
     return {
         rangeDays: rangeValue(params.get('range')),
         market,
         ticker,
-        type: eventTypeValue(params.get('type')),
+        type,
+        ...(discoverySymbols ? { discoverySymbols: [...new Set(discoverySymbols)] } : {}),
     };
 };

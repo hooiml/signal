@@ -5,15 +5,15 @@ import { discoveryScoreBreakdown, scoreDiscoveryCandidate } from './discovery-sc
 import { calculateCohortPerformance, calculateHistorySignals, DISCOVERY_RANKING_VERSION, selectDiscoveryRankHistory, selectDiscoveryScanComparison, snapshotForPeriod, type DiscoveryScanMetadata } from './discovery-history';
 import { sectorForSymbol, sectorRelativeStrength } from './discovery-sectors';
 import { listDiscoverySnapshots, saveDiscoverySnapshot } from './discovery-store';
-import { classifyEarlyTrend, classifyValuation } from './discovery-opportunity';
+import { classifyDiscoveryTrend, classifyEarlyTrend, classifyValuation } from './discovery-opportunity';
 import { describeContender, rankDiscoveryTiers } from './discovery-ranking';
 import { calculateValuation, selectSecValuationShares } from './valuation';
 import { alignedBalanceSheet } from './balance-sheet';
-import { fetchUpcomingCatalysts } from './catalysts';
+import { earningsCoverageWarning, fetchUpcomingCatalysts } from './catalysts';
 import { fetchInstitutionalOwnership } from './institutional-ownership';
 import { discoveryUniverse } from './discovery-universe';
 import { fetchSecFundamentals } from './sec-edgar';
-import { fetchYahooResearch, type YahooResearchResult } from './yahoo-research';
+import { fetchYahooResearch, YahooChartRequestError, type YahooResearchResult } from './yahoo-research';
 
 const discoveryScanScope: DiscoveryScanMetadata['scope'] = {
     market: 'US',
@@ -22,10 +22,52 @@ const discoveryScanScope: DiscoveryScanMetadata['scope'] = {
     rankingVersion: DISCOVERY_RANKING_VERSION,
 };
 
+const chartBudgetMs = 14_000;
+const secBudgetMs = 12_000;
+const historyBudgetMs = 2_500;
+const ownershipBudgetMs = 10_000;
+const dayMs = 86_400_000;
+
+async function withinBudget<T>(milliseconds: number, work: (signal: AbortSignal) => Promise<T>, fallback: () => T): Promise<T> {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<T>((resolve) => {
+        timer = setTimeout(() => {
+            controller.abort();
+            resolve(fallback());
+        }, milliseconds);
+    });
+    try {
+        return await Promise.race([work(controller.signal), timeout]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function collectObservations<T, R>(
+    inputs: readonly T[],
+    concurrency: number,
+    milliseconds: number,
+    observe: (input: T, signal: AbortSignal) => Promise<R>,
+): Promise<ReadonlyMap<T, R>> {
+    const observations = new Map<T, R>();
+    let cursor = 0;
+    return withinBudget<ReadonlyMap<T, R>>(milliseconds, async (signal) => {
+        await Promise.all(Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
+            while (!signal.aborted && cursor < inputs.length) {
+                const input = inputs[cursor++];
+                const observation = await observe(input, signal);
+                if (!signal.aborted) observations.set(input, observation);
+            }
+        }));
+        return observations;
+    }, () => observations);
+}
+
 const percentChange = (current: number, prior: number | undefined): number =>
     prior === undefined || prior === 0 ? 0 : Number((((current - prior) / prior) * 100).toFixed(1));
 
-const hasMomentumBaseline = (prior: number | undefined): boolean => prior !== undefined && Number.isFinite(prior) && prior !== 0;
+const hasMomentumBaseline = (prior: number | undefined): boolean => prior !== undefined && Number.isFinite(prior) && prior > 0;
 
 const annualizedVolatility = (closes: readonly number[]): number => {
     const returns = closes.slice(-61).slice(1).map((close, index) => {
@@ -38,24 +80,31 @@ const annualizedVolatility = (closes: readonly number[]): number => {
     return Number((Math.sqrt(variance) * Math.sqrt(252) * 100).toFixed(1));
 };
 
-const toCandidate = (symbol: string, data: YahooResearchResult): DiscoveryCandidate | null => {
+const toCandidate = (symbol: string, data: YahooResearchResult, today: number): DiscoveryCandidate | null => {
     const closes = data.history.closes;
     const volumes = data.history.volumes;
     const price = data.price ?? closes.at(-1);
-    if (price === undefined || closes.length < 126 || data.technicals.ma50 === null || data.technicals.ma200 === null) return null;
+    const lastObservation = data.history.observations?.at(-1);
+    const chartAge = today - Date.parse(lastObservation?.date ?? '');
+    const quoteAge = today - Date.parse(data.observedAt?.slice(0, 10) ?? '');
+    if (data.currency !== 'USD' || price === undefined || price <= 0 || closes.length < 200
+        || data.technicals.ma50 === null || data.technicals.ma50 <= 0 || data.technicals.ma200 === null || data.technicals.ma200 <= 0
+        || !Number.isFinite(chartAge) || chartAge < 0 || chartAge > 7 * dayMs
+        || !Number.isFinite(quoteAge) || quoteAge < 0 || quoteAge > 7 * dayMs) return null;
     const averageVolume = data.technicals.averageVolume20 ?? 0;
     const peakRecentVolume = Math.max(...volumes.slice(-20), averageVolume);
     const dailyMoves = closes.slice(-61).slice(1).map((close, index) => Math.abs(percentChange(close, closes.slice(-61)[index])));
-    const baseline3Month = closes.at(-64);
-    const baseline6Month = closes.at(-127);
+    const baseline3Month = data.history.observations?.at(-64)?.close ?? undefined;
+    const baseline6Month = data.history.observations?.at(-127)?.close ?? undefined;
+    if (!hasMomentumBaseline(baseline3Month) || !hasMomentumBaseline(baseline6Month)) return null;
     return {
         symbol,
         name: data.name ?? symbol,
         price,
         momentum3MonthPercent: percentChange(price, baseline3Month),
         momentum6MonthPercent: percentChange(price, baseline6Month),
-        momentum3MonthAvailable: hasMomentumBaseline(baseline3Month),
-        momentum6MonthAvailable: hasMomentumBaseline(baseline6Month),
+        momentum3MonthAvailable: true,
+        momentum6MonthAvailable: true,
         distanceFromMa50Percent: percentChange(price, data.technicals.ma50),
         averageDollarVolume: Math.round(averageVolume * price),
         volumeSpikeRatio: averageVolume === 0 ? 0 : Number((peakRecentVolume / averageVolume).toFixed(1)),
@@ -72,7 +121,7 @@ type DiscoveryObservation<T> = {
 };
 
 type ScanQuote = Pick<YahooResearchResult, 'observedAt' | 'currency' | 'splitDates' | 'splitCoverage'>;
-type ScanObservation = DiscoveryObservation<DiscoveryResult> & { readonly quote: ScanQuote };
+type ScanObservation = { readonly candidate: DiscoveryResult; readonly quote: ScanQuote };
 
 function missingTechnicalRiskChecks(candidate: DiscoveryCandidate, data: YahooResearchResult): readonly DiscoveryTechnicalRiskKey[] {
     const missing: DiscoveryTechnicalRiskKey[] = [];
@@ -101,36 +150,64 @@ function missingTechnicalRiskChecks(candidate: DiscoveryCandidate, data: YahooRe
     return missing;
 }
 
-const scanBatch = async (symbols: readonly string[]): Promise<readonly (ScanObservation | null)[]> =>
-    Promise.all(symbols.map(async (symbol) => {
-        try {
-            const data = await fetchYahooResearch(symbol, discoveryScanScope.market);
-            const candidate = toCandidate(symbol, data);
-            if (!candidate) return null;
-            const recentBars = data.chart.points.slice(-20);
-            const hasRecentVolume = data.technicals.averageVolume20 !== null && recentBars.length === 20
-                && recentBars.every(({ volume }) => volume !== null);
-            return {
-                candidate: {
-                    ...scoreDiscoveryCandidate(candidate),
-                    riskMissingChecks: missingTechnicalRiskChecks(candidate, data),
-                },
-                quote: { currency: data.currency, observedAt: data.observedAt, splitDates: data.splitDates, splitCoverage: data.splitCoverage },
-                coversRanking: candidate.price > 0 && candidate.momentum3MonthAvailable === true && candidate.momentum6MonthAvailable === true
-                    && hasRecentVolume,
-            };
-        } catch (error) {
-            if (error instanceof Error) return null;
-            throw error;
-        }
-    }));
+async function readScanQuote(symbol: string, signal: AbortSignal): Promise<YahooResearchResult> {
+    try {
+        return await fetchYahooResearch(symbol, discoveryScanScope.market, signal);
+    } catch (error) {
+        const retryable = error instanceof YahooChartRequestError ? error.status >= 500 && error.status <= 599
+            : error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError');
+        if (signal.aborted || !retryable) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        signal.throwIfAborted();
+        return fetchYahooResearch(symbol, discoveryScanScope.market, signal);
+    }
+}
+
+async function scanSymbol(symbol: string, today: number, signal: AbortSignal): Promise<ScanObservation | null> {
+    try {
+        const data = await readScanQuote(symbol, signal);
+        const candidate = toCandidate(symbol, data, today);
+        if (!candidate) return null;
+        const riskMissingChecks = missingTechnicalRiskChecks(candidate, data);
+        if (riskMissingChecks.length !== 0) return null;
+        return {
+            candidate: { ...scoreDiscoveryCandidate(candidate), riskMissingChecks },
+            quote: { currency: data.currency, observedAt: data.observedAt, splitDates: data.splitDates, splitCoverage: data.splitCoverage },
+        };
+    } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        return null;
+    }
+}
 
 type EnrichedCandidate = DiscoveryResult & Pick<QualityDiscoveryResult,
     'qualityScore' | 'qualityCoverage' | 'discoveryScore' | 'category' | 'qualityReasons' | 'sector' | 'sectorRelativeStrengthPercent' | 'earlyTrendStage' | 'valuation'>;
 
-const enrichCandidate = async (candidate: DiscoveryResult, scanned: readonly DiscoveryResult[], quote?: ScanQuote): Promise<DiscoveryObservation<EnrichedCandidate>> => {
-    const sector = sectorForSymbol(candidate.symbol);
-    const sectorRelativeStrengthPercent = sectorRelativeStrength(candidate.symbol, candidate.momentum3MonthPercent, scanned);
+const withTrendContext = (candidate: DiscoveryResult, scanned: readonly DiscoveryResult[]) => ({
+    ...candidate,
+    sector: sectorForSymbol(candidate.symbol),
+    sectorRelativeStrengthPercent: sectorRelativeStrength(candidate.symbol, candidate.momentum3MonthPercent, scanned),
+    earlyTrendStage: classifyEarlyTrend(candidate),
+});
+type ContextualCandidate = ReturnType<typeof withTrendContext>;
+
+const withoutFundamentals = (candidate: ContextualCandidate): DiscoveryObservation<EnrichedCandidate> => {
+    const quality = scoreDiscoveryQuality(null, candidate.trendScore);
+    return {
+        candidate: {
+            ...candidate,
+            qualityScore: quality.score,
+            qualityCoverage: quality.coverage,
+            discoveryScore: discoveryScoreBreakdown(candidate.trendScore, quality.score).total,
+            category: quality.category,
+            qualityReasons: quality.reasons,
+            valuation: { guardrail: 'unavailable', gap: 'sec-unavailable', priceEarnings: null, priceSales: null, freeCashFlowYieldPercent: null },
+        },
+        coversRanking: false,
+    };
+};
+
+const enrichCandidate = async (candidate: ContextualCandidate, quote?: ScanQuote): Promise<DiscoveryObservation<EnrichedCandidate>> => {
     try {
         const fundamentals = await fetchSecFundamentals(candidate.symbol);
         const balance = alignedBalanceSheet(fundamentals);
@@ -152,11 +229,9 @@ const enrichCandidate = async (candidate: DiscoveryResult, scanned: readonly Dis
                 discoveryScore: discoveryScoreBreakdown(candidate.trendScore, quality.score).total,
                 category: quality.category,
                 qualityReasons: quality.reasons,
-                sector,
-                sectorRelativeStrengthPercent,
-                earlyTrendStage: classifyEarlyTrend(candidate),
                 valuation: {
                     guardrail: classifyValuation(valuation),
+                    ...(shares.gap && { gap: shares.gap }),
                     ...(valuation.marketCap !== null && shares.provenance && { secShare: shares.provenance }),
                     priceEarnings: valuation.priceEarnings,
                     priceSales: valuation.priceSales,
@@ -167,96 +242,80 @@ const enrichCandidate = async (candidate: DiscoveryResult, scanned: readonly Dis
         };
     } catch (error) {
         if (!(error instanceof Error)) throw error;
-        const quality = scoreDiscoveryQuality(null, candidate.trendScore);
-        return {
-            candidate: {
-                ...candidate,
-                qualityScore: quality.score,
-                qualityCoverage: quality.coverage,
-                discoveryScore: discoveryScoreBreakdown(candidate.trendScore, quality.score).total,
-                category: quality.category,
-                qualityReasons: quality.reasons,
-                sector,
-                sectorRelativeStrengthPercent,
-                earlyTrendStage: classifyEarlyTrend(candidate),
-                valuation: { guardrail: 'unavailable', priceEarnings: null, priceSales: null, freeCashFlowYieldPercent: null },
-            },
-            coversRanking: false,
-        };
+        return withoutFundamentals(candidate);
     }
 };
 
 export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) => void): Promise<DiscoveryResponse> => {
-    const results: (ScanObservation | null)[] = [];
-    for (let index = 0; index < discoveryUniverse.length; index += 6) {
-        results.push(...await scanBatch(discoveryUniverse.slice(index, index + 6)));
-    }
-    const observations = results.filter((result) => result !== null);
-    const scanned = observations.map(({ candidate }) => candidate);
-    const quotes = new Map(observations.map(({ candidate, quote }) => [candidate.symbol, quote]));
-    const shortlist = scanned
-        .filter((candidate) => candidate.price >= 5 && candidate.averageDollarVolume >= 20_000_000 && candidate.risk !== 'high')
-        .sort((left, right) => right.trendScore - left.trendScore)
-        .slice(0, 25);
-    const earlyShortlist = scanned
-        .filter((candidate) => {
-            const stage = classifyEarlyTrend(candidate);
-            return stage === 'emerging' || stage === 'confirmed';
-        })
-        .sort((left, right) => right.trendScore - left.trendScore)
-        .slice(0, 8);
-    const enrichmentPool = [...shortlist, ...earlyShortlist.filter((candidate) => !shortlist.some((leader) => leader.symbol === candidate.symbol))];
-    const enrichment: DiscoveryObservation<EnrichedCandidate>[] = [];
-    for (let index = 0; index < enrichmentPool.length; index += 3) {
-        enrichment.push(...await Promise.all(enrichmentPool.slice(index, index + 3).map((candidate) => enrichCandidate(candidate, scanned, quotes.get(candidate.symbol)))));
-    }
-    const enriched = enrichment.map(({ candidate }) => candidate);
-    const leaderSymbols = new Set(shortlist.map((candidate) => candidate.symbol));
-    const ranked = rankDiscoveryTiers(enriched.filter((candidate) => leaderSymbols.has(candidate.symbol)));
-    const generatedAt = new Date().toISOString();
+    const today = Date.parse(new Date().toISOString().slice(0, 10));
     const historyWarning = 'Discovery history storage is unavailable; current rankings are still live.';
-    let historyUnavailable = false;
-    const history = await listDiscoverySnapshots().catch((error): readonly [] => {
-        if (!(error instanceof Error)) throw error;
-        historyUnavailable = true;
-        return [];
+    const readHistory = withinBudget(historyBudgetMs, () => listDiscoverySnapshots().catch(() => null), () => null);
+    const attempted = new Set<string>();
+    const results = await collectObservations(discoveryUniverse, 8, chartBudgetMs, (symbol, signal) => {
+        attempted.add(symbol);
+        return scanSymbol(symbol, today, signal);
     });
-    const candidates: QualityDiscoveryResult[] = ranked.leaders.map((candidate, index) => ({
+    const observations = discoveryUniverse.flatMap((symbol) => results.get(symbol) ?? []);
+    if (observations.length === 0) throw new Error('Trend discovery is temporarily unavailable. No symbols returned usable price and trading data.');
+    const scanned = observations.map(({ candidate }) => candidate);
+    const missingSymbols = discoveryUniverse.filter((symbol) => !results.get(symbol));
+    const timedOut = missingSymbols.filter(symbol => attempted.has(symbol) && !results.has(symbol));
+    const skipped = missingSymbols.filter(symbol => !attempted.has(symbol));
+    const quotes = new Map(observations.map(({ candidate, quote }) => [candidate.symbol, quote]));
+    const assessed = scanned.map((candidate) => ({
+        candidate: withTrendContext(candidate, scanned),
+        trend: classifyDiscoveryTrend(candidate),
+    })).sort((left, right) => right.candidate.trendScore - left.candidate.trendScore);
+    const trending = assessed.filter(({ trend }) => trend === 'trending').map(({ candidate }) => candidate);
+    const shortlist = trending.slice(0, 25);
+    const recoveryShortlist = assessed.filter(({ trend }) => trend === 'recovery').slice(0, 10).map(({ candidate }) => candidate);
+    const earlyStageOrder = (candidate: ContextualCandidate) => candidate.earlyTrendStage === 'emerging' ? 0 : 1;
+    const earlyShortlist = trending.filter(({ earlyTrendStage }) => earlyTrendStage === 'emerging' || earlyTrendStage === 'confirmed')
+        .sort((left, right) => earlyStageOrder(left) - earlyStageOrder(right)).slice(0, 12);
+    const pool = new Set<ContextualCandidate>();
+    // Interleave the lists so a slow SEC phase can make progress on each list before the deadline.
+    for (let index = 0; index < Math.max(shortlist.length, earlyShortlist.length, recoveryShortlist.length); index++) {
+        for (const candidate of [shortlist[index], earlyShortlist[index], recoveryShortlist[index]]) {
+            if (candidate) pool.add(candidate);
+        }
+    }
+    const enrichment = await collectObservations([...pool], 3, secBudgetMs, (candidate) => enrichCandidate(candidate, quotes.get(candidate.symbol)));
+    const enriched = new Map([...pool].map((candidate) => [candidate, enrichment.get(candidate) ?? withoutFundamentals(candidate)]));
+    const enrichedCandidates = (list: readonly ContextualCandidate[]) => list.map((candidate) =>
+        (enriched.get(candidate) ?? withoutFundamentals(candidate)).candidate);
+    const ranked = rankDiscoveryTiers(enrichedCandidates(shortlist));
+    const generatedAt = new Date().toISOString();
+    const storedHistory = await readHistory;
+    const history = storedHistory ?? [];
+    const rankedRow = (candidate: EnrichedCandidate, index: number, list?: 'earlyCandidates' | 'recoveryCandidates'): QualityDiscoveryResult => ({
         ...candidate,
-        ...calculateHistorySignals(candidate.symbol, candidate.discoveryScore, index + 1, generatedAt, discoveryScanScope, history),
+        ...calculateHistorySignals(candidate.symbol, candidate.discoveryScore, index + 1, generatedAt, discoveryScanScope, history, list),
         catalyst: null,
         ownership: null,
-    }));
+    });
+    const candidates = ranked.leaders.map((candidate, index) => rankedRow(candidate, index));
     const contenders: DiscoveryContender[] = ranked.contenders.map((candidate, index) => ({
-        ...candidate,
-        ...calculateHistorySignals(candidate.symbol, candidate.discoveryScore, candidates.length + index + 1, generatedAt, discoveryScanScope, history),
-        catalyst: null,
-        ownership: null,
+        ...rankedRow(candidate, candidates.length + index),
         contenderReason: describeContender(candidate),
     }));
-    const emergingCandidates: QualityDiscoveryResult[] = enriched
-        .filter((candidate) => (candidate.earlyTrendStage === 'emerging' || candidate.earlyTrendStage === 'confirmed')
-            && candidate.category !== 'fundamentally unsupported')
-        .sort((left, right) => (left.earlyTrendStage === 'emerging' ? 0 : 1) - (right.earlyTrendStage === 'emerging' ? 0 : 1)
-            || right.discoveryScore - left.discoveryScore)
-        .slice(0, 8)
-        .map((candidate, index) => ({
-            ...candidate,
-            ...calculateHistorySignals(candidate.symbol, candidate.discoveryScore, index + 1, generatedAt, discoveryScanScope, history, 'earlyCandidates'),
-            catalyst: null,
-            ownership: null,
-        }));
+    const eligibleScoreOrder = (list: readonly ContextualCandidate[]) => enrichedCandidates(list)
+        .filter((candidate) => candidate.category !== 'fundamentally unsupported')
+        .sort((left, right) => right.discoveryScore - left.discoveryScore);
+    const emergingCandidates = eligibleScoreOrder(earlyShortlist)
+        .sort((left, right) => earlyStageOrder(left) - earlyStageOrder(right)).slice(0, 8)
+        .map((candidate, index) => rankedRow(candidate, index, 'earlyCandidates'));
+    const recoveryCandidates = eligibleScoreOrder(recoveryShortlist).slice(0, 8)
+        .map((candidate, index) => rankedRow(candidate, index, 'recoveryCandidates'));
     const currentPrices = new Map(scanned.map((candidate) => [candidate.symbol, candidate.price]));
     const performance = [
         calculateCohortPerformance('1D', snapshotForPeriod(generatedAt, 1, discoveryScanScope, history), currentPrices),
         calculateCohortPerformance('1W', snapshotForPeriod(generatedAt, 7, discoveryScanScope, history), currentPrices),
         calculateCohortPerformance('1M', snapshotForPeriod(generatedAt, 30, discoveryScanScope, history), currentPrices),
     ];
-    const incompleteEnrichment = new Set(enrichment.filter(({ coversRanking }) => !coversRanking).map(({ candidate }) => candidate.symbol));
-    const unconfirmedCount = enriched.filter((candidate) => candidate.category === 'unconfirmed').length;
+    const incompleteEnrichment = new Set([...enriched.values()].filter(({ coversRanking }) => !coversRanking).map(({ candidate }) => candidate.symbol));
     const scannedSymbols = scanned.map(({ symbol }) => symbol);
-    const coveredCandidates = observations.filter(({ candidate, coversRanking }) => coversRanking && !incompleteEnrichment.has(candidate.symbol))
-        .map(({ candidate: { symbol, risk } }) => ({ symbol, risk, sector: sectorForSymbol(symbol) }));
+    const coveredCandidates = scanned.filter(({ symbol }) => !incompleteEnrichment.has(symbol))
+        .map(({ symbol, risk }) => ({ symbol, risk, sector: sectorForSymbol(symbol) }));
     const scan: DiscoveryScanMetadata = {
         scope: discoveryScanScope,
         coveredSymbols: coveredCandidates.map(({ symbol }) => symbol),
@@ -265,73 +324,74 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
     const scanComparison = selectDiscoveryScanComparison(generatedAt, scan, history);
     const rankHistory = selectDiscoveryRankHistory(generatedAt, scan, history);
     const rankingWarnings = [
-        scanned.length < discoveryUniverse.length ? `${discoveryUniverse.length - scanned.length} symbols were unavailable and excluded.` : null,
-        unconfirmedCount > 0 ? `${unconfirmedCount} shortlisted symbols could not be confirmed with SEC fundamentals.` : null,
+        missingSymbols.length > 0 ? `The ranking excludes ${missingSymbols.length} of ${discoveryUniverse.length} symbols with missing price or trading data.` : null,
+        timedOut.length ? `Price requests still pending at the scan deadline: ${timedOut.join(', ')}.` : null,
+        skipped.length ? `Not checked before the scan deadline: ${skipped.join(', ')}.` : null,
+        incompleteEnrichment.size > 0 ? `SEC ranking evidence is incomplete for ${incompleteEnrichment.size} shortlisted symbols.` : null,
     ].filter((warning): warning is string => warning !== null);
     const rankedResponse: DiscoveryResponse = {
         generatedAt,
         rankingVersion: discoveryScanScope.rankingVersion,
         universeSize: discoveryUniverse.length,
         scannedCount: scanned.length,
-        scanCoverage: { universe: scan.scope.universe, checkedSymbols: scan.coveredSymbols },
+        scanCoverage: { universe: scan.scope.universe, checkedSymbols: scan.coveredSymbols, missingSymbols, partialSymbols: [...incompleteEnrichment] },
         candidates,
         contenders,
         emergingCandidates,
+        recoveryCandidates,
         performance,
         historySnapshotCount: history.length,
         scanComparison,
         rankHistory,
-        warnings: historyUnavailable ? [...rankingWarnings, historyWarning] : rankingWarnings,
+        warnings: storedHistory === null ? [...rankingWarnings, historyWarning] : rankingWarnings,
     };
     onRanked?.(rankedResponse);
 
-    const catalystSymbols = [...new Set([...ranked.leaders, ...ranked.contenders, ...earlyShortlist].map((candidate) => candidate.symbol))];
-    const ownershipCandidates = catalystSymbols.slice(0, 28);
-    const ownershipBatch = await Promise.all(ownershipCandidates.map(async (symbol) => {
+    const catalystSymbols = [...new Set([...candidates, ...contenders, ...emergingCandidates, ...recoveryCandidates].map(({ symbol }) => symbol))];
+    const readOwnership = collectObservations(catalystSymbols, 8, ownershipBudgetMs, async (symbol) => {
         try {
-            return { symbol, ownership: await fetchInstitutionalOwnership(symbol) };
+            return await fetchInstitutionalOwnership(symbol);
         } catch (error) {
             if (!(error instanceof Error)) throw error;
-            return { symbol, ownership: null };
+            return null;
         }
-    }));
-    const ownershipResults = new Map(ownershipBatch.map(({ symbol, ownership }) => [symbol, ownership]));
-    const ownershipUnavailableCount = ownershipBatch.filter(({ ownership }) => ownership === null).length;
-    let catalysts: ReadonlyMap<string, DiscoveryCatalyst> = new Map();
-    let catalystWarning: string | null = null;
-    try {
-        catalysts = new Map(await fetchUpcomingCatalysts(catalystSymbols));
-    } catch (error) {
-        if (!(error instanceof Error)) throw error;
-        catalystWarning = DISCOVERY_EARNINGS_UNAVAILABLE_WARNING;
-    }
+    });
+    const readCatalysts = withinBudget(ownershipBudgetMs, async () => {
+        try {
+            const result = await fetchUpcomingCatalysts(catalystSymbols);
+            return { catalysts: result.catalysts, warning: earningsCoverageWarning(result.coverage) };
+        } catch (error) {
+            if (!(error instanceof Error)) throw error;
+            return null;
+        }
+    }, () => null);
+    const [ownershipResults, catalystResult] = await Promise.all([readOwnership, readCatalysts]);
+    const catalysts: ReadonlyMap<string, DiscoveryCatalyst> = catalystResult?.catalysts ?? new Map();
+    const ownershipUnavailableCount = catalystSymbols.filter((symbol) => !ownershipResults.get(symbol)).length;
     const withEnrichment = <T extends QualityDiscoveryResult>(candidate: T): T => ({
         ...candidate,
         catalyst: catalysts.get(candidate.symbol) ?? null,
         ownership: ownershipResults.get(candidate.symbol) ?? null,
     });
-    const completedCandidates = candidates.map(withEnrichment);
-    const completedContenders = contenders.map(withEnrichment);
-    const completedEarly = emergingCandidates.map(withEnrichment);
-    let historySnapshotCount = history.length;
+    let historySaved = true;
     try {
-        await saveDiscoverySnapshot(generatedAt, [...completedCandidates, ...completedContenders], completedEarly, scannedSymbols, scan);
+        await saveDiscoverySnapshot(generatedAt, [...candidates, ...contenders], emergingCandidates, scannedSymbols, scan, recoveryCandidates);
     } catch (error) {
         if (!(error instanceof Error)) throw error;
-        historyUnavailable = true;
-        historySnapshotCount = 0;
+        historySaved = false;
     }
     const enrichmentWarnings = [
-        historyUnavailable ? historyWarning : null,
-        catalystWarning,
+        storedHistory === null || !historySaved ? historyWarning : null,
+        catalystResult ? catalystResult.warning : DISCOVERY_EARNINGS_UNAVAILABLE_WARNING,
         ownershipUnavailableCount > 0 ? `${ownershipUnavailableCount} candidates have no current institutional-ownership coverage.` : null,
     ].filter((warning): warning is string => warning !== null);
     return {
         ...rankedResponse,
-        candidates: completedCandidates,
-        contenders: completedContenders,
-        emergingCandidates: completedEarly,
-        historySnapshotCount,
+        candidates: candidates.map(withEnrichment),
+        contenders: contenders.map(withEnrichment),
+        emergingCandidates: emergingCandidates.map(withEnrichment),
+        recoveryCandidates: recoveryCandidates.map(withEnrichment),
+        historySnapshotCount: historySaved ? history.length : 0,
         warnings: [...rankingWarnings, ...enrichmentWarnings],
     };
 };

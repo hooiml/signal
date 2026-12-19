@@ -9,7 +9,9 @@ import type {
     DiscoveryScanComparison,
 } from '../types/research-discovery';
 
-export const DISCOVERY_RANKING_VERSION = '3';
+export const DISCOVERY_RANKING_VERSION = '4';
+
+type StoredDiscoveryList = DiscoveryRankedList | 'recoveryCandidates';
 
 export type StoredDiscoveryCandidate = DiscoveryRankHistoryRow & {
     readonly discoveryScore: number;
@@ -32,6 +34,7 @@ export type DiscoveryHistorySnapshot = {
     readonly generatedAt: string;
     readonly candidates: readonly StoredDiscoveryCandidate[] | null;
     readonly earlyCandidates?: readonly StoredDiscoveryCandidate[] | null;
+    readonly recoveryCandidates?: readonly StoredDiscoveryCandidate[] | null;
     readonly scannedSymbols?: ReadonlySet<string>;
     readonly scanScope?: DiscoveryScanScope;
     readonly coveredSymbols?: ReadonlySet<string>;
@@ -53,10 +56,14 @@ export const encodeDiscoverySnapshot = (
     earlyCandidates: readonly UnrankedCandidate[],
     scannedSymbols: readonly string[],
     scan?: DiscoveryScanMetadata,
+    recoveryCandidates?: readonly UnrankedCandidate[],
 ) => [
     ...rankedSnapshotRows(candidates),
     // Older readers skip this entry and retain the Trending ranks in the preceding rows.
-    { kind: rankedListMetadataKind, earlyCandidates: rankedSnapshotRows(earlyCandidates), scannedSymbols, scan },
+    {
+        kind: rankedListMetadataKind, earlyCandidates: rankedSnapshotRows(earlyCandidates), scannedSymbols, scan,
+        ...(recoveryCandidates && { recoveryCandidates: rankedSnapshotRows(recoveryCandidates) }),
+    },
 ];
 
 const objectValue = (value: unknown): Record<string, unknown> | null =>
@@ -127,6 +134,7 @@ export const parseDiscoverySnapshot = (generatedAt: string, stored: unknown): Di
         generatedAt,
         candidates: parseSnapshotRows(stored.slice(0, -1)),
         earlyCandidates: parseSnapshotRows(metadata.earlyCandidates),
+        recoveryCandidates: parseSnapshotRows(metadata.recoveryCandidates),
         scannedSymbols: scannedSymbols && new Set(scannedSymbols),
         scanScope,
         coveredSymbols: coveredSymbols && new Set(coveredSymbols),
@@ -257,7 +265,7 @@ const priorCandidate = (
     now: string,
     days: number,
     snapshots: readonly DiscoveryHistorySnapshot[],
-    list: DiscoveryRankedList,
+    list: StoredDiscoveryList,
 ) => nearestSnapshot(now, days, snapshots)?.[list]?.find((candidate) => candidate.symbol === symbol) ?? null;
 
 export const calculateHistorySignals = (
@@ -267,7 +275,7 @@ export const calculateHistorySignals = (
     generatedAt: string,
     scope: DiscoveryScanScope,
     snapshots: readonly DiscoveryHistorySnapshot[],
-    list: DiscoveryRankedList = 'candidates',
+    list: StoredDiscoveryList = 'candidates',
 ): DiscoveryHistorySignals => {
     const priorScans = comparablePriorSnapshots(generatedAt, scope, snapshots);
     const previous = priorScans.reduce<DiscoveryHistorySnapshot | null>((latest, snapshot) =>
@@ -287,6 +295,7 @@ export const calculateHistorySignals = (
         rankChange1Week: priorWeek ? priorWeek.rank - currentRank : null,
         firstSeenAt: [...seenDates, generatedAt].sort()[0] ?? generatedAt,
         isNewToRankedList: previous?.scannedSymbols?.has(symbol) === true
+            && previous.coveredSymbols?.has(symbol) === true
             && previousCandidates?.some((candidate) => candidate.symbol === symbol) === false,
     };
 };
