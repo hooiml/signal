@@ -28,8 +28,8 @@ export function ResearchSecurityLookup({ initialMarket, onSelect, inferBursaTick
     }
     function select(symbol: string, selectedMarket: ResearchMarket) {
         reset();
-        onSelect(symbol, selectedMarket);
         input.current?.focus();
+        onSelect(symbol, selectedMarket);
     }
     async function search() {
         reset();

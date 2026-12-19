@@ -1,10 +1,19 @@
 'use client';
 
-import { parsePortfolioHoldingsSnapshot } from './holdings';
+import { buildCanonicalPortfolioCsvTemplate, parsePortfolioHoldingsSnapshot } from './holdings';
 import type { PortfolioHoldingsSnapshot } from '../types/portfolio-holdings';
 
 export const PORTFOLIO_HOLDINGS_STORAGE_KEY = 'signal-portfolio-holdings-v1';
 export const PORTFOLIO_HOLDINGS_CHANGE_EVENT = 'signal:portfolio-holdings-change';
+
+export function downloadPortfolioTemplate() {
+    const url = URL.createObjectURL(new Blob([buildCanonicalPortfolioCsvTemplate()], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'signal-portfolio-template.csv';
+    anchor.click();
+    URL.revokeObjectURL(url);
+}
 
 export type PortfolioHoldingsLoadResult =
     | { readonly status: 'empty'; readonly snapshot: null }

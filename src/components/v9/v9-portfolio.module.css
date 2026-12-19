@@ -33,6 +33,7 @@
     background: radial-gradient(ellipse at top left, color-mix(in srgb, var(--brand) 9%, transparent), transparent 70%), var(--surface);
 }
 .holdingsEmpty > div { flex: 1 1 360px; min-width: 0; }
+.holdingsEmpty .importActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; flex: 0 1 auto; }
 .holdingsEmpty h3 { margin: 0; font-size: 1rem; font-weight: 650; letter-spacing: -.018em; }
 .holdingsEmpty p { max-width: 60ch; margin: 6px 0 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.55; }
 .holdingsEmptyAction {

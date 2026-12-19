@@ -98,8 +98,32 @@ for (const theme of ['light', 'dark']) for (const width of [1280, 768, 375]) {
     await scenario(`embedded index ${width} ${theme}`, async () => {
         const { context, page } = await setup(width, theme);
         try {
+            await page.addInitScript(() => {
+                const key = 'signal-learn-v0.4-progress';
+                if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
+                    version: 4, completedModules: ['price-structure'], completedWorkspaces: ['chart'],
+                }));
+            });
             await page.goto(`${base}/v9?view=learn`, { waitUntil: 'domcontentloaded' });
             const track = page.getByLabel('Learn track'); await track.waitFor();
+            const tasks = page.getByRole('navigation', { name: 'Start learning' });
+            await tasks.waitFor();
+            assert.equal(await page.getByTestId('trading-mastery').locator('details').evaluate(node => node.open), false);
+            await page.screenshot({ path: `${output}/beginner-${width}-${theme}.png` });
+            await tasks.getByRole('link', { name: 'Understand a score' }).click();
+            await page.getByRole('heading', { name: 'Market score', exact: true }).waitFor();
+            await page.goBack();
+            await tasks.getByRole('link', { name: 'Read a company report' }).click();
+            await page.getByTestId('learn-v0-2').waitFor();
+            await page.goBack();
+            await tasks.getByRole('link', { name: 'Practice a trade' }).click();
+            await page.getByTestId('trading-practice').waitFor();
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await page.getByTestId('trading-practice').waitFor();
+            assert.equal(await track.inputValue(), 'v0.4');
+            await page.getByTestId('trading-mastery').getByText(/1\/16 lessons/).waitFor();
+            await page.getByTestId('trading-mastery').locator('summary').click();
+            await page.getByText('1/8 exercises complete').waitFor();
             const selectBounds = await track.boundingBox(); assert.ok(selectBounds && selectBounds.x >= 0 && selectBounds.x + selectBounds.width <= width);
             const colours = await page.locator('#learn-content').evaluate(node => {
                 const probe = document.createElement('i'); node.append(probe);

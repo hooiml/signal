@@ -4,6 +4,7 @@ import { useContext, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { buildPortfolioActualSummary, groupPortfolioHoldingsByStock, portfolioActualWeightPercent, reconcilePortfolioHoldings, type PortfolioReconciledHolding } from '@/lib/portfolio/holdings';
 import {
+    downloadPortfolioTemplate,
     loadPortfolioHoldingsSnapshot,
     PORTFOLIO_HOLDINGS_CHANGE_EVENT,
     type PortfolioHoldingsLoadResult,
@@ -142,7 +143,9 @@ export function ResearchHoldingsV8({
     const emptyMessage = state.status === 'empty' ? 'No holdings have been imported in this browser.'
         : snapshot && !hasEntries && !unpricedOnly ? 'The saved snapshot contains no holdings or cash balances.' : null;
     const importLink = v9Href
-        ? <Link className={emptyMessage ? portfolio.holdingsEmptyAction : styles.action} href={v9Href('portfolio', { tab: 'manage' })}>Import or update holdings</Link>
+        ? <Link className={emptyMessage ? portfolio.holdingsEmptyAction : styles.action}
+            href={v9Href('portfolio', { tab: 'manage' }) + (emptyMessage ? '#portfolio-import-title' : '')}
+            scroll={!emptyMessage}>{emptyMessage ? 'Import holdings' : 'Import or update holdings'}</Link>
         : <a className={styles.action} href={importHref} target="_blank" rel="noreferrer">Import or update holdings</a>;
     const pricingStatus = records === null ? 'Saved listings unavailable for pricing'
         : quoteStatus === 'loading' ? 'Loading quotes…'
@@ -170,9 +173,13 @@ export function ResearchHoldingsV8({
         {emptyMessage && (v9Href ? <div className={portfolio.holdingsEmpty}>
             <div>
                 <h3>{emptyMessage}</h3>
-                <p>Import a CSV to see account positions and currency totals, match holdings to saved research, and run what-if scenarios.</p>
+                <p>Replace the example rows with your account label, symbol, market, quantity, average cost and currency. Preview the CSV before saving it in this browser.</p>
+                <p>Price scenarios need priced holdings. Factor exposure needs matching saved stocks with factor assumptions.</p>
             </div>
-            {importLink}
+            <div className={portfolio.importActions}>
+                {importLink}
+                <button type="button" className={styles.action} onClick={downloadPortfolioTemplate}>Download CSV template</button>
+            </div>
         </div> : <V8EmptyState className={styles.state} message={emptyMessage} action={importLink} />)}
         {state.status === 'invalid' || state.status === 'unavailable' ? <p className={styles.state} role="alert">{state.message} {importLink}</p> : null}
         {snapshot && !(v9Href && emptyMessage) ? <>

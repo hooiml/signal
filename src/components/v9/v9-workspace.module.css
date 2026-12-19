@@ -259,6 +259,8 @@
 }
 .sideSectionHead {
     display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
     align-items: center;
     justify-content: space-between;
     padding: 0 6px;
@@ -3313,6 +3315,7 @@ a.ghostBtn { color: var(--link); }
 }
 .mobileOptions :is(a,button) { display: flex; width: 100%; align-items: center; min-height: 46px; padding: 8px 12px; border-radius: 9px; color: inherit; font-weight: 560; }
 .mobileOptions button { border-top: 1px solid var(--line); color: var(--brand); }
+.mobileOptions a[aria-current=page] { color: var(--current-ink); background: var(--current-bg); }
 .mobileOptions :is(a,button):hover { background: var(--surface-muted); }
 @media (max-width: 860px) {
     .topbar .topActions > .moreTrigger { display: grid; }
@@ -3329,6 +3332,17 @@ a.ghostBtn { color: var(--link); }
 }
 @media (max-width: 420px) {
     .topbar .mobileTitle { display: none; }
+    .shell:is([data-section=watchlist], [data-section=compare], [data-section=learn]) .topbar {
+        flex-wrap: wrap;
+    }
+    .shell:is([data-section=watchlist], [data-section=compare], [data-section=learn]) .topLead { display: contents; }
+    .shell:is([data-section=watchlist], [data-section=compare], [data-section=learn]) .mobileTitle {
+        display: flex;
+        order: 1;
+        flex-basis: 100%;
+        max-width: none;
+        padding: 0 8px 4px;
+    }
 }
 
 /* Native workspace dialogs keep their original keyboard and dismissal behaviour. */

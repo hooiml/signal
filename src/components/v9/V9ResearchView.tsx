@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -298,6 +298,16 @@ export function V9ResearchView({
         : `${panelHref('overview', [...selectedPeers.slice(-1), peer])}#research-price-chart`;
 
     const ownerRecord = owner ? savedRecord : null;
+    const tabStrip = useRef<HTMLElement>(null);
+    useEffect(() => {
+        const strip = tabStrip.current;
+        const selected = strip?.querySelector('[aria-current="page"]');
+        if (!strip || !selected) return;
+        const bounds = strip.getBoundingClientRect();
+        const tab = selected.getBoundingClientRect();
+        if (tab.left < bounds.left) strip.scrollLeft += tab.left - bounds.left;
+        else if (tab.right > bounds.right) strip.scrollLeft += tab.right - bounds.right;
+    }, [activeReadingPanel, equity, ownerRecord, snapshot]);
     const ownerPanel = ownerPanels.some(([id]) => id === panel);
     const todayUtc = useReviewDay();
     const latestSession = displayedChart?.provenance?.regularSession;
@@ -334,7 +344,7 @@ export function V9ResearchView({
                 ))}
             </div>
 
-            <nav className={researchStyles.tabs} aria-label={equity ? 'Company research' : 'Security research'}>
+            <nav ref={tabStrip} className={researchStyles.tabs} aria-label={equity ? 'Company research' : 'Security research'}>
                 {[...readingPanels, ...(ownerRecord ? ownerPanels : [])].map(([id, label]) => {
                     if (id === 'financials' && snapshot && !equity) return <Link key="sources" href={panelHref('sources')} aria-current={panel === 'sources' ? 'page' : undefined}>Sources &amp; coverage</Link>;
                     return <Link key={id} href={panelHref(id)} aria-current={activeReadingPanel === id ? 'page' : undefined}>{label}</Link>;

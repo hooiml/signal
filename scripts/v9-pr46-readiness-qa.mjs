@@ -208,9 +208,11 @@ try {
     ]) {
         await scenario(375, { entries }, async ({ page, region }) => {
             await page.getByText(message, { exact: true }).waitFor();
-            const action = page.getByRole('link', { name: 'Import or update holdings', exact: true });
+            const action = page.getByRole('link', { name: 'Import holdings', exact: true });
+            assert.equal(await page.getByRole('button', { name: 'Download CSV template' }).count(), 1);
             assert.equal(await action.count(), 1);
             assert.equal(new URL(await action.getAttribute('href'), base).searchParams.get('tab'), 'manage');
+            assert.equal(new URL(await action.getAttribute('href'), base).hash, '#portfolio-import-title');
             assert.equal(await region.count(), 0);
         });
     }

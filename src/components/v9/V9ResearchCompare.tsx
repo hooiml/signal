@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { ResearchSecurityLookup } from '@/components/v8/ResearchSecurityLookup';
 import { readResearchSnapshot } from '@/components/v8/read-research-snapshot';
 import { comparisonListingKey as providerListingKey } from '@/lib/research/comparison-pins';
 import { annualMarginChangeAt, balanceGapDetail, balanceSheetCushion, compactFinancialAmount, financialPercentage } from '@/lib/research/financial-display';
@@ -15,6 +16,7 @@ import { V9ComparisonPins } from './V9ComparisonPins';
 import { ResearchLoadingStatus, ResearchSkeletonLine } from './V9ResearchLoading';
 import styles from './v9-research-compare.module.css';
 import researchStyles from './v9-research.module.css';
+import workspace from './v9-workspace.module.css';
 
 type Listing = Pick<ResearchRecord, 'symbol' | 'market'>;
 type Reading = {
@@ -191,6 +193,18 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
     }
     const first = useCompareReading(firstListing, subject);
     const second = useCompareReading(secondListing, subject);
+    const [finding, setFinding] = useState(false);
+    const [duplicate, setDuplicate] = useState('');
+    const lookup = useRef<HTMLDivElement>(null);
+    const findButton = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        if (finding) lookup.current?.querySelector('input')?.focus();
+    }, [finding]);
+    function closeLookup() {
+        setFinding(false);
+        setDuplicate('');
+        findButton.current?.focus();
+    }
     const columns = [
         { label: 'First stock', param: 'compareFirst', listing: firstListing, key: firstKey, other: secondKey, reading: first },
         { label: 'Second stock', param: 'comparePeer', listing: secondListing, key: secondKey, other: firstKey, reading: second },
@@ -202,7 +216,10 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
         {!records && <ResearchLoadingStatus>Loading saved stocks…</ResearchLoadingStatus>}
         <div className={styles.pickers}>
             {columns.map(({ label, param, listing, key, other, reading }) => <div key={label}>
-                <label>{label}<select value={key} onChange={event => changeSelection(param, event.target.value)}>
+                <label>{label}<select value={key} onChange={event => {
+                    setDuplicate('');
+                    changeSelection(param, event.target.value);
+                }}>
                     {param === 'comparePeer' && <option value="">Choose a stock</option>}
                     {[...options].map(([identity, option]) => {
                         const value = listingKey(option);
@@ -213,12 +230,29 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
                         </option>;
                     })}
                 </select></label>
+                {param === 'comparePeer' && <button type="button" className={styles.findPeer} ref={findButton} aria-expanded={finding}
+                    onClick={() => finding ? closeLookup() : setFinding(true)}>Find another ticker</button>}
                 {reading.loading && <ResearchLoadingStatus>Loading {listing?.symbol} ({listing?.market})…</ResearchLoadingStatus>}
                 {reading.error && <p className={styles.meta} role="status">{reading.error} <button type="button" onClick={reading.onRetry}>Retry</button></p>}
-                {reading.snapshot && !reading.loading && !reading.error && reading.instrument !== 'EQUITY' && <p className={styles.meta}>{companyResearchScope[reading.instrument]}</p>}
+                {reading.snapshot && !reading.loading && !reading.error && reading.instrument !== 'EQUITY' && <p className={styles.meta}>
+                    {reading.instrument === 'ETF' && <strong>Fund benchmark · </strong>}{companyResearchScope[reading.instrument]}
+                </p>}
             </div>)}
         </div>
-        {!secondListing && <p className={styles.meta}>Choose a second stock from your saved stocks or the suggested listings.</p>}
+        {finding && <div ref={lookup} className={workspace.securityLookup} role="group" aria-label="Find a second stock"
+            onChange={() => setDuplicate('')}
+            onKeyDown={event => { if (event.key === 'Escape') closeLookup(); }}>
+            <ResearchSecurityLookup initialMarket={firstListing.market} inferBursaTicker onSelect={(symbol, market) => {
+                if (providerListingKey({ symbol, market }) === providerListingKey(firstListing)) {
+                    setDuplicate(`${symbol} (${market}) is already the first stock. Choose a different listing.`);
+                    return;
+                }
+                changeSelection('comparePeer', researchListingKey(market, symbol));
+                closeLookup();
+            }} />
+            {duplicate && <p role="alert" className={styles.meta}>{duplicate}</p>}
+        </div>}
+        {!secondListing && !finding && <p className={styles.meta}>Choose a saved or suggested listing, or find another ticker by market.</p>}
         {records && !savedNames.has(subjectIdentity) && <p className={styles.meta}><Link href={overviewHref}>Save {subject.symbol} from Overview</Link></p>}
         <V9ComparisonPins pair={secondListing ? [firstListing, secondListing] : undefined} />
         {secondListing && <div className={styles.tableScroll} role="region" aria-label="Stock comparison table" tabIndex={0}>

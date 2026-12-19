@@ -4,7 +4,6 @@ import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
 import { portfolioQuotesFromItems } from './research-snapshot-v6';
 import {
-    buildCanonicalPortfolioCsvTemplate,
     buildPortfolioActualSummary,
     createPortfolioImportSnapshot,
     mergePortfolioHoldingsSnapshots,
@@ -19,6 +18,7 @@ import {
 import {
     PORTFOLIO_HOLDINGS_CHANGE_EVENT,
     PORTFOLIO_HOLDINGS_STORAGE_KEY,
+    downloadPortfolioTemplate,
     readPortfolioHoldingsStorage,
     savePortfolioHoldingsSnapshot,
     type PortfolioHoldingsLoadResult,
@@ -45,14 +45,12 @@ type DraftState =
 const formatMoney = (value: number, currency: string) =>
     new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 2 }).format(value);
 
-const downloadText = (name: string, text: string) => {
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = name;
-    anchor.click();
-    URL.revokeObjectURL(url);
-};
+function focusLinkedImport(heading: HTMLHeadingElement | null) {
+    if (heading && window.location.hash === '#portfolio-import-title') {
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView({ block: 'center' });
+    }
+}
 
 export const PortfolioHoldingsImportV6 = ({ records, items, theme, onOpen }: {
     readonly records: readonly ResearchRecord[];
@@ -227,14 +225,14 @@ export const PortfolioHoldingsImportV6 = ({ records, items, theme, onOpen }: {
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <p className={'text-xs font-semibold uppercase tracking-[0.12em] ' + styles.positive}>Imported holdings · local only</p>
-                    <h2 id="portfolio-import-title" className={'mt-1 text-base font-bold ' + styles.textPrimary}>Read-only holdings snapshot</h2>
+                    <h2 id="portfolio-import-title" ref={focusLinkedImport} tabIndex={-1} className={'mt-1 text-base font-bold ' + styles.textPrimary}>Read-only holdings snapshot</h2>
                     <p className={'mt-1 max-w-3xl text-xs leading-5 ' + styles.textMuted}>
                         Import quantities, cost basis and cash. Signal keeps the current and previous snapshots only in this browser for comparison. Clearing holdings removes both. Signal never uploads the CSV, connects to a broker or places orders.
                     </p>
                 </div>
                 <button
                     type="button"
-                    onClick={() => downloadText('signal-portfolio-template.csv', buildCanonicalPortfolioCsvTemplate())}
+                    onClick={downloadPortfolioTemplate}
                     className={'min-h-10 rounded-md border px-3 text-xs font-semibold ' + styles.panelSolid}
                 >
                     Download CSV template

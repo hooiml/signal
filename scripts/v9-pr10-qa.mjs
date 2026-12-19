@@ -142,7 +142,7 @@ try {
         await marketScore(page).waitFor();
         await verifyScores(['MY']);
         await navigation.getByRole('button', { name: 'Portfolio' }).click();
-        await page.getByRole('heading', { name: 'Portfolio & Sleeves' }).waitFor();
+        await page.getByRole('heading', { name: 'Portfolio', exact: true }).waitFor();
         await verifyScores(['MY']);
         await page.goBack();
         await page.waitForURL(url => url.searchParams.get('view') === 'home');

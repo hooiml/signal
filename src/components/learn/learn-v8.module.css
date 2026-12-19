@@ -63,6 +63,8 @@
 .embedded :is(h1,h2,h3) { font-family: var(--font-display); letter-spacing: -.028em; }
 .embedded :is(section,article,aside)[class*="rounded-"] { border-radius: 14px; }
 .embedded .sections { gap: 26px; margin-bottom: 20px; }
+.tasks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 12px; }
+.tasks a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); font-weight: 600; font-size: var(--text-sm); text-decoration: underline; text-underline-offset: 4px; }
 .embedded .sections a[aria-current] { color: var(--ink); }
 .embedded .researchReading { padding: 16px 18px; border-radius: 0 12px 12px 0; }
 @media (max-width: 560px) {

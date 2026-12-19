@@ -136,7 +136,7 @@ export function V9PortfolioView({
                     </svg>
                 </span>
                 <div>
-                    <h1 className={styles.heroTitle}>Portfolio & Sleeves</h1>
+                    <h1 className={styles.heroTitle}>Portfolio</h1>
                     <p className={styles.pageSub}>Local holdings snapshot · Private on this device</p>
                 </div>
             </div>

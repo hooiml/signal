@@ -64,7 +64,8 @@
     background: var(--surface);
     color: var(--ink);
     box-shadow: 0 24px 64px color-mix(in srgb, var(--shadow) 36%, transparent);
-    overflow: hidden;
+    max-height: calc(100dvh - 96px);
+    overflow-y: auto;
 }
 .dialog::backdrop {
     background: color-mix(in srgb, var(--shadow) 55%, transparent);
@@ -113,6 +114,21 @@
 .closeBtn:hover {
     color: var(--ink);
     border-color: var(--line-strong);
+}
+.examples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 14px 0;
+}
+.examples button {
+    min-height: 40px;
+    padding: 4px 9px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface-subtle);
+    color: var(--link);
+    font-size: var(--text-sm);
 }
 .list {
     max-height: min(374px, 60dvh);

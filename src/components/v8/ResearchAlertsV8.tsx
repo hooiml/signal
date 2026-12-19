@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { parseResearchAlertsResponse } from '@/components/v6/ResearchAlertsV6';
 import { buildResearchAlertRequest, monitoredAlertRecords, researchAlertLimit } from '@/lib/research/alert-request';
 import { researchListingKey } from '@/lib/research/listing-identity';
-import { V9Navigation } from '@/components/v9/v9-navigation';
+import { V9FindStock, V9Navigation } from '@/components/v9/v9-navigation';
 import { DiscoveryLoadingRows } from '../v9/DiscoveryScanSummary';
 import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
@@ -20,6 +20,7 @@ const severityOrder: Record<ResearchAlert['severity'], number> = { risk: 0, watc
 // Current market conditions and explicit review triggers across saved securities. Review prompts, not trade signals.
 export function ResearchAlertsV8({ records, portfolioHoldings, workspace, onSelect }: { records: readonly ResearchRecord[] | null; portfolioHoldings?: PortfolioHoldingsLoadResult | null; workspace: 'checking' | 'guest' | 'owner'; onSelect: (symbol: string, market: ResearchMarket) => void }) {
     const v9Href = useContext(V9Navigation);
+    const findStock = useContext(V9FindStock);
     const monitored = useMemo(() => monitoredAlertRecords(records ?? []), [records]);
     const body = useMemo(() => JSON.stringify(buildResearchAlertRequest(monitored, monitored)), [monitored]);
     const [result, setResult] = useState<{ body: string; data: ResearchAlertsResponse | null; error: string } | null>(null);
@@ -45,9 +46,18 @@ export function ResearchAlertsV8({ records, portfolioHoldings, workspace, onSele
     const firstListing = showScope ? scopedRecords[0] : records?.[0];
     return <div className={styles.alerts}>
         <p className={styles.meta}>Checks your saved securities for price, trend and earnings conditions{workspace === 'owner' ? ' and the numeric review triggers you set' : ''}. These are prompts to review, not buy or sell signals.</p>
-        {showScope && <SavedListingScope {...listingScope} holdings={portfolioHoldings} />}
+        {showScope && hasRecords && <SavedListingScope {...listingScope} holdings={portfolioHoldings} />}
         {!records ? <><p role="status">Loading saved securities…</p>{v9Href && <DiscoveryLoadingRows view="alerts" />}</>
-            : !hasRecords ? <p className={styles.meta}>Save a security to start monitoring it here.</p>
+            : !hasRecords ? v9Href && findStock ? <>
+                <p>Open a stock in Research and save it to your watchlist. Signal checks saved stocks when you open Alerts or run a scan.</p>
+                {!!portfolioHoldings?.snapshot?.holdings.length && <p className={styles.meta}>Portfolio-only listings are outside this check.</p>}
+                {(portfolioHoldings?.status === 'invalid' || portfolioHoldings?.status === 'unavailable') &&
+                    <p className={styles.meta} role="status">Portfolio holdings could not be read on this device.</p>}
+                <div className={styles.filterBar}>
+                    <button type="button" className={styles.secondary} onClick={findStock}>Find a stock</button>
+                    <Link className={styles.link} href={v9Href('discover', { market: 'US', discover: 'trending' })}>Browse Trending</Link>
+                </div>
+            </> : <p className={styles.meta}>Save a security to start monitoring it here.</p>
                 : !current ? <><p role="status">Checking {monitored.length} saved securities… This reads current market data and can take a little while.</p>
                     {v9Href && <DiscoveryLoadingRows view="alerts" />}</>
                     : current.error ? <p role="alert">{current.error} <button className={styles.secondary} onClick={() => { setResult(null); setAttempt(value => value + 1); }}>Retry</button></p>

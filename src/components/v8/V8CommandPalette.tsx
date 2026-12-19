@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { V9Navigation, type V9Href } from '@/components/v9/v9-navigation';
 import { readRecentTickers, RECENT_TICKERS_STORAGE_KEY, searchLocalResearchRecords, type RecentTicker } from '@/lib/research/command-search';
 import type { ResearchRecord } from '@/lib/types/research';
@@ -51,7 +51,9 @@ export function V8CommandPalette({
     market = 'US',
     records = null,
     guest = false,
+    openRef,
 }: {
+    openRef?: Ref<() => void>;
     market?: 'US' | 'MY';
     records?: readonly ResearchRecord[] | null;
     guest?: boolean;
@@ -88,6 +90,8 @@ export function V8CommandPalette({
         setOpen(true);
         requestAnimationFrame(() => inputRef.current?.focus());
     }, [v9]);
+
+    useImperativeHandle(openRef, () => openPalette, [openPalette]);
 
     function closePalette() {
         dialogRef.current?.close();
@@ -204,7 +208,7 @@ export function V8CommandPalette({
             });
         }
         return trimmed
-            ? [...actions, ...localHits, ...directItems, ...recentItems, ...staticRoutes]
+            ? [...actions, ...localHits, ...directItems, ...recentItems.filter(item => !directItems.some(direct => direct.href === item.href)), ...staticRoutes]
             : [...recentItems, ...staticRoutes];
     }, [guest, market, query, recentTickers, records, v9]);
 
@@ -279,6 +283,14 @@ export function V8CommandPalette({
             <div className={styles.visuallyHidden} role="status">
                 {open && (items[boundedIndex] ? `${items[boundedIndex].title}, ${boundedIndex + 1} of ${items.length}` : choosePair ? 'Choose a market-qualified comparison with the arrow keys.' : 'No matching destinations')}
             </div>
+            {v9 && !query.trim() && <div className={styles.examples} role="group" aria-label="Try a command">
+                {['Compare AAPL MSFT', 'unpriced', guest || !records?.length ? 'stress' : 'due'].map(command =>
+                    <button key={command} type="button" onClick={() => {
+                        setQuery(command);
+                        setActiveIndex(-1);
+                        inputRef.current?.focus();
+                    }}>{command}</button>)}
+            </div>}
             {choosePair && <p className={styles.privacyNote}>Multiple listings match. Choose a market-qualified pair.</p>}
             <div ref={resultListRef} className={styles.list}>
                 {items.length > 0 ? items.map((item, index) => (

@@ -328,6 +328,7 @@ async function clearScenario(browser, [id, label, keys, count, timestamp]) {
         page.once('dialog', prompt => prompt.accept());
         await button.click();
         await dialog.getByText(/cleared from this browser/i).waitFor();
+        assert.equal(await button.count(), 0, `${id} hides its clear action once empty`);
         const after = await snapshot(page);
         for (const key of keys) assert.equal(after[key], undefined, `${id} removed ${key}`);
         for (const [key, value] of Object.entries(seed)) if (!keys.includes(key)) assert.equal(after[key], value, `${id} preserves ${key}`);

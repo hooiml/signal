@@ -6,7 +6,7 @@ import { clearPickerRuns, PICKER_RUNS_STORAGE_KEY } from './research/picker-clie
 import { clearPickerPresets, loadPickerPresets, PICKER_PRESETS_STORAGE_KEY } from './research/picker-presets';
 import { clearSignalConfig, isSignalConfig, SIGNAL_CONFIG_KEY } from './signal-config';
 
-type Summary = { counts: string; latest?: { label: string; timestamp: string } };
+type Summary = { empty: boolean; counts: string; latest?: { label: string; timestamp: string } };
 
 const count = (total: number, singular: string, plural = `${singular}s`) => `${total} ${total === 1 ? singular : plural}`;
 
@@ -29,6 +29,7 @@ const categories = [
         inspect(): Summary {
             const { listingCount, noteCount, draftCount, draftDates } = readGuestWorkspaceStorageSummary();
             return {
+                empty: listingCount + noteCount + draftCount === 0,
                 counts: [count(listingCount, 'saved listing'), count(noteCount, 'saved note'), count(draftCount, 'draft backup')].join(' · '),
                 latest: latest('Latest draft backup', draftDates),
             };
@@ -39,10 +40,11 @@ const categories = [
         confirmation: 'Remove the local holdings snapshot, including holdings and cash balances, from this browser?',
         inspect(): Summary {
             const result = loadPortfolioHoldingsSnapshot();
-            if (result.status === 'empty') return { counts: count(0, 'saved snapshot') };
+            if (result.status === 'empty') return { empty: true, counts: count(0, 'saved snapshot') };
             if (result.status !== 'ready') throw new Error(result.message);
             const { holdings, cashBalances, updatedAt } = result.snapshot;
             return {
+                empty: false,
                 counts: [count(1, 'saved snapshot'), count(holdings.length, 'holding'), count(cashBalances.length, 'cash balance')].join(' · '),
                 latest: { label: 'Updated', timestamp: updatedAt },
             };
@@ -55,6 +57,7 @@ const categories = [
             const result = loadPickerPresets();
             if (result.status !== 'ready') throw new Error(result.error);
             return {
+                empty: result.presets.length === 0,
                 counts: count(result.presets.length, 'preset'),
                 latest: latest('Latest save', result.presets.map(preset => preset.savedAt)),
             };
@@ -67,7 +70,7 @@ const categories = [
             const stored = parseStoredArray(window.localStorage.getItem(PICKER_RUNS_STORAGE_KEY));
             const runs = parsePickerRuns(stored);
             if (stored.length && !runs.length) throw new Error('No valid paper baskets.');
-            return { counts: count(runs.length, 'paper basket'), latest: latest('Latest start', runs.map(run => run.createdAt)) };
+            return { empty: runs.length === 0, counts: count(runs.length, 'paper basket'), latest: latest('Latest start', runs.map(run => run.createdAt)) };
         },
     },
     {
@@ -78,7 +81,7 @@ const categories = [
             const stored = parseStoredArray(raw);
             const tickers = parseRecentTickers(raw);
             if (stored.length && !tickers.length) throw new Error('No valid recent tickers.');
-            return { counts: count(tickers.length, 'recent ticker'), latest: latest('Latest visit', tickers.map(ticker => ticker.visitedAt)) };
+            return { empty: tickers.length === 0, counts: count(tickers.length, 'recent ticker'), latest: latest('Latest visit', tickers.map(ticker => ticker.visitedAt)) };
         },
     },
     {
@@ -86,9 +89,9 @@ const categories = [
         confirmation: 'Remove the saved default market, mode and social setting from this browser?',
         inspect(): Summary {
             const raw = window.localStorage.getItem(SIGNAL_CONFIG_KEY);
-            if (raw === null) return { counts: count(0, 'saved configuration') };
+            if (raw === null) return { empty: true, counts: count(0, 'saved configuration') };
             if (!isSignalConfig(JSON.parse(raw))) throw new Error('Invalid saved configuration.');
-            return { counts: count(1, 'saved configuration') };
+            return { empty: false, counts: count(1, 'saved configuration') };
         },
     },
 ] as const;

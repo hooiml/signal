@@ -9,6 +9,17 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+For V9 first-use workflows, run `node scripts/harness/v9-workflows-regression.mjs`.
+Set `SIGNAL_QA_URL` to the isolated production preview, then run
+`node scripts/v9-workspace-qa.mjs --workflows-only` and `node scripts/v9-learn-glossary-qa.mjs`.
+Check Quick Stocks, empty Alerts with and without portfolio holdings, market-qualified
+Compare, mobile More and Back, and the beginner task links at 1280, 768 and 375 pixels
+in both themes. Inspect `.tmp/v9-workspace/` and `.tmp/v9-learn-glossary/`.
+The portfolio check downloads the existing template and previews it without saving.
+Check Settings with both empty and populated data using `node scripts/v9-pr55-qa.mjs`
+for cancel, confirmed clear, import and access changes. Use `node scripts/v9-pr49-scope-qa.mjs`
+for saved-listing filters, exclusions and partial coverage.
+
 For Discovery and upcoming events, run the research harness for scan deadlines,
 classification, partial calendar responses, release timing and historical comparisons.
 Use `node scripts/harness/us-macro-schedule-regression.mjs --live` to check public feeds.

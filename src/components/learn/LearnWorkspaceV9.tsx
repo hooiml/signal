@@ -43,12 +43,14 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
     const single = (key: string) => params.getAll(key).length === 1 ? params.get(key) : null;
     const ticker = single('ticker');
     const track = single('track');
+    const practice = track === 'v0.4' && single('exercise') === 'practice';
     const concept = parseLearnMetric(single('concept') ?? undefined);
     const term = findGlossaryTerm(single('term'));
     const glossary = params.get('tab') === 'glossary' || params.has('term');
     const [query, setQuery] = useState('');
     const learnHref = (options: Record<string, string> = {}) => href('learn', { ...(ticker && { ticker }), ...options });
-    const courseParams: Record<string, string> = concept ? { concept } : track ? { track: learnTrackFor(undefined, track) } : {};
+    const courseParams: Record<string, string> = concept ? { concept } : track
+        ? { track: learnTrackFor(undefined, track), ...(practice && { exercise: 'practice' }) } : {};
     const indexHref = learnHref({ ...courseParams, tab: 'glossary' });
     const openScreen = (entry: GlossaryTerm) => (
         <Link href={href(entry.view, { ...(ticker && entry.view === 'research' && { ticker }), ...entry.params })} prefetch={false}>
@@ -102,7 +104,13 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
         ) : (
             <>
                 {reading ?? (lesson && <div className={styles.lessonReturn}>{openScreen(lesson)}</div>)}
-                <LearnDashboardV1 key={concept ?? 'courses'} initialConcept={concept} embedded={{ href: learnHref, track }} />
+                {!concept && !track && <nav className={styles.tasks} aria-label="Start learning">
+                    <Link href={learnHref({ term: 'market-score' })} prefetch={false}>Understand a score</Link>
+                    <Link href={learnHref({ track: 'v0.2' })} prefetch={false}>Read a company report</Link>
+                    <Link href={learnHref({ track: 'v0.4', exercise: 'practice' })} prefetch={false}>Practice a trade</Link>
+                </nav>}
+                <LearnDashboardV1 key={concept ?? (practice ? 'practice' : 'courses')} initialConcept={concept}
+                    embedded={{ href: learnHref, track, practice: !concept && practice }} />
             </>
         )}
     </div>;

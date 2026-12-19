@@ -61,9 +61,9 @@ export function DeviceStorageInspector({ onBusyChange, onDefaultsCleared }: {
                         <time dateTime={category.summary.latest.timestamp}>{utcDateTime.format(new Date(category.summary.latest.timestamp))} UTC</time>
                     </p>}
                 </div>
-                <button className={styles.danger} type="button" disabled={clearing !== null} onClick={() => void clearCategory(category)}>
+                {!category.summary?.empty && <button className={styles.danger} type="button" disabled={clearing !== null} onClick={() => void clearCategory(category)}>
                     {clearing === category.id ? 'Clearing…' : category.action}
-                </button>
+                </button>}
             </li>)}
         </ul>
         {error && <p role="alert">{error}</p>}

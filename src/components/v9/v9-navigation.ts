@@ -8,6 +8,7 @@ export type V9Href = (view: V9View, params?: Record<string, string>) => string;
 
 /** Shared controls use their original destinations outside the V9 workspace. */
 export const V9Navigation = createContext<V9Href | null>(null);
+export const V9FindStock = createContext<(() => void) | null>(null);
 
 export function workspaceHref(view: V9View, config: SignalConfig, params: Record<string, string> = {}): string {
     const query = new URLSearchParams({

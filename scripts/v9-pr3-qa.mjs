@@ -334,7 +334,11 @@ try {
         };
 
         // Check expanded V9 static routes
+        await page.locator('aside').getByRole('link', { name: 'Open watchlist', exact: true }).waitFor();
         let dialog = await openCmd();
+        await dialog.getByRole('button', { name: 'due', exact: true }).click();
+        await dialog.getByRole('link', { name: /Watchlist · Due this week/ }).waitFor();
+        await dialog.getByRole('textbox').fill('');
         for (const label of [
             'Portfolio · Holdings',
             'Portfolio · Factor exposure',

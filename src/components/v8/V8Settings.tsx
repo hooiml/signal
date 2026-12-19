@@ -32,6 +32,7 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
     };
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
+    const dataHeading = useRef<HTMLHeadingElement>(null);
     const v9 = useContext(V9Navigation);
     const trigger = useRef<HTMLButtonElement>(null);
     const title = useId();
@@ -66,6 +67,7 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
         setTourStatus(''); setTourError('');
         setUnlockHref(ownerUnlockHref(window.location.pathname + window.location.search + window.location.hash));
         dialog.current?.showModal();
+        dialog.current?.scrollTo(0, 0);
         setOpen(true);
     }
     function close() {
@@ -126,11 +128,14 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
                 if (!busy && !restoring && !importing) close();
             }}>
             <div className={styles.heading}><h2 id={title}>Settings</h2><ActionIconButton icon="close" label="Close settings" disabled={busy || restoring || importing} onClick={close} /></div>
+            {v9 && <button type="button" onClick={() => {
+                dataHeading.current?.focus();
+                dataHeading.current?.scrollIntoView({ block: 'start' });
+            }}>Go to data and export</button>}
             <section className={styles.section} aria-label="Appearance">
                 <h3>Appearance</h3><p>Auto follows your device.</p>
                 <V8ThemeControl />
             </section>
-            {open && workspacePreferences}
             <section className={styles.section} aria-label="Market defaults">
                 <h3>Market defaults</h3><p>Used when Market opens in this browser. A market in the link takes priority.</p>
                 <div className={styles.fields}>
@@ -142,30 +147,34 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
                 <div><button className={styles.primary} type="button" onClick={saveDefaults}>Save defaults</button></div>
                 {saved && <p role="status">{saved}</p>}
             </section>
+            {open && workspacePreferences}
             <section className={styles.section} aria-label="First visit">
                 <h3>First visit</h3><p>Three steps: the Market score, reading a stock and saving it.</p>
                 <div><button type="button" disabled={tourBusy} onClick={() => void restartTour()}>{tourBusy ? 'Restarting…' : 'Restart tour'}</button></div>
                 {tourError && <p role="alert">{tourError}</p>}
                 {tourStatus && <><p role="status">{tourStatus}</p><a href={v9?.('market', { tour: '1' }) ?? '/main-v8'} target="_blank" rel="noopener noreferrer">Open Market (new tab)</a></>}
             </section>
-            <section className={styles.section} aria-label="Guest data">
-                <h3>Guest data on this device</h3><p>Saved only in this browser. Anyone using this browser profile can read it.</p>
-                <p>Export includes saved notes only. Save drafts in Research first.</p>
-                <div><button type="button" disabled={busy} onClick={exportGuest}>Export guest research</button></div>
-                {guestError && <p role="alert">{guestError}</p>}{guestStatus && <p role="status">{guestStatus}</p>}
-            </section>
-            {open && <DeviceStorageInspector onBusyChange={setBusy} onDefaultsCleared={() => {
-                setConfig(DEFAULT_SIGNAL_CONFIG); setPreferenceError(''); setSaved(''); onDefaultsSaved?.();
-            }} />}
-            {open && ownerBackup && <fieldset className={styles.importControls} disabled={busy || restoring || importing}><GuestNoteImport onImported={ownerBackup.onImported} onBusyChange={setImporting} onAccessLost={message => {
-                setAccessError(message); setShowBackup(false); ownerBackup.onAccessLost();
-            }} /></fieldset>}
-            <section className={styles.section} aria-label="Owner workspace"><h3>Owner workspace</h3>
-                {accessError && <p role="alert">{accessError}</p>}
-                {ownerBackup ? <>
-                    <button type="button" aria-expanded={showBackup} disabled={restoring} onClick={() => setShowBackup(value => !value)}>Backup and restore</button>
-                    {open && showBackup && <EncryptedBackup {...ownerBackup} recordsLoadState="ready" showPrivateSync={false} onRestoring={setRestoring} />}
-                </> : <><p>Open your owner workspace to import saved guest notes.</p><a href={unlockHref} target="_blank" rel="noopener noreferrer">Open owner workspace (new tab) ↗</a></>}
+            <section className={styles.data} aria-labelledby={`${title}-data`}>
+                <h2 ref={dataHeading} tabIndex={-1} id={`${title}-data`}>Data and export</h2>
+                <section className={styles.section} aria-label="Guest data">
+                    <h3>Guest data on this device</h3><p>Saved only in this browser. Anyone using this browser profile can read it.</p>
+                    <p>Export includes saved notes only. Save drafts in Research first.</p>
+                    <div><button type="button" disabled={busy} onClick={exportGuest}>Export guest research</button></div>
+                    {guestError && <p role="alert">{guestError}</p>}{guestStatus && <p role="status">{guestStatus}</p>}
+                </section>
+                {open && <DeviceStorageInspector onBusyChange={setBusy} onDefaultsCleared={() => {
+                    setConfig(DEFAULT_SIGNAL_CONFIG); setPreferenceError(''); setSaved(''); onDefaultsSaved?.();
+                }} />}
+                {open && ownerBackup && <fieldset className={styles.importControls} disabled={busy || restoring || importing}><GuestNoteImport onImported={ownerBackup.onImported} onBusyChange={setImporting} onAccessLost={message => {
+                    setAccessError(message); setShowBackup(false); ownerBackup.onAccessLost();
+                }} /></fieldset>}
+                <section className={styles.section} aria-label="Owner workspace"><h3>Owner workspace</h3>
+                    {accessError && <p role="alert">{accessError}</p>}
+                    {ownerBackup ? <>
+                        <button type="button" aria-expanded={showBackup} disabled={restoring} onClick={() => setShowBackup(value => !value)}>Backup and restore</button>
+                        {open && showBackup && <EncryptedBackup {...ownerBackup} recordsLoadState="ready" showPrivateSync={false} onRestoring={setRestoring} />}
+                    </> : <><p>Open your owner workspace to import saved guest notes.</p><a href={unlockHref} target="_blank" rel="noopener noreferrer">Open owner workspace (new tab) ↗</a></>}
+                </section>
             </section>
         </dialog>
     </>;

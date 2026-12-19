@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useId, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { watchlistReview } from '@/lib/research/watchlist-review';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
@@ -10,7 +10,7 @@ import { V9AttentionPopover } from './V9AttentionPopover';
 import { V9KeyboardShortcuts } from './V9KeyboardShortcuts';
 import type { V9AlertsScanState } from './useV9AlertsScan';
 import type { V9QuoteBatchState } from './useV9QuoteBatch';
-import { V9Navigation, type V9View } from './v9-navigation';
+import { V9FindStock, V9Navigation, type V9View } from './v9-navigation';
 import base from '@/components/v8/market-v8.module.css';
 import styles from './v9-workspace.module.css';
 
@@ -84,6 +84,8 @@ export function V9WorkspaceFrame({
     const href = useContext(V9Navigation)!;
     const [collapsed, setCollapsed] = useState(false);
     const moreId = useId();
+    const openSearch = useRef<(() => void) | null>(null);
+    const findStock = useCallback(() => openSearch.current?.(), []);
     const navItems: readonly { id: keyof typeof navIcons; label: string; shortLabel: string; badge?: string }[] = [
         { id: 'market', label: 'Market Pulse', shortLabel: 'Market', badge: marketScore?.toFixed(0) },
         { id: 'portfolio', label: 'Portfolio', shortLabel: 'Portfolio', badge: portfolioCount ? String(portfolioCount) : undefined },
@@ -182,7 +184,9 @@ export function V9WorkspaceFrame({
                 <div className={styles.sideSection} data-offline={!online}>
                     <div className={styles.sideSectionHead}>
                         <span>{records?.length ? `Watchlist (${records.length})` : 'Quick Stocks'}</span>
-                        <Link className={styles.textLink} href={href('research', { tab: 'watchlist' })}>View all</Link>
+                        {records?.length
+                            ? <Link className={styles.textLink} href={href('research', { tab: 'watchlist' })}>Open watchlist</Link>
+                            : <button type="button" className={styles.textLink} onClick={findStock}>Find stocks</button>}
                     </div>
                     {!!records?.length && (!online || quoteStatus === 'error' || hasMissingQuote) &&
                         <div className={styles.quoteNotice} role="status">
@@ -252,14 +256,16 @@ export function V9WorkspaceFrame({
                         <button type="button" className={styles.mobileBrand} aria-label="Signal" onClick={() => switchView('market')}>
                             <SignalMark />
                         </button>
-                        <span className={styles.mobileTitle}>{breadcrumbLabel}</span>
+                        <span className={styles.mobileTitle} aria-current="page" aria-live="polite">
+                            {showingCompare ? 'Compare' : breadcrumbLabel}
+                        </span>
                         <span className={styles.breadcrumb} aria-label="Current location">
                             {breadcrumbLabel}{context && <span>{context}</span>}
                         </span>
                     </div>
 
                     <div className={styles.topSearch}>
-                        <V8CommandPalette market={market} records={records} guest={workspace === 'guest'} />
+                        <V8CommandPalette openRef={openSearch} market={market} records={records} guest={workspace === 'guest'} />
                     </div>
 
                     <div className={styles.topActions}>
@@ -299,9 +305,9 @@ export function V9WorkspaceFrame({
                         <div className={styles.mobileOptions} id={moreId} popover="auto" onClick={event => {
                             if (event.target instanceof Element && event.target.closest('a,button')) event.currentTarget.hidePopover();
                         }}>
-                            <Link href={href('research', { tab: 'watchlist' })}>Watchlist</Link>
-                            <Link href={compareHref} prefetch={false}>Compare stocks</Link>
-                            <Link href={href('learn')}>Learn &amp; Glossary</Link>
+                            <Link href={href('research', { tab: 'watchlist' })} aria-current={showingWatchlist ? 'page' : undefined}>Watchlist</Link>
+                            <Link href={compareHref} prefetch={false} aria-current={showingCompare ? 'page' : undefined}>Compare stocks</Link>
+                            <Link href={href('learn')} aria-current={view === 'learn' ? 'page' : undefined}>Learn &amp; Glossary</Link>
                             <button type="button" onClick={() => setV8ThemeChoice(isDark ? 'light' : 'dark')}>
                                 Switch to {isDark ? 'light' : 'dark'} theme
                             </button>
@@ -309,7 +315,7 @@ export function V9WorkspaceFrame({
                     </div>
                 </header>
 
-                <main className={styles.pageContent}>{children}</main>
+                <main className={styles.pageContent}><V9FindStock.Provider value={findStock}>{children}</V9FindStock.Provider></main>
             </div>
 
             <nav className={styles.mobileNav} aria-label="Mobile navigation">
@@ -318,7 +324,7 @@ export function V9WorkspaceFrame({
                         key={item.id}
                         type="button"
                         className={styles.mobileNavBtn}
-                        aria-current={view === item.id ? 'page' : undefined}
+                        aria-current={section === item.id ? 'page' : undefined}
                         onClick={() => switchView(item.id)}
                     >
                         <svg viewBox="0 0 24 24" aria-hidden="true">{navIcons[item.id]}</svg>

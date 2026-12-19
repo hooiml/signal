@@ -19,6 +19,12 @@ const lessonDestinations: Record<LearnMetric, Pick<GlossaryTerm, 'category' | 'v
 
 const additionalTerms = [
     {
+        id: 'market-score',
+        label: 'Market score',
+        definition: 'Signal combines market sentiment and momentum on a scale from 0 to 100. A score of 75 shows bullish pressure. Momentum mode highlights that strength. Contrarian mode flags the risk that too many investors already share the same view. Check the underlying indicators and their dates before drawing a conclusion.',
+        category: 'Market indicators', view: 'market', params: { tab: 'evidence' },
+    },
+    {
         id: 'vix',
         label: 'VIX Index',
         definition: 'The VIX measures expected S&P 500 volatility over the next 30 days using index option prices. It describes the size of expected moves, regardless of direction.',

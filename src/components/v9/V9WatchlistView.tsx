@@ -13,7 +13,7 @@ import { useReviewDay } from '@/lib/research/use-review-day';
 import { researchListingKey } from '@/lib/research/listing-identity';
 import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
-import { V9Navigation } from './v9-navigation';
+import { V9FindStock, V9Navigation } from './v9-navigation';
 import type { V9AlertsScanState } from './useV9AlertsScan';
 import type { V9QuoteBatchStatus } from './useV9QuoteBatch';
 import { V9WatchlistInsights, watchlistInsight } from './V9WatchlistInsights';
@@ -100,6 +100,7 @@ export function V9WatchlistView({
     readonly isUnsaved: (record: ResearchRecord) => boolean;
 }) {
     const href = useContext(V9Navigation)!;
+    const findStock = useContext(V9FindStock);
     const searchParams = useSearchParams();
     const health = watchlistInsight(searchParams.get('health'));
     const [query, setQuery] = useState('');
@@ -192,12 +193,16 @@ export function V9WatchlistView({
         return record && watchlistReview(record, today).dueThisWeek;
     }).length : null;
 
-    return <section className={`${styles.card} ${styles.watchlistView} ${watchlist.view}`} aria-labelledby="v9-watchlist-title">
+    const empty = records?.length === 0 && !loading && !error;
+    return <section className={`${styles.card} ${styles.watchlistView} ${watchlist.view}`} aria-labelledby="v9-watchlist-title"
+        data-empty-watchlist={empty}>
         <div className={watchlist.header}>
             <div>
                 <h1 id="v9-watchlist-title" className={styles.heroTitle}>Watchlist</h1>
                 {records && <p>{owner ? 'Owner workspace · Saved research' : 'Guest workspace · Saved on this device'}</p>}
             </div>
+            {!health && empty && findStock &&
+                <button type="button" className={styles.ghostBtn} onClick={findStock}>Find a stock</button>}
             {!health && records && records.length > 0 && (
                 <div className={styles.watchlistFilterBar}>
                     <button type="button" className={styles.watchlistFilterBtn} aria-pressed={heldOnly}
@@ -247,7 +252,7 @@ export function V9WatchlistView({
                     href={href('research', { ticker: symbol, market, tab: 'review' })}>{market} · {symbol}</Link>)}
             </div>}
         </section>}
-        {triggeredOnly && (
+        {triggeredOnly && !!records?.length && (
             <div className={`${styles.triggeredStatusBar} ${watchlist.triggerState}`} role="status" data-testid="watchlist-triggered-status">
                 {alertsScan.status === 'loading' ? (
                     <span>Checking {alertsScan.monitoredCount} saved stocks for triggered rules and active conditions…{previousMatches && ' Showing matches from the previous check.'}</span>

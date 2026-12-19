@@ -9,6 +9,7 @@ import { marketRequestFixture } from './harness/market-request-fixture.mjs';
 import { emptyEarningsCalendarFixture, researchSnapshotFixture } from './harness/research-read-fixture.mjs';
 import { fulfillEarningsCalendarRead } from './qa-earnings-calendar-fixture.mjs';
 import { runShortcuts } from './v9-shortcuts-qa.mjs';
+import { runWorkflows } from './v9-workflows-qa.mjs';
 import { runBriefAttention } from './v9-brief-attention-qa.mjs';
 
 // Local fixture only: block external requests and unexpected writes.
@@ -19,6 +20,7 @@ const coverageBefore = process.argv.includes('--coverage-before');
 const coverageOnly = coverageBefore || process.argv.includes('--coverage-only');
 const assessmentOnly = process.argv.includes('--assessment-only');
 const shortcutsOnly = process.argv.includes('--shortcuts-only');
+const workflowsOnly = process.argv.includes('--workflows-only');
 const dailyOnly = process.argv.includes('--daily-brief-only');
 await mkdir(output, { recursive: true });
 function intradayFixture(url) {
@@ -1167,7 +1169,7 @@ async function runWorkspace() {
         await page.goto(`${base}/v9?market=US&view=portfolio`, { waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: 'Holdings', exact: true }).waitFor();
         await page.getByText('No holdings have been imported in this browser.').waitFor();
-        assert.equal(await page.getByRole('link', { name: 'Import or update holdings' }).count(), 1, 'empty portfolio view renders a single import CTA');
+        assert.equal(await page.getByRole('link', { name: 'Import holdings', exact: true }).count(), 1, 'empty portfolio view renders a single import CTA');
         await page.screenshot({ path: `${output}/portfolio-1280-dark.png` });
         await page.getByRole('link', { name: 'Manage portfolio' }).click();
         await page.waitForURL(url => url.searchParams.get('tab') === 'manage');
@@ -1393,6 +1395,7 @@ async function runDailyBrief() {
 try {
     if (dailyOnly) { await runDailyBrief(); await runBriefAttention({ setup, scenario, base, output, load, createResearchRecord }); }
     else if (shortcutsOnly) await runShortcuts({ setup, scenario, base, output });
+    else if (workflowsOnly) await runWorkflows({ setup, scenario, base, output });
     else if (assessmentOnly) await runAssessment();
     else {
         await runCoverage();
@@ -1403,7 +1406,7 @@ try {
     }
 } finally {
     await browser.close();
-    const reportName = dailyOnly ? 'daily-brief-report' : shortcutsOnly ? 'shortcuts-report' : assessmentOnly ? 'assessment-report' : coverageBefore ? 'coverage-before-report' : coverageOnly ? 'coverage-report' : 'report';
+    const reportName = dailyOnly ? 'daily-brief-report' : workflowsOnly ? 'workflows-report' : shortcutsOnly ? 'shortcuts-report' : assessmentOnly ? 'assessment-report' : coverageBefore ? 'coverage-before-report' : coverageOnly ? 'coverage-report' : 'report';
     await writeFile(`${output}/${reportName}.json`, JSON.stringify(report, null, 2));
 }
 if (report.failures.length || report.errors.length) process.exitCode = 1;
