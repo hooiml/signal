@@ -43,9 +43,9 @@ export function formatDiscoveryBadges(row: QualityDiscoveryResult): readonly Dis
     if (score) badges.push(score);
     if (row.isNewToRankedList === true) {
         badges.push({
-            label: 'New',
+            label: 'New to this list',
             tone: 'new',
-            title: 'New in discovery scan',
+            title: 'Checked but unranked on this list in the previous comparable scan',
         });
     }
     return badges;

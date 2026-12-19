@@ -7,7 +7,7 @@ const inlineRule = (rule: string) => rule.charAt(0).toLowerCase() + rule.slice(1
 
 const definitions = {
     rank: ['Scan rank', 'Position before filters. Trending sorts by score. Early trends puts Early uptrend first, then sorts each stage by score. A stock can move when other stocks change.'],
-    stage: ['Trend stage', 'Early uptrend means the price is up at least 5% in three months and within 6% above its 50-day average. Uptrend requires a gain of at least 8% and a price more than 6% to 12% above that average. Neither predicts the next move.'],
+    stage: ['Trend stage', 'Early uptrend requires a 5–35% three-month gain and a price up to 6% above the 50-day average. Uptrend requires an 8–35% gain and a price more than 6% through 12% above that average. Both require a positive six-month return and a price above both the 50- and 200-day averages. Larger moves are excluded.'],
     score: ['Discovery score', 'Trend contributes 65% and business quality 35%. Missing quality adds no points. The rounded score ranks stocks for research. It does not predict a return.'],
     trend: ['Trend score', 'Three- and six-month price gains, price above the 50- and 200-day averages and trading volume add points. The scan subtracts 35% of the trading risk score.'],
     quality: ['Quality score', 'The US Securities and Exchange Commission (SEC) publishes company filings. Seven inputs cover revenue growth, two profit margins, free cash flow, cash, debt and share count changes. Cash and debt are compared together. Missing inputs earn no points.'],

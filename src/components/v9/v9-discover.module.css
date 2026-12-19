@@ -313,9 +313,17 @@
 .scanSummary b { color: var(--ink); font-size: 1.28rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .scanTrack { height: 5px; display: flex; margin-top: 3px; background: var(--line); border-radius: 5px; overflow: hidden; }
 .scanTrack i { background: var(--subtle); }
-.scanSummary > div:nth-child(2) .scanTrack i:first-child { background: var(--up-mark); }
-.scanTrack i:nth-child(2) { background: var(--subtle); }
-.scanTrack i:nth-child(3) { background: var(--down); }
+.coverageNote {
+    margin: 10px 16px;
+    padding: 10px 14px;
+    border-inline-start: 3px solid var(--scan-border);
+    background: var(--scan-fill);
+    color: var(--muted);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+}
+.coverageNote strong { color: var(--ink); }
+.coverageNote ul { margin: 4px 0; padding-inline-start: 18px; list-style: disc; }
 .pendingControls { display: grid; gap: 12px; margin: 16px; }
 .pendingControls > i { width: min(235px, 75%); }
 .pendingControls > i:nth-child(2) { width: min(315px, 85%); margin-bottom: 10px; }
@@ -396,7 +404,7 @@
 .page ol[data-v9-peek] > li [data-direction] { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .page ol[data-v9-peek] [data-stage="emerging"] > [data-scan-row] span[data-stage] { color: var(--benchmark-line); }
 .page ol[data-v9-peek] [data-stage="confirmed"] > [data-scan-row] span[data-stage] { color: var(--up); }
-.page .quality { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.page .quality { font-variant-numeric: tabular-nums; }
 .qualityDetail { padding: 8px 0; }
 .qualityDetail summary {
     min-height: 34px;

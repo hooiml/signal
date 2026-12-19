@@ -1,5 +1,92 @@
 import assert from 'node:assert/strict';
 
+export const scanWidths = [375, 768, 1024, 1200, 1280, 1440];
+
+export async function runReadabilityQA({ setupContext, runCheck, assertNoOverflow, assertDiscoverLayout, base, output, discoveryFixture }) {
+    const fixture = structuredClone(discoveryFixture);
+    const { data } = fixture;
+    data.universeSize = data.scannedCount = 74;
+    data.scanComparison = null;
+    data.recoveryCandidates = [{ ...data.candidates[0], symbol: 'REC', momentum6MonthPercent: -1 }];
+    data.warnings = ['Upcoming earnings coverage is temporarily unavailable.'];
+    const unavailable = { guardrail: 'unavailable', priceEarnings: null, priceSales: null, freeCashFlowYieldPercent: null };
+    const keys = ['revenueGrowthPercent', 'grossMarginPercent', 'operatingMarginPercent', 'freeCashFlow', 'debt', 'cash', 'shareChangePercent'];
+    for (const row of data.candidates) {
+        Object.assign(row, {
+            name: `${row.name} International Holdings Corporation with a deliberately long company name`,
+            ownership: null, catalyst: null,
+            valuation: row.symbol === 'CAT' ? unavailable : { ...unavailable, gap: 'split-coverage-unavailable' },
+            qualityCoverage: { availableCount: 6, checks: keys.map((key, i) => ({
+                key, value: i === 6 ? null : i, reportingPeriods: [], missingReason: i === 6 ? 'Prior share count unavailable' : null,
+            })) },
+        });
+    }
+    Object.assign(data.candidates[2], { distanceFromMa50Percent: 27.6, flags: ['Far above 50-day average'], riskMissingChecks: [] });
+    data.emergingCandidates = [
+        { ...data.candidates[1], distanceFromMa50Percent: 6, earlyTrendStage: 'emerging' },
+        { ...data.contenders[0], distanceFromMa50Percent: 12, earlyTrendStage: 'confirmed' },
+    ];
+    for (const width of scanWidths) for (const theme of ['light', 'dark']) {
+        await runCheck(`Discover readability ${width}px ${theme}`, async () => {
+            const { page, context } = await setupContext({ width, theme, discoveryHandler: route => route.fulfill({ json: fixture }) });
+            try {
+                await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+                const summary = page.locator('[data-scan-summary]');
+                const note = page.getByRole('note', { name: 'Visible list coverage' });
+                const list = page.getByTestId('research-trending');
+                await list.waitFor();
+                assert.match(await summary.innerText(), /Price checks\s*74 of 74.*5 ranked.*4 leaders · 1 contender.*Recovery · 1 separate/s);
+                assert.doesNotMatch(await summary.innerText(), /\d+ up|\d+ down/);
+                assert.match(await note.innerText(), /4 stocks shown.*AAPL, LLY, NVDA · Valuation unavailable.*Split history.*Earnings coverage incomplete.*Holder filings unavailable/s);
+                assert.doesNotMatch(await list.innerText(), /Split history|Holder filings unavailable|Earnings coverage incomplete/);
+                assert.match(await list.innerText(), /No usable ratios were supplied/);
+                const apple = list.getByRole('button', { name: /^Read AAPL,/ });
+                assert.equal(await apple.locator('[data-scan-price]').innerText(), '$229.40');
+                assert.match(await apple.evaluate(el => document.getElementById(el.getAttribute('aria-describedby')).textContent),
+                    /\$229\.40.*Financial inputs 6\/7.*Split history.*Holder filings unavailable.*Earnings coverage incomplete/s);
+                await assertDiscoverLayout(page, 'research-trending', 'Trending prices');
+                await assertNoOverflow(page, 'Trending coverage');
+                await note.evaluate(el => el.scrollIntoView({ block: 'start' }));
+                await page.screenshot({ path: `${output}/readability-trending-${width}-${theme}.png` });
+                await list.getByRole('button', { name: /NVDA · 1 warning/ }).waitFor();
+                await list.getByTestId('discover-peek-AAPL').press('Enter');
+                const drawer = page.getByTestId('discover-quick-peek-drawer');
+                await drawer.waitFor();
+                assert.match(await drawer.innerText(), /Split history.*Earnings coverage incomplete.*Holder filings unavailable/s);
+                assert.equal(await drawer.locator('time').first().getAttribute('datetime'), data.generatedAt);
+                await drawer.getByText('6/7 SEC inputs available').click();
+                await drawer.getByText('Prior share count unavailable').waitFor();
+                await page.keyboard.press('Escape');
+                await page.getByRole('button', { name: /^Show 1 contender/ }).click();
+                await note.getByText('Coverage for 5 stocks shown').waitFor();
+                assert.match(await list.innerText(), /Valuation screen match/);
+                const sector = page.getByTestId('discover-filter-bar').getByLabel('Filter by sector');
+                await sector.selectOption('Healthcare');
+                await note.waitFor({ state: 'detached' });
+                assert.match(await list.innerText(), /Split history.*Earnings coverage incomplete.*Holder filings unavailable/s);
+                await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
+                const early = page.getByTestId('research-early-trends');
+                await early.waitFor();
+                assert.match(await summary.innerText(), /2 ranked.*1 Early uptrend · 1 Uptrend/s);
+                const stages = early.locator('li[data-stage]');
+                assert.match(await stages.first().innerText(), /New to this list.*\+6\.0% vs 50-day avg.*Trending #2/s);
+                assert.match(await stages.last().innerText(), /\+12\.0% vs 50-day avg.*Trending #5/s);
+                assert.doesNotMatch(await stages.last().innerText(), /New to this list/);
+                await early.getByRole('button', { name: 'Stage definition' }).click();
+                const help = early.locator('[data-glossary-panel="discover-stage"]:visible');
+                await help.waitFor();
+                assert.match(await help.innerText(), /5–35%.*6%.*8–35%.*12%.*positive six-month return/s);
+                await page.keyboard.press('Escape');
+                await help.waitFor({ state: 'hidden' });
+                await assertDiscoverLayout(page, 'research-early-trends', 'Early prices');
+                await assertNoOverflow(page, 'Early stages');
+                await early.evaluate(el => el.scrollIntoView({ block: 'center' }));
+                await page.screenshot({ path: `${output}/readability-early-${width}-${theme}.png` });
+            } finally { await context.close(); }
+        });
+    }
+}
+
 const storageKey = 'signal-discover-filters-v1';
 function assertNoMutations(requests) {
     const quoteReads = requests.filter(r => r.method === 'POST' && r.path === '/api/research/quotes');

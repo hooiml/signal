@@ -61,7 +61,7 @@ The V8 Research page (`/research-v8`) has a `Discover` disclosure (`src/componen
 - `Calendar`: saved securities, macro releases and estimated earnings for the displayed Trending, Early trends and Recovery lists across the selected 30 or 90 days. A listing also on the watchlist appears once. Filtering out a saved listing retains its Discovery event in views that include Discovery earnings. Only saved events qualify for the personal calendar download.
 - `Alerts`: `/api/research/alerts` for up to 50 saved securities of the current workspace. Market-condition alerts apply to every workspace; numeric review triggers exist only on owner records and are listed for owners, with editing left to the Research workspace.
 
-In V9 Stock Picker, open **Rule audit** on a shortlisted listing or under **Why other stocks were left out** for an excluded listing. The audit follows the active checks in selection order and marks the checks after the first rejection as **Not evaluated**. When a reached rule has unavailable input and the existing selection allows the candidate to continue, the audit shows **Missing input**. The measurement horizon sets the paper-basket outcome period.
+V9 Stock Picker shows matched rules, trading risk and limitations beside each paper pick. **Why other stocks were left out** counts exclusions by the first failed rule. Open **Rule audit** for the ordered checks on any included or excluded stock. Checks after a rejection show **Not evaluated**. A rule that allows selection with an unverified input shows **Missing input**, including a Conservative pick with unavailable valuation. The measurement horizon sets the paper-basket outcome period.
 
 The disclosure is open when no security is selected or when the URL has `discover=trending|early|picker|calendar|alerts`, fetches the scan only once opened, and choosing a stock opens its V8 reading and removes `discover` from the URL. While a security is being read, the closed `Change security` and `Discover` toggles share one row. The V8 Market page links to each view. Filters, saved views, strategies, and add-to-research remain in the Discovery workspace.
 
@@ -79,7 +79,7 @@ Institutional ownership is separate supporting evidence and never changes the di
 
 Each hourly snapshot stores the ordered Trending list (Leaders and Contenders), Early trends and Recovery lists, the symbols with usable Yahoo charts and the symbols with enough ranking evidence to confirm list absence. Each ranked entry records its symbol, rank, score and observed price. History signals use the same list and ranking version at the nearest eligible 1-day, 1-week and 1-month snapshots.
 
-In V9, `1W rank` and `1D score` show the available nonzero changes. A stock earns `New` when the immediately preceding comparable scan had enough ranking evidence for that symbol and omitted it from that list. The first scan, a failed read, or an uncovered symbol leaves the badge blank. Version 4 starts a new comparison history for the 74-symbol universe and eligibility rules.
+In V9, `1W rank` and `1D score` show the available nonzero changes. A stock earns `New to this list` when the immediately preceding comparable scan had enough ranking evidence for that symbol and omitted it from that list. The first scan, a failed read, or an uncovered symbol leaves the badge blank. Version 4 starts a new comparison history for the 74-symbol universe and eligibility rules.
 
 Sector-relative strength compares each candidate's three-month momentum with the average for other scanned companies in its mapped industry group. Positive values indicate outperformance versus those peers, not a forecast.
 
@@ -90,6 +90,10 @@ The Research Picker reuses this same live scan and Top-10 performance strip. It 
 The selected horizon is a measurement deadline. It selects the observational cohort shown beside the current picks and determines when a paper basket becomes due; it does not change the Discovery score or turn cohort history into a candidate-level probability. Paper baskets preserve the selected policy and entry observations in the browser. Every saved symbol refreshes independently through `/api/research/quote/[symbol]`, even after leaving the bounded Discovery list. On or after the deadline, the first available quote is frozen as the outcome observation. VOO is captured on the same basis when both its entry and due observations are available, so basket return and relative return remain visibly separate. These observations exclude fees, dividends, execution, and taxes and are not brokerage returns.
 
 ## Saved filters and explanations in V9 Discover
+
+**Price checks** counts stocks with price and trading data in the scan universe. The adjacent totals show the unfiltered ranked lists. Trending includes leaders and contenders, with Recovery counted separately. Early groups stocks by distance above the 50-day average and trend strength. A stock can appear on both lists. Its Trending rank includes collapsed contenders and stays fixed when filtered.
+
+The coverage note applies only to the ranked rows on screen. It groups identical gaps and names the affected tickers when coverage differs. Filtering and expanding contenders recalculate the note. Individual exceptions and trading warnings stay on the rows. **Peek** retains each stock’s scan time, missing SEC inputs, score contributions and valuation reason. If the scan gives no reason, the cause remains unknown. Missing split history does not establish whether a split occurred.
 
 Use Left and Right to move between Discover tabs, Home and End to reach the first and last tabs, and Enter or Space to open the focused tab. Tab continues into the active view.
 

@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { financialInputsText, sharedScanGaps, valuationScreenText } from '../../src/components/v9/discovery-evidence-text';
+import { classifyEarlyTrend } from '../../src/lib/research/discovery-opportunity';
+import { scoreDiscoveryQuality } from '../../src/lib/research/discovery-quality';
 import {
     defaultDiscoveryFilterState,
     extractDiscoverySectors,
@@ -60,6 +63,34 @@ const makeRow = (overrides: Partial<QualityDiscoveryResult>): QualityDiscoveryRe
 
 checkDiscoveryScreens(makeRow);
 
+const unavailable = { guardrail: 'unavailable', priceEarnings: null, priceSales: null, freeCashFlowYieldPercent: null } as const;
+const splitGap = { ...unavailable, gap: 'split-coverage-unavailable' } as const;
+const limited = [makeRow({ valuation: splitGap }), makeRow({ symbol: 'CAT', valuation: splitGap }),
+    makeRow({ symbol: 'NVDA', valuation: unavailable }), makeRow({ symbol: 'HON' })];
+const shared = sharedScanGaps(limited, false, false, true);
+assert.deepEqual(shared.get(valuationScreenText(splitGap)), ['MSFT', 'CAT']);
+assert.match(valuationScreenText(splitGap), /Split history does not cover/);
+assert.match(valuationScreenText(unavailable), /no reason/i);
+assert.equal(shared.has(valuationScreenText(unavailable)), false, 'a different reason stays on the row');
+assert.equal(shared.has(valuationScreenText(limited[3].valuation)), false, 'measured valuations stay on their rows');
+assert.equal(shared.get('Holder filings unavailable')?.length, 4);
+assert.equal(shared.get('Earnings coverage incomplete')?.length, 4);
+assert.equal(sharedScanGaps(limited.slice(0, 1), false, false, true).size, 0);
+assert.equal(sharedScanGaps(limited, true, false, false).has('Holder filings unavailable'), false);
+assert.equal(sharedScanGaps(limited, true, false, false).get('No earnings date supplied through day 20')?.length, 4);
+assert.equal([...sharedScanGaps(limited, false, true, true).keys()].some(message => /Earnings|Holder/.test(message)), false);
+assert.equal(financialInputsText(undefined), 'Financial input coverage unknown');
+assert.equal(financialInputsText(scoreDiscoveryQuality(null, 84).coverage), 'Financial inputs 0/7');
+const incompleteBalance = scoreDiscoveryQuality({ revenueGrowthPercent: 12, grossMarginPercent: 0, operatingMarginPercent: 1,
+    freeCashFlow: 100, debt: 30, cash: 40, shareChangePercent: 0 }, 84, 'currency');
+assert.equal(financialInputsText(incompleteBalance.coverage), 'Financial inputs 7/7 · Cash and debt cannot be compared');
+assert.equal(classifyEarlyTrend(makeRow({ distanceFromMa50Percent: 6 })), 'emerging');
+assert.equal(classifyEarlyTrend(makeRow({ distanceFromMa50Percent: 6.01 })), 'confirmed');
+assert.equal(classifyEarlyTrend(makeRow({ distanceFromMa50Percent: 12 })), 'confirmed');
+assert.equal(classifyEarlyTrend(makeRow({ distanceFromMa50Percent: 12.01 })), 'extended');
+assert.equal(classifyEarlyTrend(makeRow({ momentum3MonthPercent: 35.01 })), 'extended');
+assert.equal(classifyEarlyTrend(makeRow({ momentum6MonthPercent: 0 })), 'not ready');
+
 // 1. Rank, score, and New badges
 assert.deepEqual(formatDiscoveryBadges(makeRow({ rankChange1Week: 4, scoreChange1Day: -3 })), [{
     label: '1W rank ▲ +4',
@@ -74,9 +105,9 @@ const noPeriodHistory = { rankChange1Week: null, scoreChange1Day: null, scoreCha
 assert.deepEqual(formatDiscoveryBadges(makeRow(noPeriodHistory)), []);
 assert.deepEqual(formatDiscoveryBadges(makeRow({ rankChange1Week: 0, scoreChange1Day: 0 })), []);
 assert.deepEqual(formatDiscoveryBadges(makeRow({ ...noPeriodHistory, isNewToRankedList: true })), [{
-    label: 'New',
+    label: 'New to this list',
     tone: 'new',
-    title: 'New in discovery scan',
+    title: 'Checked but unranked on this list in the previous comparable scan',
 }]);
 
 const currentTime = '2026-11-29T10:00:00.000Z';
@@ -103,7 +134,7 @@ const earlyEntrant = calculateHistorySignals('MSFT', 80, 1, currentTime, scanSco
 assert.equal(earlyEntrant.isNewToRankedList, true, 'latest Early trends omission counts even when trending and older Early trends contained the ticker');
 assert.equal(earlyEntrant.rankChange1Week, 1);
 assert.equal(earlyEntrant.scoreChange1Day, 2);
-assert.deepEqual(formatDiscoveryBadges(makeRow(earlyEntrant)).map(({ label }) => label), ['1W rank ▲ +1', '1D score ▲ +2 pts', 'New']);
+assert.deepEqual(formatDiscoveryBadges(makeRow(earlyEntrant)).map(({ label }) => label), ['1W rank ▲ +1', '1D score ▲ +2 pts', 'New to this list']);
 
 const signalsFor = (snapshots: Parameters<typeof calculateHistorySignals>[5]) =>
     calculateHistorySignals('MSFT', 80, 1, currentTime, scanScope, snapshots, 'earlyCandidates');

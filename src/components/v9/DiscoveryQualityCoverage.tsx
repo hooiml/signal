@@ -1,5 +1,6 @@
 import { discoveryQualityKeys, type DiscoveryQualityCoverage, type DiscoveryQualityKey } from '@/lib/types/research-discovery';
 import type { ResearchBalanceGap } from '@/lib/types/research-snapshot';
+import { financialInputsText, unknownFinancialCoverage } from './discovery-evidence-text';
 import styles from './v9-discover.module.css';
 
 const labels: Record<DiscoveryQualityKey, string> = {
@@ -20,11 +21,11 @@ const balanceGapReasons: Record<ResearchBalanceGap, string> = {
 };
 
 export function QualityCoverage({ coverage, compact }: { coverage?: DiscoveryQualityCoverage; compact?: boolean }) {
-    if (!coverage) return <small>SEC coverage unknown</small>;
+    if (!coverage) return <small>{unknownFinancialCoverage}</small>;
     const count = `${coverage.availableCount}/${discoveryQualityKeys.length} SEC inputs`;
     const coverageTone = coverage.availableCount <= 4 ? 'limited'
-        : coverage.availableCount === discoveryQualityKeys.length ? 'complete' : 'partial';
-    if (compact) return <small className={styles.quality} data-coverage={coverageTone}>{count}</small>;
+        : coverage.availableCount === discoveryQualityKeys.length && !coverage.balanceComparisonGap ? 'complete' : 'partial';
+    if (compact) return <small className={styles.quality} data-coverage={coverageTone}>{financialInputsText(coverage)}</small>;
     return <details className={styles.qualityDetail} data-coverage={coverageTone}>
         <summary>{count} available</summary>
         <small>Coverage counts reported figures, including zero. Missing figures earn no points. Cash and debt must be comparable to score together.</small>

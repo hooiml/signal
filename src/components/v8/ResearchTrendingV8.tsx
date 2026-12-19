@@ -6,7 +6,7 @@ import { DiscoveryScanFilters } from '@/components/v9/DiscoveryScanFilters';
 import { DiscoveryScanHeader, ScanProfileHelp, ScanRiskHelp } from '@/components/v9/DiscoveryScanHelp';
 import { QualityCoverage } from '@/components/v9/DiscoveryQualityCoverage';
 import { DiscoveryCandidateComparison } from '@/components/v9/DiscoveryCandidateComparison';
-import { stockProfiles, tradingRiskSummary, discoveryEarningsUnavailable, hasDiscoveryTrend, holderFilingsText, nextCatalystText, signedPercent, valuationScreenText } from '@/components/v9/discovery-evidence-text';
+import { stockProfiles, tradingRiskSummary, discoveryEarningsUnavailable, financialInputsText, hasDiscoveryTrend, holderFilingsText, nextCatalystText, sharedScanGaps, signedPercent, unknownFinancialCoverage, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { V9Navigation } from '@/components/v9/v9-navigation';
@@ -22,7 +22,7 @@ import {
 import type { DiscoveryRankHistoryEntry, DiscoveryContender, DiscoveryResponse, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { DiscoveryScan } from './ResearchDiscoverV8';
 import styles from './research-discover-v8.module.css';
-import { DiscoveryLoadingRows } from '../v9/DiscoveryScanSummary';
+import { DiscoveryLoadingRows, ScanCoverageNote } from '../v9/DiscoveryScanSummary';
 
 type Row = QualityDiscoveryResult | DiscoveryContender;
 
@@ -141,13 +141,14 @@ export function ResearchTrendingV8({
     const currentPeek = peek?.generatedAt === data.generatedAt ? allRows.find(({ row }) => row.symbol === peek.row.symbol)?.row : undefined;
     const peekRow = currentPeek ?? peek?.row ?? null;
     const earningsUnavailable = discoveryEarningsUnavailable(data);
+    const gaps = sharedScanGaps(filteredPool.map(({ row }) => row), false, enrichmentPending, earningsUnavailable);
     const recoveries = data.recoveryCandidates ?? [];
     const matchingRecovery = filterDiscoveryRows(recoveries, filters, savedSet, data.generatedAt);
     const peekHistory = currentPeek && !enrichmentPending
         ? discoveryCandidateRankHistory(data.rankHistory, 'candidates', currentPeek.symbol, filters, savedSet) : peek?.history ?? [];
 
     return <>
-        <p className={styles.meta}>Price and trend data for {data.scannedCount} of {data.universeSize} stocks</p>
+        {!isV9 && <p className={styles.meta}>Price and trend data for {data.scannedCount} of {data.universeSize} stocks</p>}
         {isV9 && <ScanUniverse coverage={data.scanCoverage} rows={allRows} recoveries={recoveries} />}
         <details className={styles.method}>
             <summary>How this list is built</summary>
@@ -165,6 +166,7 @@ export function ResearchTrendingV8({
         {filtersActive && <p className={styles.meta} role="status">{leaderCount} matching leader{leaderCount === 1 ? '' : 's'} · {contenderCount} matching contender{contenderCount === 1 ? '' : 's'}</p>}
         {isV9 && !enrichmentPending && <DiscoveryScanChanges data={data} list="candidates"
             rows={allRows.map(({ row, rank }) => ({ ...row, rank }))} filters={filters} savedSymbols={savedSet} />}
+        {isV9 && <ScanCoverageNote gaps={gaps} count={filteredPool.length} />}
         {filteredPool.length === 0 ? (
             <p className={styles.meta}>
                 {allRows.length === 0
@@ -183,7 +185,8 @@ export function ResearchTrendingV8({
                 const valuationSummary = isV9 ? valuationScreenText(row.valuation) : '';
                 const ownership = holderFilingsText(row.ownership, enrichmentPending);
                 const earnings = nextCatalystText(row, enrichmentPending, earningsUnavailable);
-                const description = [isV9 && stockProfiles[row.category][0], ...badges.map(badge => badge.label), `${isV9 ? 'Trading risk checks' : 'Technical screen'} · ${riskSummary}`, valuationSummary,
+                const description = [isV9 && `$${row.price.toFixed(2)}. Score ${row.discoveryScore}. Quality ${row.qualityScore ?? 'unavailable'}. ${financialInputsText(row.qualityCoverage)}`,
+                    isV9 && stockProfiles[row.category][0], ...badges.map(badge => badge.label), `${isV9 ? 'Trading risk checks' : 'Technical screen'} · ${riskSummary}`, valuationSummary,
                     ownership, earnings].filter(Boolean).join('. ');
                 const descriptionId = `${listId}-${rank}`;
                 const cells = (
@@ -194,17 +197,18 @@ export function ResearchTrendingV8({
                             <button type="button" className={styles.titleLine} onClick={() => onSelect(row.symbol)}
                                 aria-label={`Read ${row.symbol}, ${row.name}, rank ${rank}`} aria-describedby={descriptionId}>
                                 <b>{row.symbol}</b>
+                                {isV9 && <span data-scan-price="">${row.price.toFixed(2)}</span>}
                                 {isV9 && isSaved && <span className={styles.savedBadge} data-testid="discover-saved-badge">Saved</span>}
                                 {badges.map(({ label, tone, title }) => <span key={title} className={styles.deltaBadge} data-tone={tone} data-testid="discover-rank-delta" title={title}>{label}</span>)}
                             </button>
-                            <small>{row.name} · ${row.price.toFixed(2)}</small>
-                            {isV9 && <small className={styles.screenSummary}>{valuationSummary}</small>}
+                            <small>{row.name}{!isV9 && ` · $${row.price.toFixed(2)}`}</small>
+                            {isV9 && !gaps.has(valuationSummary) && <small className={styles.screenSummary}>{valuationSummary}</small>}
                         </span>
                         <span className={styles.score}>
                             <b>{row.discoveryScore}</b>
                             {isV9 && <span data-score-meter="" aria-hidden="true"><i style={{ width: `${row.discoveryScore}%` }} /></span>}
                             <small>Trend&nbsp;{row.trendScore} <span>Quality&nbsp;{row.qualityScore ?? '—'}</span></small>
-                            {isV9 && <QualityCoverage coverage={row.qualityCoverage} compact />}
+                            {isV9 && (row.qualityCoverage || !gaps.has(unknownFinancialCoverage)) && <QualityCoverage coverage={row.qualityCoverage} compact />}
                         </span>
                         <span className={styles.move} data-direction={direction(row.momentum3MonthPercent)}><small>3M </small>{isV9 && !hasDiscoveryTrend(row.momentum3MonthPercent, row.momentum3MonthAvailable) ? <span aria-label="3M trend unavailable" title="Trend unavailable">—</span> : signedPercent(row.momentum3MonthPercent)}</span>
                         <span className={styles.move} data-direction={direction(row.momentum6MonthPercent)}><small>6M </small>{isV9 && !hasDiscoveryTrend(row.momentum6MonthPercent, row.momentum6MonthAvailable) ? <span aria-label="6M trend unavailable" title="Trend unavailable">—</span> : signedPercent(row.momentum6MonthPercent)}</span>
@@ -214,8 +218,8 @@ export function ResearchTrendingV8({
                         </span>
                         <span className={styles.category}>{isV9 ? <ScanProfileHelp symbol={row.symbol} category={row.category} /> : row.category}
                             {'contenderReason' in row && <small>Contender · {row.contenderReason}</small>}
-                            {isV9 ? <small className={styles.holders}>{earnings}</small> : !('contenderReason' in row) && row.catalyst && <small>{earnings}</small>}
-                            <small className={styles.holders} data-activity={enrichmentPending ? 'pending' : row.ownership?.activity ?? 'unavailable'} title={row.ownership?.reportPeriod ? `Latest listed holder report ${row.ownership.reportPeriod}` : undefined}>{ownership}</small>
+                            {isV9 ? !enrichmentPending && !gaps.has(earnings) && <small className={styles.holders}>{earnings}</small> : !('contenderReason' in row) && row.catalyst && <small>{earnings}</small>}
+                            {(!isV9 || (!enrichmentPending && !gaps.has(ownership))) && <small className={styles.holders} data-activity={enrichmentPending ? 'pending' : row.ownership?.activity ?? 'unavailable'} title={row.ownership?.reportPeriod ? `Latest listed holder report ${row.ownership.reportPeriod}` : undefined}>{ownership}</small>}
                         </span>
                     </div>
                 );
@@ -265,6 +269,7 @@ export function ResearchTrendingV8({
         {isV9 && (
             <V9DiscoverQuickPeekDrawer
                 list="candidates"
+                generatedAt={peek?.generatedAt}
                 row={peekRow}
                 history={peekHistory}
                 enrichmentPending={enrichmentPending}

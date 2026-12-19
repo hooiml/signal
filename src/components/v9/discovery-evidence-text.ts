@@ -1,4 +1,4 @@
-import { DISCOVERY_EARNINGS_UNAVAILABLE_WARNING, EARNINGS_COVERAGE_PARTIAL_WARNING, type DiscoveryCatalyst, type DiscoveryResponse, type InstitutionalOwnershipEvidence, type QualityDiscoveryResult } from '../../lib/types/research-discovery';
+import { DISCOVERY_EARNINGS_UNAVAILABLE_WARNING, EARNINGS_COVERAGE_PARTIAL_WARNING, discoveryQualityKeys, discoveryValuationGaps, type DiscoveryCatalyst, type DiscoveryResponse, type InstitutionalOwnershipEvidence, type QualityDiscoveryResult } from '../../lib/types/research-discovery';
 import { discoveryValuationEvidence } from '../../lib/research/discovery-opportunity';
 import { discoveryTechnicalRiskEvidence } from '../../lib/research/discovery-score';
 import { hasDiscoveryTrend, stageLabels } from '../../lib/research/discovery-screen';
@@ -32,9 +32,39 @@ export function rankMovement(row: QualityDiscoveryResult) {
     return `${direction} from about a week ago. ${change}.${rank ? ' Rank also depends on other stocks in the scan.' : ''}`;
 }
 
+export function valuationGapText(valuation: QualityDiscoveryResult['valuation']) {
+    return valuation.gap ? discoveryValuationGaps[valuation.gap] : 'No usable ratios were supplied. The scan gave no reason.';
+}
+
 export function valuationScreenText(valuation: QualityDiscoveryResult['valuation']) {
+    if (valuation.guardrail === 'unavailable') return `Valuation unavailable. ${valuationGapText(valuation)}`;
     const { summary, matchedRules } = discoveryValuationEvidence(valuation);
     return [summary, ...matchedRules].join(' · ');
+}
+
+export const unknownFinancialCoverage = 'Financial input coverage unknown';
+
+export function financialInputsText(coverage: QualityDiscoveryResult['qualityCoverage']) {
+    if (!coverage) return unknownFinancialCoverage;
+    const count = `Financial inputs ${coverage.availableCount}/${discoveryQualityKeys.length}`;
+    return coverage.balanceComparisonGap ? `${count} · Cash and debt cannot be compared` : count;
+}
+
+// Group only identical limitations, never measured values or trading warnings.
+export function sharedScanGaps(rows: readonly QualityDiscoveryResult[], early: boolean, pending: boolean, earningsUnavailable: boolean) {
+    const groups = new Map<string, string[]>();
+    function add(message: string, symbol: string) {
+        const symbols = groups.get(message) ?? [];
+        symbols.push(symbol);
+        groups.set(message, symbols);
+    }
+    for (const row of rows) {
+        if (row.valuation.guardrail === 'unavailable') add(valuationScreenText(row.valuation), row.symbol);
+        if (!row.qualityCoverage) add(unknownFinancialCoverage, row.symbol);
+        if (!pending && !row.catalyst) add(nextCatalystText(row, false, earningsUnavailable), row.symbol);
+        if (!early && !pending && !row.ownership) add(holderFilingsText(null, false), row.symbol);
+    }
+    return new Map([...groups].filter(([, symbols]) => symbols.length > 1));
 }
 
 export const signedPercent = (value: number) =>

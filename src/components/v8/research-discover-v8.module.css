@@ -75,6 +75,8 @@
 .resultHead p { margin: 0; }
 .small { margin-top: 10px; margin-bottom: 10px; font-size: var(--text-sm); }
 .small summary { min-height: 44px; display: flex; align-items: center; color: var(--link); cursor: pointer; }
+.picker .small > summary { flex-wrap: wrap; gap: 4px 12px; }
+.picker .small > summary > span + span { color: var(--muted); }
 .small ul { margin: 4px 0 8px; padding-left: 18px; }
 .pickerAudit { margin: 0 16px 8px; font-size: var(--text-sm); }
 .small .pickerAudit { margin-inline: 0; }
@@ -264,6 +266,8 @@
     font: inherit; text-align: inherit; cursor: pointer;
 }
 .scanRow .titleLine::after { content: ''; position: absolute; inset: 0; }
+.scanRow [data-scan-price] { flex: none; white-space: nowrap; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.list[data-v9-peek] .category small { display: block; white-space: normal; }
 .scanRow .deltaBadge { position: relative; z-index: 1; }
 .cellHelp { position: relative; z-index: 1; max-width: 100%; text-decoration: underline dotted; text-underline-offset: 3px; }
 .cellHelp:hover { text-decoration-style: solid; }
@@ -292,7 +296,7 @@
         grid-template-areas: "rank name score" "rank a b" "rank c c" "rank d d";
     }
     .list[data-v9-peek="true"] > li > .scanRow.earlyRow:first-child {
-        grid-template-areas: "rank name score" "rank a b" "rank stage stage" "rank risk risk";
+        grid-template-areas: "rank name score" "rank stage stage" "rank a b" "rank risk risk";
     }
     .list[data-v9-peek] .peekBtn { margin: 0 0 12px 34px; min-height: 44px; }
     .list[data-v9-peek] .rowWrap .risk { max-width: none; text-align: left; }
@@ -318,7 +322,7 @@
     /* An open sidebar can leave desktop rows with tablet-sized space. */
     @container (max-width: 900px) {
         .list[data-v9-peek="true"] {
-            --trending-columns: 32px minmax(0, 1fr) 76px 56px 56px 104px minmax(0, 1.4fr);
+            --trending-columns: 32px minmax(110px, 1.2fr) 76px 56px 56px 104px minmax(0, 1.2fr);
             --early-columns: 32px minmax(0, 1.3fr) minmax(0, 1fr) 76px 56px 56px 104px;
         }
         .list[data-v9-peek="true"] .head, .list[data-v9-peek="true"] > li > .scanRow:first-child { column-gap: 6px; }

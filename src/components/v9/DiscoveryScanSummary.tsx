@@ -1,5 +1,4 @@
 import type { DiscoveryResponse } from '@/lib/types/research-discovery';
-import { hasDiscoveryTrend } from './discovery-evidence-text';
 import styles from './v9-discover.module.css';
 import loading from './v9-loading.module.css';
 import list from '../v8/research-discover-v8.module.css';
@@ -12,7 +11,7 @@ export function DiscoveryScanLoading({ ranked, early }: { ranked?: DiscoveryResp
         </div>
         {ranked ? <DiscoveryScanSummary data={ranked} early={early} /> :
             <div className={styles.scanSummary} aria-hidden="true">
-                {['Stocks checked', early ? 'Early trends · 3M' : 'Trending · 3M'].map(label =>
+                {['Price checks', early ? 'Early trends' : 'Trending'].map(label =>
                     <div key={label}><span>{label}</span><i className={loading.bone} style={{ width: '36%', height: 24 }} />
                         <i className={loading.bone} style={{ width: '50%' }} />
                         <i className={loading.bone} style={{ height: 5 }} /></div>)}
@@ -46,29 +45,40 @@ export function DiscoveryLoadingRows({ view }: { view: 'trending' | 'early' | 'p
     </div>;
 }
 
+export function ScanCoverageNote({ gaps, count }: { gaps: ReadonlyMap<string, string[]>; count: number }) {
+    if (!gaps.size) return null;
+    return <div role="note" aria-label="Visible list coverage" className={styles.coverageNote}>
+        <strong>Coverage for {count} stocks shown</strong>
+        <ul>{[...gaps].map(([message, symbols]) => <li key={message}>
+            {symbols.length === count ? 'All' : symbols.join(', ')} · {message}
+        </li>)}</ul>
+        Open Peek for each stock’s evidence.
+    </div>;
+}
+
 export function DiscoveryScanSummary({ data, early }: { data: DiscoveryResponse; early: boolean }) {
-    const rows = early ? data.emergingCandidates : data.candidates;
-    const known = rows.filter(row => hasDiscoveryTrend(row.momentum3MonthPercent, row.momentum3MonthAvailable));
-    const rising = known.filter(row => row.momentum3MonthPercent > 0).length;
-    const flat = known.filter(row => row.momentum3MonthPercent === 0).length;
-    const falling = known.length - rising - flat;
-    return <div className={styles.scanSummary}>
+    const leaders = data.candidates.length;
+    const contenders = data.contenders.length;
+    const emerging = data.emergingCandidates.filter(row => row.earlyTrendStage === 'emerging').length;
+    const confirmed = data.emergingCandidates.filter(row => row.earlyTrendStage === 'confirmed').length;
+    return <div className={styles.scanSummary} data-scan-summary="">
         <div>
-            <span>Stocks checked</span>
-            <b>{data.scannedCount} <small>of {data.universeSize}</small></b>
+            <span>Price checks</span>
+            <b>{data.scannedCount} of {data.universeSize}</b>
             {data.universeSize > 0 && <span className={styles.scanTrack} aria-hidden="true">
                 <i style={{ width: `${Math.min(100, 100 * data.scannedCount / data.universeSize)}%` }} />
             </span>}
         </div>
         <div>
-            <span>{early ? 'Early trends' : 'Trending'} · 3M</span>
-            {known.length ? <>
-                <b>{rising} <small>up · {falling} down{flat > 0 && ` · ${flat} flat`}</small></b>
-                <span className={styles.scanTrack} aria-hidden="true">
-                    <i style={{ flex: rising }} /><i style={{ flex: flat }} /><i style={{ flex: falling }} />
-                </span>
-            </> : <b>Unavailable</b>}
-            {known.length > 0 && known.length < rows.length && <small>{rows.length - known.length} without a 3M reading</small>}
+            <span>{early ? 'Early trends' : 'Trending'} · before filters</span>
+            {early ? <>
+                <b>{data.emergingCandidates.length} ranked</b>
+                <small>{emerging} Early uptrend · {confirmed} Uptrend</small>
+            </> : <>
+                <b>{leaders + contenders} ranked</b>
+                <small>{leaders} leader{leaders === 1 ? '' : 's'} · {contenders} contender{contenders === 1 ? '' : 's'}</small>
+                {data.recoveryCandidates && <small>Recovery · {data.recoveryCandidates.length} separate</small>}
+            </>}
         </div>
     </div>;
 }

@@ -1,8 +1,8 @@
 'use client';
 
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { V9Navigation } from '@/components/v9/v9-navigation';
-import { tradingRiskSummary } from '@/components/v9/discovery-evidence-text';
+import { financialInputsText, tradingRiskSummary, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import {
     addPickerRun,
@@ -18,6 +18,7 @@ import {
     removePickerRun,
     resolvePickerSessionRun,
     type PickerConfig,
+    type PickerCandidate,
     type PickerRun,
     type PickerRuleCheck,
     type PickerSelectionDecision,
@@ -66,6 +67,24 @@ function PickerRuleAudit({ decision }: { decision: PickerSelectionDecision }) {
     </details>;
 }
 
+function PickerMatch({ pick, decision, id }: { pick: PickerCandidate; decision: PickerSelectionDecision; id: string }) {
+    const risk = discoveryTechnicalRiskEvidence(pick);
+    const scoredGap = risk.checks.find(check => check.status === 'missing' && check.countedAsFlag);
+    const matched = decision.rules.filter(rule => rule.status === 'passed' &&
+        ['minimum-score', 'conservative-profile', 'sector-cap', 'saved-symbol'].includes(rule.code));
+    const missing = decision.rules.filter(rule => rule.status === 'missing-input');
+    return <span id={id} className={styles.brief}>
+        <span>Matched · {matched.map(rule => rule.label).join(' · ')}</span>
+        <small>Score {pick.discoveryScore} · {pick.risk} trading risk · {tradingRiskSummary(risk)}</small>
+        {risk.checks.filter(check => check.status === 'flagged').map(check =>
+            <small key={check.key}>{check.label} · {check.value} · {check.rule}</small>)}
+        {scoredGap && <small>{scoredGap.label} · Missing data still added risk points.</small>}
+        <small>{pick.qualityScore === null && 'Quality unavailable · '}{financialInputsText(pick.qualityCoverage)}</small>
+        <small>{valuationScreenText(pick.valuation)}</small>
+        {missing.map(rule => <small key={rule.code}>Could not verify · {rule.label}</small>)}
+    </span>;
+}
+
 // V8 Stock Picker: the existing picker rules applied to the shared Trend Discovery scan, with browser-local paper baskets measured against VOO.
 export function ResearchPickerV8({
     scan,
@@ -79,6 +98,7 @@ export function ResearchPickerV8({
     onSaveToWatchlist?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }>;
 }) {
     const isV9 = Boolean(useContext(V9Navigation));
+    const listId = useId();
     const [config, setConfig] = useState<PickerConfig>(defaultConfig);
     const [runs, setRuns] = useState<readonly PickerRun[]>([]);
     const [presets, setPresets] = useState<readonly PickerPreset[]>([]);
@@ -235,8 +255,18 @@ export function ResearchPickerV8({
         }
     }
 
+    const exclusions = trace && rejections.length > 0 && <details className={styles.small}>
+        <summary><span>Why other stocks were left out</span>
+            {isV9 && <span>{rejections.map(item => `${item.label} (${item.count})`).join(' · ')}</span>}
+        </summary>
+        <ul>{rejections.map(item => <li key={item.code}><b>{item.label}</b> · {item.count}{item.exampleSymbols.length ? ` (${item.exampleSymbols.join(', ')})` : ''}</li>)}</ul>
+        {isV9 && trace.decisions.filter(decision => decision.outcome === 'excluded').map(decision =>
+            <PickerRuleAudit key={decision.symbol} decision={decision} />)}
+    </details>;
+
     return <div className={styles.picker}>
-        <p className={styles.meta}>Set a rule and the Picker builds a diversified shortlist from the current trend scan. Scores describe current trend, quality and risk evidence; they are not a probability, price target or buy recommendation.</p>
+        <p className={styles.meta}>{isV9 ? 'Screen ranked Trending stocks for a paper basket. Missing inputs can leave a rule unverified even when a stock is selected. Scores describe current evidence and do not predict returns.'
+            : 'Set a rule and the Picker builds a diversified shortlist from the current trend scan. Scores describe current trend, quality and risk evidence; they are not a probability, price target or buy recommendation.'}</p>
         <div className={styles.controls} data-picker-controls={isV9 || undefined}>
             <Select label="Measure over" value={config.horizon} options={[['1D', '1 day'], ['1W', '1 week'], ['1M', '1 month']]} onChange={update('horizon')} />
             <Select label="Risk profile" value={config.riskProfile} options={[['conservative', 'Conservative'], ['balanced', 'Balanced']]} onChange={update('riskProfile')} />
@@ -304,14 +334,16 @@ export function ResearchPickerV8({
             {scan.enrichmentPending && <p role="status" className={styles.meta}>Ranked picks are ready. Start a paper basket once the scan completes.</p>}
             <p role="status" className={styles.meta}>{message}</p>
             {rowSaveError && <p role="alert" className={styles.meta}>{rowSaveError}</p>}
+            {isV9 && exclusions}
             {trace.selected.length === 0 ? <p>No stocks meet this rule. Lower the minimum score, switch to Balanced, raise the sector cap, or include saved securities.</p>
                 : <ol className={styles.picks}>{trace.selected.map((pick, index) => {
                     const brief = buildPickerCandidateBrief(pick);
-                    const risk = isV9 ? discoveryTechnicalRiskEvidence(pick) : null;
-                    const scoredGap = risk?.checks.find(check => check.status === 'missing' && check.countedAsFlag);
+                    const decision = decisionsBySymbol.get(pick.symbol);
+                    const matchId = `${listId}-match-${index}`;
                     const isSaved = savedSet.has(pick.symbol.trim().toUpperCase());
                     const rowButton = (
-                        <button type="button" onClick={() => onSelect(pick.symbol)} aria-label={`Read ${pick.symbol}, ${pick.name}`}>
+                        <button type="button" onClick={() => onSelect(pick.symbol)} aria-label={`Read ${pick.symbol}, ${pick.name}`}
+                            aria-describedby={isV9 && decision ? matchId : undefined}>
                             <span className={styles.rank}>{index + 1}</span>
                             <span className={styles.name}>
                                 <span className={styles.titleLine}>
@@ -322,16 +354,13 @@ export function ResearchPickerV8({
                             </span>
                             <span className={styles.score}><b>{pick.discoveryScore}</b>
                                 {isV9 && <span data-score-meter="" aria-hidden="true"><i style={{ width: `${pick.discoveryScore}%` }} /></span>}
-                                <small>{pick.outlook}</small>
+                                <small>{isV9 ? 'Score' : pick.outlook}</small>
                             </span>
                             <span className={styles.move} data-direction={direction(pick.momentum3MonthPercent)}><small>3M </small>{signedPercent(pick.momentum3MonthPercent)}</span>
-                            <span className={styles.brief}><span>{brief.support}</span>
-                                {risk && <small>Trading risk checks · {tradingRiskSummary(risk)}</small>}
-                                {scoredGap ? <small>{scoredGap.label} · Missing data still added risk points.</small>
-                                    : (!isV9 || pick.flags.length > 0 || pick.risk !== 'low' || pick.qualityScore === null
-                                    || !['fair', 'attractive'].includes(pick.valuation.guardrail)) &&
-                                    <small>{brief.riskOrUnknown} · evidence {brief.evidenceStatus}</small>}
-                            </span>
+                            {isV9 && decision ? <PickerMatch pick={pick} decision={decision} id={matchId} />
+                                : <span className={styles.brief}><span>{brief.support}</span>
+                                    <small>{brief.riskOrUnknown} · evidence {brief.evidenceStatus}</small>
+                                </span>}
                         </button>
                     );
 
@@ -339,7 +368,6 @@ export function ResearchPickerV8({
                         return <li key={pick.symbol}>{rowButton}</li>;
                     }
 
-                    const decision = decisionsBySymbol.get(pick.symbol);
                     return (
                         <li key={pick.symbol} className={styles.pickerRowWrap}>
                             {rowButton}
@@ -366,12 +394,7 @@ export function ResearchPickerV8({
                         </li>
                     );
                 })}</ol>}
-            {rejections.length > 0 && <details className={styles.small}>
-                <summary>Why other stocks were left out</summary>
-                <ul>{rejections.map(item => <li key={item.code}><b>{item.label}</b> · {item.count}{item.exampleSymbols.length ? ` (${item.exampleSymbols.join(', ')})` : ''}</li>)}</ul>
-                {isV9 && trace.decisions.filter(decision => decision.outcome === 'excluded').map(decision =>
-                    <PickerRuleAudit key={decision.symbol} decision={decision} />)}
-            </details>}
+            {!isV9 && exclusions}
             {!scan.enrichmentPending && <p className={styles.meta}>Past Top-10 cohort over {config.horizon}: {cohort.averageReturnPercent === null ? 'still collecting' : `${signedPercent(cohort.averageReturnPercent)} average, ${cohort.positiveRatePercent ?? '—'}% positive across ${cohort.trackedCount} names`}. Observational history, excludes fees, not a forecast.</p>}
         </section>}
         <section aria-label="Paper baskets" className={styles.baskets}>

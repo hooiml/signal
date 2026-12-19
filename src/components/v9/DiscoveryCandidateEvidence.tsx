@@ -1,7 +1,7 @@
 import { discoveryValuationEvidence } from '@/lib/research/discovery-opportunity';
 import { discoveryScoreBreakdown, discoveryScoreWeights, discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
-import { discoveryValuationGaps, type DiscoveryRankedList, type QualityDiscoveryResult } from '@/lib/types/research-discovery';
-import { discoveryTrendText, rankMovement, tradingRiskSummary } from './discovery-evidence-text';
+import type { DiscoveryRankedList, QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import { discoveryTrendText, rankMovement, tradingRiskSummary, valuationGapText } from './discovery-evidence-text';
 import styles from '@/components/v8/research-discover-v8.module.css';
 
 const points = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
@@ -13,7 +13,7 @@ export function ScoreContributions({ row }: { row: QualityDiscoveryResult }) {
     const displayedSum = sum === points.format(total + 0.5) ? `just under ${sum}` : sum;
     return <>
         <small>Trend {row.trendScore} × {discoveryScoreWeights.trend * 100}% = {points.format(trendPoints)} pts</small>
-        <small>{qualityPoints === null ? 'Quality unavailable' :
+        <small>{qualityPoints === null ? `Quality unavailable · adds 0 points. Trend still counts for ${discoveryScoreWeights.trend * 100}%.` :
             `Quality ${row.qualityScore} × ${discoveryScoreWeights.quality * 100}% = ${points.format(qualityPoints)} pts`}</small>
         <small>Total {displayedSum} → {total} rounded</small>
     </>;
@@ -80,7 +80,8 @@ export function ValuationEvidence({ valuation }: { valuation: QualityDiscoveryRe
     const { summary, metrics } = discoveryValuationEvidence(valuation);
     return <div>
         <strong>{summary}</strong>
-        {valuation.gap && <small>{discoveryValuationGaps[valuation.gap]}</small>}
+        {(valuation.gap || valuation.guardrail === 'unavailable') && <small>{valuationGapText(valuation)}</small>}
+        {valuation.guardrail === 'unavailable' && <small>Check the latest filing, share count and split history against the quote date before comparing ratios.</small>}
         {metrics.map(metric => <small key={metric.key}>
             <b>{metric.label}</b> · {metric.value && `${metric.value} · `}{valuationStatus[metric.status]}
             {metric.status !== 'missing' && ` ${metric.rule}`}

@@ -44,7 +44,7 @@ if (process.argv.includes('--controlled-only')) {
     const firstRows = await rows();
     await page.screenshot({ path: `${out}/ranked.png`, fullPage: true });
     await page.screenshot({ path: `${out}/ranked-viewport.png` });
-    await page.getByText('Scan complete.', { exact: true }).waitFor({ timeout: 120000 });
+    await page.locator('[data-discover-scan-status="ready"]').waitFor({ timeout: 120000 });
     await page.waitForFunction(() => typeof window.__qaDiscoveryStream === 'string', null, { timeout: 120000 });
     const terminal = await Promise.race([
         response.finished().then(error => error ? `error: ${error.message}` : 'finished'),
@@ -71,8 +71,7 @@ if (process.argv.includes('--controlled-only')) {
     await page.screenshot({ path: `${out}/complete-viewport.png` });
     assert.ok(firstRows.length > 0);
     assert.deepEqual(firstRows.map(r => r.name), finalRows.map(r => r.name));
-    assert.match(firstRows[0].text, /Earnings loading…/);
-    assert.match(firstRows[0].text, /Holder filings loading…/);
+    assert.doesNotMatch(first, /Earnings loading…|Holder filings loading…|Holder filings unavailable|Earnings coverage incomplete/);
     assert.match(finalRows[0].text, /Earnings \d{4}-\d{2}-\d{2}/);
     assert.match(finalRows[0].text, /Holder filings: increases led · 65% institutional/);
     assert.deepEqual(errors, []);
@@ -141,7 +140,7 @@ for (const [name, complete] of [
     await picker.goto(`${base}/v9?view=discover&discover=picker`, { waitUntil: 'domcontentloaded' });
     await picker.getByText('Ranked picks are ready. Start a paper basket once the scan completes.').waitFor();
     assert.ok(await picker.getByRole('button', { name: 'Start paper basket' }).isDisabled());
-    await picker.getByText('Scan complete.', { exact: true }).waitFor();
+    await picker.locator('[data-discover-scan-status="ready"]').waitFor();
     console.log('PASS Picker displays ranked picks and defers basket creation');
     await context.close();
 }
@@ -151,6 +150,7 @@ for (const [name, complete] of [
     const context = await browser.newContext();
     const completed = structuredClone(events[1]);
     completed.data.warnings.push('Upcoming earnings coverage is temporarily unavailable.');
+    for (const row of completed.data.candidates) row.catalyst = null;
     const ranked = structuredClone(events[0]);
     ranked.data.generatedAt = new Date(Date.parse(completed.data.generatedAt) + 60000).toISOString();
     ranked.data.candidates[0].name = 'Newer preview fixture';
@@ -176,10 +176,12 @@ for (const [name, complete] of [
     const pageErrors = [];
     refreshPage.on('pageerror', error => pageErrors.push(error.message));
     await refreshPage.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'domcontentloaded' });
-    await refreshPage.getByText('Scan complete.', { exact: true }).waitFor();
+    await refreshPage.locator('[data-discover-scan-status="ready"]').waitFor();
     const list = refreshPage.getByTestId('research-trending');
     const before = await list.innerText();
-    assert.match(before, /Earnings coverage unavailable/);
+    const coverage = refreshPage.getByRole('note', { name: 'Visible list coverage' });
+    assert.match(await coverage.innerText(), /Earnings coverage incomplete/);
+    assert.doesNotMatch(before, /Earnings coverage incomplete/);
     await refreshPage.getByRole('button', { name: 'Check for a newer scan' }).click();
     const preview = refreshPage.getByTestId('discover-newer-rankings');
     await preview.waitFor();
@@ -187,6 +189,7 @@ for (const [name, complete] of [
     assert.equal(await list.innerText(), before);
     await refreshPage.getByText('Fixture refresh failed', { exact: false }).waitFor();
     assert.equal(await list.innerText(), before);
+    assert.match(await coverage.innerText(), /Earnings coverage incomplete/);
     assert.equal(await preview.count(), 0);
     assert.deepEqual(pageErrors, []);
     console.log('PASS newer preview retains completed scan on failure and labels earnings outage');
@@ -220,7 +223,7 @@ for (const [name, complete] of [
     }, { initial: events[1], ranked, complete });
     const refreshPage = await context.newPage();
     await refreshPage.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'domcontentloaded' });
-    await refreshPage.getByText('Scan complete.', { exact: true }).waitFor();
+    await refreshPage.locator('[data-discover-scan-status="ready"]').waitFor();
     await refreshPage.getByRole('button', { name: 'Check for a newer scan' }).click();
     await refreshPage.getByTestId('discover-newer-rankings').waitFor();
     await refreshPage.getByRole('button', { name: 'Compare candidates' }).click();

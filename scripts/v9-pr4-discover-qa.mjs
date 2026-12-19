@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import ts from 'typescript';
 import { chromium } from 'playwright';
-import { runClarityQA } from './v9-discover-clarity-qa.mjs';
+import { runClarityQA, runReadabilityQA, scanWidths } from './v9-discover-clarity-qa.mjs';
 import { runScreenQA } from './v9-discover-screens-qa.mjs';
 import { runEventQA } from './v9-event-qa.mjs';
 import { runIconQA } from './action-icon-qa.mjs';
@@ -740,6 +740,12 @@ async function assertDiscoverLayout(page, listId, label) {
         if (parseFloat(panelStyle.borderTopLeftRadius) <= 0) problems.push('panel top corner is not rounded');
         for (const row of rows) {
             const button = row.querySelector('[data-scan-row]');
+            const price = button.querySelector('[data-scan-price]');
+            const priceBox = price?.getBoundingClientRect();
+            const nameBox = price?.parentElement.parentElement.getBoundingClientRect();
+            if (!priceBox?.width || priceBox.left < nameBox.left - 1 || priceBox.right > nameBox.right + 1 ||
+                price.scrollWidth > price.clientWidth + 1 || price.getClientRects().length !== 1 ||
+                !/^\$\d+\.\d{2}$/.test(price.textContent)) problems.push('price missing, clipped or outside stock cell');
             const score = button.querySelector('[class*="_score_"]');
             const riskLabel = button.querySelector('[data-risk] small');
             if (!riskLabel || riskLabel.scrollWidth > riskLabel.clientWidth + 1) problems.push('technical screen label is clipped');
@@ -1010,6 +1016,16 @@ try {
             process.exit(0);
         }
     }
+    if (process.argv.includes('--readability-only') || process.argv.length === 2) {
+        await runReadabilityQA({ setupContext, runCheck, assertNoOverflow, assertDiscoverLayout, base, output, discoveryFixture });
+        await writeFile(`${output}/readability-summary.json`, JSON.stringify(report, null, 2));
+        if (process.argv.includes('--readability-only')) {
+            assert.deepEqual(report.errors, []);
+            assert.deepEqual(report.failures, []);
+            await browser.close();
+            process.exit(0);
+        }
+    }
     if (process.argv.includes('--clarity-only') || process.argv.length === 2) {
         await runCheck('Discover keeps missing risk evidence separate from scored warnings and weekly rank changes', () => {
             const { discoveryTechnicalRiskEvidence } = loadTs('src/lib/research/discovery-score.ts');
@@ -1200,13 +1216,13 @@ try {
         process.exit(0);
     }
     if (process.argv.includes('--picker-audit-only')) {
-        for (const width of [1280, 768, 375]) {
+        for (const width of scanWidths) {
             for (const theme of ['light', 'dark']) {
                 await runCheck(`Picker rule audit ${width}px ${theme}`, async () => {
                     const fixture = structuredClone(discoveryFixture);
                     Object.assign(fixture.data.contenders[0], {
                         qualityScore: null,
-                        valuation: { guardrail: 'unavailable', priceEarnings: null, priceSales: null, freeCashFlowYieldPercent: null },
+                        valuation: { guardrail: 'unavailable', gap: 'split-coverage-unavailable', priceEarnings: null, priceSales: null, freeCashFlowYieldPercent: null },
                     });
                     const { page, context, requests } = await setupContext({
                         width, theme, discoveryHandler: route => route.fulfill({ json: fixture }),
@@ -1218,10 +1234,17 @@ try {
                         const selectedSymbols = () => readButtons.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label').split(/[ ,]/)[1]));
                         await readButtons.last().waitFor({ timeout: 45000 });
                         assert.deepEqual(await selectedSymbols(), ['AAPL', 'LLY', 'NVDA', 'CAT', 'COST']);
+                        assert.doesNotMatch(await shortlist.innerText(), /current setup|Watch setup/i);
+                        assert.match(await readButtons.first().innerText(), /Matched.*Discovery score of at least 60.*Per-sector limit \(2\)/s);
 
                         await page.getByLabel('Risk profile').selectOption('conservative');
                         await page.getByLabel('Skip saved securities').check();
                         assert.deepEqual(await selectedSymbols(), ['LLY', 'COST']);
+                        const cost = readButtons.last();
+                        assert.match(await cost.innerText(), /Score 73 · low trading risk.*Quality unavailable.*Valuation unavailable.*Split history.*Could not verify · Conservative profile/s);
+                        assert.doesNotMatch(await cost.innerText(), /Matched[^\n]*Conservative profile/);
+                        assert.match(await shortlist.innerText(), /Outside conservative risk or valuation profile \(2\).*Already in the Research watchlist \(1\)/s);
+                        await cost.screenshot({ path: `${output}/picker-match-${width}-${theme}.png` });
                         const selected = shortlist.getByText('Rule audit for COST', { exact: true });
                         await selected.focus();
                         await page.keyboard.press('Enter');
@@ -1244,6 +1267,7 @@ try {
 
                         await page.getByLabel('Minimum score').selectOption('80');
                         assert.deepEqual(await selectedSymbols(), ['LLY']);
+                        assert.match(await readButtons.first().innerText(), /Discovery score of at least 80/);
                         const cutoff = shortlist.getByText('Rule audit for COST', { exact: true });
                         await cutoff.click();
                         assert.deepEqual(await cutoff.locator('..').locator('dd').allTextContents(), ['Passed', 'Passed', 'Missing input', 'Failed', 'Not evaluated', 'Not evaluated', 'Not evaluated']);
@@ -1533,7 +1557,7 @@ try {
             await dialog.getByRole('button', { name: 'Return to scan' }).click();
             await sector.selectOption('Technology');
             await page.getByText('No candidates in this ranked shortlist match the active filters.').waitFor();
-            await page.getByText(/Price and trend data for 6 of 7 stocks/).waitFor();
+            assert.match(await page.locator('[data-scan-summary]').innerText(), /Price checks\s*6 of 7/);
             await page.getByRole('button', { name: 'Reset filters' }).click();
             assert.equal(await list.locator('li[data-group]').count(), 5);
         } finally { await ctx.context.close(); }
@@ -1580,7 +1604,7 @@ try {
                     await page.screenshot({ path: `${output}/pr37-trending-${width}.png` });
 
                     await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
-                    await page.getByText('Early uptrend first, then Uptrend. Within each stage, highest score first.').waitFor();
+                    await page.getByText(/Early uptrend ranks first, then Uptrend/).waitFor();
                     const early = page.getByTestId('research-early-trends');
                     const symbols = await early.locator('li[data-stage]').evaluateAll(rows => rows.map(row => row.querySelector('[data-testid^="discover-peek-"]')?.getAttribute('data-testid')));
                     assert.deepEqual(symbols, ['discover-peek-LLY', 'discover-peek-NVDA']);
@@ -1852,7 +1876,7 @@ try {
         await drawer.waitFor();
         const drawerText = await drawer.innerText();
         assert.ok(drawerText.includes('$812.00') && drawerText.includes('Earnings') && drawerText.includes('88'), drawerText);
-        assert.equal(await drawer.getByTitle('New in discovery scan').innerText(), 'New');
+        assert.equal(await drawer.getByTitle(/previous comparable scan/).innerText(), 'New to this list');
         await page.screenshot({ path: `${output}/quick-peek-1280-light.png` });
 
         await drawer.getByRole('button', { name: 'Save to watchlist' }).click();
@@ -2161,7 +2185,7 @@ try {
                 for (const [symbol, count, category, score, total] of cases) {
                     const peek = list.getByTestId(`discover-peek-${symbol}`);
                     const row = peek.locator('xpath=ancestor::li[1]');
-                    assert.match(await row.innerText(), new RegExp(`${count}/7 SEC inputs`), `${tab} ${symbol} list coverage`);
+                    assert.match(await row.innerText(), new RegExp(`Financial inputs ${count}/7`), `${tab} ${symbol} list coverage`);
                     assert.match(await row.innerText(), new RegExp(`\\b${total}\\b`), `${tab} ${symbol} discovery score`);
                     assert.match(await row.innerText(), new RegExp(`Quality\\s*${score ?? '—'}`), `${tab} ${symbol} quality score`);
                     await peek.click();
@@ -2255,7 +2279,7 @@ try {
             await assertComparisonScores(page, ['90\nTrend 91 × 65% = 59.15 pts\nQuality 87 × 35% = 30.45 pts\nTotal 89.6 → 90 rounded', '87\nTrend 86 × 65% = 55.9 pts\nQuality 88 × 35% = 30.8 pts\nTotal 86.7 → 87 rounded']);
             await page.getByLabel('First candidate').selectOption('NVDA');
             await page.getByLabel('Second candidate').selectOption('CAT');
-            await assertComparisonScores(page, ['52\nTrend 80 × 65% = 52 pts\nQuality unavailable\nTotal 52 → 52 rounded', '52\nTrend 80 × 65% = 52 pts\nQuality 0 × 35% = 0 pts\nTotal 52 → 52 rounded']);
+            await assertComparisonScores(page, ['52\nTrend 80 × 65% = 52 pts\nQuality unavailable · adds 0 points. Trend still counts for 65%.\nTotal 52 → 52 rounded', '52\nTrend 80 × 65% = 52 pts\nQuality 0 × 35% = 0 pts\nTotal 52 → 52 rounded']);
             await assertNoOverflow(page, `comparison-${width}-${theme}`);
             await page.screenshot({ path: `${output}/comparison-${width}-${theme}.png` });
             await page.getByRole('dialog').getByRole('button', { name: 'Return to scan' }).click();
@@ -2268,7 +2292,7 @@ try {
             await assertDiscoverLayout(page, 'research-early-trends', `early-${width}-${theme}`);
             await page.getByRole('button', { name: 'Compare candidates' }).click();
             await page.getByRole('dialog').waitFor();
-            await assertComparisonScores(page, ['87\nTrend 86 × 65% = 55.9 pts\nQuality 88 × 35% = 30.8 pts\nTotal 86.7 → 87 rounded', '52\nTrend 80 × 65% = 52 pts\nQuality unavailable\nTotal 52 → 52 rounded']);
+            await assertComparisonScores(page, ['87\nTrend 86 × 65% = 55.9 pts\nQuality 88 × 35% = 30.8 pts\nTotal 86.7 → 87 rounded', '52\nTrend 80 × 65% = 52 pts\nQuality unavailable · adds 0 points. Trend still counts for 65%.\nTotal 52 → 52 rounded']);
             await assertNoOverflow(page, `early-comparison-${width}-${theme}`);
             await page.screenshot({ path: `${output}/early-comparison-${width}-${theme}.png` });
             await page.getByRole('dialog').getByRole('button', { name: 'Return to scan' }).click();

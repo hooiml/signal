@@ -62,6 +62,15 @@ For action icons, point `SIGNAL_QA_URL` at the local production preview and run
 `node scripts/v9-pr4-discover-qa.mjs --icons-only`. Verify the accessible name,
 hover title, icon alignment, request after refresh and keyboard dismissal of Settings.
 
+For Discover readability, set `SIGNAL_QA_URL` to the production preview and run
+`node scripts/v9-pr4-discover-qa.mjs --readability-only` and
+`node scripts/v9-pr4-discover-qa.mjs --picker-audit-only`. Check both themes at
+375, 768, 1024, 1200, 1280 and 1440 pixels. Inspect the `readability-*` and
+`picker-match-*` captures under `.tmp/v9-pr4/`. Check long names, full prices,
+coverage after filtering and expanding contenders, unchanged warnings, Early
+distance and Trending rank, matched rules and incomplete checks. At 200% zoom
+verify that prices, warning help and Peek remain usable.
+
 For V9.3 Discover, point `SIGNAL_QA_URL` at the local production server and run
 `node scripts/v9-pr4-discover-qa.mjs --clarity-only`. The synthetic checks cover both ranked lists,
 header help, Quick Peek, comparison, named filters, missing sectors and storage failures.
@@ -124,7 +133,7 @@ The refresh suite also opens Compare candidates in Trending and Early trends whi
 
 Run `node scripts/v9-pr4-discover-qa.mjs --contenders-only` against the local production server for the E63 Trending filter regression. Its partial scan covers hidden matches, original ranks, comparison after reveal, and a ranked shortlist with zero matches.
 
-Run `node scripts/v9-pr4-discover-qa.mjs --picker-audit-only` with `SIGNAL_QA_URL` pointing to the local server for the V9 Picker rule audit. The fixture checks ordered picks, keyboard access, missing valuation on a selected listing, and skipped rules after a rejection at 1280, 768 and 375 pixels in both themes. It also checks an unavailable watchlist as it resolves to an empty list. Changing Picker rules updates the audit without another scan or a write.
+The Picker rule audit fixture checks ordered picks, keyboard access, missing valuation on a selected listing and skipped rules after a rejection across the Discover readability widths. It also checks an unavailable watchlist as it resolves to an empty list. Changing Picker rules updates the audit without another scan or a write.
 
 Run `node scripts/v9-pr4-discover-qa.mjs --picker-basket-only` on the same server for V9 paper baskets. Create a basket with a shared entry close for all picks and VOO, reload, and download it using the keyboard. The export keeps the original order, closing prices and rules. Reopen after a one-day deadline and check that later bars do not replace the historical outcome close. Run the same script with `--discover-audit-only` for the Trending and Early Trends disclosures, Picker candidate count, and Calendar macro events with an empty watchlist.
 

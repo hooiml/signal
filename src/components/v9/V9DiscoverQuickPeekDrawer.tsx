@@ -4,6 +4,7 @@ import { ActionIconButton } from '@/components/ActionIconButton';
 import { useContext, useEffect, useId, useRef } from 'react';
 import Link from 'next/link';
 import { V9Navigation } from './v9-navigation';
+import { retrievedAt } from '../v8/research-v8-connected-data';
 import { formatDiscoveryBadges } from '@/lib/research/discover-v9';
 import type { DiscoveryContender, DiscoveryRankedList, DiscoveryRankHistoryEntry, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { DiscoveryRankHistory } from './DiscoveryRankHistory';
@@ -21,6 +22,7 @@ function TrendStat({ label, value, available }: { label: string; value: number; 
 
 export function V9DiscoverQuickPeekDrawer({
     list,
+    generatedAt,
     row,
     history,
     enrichmentPending,
@@ -34,6 +36,7 @@ export function V9DiscoverQuickPeekDrawer({
     onSaveToWatchlist,
 }: {
     readonly list: DiscoveryRankedList;
+    readonly generatedAt?: string;
     readonly row: QualityDiscoveryResult | DiscoveryContender | null;
     readonly history: readonly DiscoveryRankHistoryEntry[];
     readonly enrichmentPending: boolean;
@@ -94,6 +97,7 @@ export function V9DiscoverQuickPeekDrawer({
                             </div>
                             <p className={styles.quickPeekSub}>{row.name}</p>
                             <p className={styles.quickPeekMeta}>{row.sector} · {stockProfiles[row.category][0]}</p>
+                            {generatedAt && <p className={styles.quickPeekMeta}>Scan from <time dateTime={generatedAt}>{retrievedAt(generatedAt)}</time></p>}
                         </div>
                         <ActionIconButton icon="close" label="Close quick peek" autoFocus className={styles.quickPeekClose} onClick={onClose} />
                     </div>
@@ -154,6 +158,7 @@ export function V9DiscoverQuickPeekDrawer({
                         <div className={styles.quickPeekEvidence}><ValuationEvidence valuation={row.valuation} /></div>
                         <small>{valuationScreenScope}</small>
                         {row.valuation.secShare && <p>SEC outstanding shares reported {row.valuation.secShare.reportingDate} · {row.valuation.secShare.namespace}:{row.valuation.secShare.concept}</p>}
+                        {row.valuation.guardrail === 'unavailable' && <a href={`https://www.sec.gov/edgar/search/#/q=${encodeURIComponent(row.symbol)}`} target="_blank" rel="noreferrer">Search SEC filings for {row.symbol}</a>}
                     </section>
 
                     <section className={styles.quickPeekSection} aria-label="Catalyst date">
