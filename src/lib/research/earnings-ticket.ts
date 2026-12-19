@@ -1,5 +1,7 @@
 import type { ResearchMarket } from '../types/research';
-import type { ResearchCalendarInput, ResearchCalendarResponse } from '../types/research-calendar';
+import type { ResearchCalendarCatalyst, ResearchCalendarEvent, ResearchCalendarInput, ResearchCalendarRange, ResearchCalendarResponse } from '../types/research-calendar';
+import { inRange, listingHref } from './calendar-reviews';
+import { researchListingKey } from './listing-identity';
 import { EARNINGS_COVERAGE_PARTIAL_WARNING, isEarningsSource } from '../types/research-discovery';
 import { isResearchCalendarDate } from './calendar-input';
 
@@ -14,8 +16,31 @@ export function earningsCalendarInput(symbol: string, market: ResearchMarket): R
     return [{ symbol, market, nextReviewAt: null, lastReviewedAt: null, reviewAgeDays: null, earningsWithinDays: 30 }];
 }
 
-export function nextEarningsEvent(data: ResearchCalendarResponse, symbol: string, market: ResearchMarket, today: string) {
-    if (data.rangeDays !== 30 || data.events.some(event => event.symbol !== symbol || event.market !== market || event.type !== 'earnings' || !isEarningsSource(event.source) || event.sourceDate !== event.displayDate)) throw new Error('Earnings response did not match the selected security.');
+type CalendarListing = Pick<ResearchCalendarInput, 'symbol' | 'market'>;
+
+export const earningsEvent = (input: CalendarListing, catalyst: ResearchCalendarCatalyst, start: string, end: string): ResearchCalendarEvent | null => {
+    if (!inRange(catalyst.date, start, end)) return null;
+    const timing = catalyst.timing === 'pre-market' ? 'Before market open' : catalyst.timing === 'after-hours' ? 'After market close' : 'Timing not supplied';
+    return {
+        id: `${researchListingKey(input.market, input.symbol)}:earnings:${catalyst.date}`,
+        symbol: input.symbol,
+        market: input.market,
+        type: 'earnings',
+        title: 'Earnings announcement',
+        detail: `${timing}${catalyst.fiscalQuarterEnding ? ` · Fiscal quarter ${catalyst.fiscalQuarterEnding}` : ''}${catalyst.epsForecast ? ` · EPS forecast ${catalyst.epsForecast}` : ''}`,
+        source: catalyst.source,
+        sourceDate: catalyst.date,
+        displayDate: catalyst.date,
+        timezone: 'UTC',
+        freshness: 'scheduled',
+        urgency: 'upcoming',
+        targetHref: `${listingHref(input)}&tab=events`,
+        earningsTiming: catalyst.timing,
+    };
+};
+
+export function nextEarningsEvent(data: ResearchCalendarResponse, symbol: string, market: ResearchMarket, today: string, range: ResearchCalendarRange = 30) {
+    if (data.rangeDays !== range || data.events.some(event => event.symbol !== symbol || event.market !== market || event.type !== 'earnings' || !isEarningsSource(event.source) || event.sourceDate !== event.displayDate)) throw new Error('Earnings response did not match the selected security.');
     const end = new Date(`${data.generatedAt.slice(0, 10)}T00:00:00Z`);
     end.setUTCDate(end.getUTCDate() + data.rangeDays);
     const event = data.events.filter(event => event.displayDate >= today && event.displayDate <= end.toISOString().slice(0, 10))

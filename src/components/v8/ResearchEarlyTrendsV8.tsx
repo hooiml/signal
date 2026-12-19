@@ -81,7 +81,7 @@ export function ResearchEarlyTrendsV8({
     const currentPeek = peek?.generatedAt === data.generatedAt ? rows.find(row => row.symbol === peek.row.symbol) : undefined;
     const peekRow = currentPeek ?? peek?.row ?? null;
     const earningsUnavailable = discoveryEarningsUnavailable(data);
-    const gaps = sharedScanGaps(filteredRows, true, enrichmentPending, earningsUnavailable);
+    const gaps = sharedScanGaps(filteredRows, true, enrichmentPending, earningsUnavailable, scan.earningsPending);
     const peekHistory = currentPeek && !enrichmentPending
         ? discoveryCandidateRankHistory(data.rankHistory, 'earlyCandidates', currentPeek.symbol, filters, savedSet) : peek?.history ?? [];
 
@@ -95,7 +95,7 @@ export function ResearchEarlyTrendsV8({
         {isV9 && (
             <DiscoveryScanFilters filters={filters} setFilters={setFilters} sectors={sectors} label="Filter early trend candidates"
                 list="early" rows={rows} scan={scan} savedSymbols={savedSet}>
-                {!enrichmentPending && <DiscoveryCandidateComparison rows={filteredRows} data={data}
+                {!enrichmentPending && <DiscoveryCandidateComparison rows={filteredRows} data={data} earningsPending={scan.earningsPending}
                     list="earlyCandidates" filters={filters} savedSymbols={savedSet} onSave={onSaveToWatchlist} />}
             </DiscoveryScanFilters>
         )}
@@ -120,7 +120,7 @@ export function ResearchEarlyTrendsV8({
                 const evidence = discoveryTechnicalRiskEvidence(row);
                 const riskSummary = isV9 ? tradingRiskSummary(evidence) : evidence.summary;
                 const valuationSummary = isV9 ? valuationScreenText(row.valuation) : '';
-                const earnings = nextCatalystText(row, enrichmentPending, earningsUnavailable);
+                const earnings = nextCatalystText(row, enrichmentPending || !!scan.earningsPending, earningsUnavailable);
                 const description = [isV9 && `$${row.price.toFixed(2)}. Rank ${row.rank}. ${distance}`, isV9 && overlap,
                     isV9 && `Score ${row.discoveryScore}. Quality ${row.qualityScore ?? 'unavailable'}. ${financialInputsText(row.qualityCoverage)}`,
                     ...badges.map(badge => badge.label), `${isV9 ? 'Trading risk checks' : 'Technical screen'} · ${riskSummary}`, valuationSummary, earnings].filter(Boolean).join('. ');
@@ -193,6 +193,7 @@ export function ResearchEarlyTrendsV8({
                 row={peekRow}
                 history={peekHistory}
                 enrichmentPending={enrichmentPending}
+                earningsPending={!!currentPeek && scan.earningsPending}
                 earningsUnavailable={currentPeek ? earningsUnavailable : peek?.earningsUnavailable ?? false}
                 isSaved={peekRow ? savedSet.has(peekRow.symbol.trim().toUpperCase()) : false}
                 saving={peekRow ? savingSymbol === peekRow.symbol : false}

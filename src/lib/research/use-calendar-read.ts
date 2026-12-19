@@ -15,6 +15,16 @@ type ReadResult = {
     error: 'timeout' | 'unavailable' | 'partial' | null;
 };
 
+export async function readCalendar(query: string, body: string, range: ResearchCalendarRange, signal: AbortSignal) {
+    const response = await fetch(`/api/research/calendar?${query}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal,
+    });
+    if (!response.ok) throw new Error('Calendar request failed.');
+    const data = parseResearchCalendarResponse(await response.json());
+    if (data.rangeDays !== range) throw new Error('Unexpected calendar range.');
+    return data;
+}
+
 export function useCalendarRead(query: string | null, body: string, range: ResearchCalendarRange,
     listing?: { symbol: string; market: ResearchMarket; today: string }) {
     const [attempt, setAttempt] = useState(0);
@@ -32,15 +42,10 @@ export function useCalendarRead(query: string | null, body: string, range: Resea
             controller.abort();
             fail('timeout');
         }, 15_000);
-        async function read() {
+        async function read(query: string) {
             try {
-                const response = await fetch(`/api/research/calendar?${query}`, {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: controller.signal,
-                });
-                if (!response.ok) throw new Error('Calendar request failed.');
-                const data = parseResearchCalendarResponse(await response.json());
-                if (data.rangeDays !== range) throw new Error('Unexpected calendar range.');
-                const event = symbol && market && today ? nextEarningsEvent(data, symbol, market, today) : null;
+                const data = await readCalendar(query, body, range, controller.signal);
+                const event = symbol && market && today ? nextEarningsEvent(data, symbol, market, today, range) : null;
                 if (!controller.signal.aborted) setResult({ key, attempt, data, event, error: null });
             } catch (error) {
                 if (!controller.signal.aborted) {
@@ -50,7 +55,7 @@ export function useCalendarRead(query: string | null, body: string, range: Resea
                 clearTimeout(timeout);
             }
         }
-        void read();
+        void read(query);
         return () => { clearTimeout(timeout); controller.abort(); };
     }, [key, attempt, query, body, range, symbol, market, today]);
 

@@ -150,7 +150,10 @@ for (const [name, complete] of [
     const context = await browser.newContext();
     const completed = structuredClone(events[1]);
     completed.data.warnings.push('Upcoming earnings coverage is temporarily unavailable.');
-    for (const row of completed.data.candidates) row.catalyst = null;
+    for (const row of [...completed.data.candidates, ...completed.data.contenders, ...completed.data.emergingCandidates]) {
+        row.catalyst = row.nextEarnings = null;
+    }
+    await context.route('**/api/research/calendar?*discoverySymbols=*', route => route.fulfill({ json: { success: false } }));
     const ranked = structuredClone(events[0]);
     ranked.data.generatedAt = new Date(Date.parse(completed.data.generatedAt) + 60000).toISOString();
     ranked.data.candidates[0].name = 'Newer preview fixture';
@@ -177,6 +180,7 @@ for (const [name, complete] of [
     refreshPage.on('pageerror', error => pageErrors.push(error.message));
     await refreshPage.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'domcontentloaded' });
     await refreshPage.locator('[data-discover-scan-status="ready"]').waitFor();
+    await refreshPage.getByRole('button', { name: 'Retry Discovery earnings' }).waitFor();
     const list = refreshPage.getByTestId('research-trending');
     const before = await list.innerText();
     const coverage = refreshPage.getByRole('note', { name: 'Visible list coverage' });

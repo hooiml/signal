@@ -11,6 +11,7 @@ import { ResearchPickerV8 } from './ResearchPickerV8';
 import { ResearchTrendingV8, ScanStatus } from './ResearchTrendingV8';
 import { discoverViews, type DiscoverView } from './discover-view';
 import { readDiscoveryScan } from './discovery-scan-response';
+import { useDiscoveryEarnings } from '@/lib/research/use-discovery-earnings';
 import { retrievedAt } from './research-v8-connected-data';
 import styles from './research-discover-v8.module.css';
 import type { EarningsCalendarTarget } from '@/lib/research/earnings-ticket';
@@ -20,7 +21,7 @@ import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-clien
 
 const labels: Record<DiscoverView, string> = { trending: 'Trending', early: 'Early trends', picker: 'Stock Picker', calendar: 'Calendar', alerts: 'Alerts' };
 
-export type DiscoveryScan = { data: DiscoveryResponse | null; enrichmentPending: boolean; watchlistStatus?: 'loading' | 'error' | 'ready'; error: string; retry: () => void };
+export type DiscoveryScan = { data: DiscoveryResponse | null; enrichmentPending: boolean; earningsPending?: boolean; watchlistStatus?: 'loading' | 'error' | 'ready'; error: string; retry: () => void };
 
 // Retain one validated public scan across client-side navigation in this document.
 let lastCompletedScan: DiscoveryResponse | null = null;
@@ -106,7 +107,10 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
     const [focusedTab, setFocusedTab] = useState<DiscoverView | null>(null);
     const scanEnabled = open && view !== 'alerts' && !(view === 'calendar' && calendarTarget);
     const { ranked, data: completed, status, error, retry } = useDiscoveryScan(scanEnabled, progressive);
-    const scan: DiscoveryScan = { data: completed ?? ranked ?? null, enrichmentPending: !completed && Boolean(ranked), watchlistStatus: watchlistUnavailable ? 'error' : records === null ? 'loading' : 'ready', error, retry };
+    const linkedTicket = open && view === 'calendar' && !!calendarTarget;
+    const earnings = useDiscoveryEarnings(progressive && (scanEnabled || linkedTicket) ? completed : null, linkedTicket);
+    const scan: DiscoveryScan = { data: earnings?.data ?? completed ?? ranked ?? null, earningsPending: earnings?.pending,
+        enrichmentPending: !completed && Boolean(ranked), watchlistStatus: watchlistUnavailable ? 'error' : records === null ? 'loading' : 'ready', error, retry };
     const listKey = status === 'failed' && !completed ? 'failed' : 'current';
     const ref = useRef<HTMLDetailsElement>(null);
     useEffect(() => { if (initialView) ref.current?.scrollIntoView({ block: 'start' }); }, [initialView]);
@@ -164,6 +168,19 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
                 <ActionIconButton icon="refresh" label="Check for a newer scan" className={styles.secondary}
                     disabled={status === 'checking'} busy={status === 'checking'} onClick={retry} />
             </div>}
+            {scanEnabled && earnings && <div className={styles.earningsStatus} data-testid="discovery-earnings">
+                <span role="status">Discovery earnings · 90 days · {earnings.pending ? 'Checking dates…' : earnings.warning
+                    ? <>{earnings.warning} {earnings.events.length > 0 && 'Showing available estimates.'}</>
+                    : <>{earnings.events.length} of {earnings.total} stocks with estimates · {retrievedAt(earnings.checkedAt)}</>}</span>
+                {earnings.retainedAt.size > 0 && <details>
+                    <summary>{earnings.retainedAt.size} earlier {earnings.retainedAt.size === 1 ? 'estimate' : 'estimates'} may be stale</summary>
+                    <ul>{[...earnings.retainedAt].map(([symbol, timestamp]) =>
+                        <li key={symbol}>{symbol} · Last checked {retrievedAt(timestamp)}</li>)}</ul>
+                </details>}
+                {!earnings.pending && <button type="button" className={styles.link} onClick={earnings.retry}>
+                    {earnings.warning ? 'Retry Discovery earnings' : 'Refresh earnings'}
+                </button>}
+            </div>}
             {scanEnabled && completed && ranked && (view === 'trending' || view === 'early') && <RankedRefreshPreview scan={ranked} view={view} />}
             {scanEnabled && !completed && !error && (view === 'trending' || view === 'early') && (
                 embedded && progressive ? <DiscoveryScanLoading ranked={ranked} early={view === 'early'} /> :
@@ -173,7 +190,8 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
             {view === 'trending' && <ResearchTrendingV8 key={listKey} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'early' && <ResearchEarlyTrendsV8 key={listKey} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'picker' && <ResearchPickerV8 scan={scan} savedSymbols={records === null ? undefined : savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
-            {view === 'calendar' && <ResearchCalendarV8 key={calendarTarget ? `${calendarTarget.market}:${calendarTarget.symbol}:${calendarTarget.date}` : 'watchlist'} target={calendarTarget} records={records} trending={ranked ?? completed}
+            {view === 'calendar' && <ResearchCalendarV8 key={calendarTarget ? `${calendarTarget.market}:${calendarTarget.symbol}:${calendarTarget.date}` : 'watchlist'} target={calendarTarget} records={records} trending={scan.data}
+                discoveryEarnings={earnings}
                 watchlistUnavailable={watchlistUnavailable}
                 trendingPending={progressive && scanEnabled && !completed && !scan.error} portfolioHoldings={portfolioHoldings} onSelect={select} />}
             {view === 'alerts' && <ResearchAlertsV8 records={records} portfolioHoldings={portfolioHoldings} workspace={workspace} onSelect={select} />}

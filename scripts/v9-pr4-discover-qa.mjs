@@ -49,6 +49,10 @@ const mySignal = await (await marketFixture.route.GET(marketFixture.request('mar
 const fixtureTime = new Date('2026-11-26T02:00:00.000Z'); // Thu 10:00 MYT (Bursa session · MYT)
 const dayOffset = days => new Date(fixtureTime.getTime() + days * 86400000).toISOString().slice(0, 10);
 
+const fixtureCatalyst = {
+    date: dayOffset(4), type: 'earnings', timing: 'after-hours',
+    fiscalQuarterEnding: '2026-09-30', epsForecast: '3.12', source: 'Nasdaq earnings calendar',
+};
 const makeDiscoveryRow = (overrides) => ({
     symbol: 'MSFT',
     name: 'Microsoft Corp.',
@@ -88,14 +92,8 @@ const makeDiscoveryRow = (overrides) => ({
             source: 'SEC EDGAR', unit: 'shares', reportingDate: '2026-02-01', filedDate: '2026-02-20',
             form: '10-K', accession: '0000000000-26-000001' },
     },
-    catalyst: {
-        date: dayOffset(4),
-        type: 'earnings',
-        timing: 'after-hours',
-        fiscalQuarterEnding: '2026-09-30',
-        epsForecast: '3.12',
-        source: 'Nasdaq earnings calendar',
-    },
+    catalyst: fixtureCatalyst,
+    nextEarnings: overrides.catalyst === undefined ? fixtureCatalyst : overrides.catalyst,
     ownership: {
         activity: 'increases-led',
         institutionalOwnershipPercent: 72,
@@ -214,6 +212,7 @@ const discoveryFixture = {
                 earlyTrendStage: 'confirmed',
                 distanceFromMa50Percent: 8.1,
                 rankChange1Week: -2,
+                catalyst: null,
             }),
         ],
         performance: [
@@ -610,7 +609,7 @@ async function setupContext({ hasTouch = false, width, height = 900, theme, owne
             if (sparseHistory) fixture.data.rankHistory = [];
             if (partialEvidence) {
                 for (const row of [...fixture.data.candidates, ...fixture.data.emergingCandidates]) {
-                    if (row.symbol === 'NVDA') Object.assign(row, { trendScore: 80, momentum3MonthAvailable: false, momentum6MonthAvailable: false, qualityScore: null, qualityReasons: [], discoveryScore: 52, category: 'unconfirmed', catalyst: null });
+                    if (row.symbol === 'NVDA') Object.assign(row, { trendScore: 80, momentum3MonthAvailable: false, momentum6MonthAvailable: false, qualityScore: null, qualityReasons: [], discoveryScore: 52, category: 'unconfirmed', catalyst: null, nextEarnings: null });
                     if (row.symbol === 'CAT') Object.assign(row, { trendScore: 80, qualityScore: 0, qualityReasons: [], discoveryScore: 52, category: 'momentum only' });
                     if (row.symbol === 'AAPL') row.momentum3MonthPercent = 0;
                     if (row.symbol === 'LLY') Object.assign(row, { momentum3MonthPercent: 0, momentum3MonthAvailable: true });
@@ -1392,6 +1391,7 @@ try {
                     fixture.data.candidates[0].symbol = symbol;
                     fixture.data.candidates[0].ownership = null;
                     fixture.data.candidates[0].catalyst = null;
+                    fixture.data.candidates[0].nextEarnings = null;
                     return fixture;
                 };
                 try {

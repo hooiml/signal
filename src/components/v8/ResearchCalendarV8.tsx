@@ -20,6 +20,7 @@ import { earningsCalendarInput, earningsTimingLabel, type EarningsCalendarTarget
 import { releaseClock } from '@/lib/research/event-history';
 import { checkedSavedListings, researchListingKey } from '@/lib/research/listing-identity';
 import { useCalendarRead } from '@/lib/research/use-calendar-read';
+import type { DiscoveryEarningsRead } from '@/lib/research/use-discovery-earnings';
 import type { ResearchCalendarRange } from '@/lib/types/research-calendar';
 import type { DiscoveryResponse } from '@/lib/types/research-discovery';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
@@ -54,24 +55,25 @@ function CalendarStatus({ read, label }: { read: ReturnType<typeof useCalendarRe
     </p>;
 }
 
-export function ResearchCalendarV8({ records, watchlistUnavailable, trending, trendingPending, target, portfolioHoldings, onSelect }: {
+export function ResearchCalendarV8({ records, watchlistUnavailable, trending, trendingPending, discoveryEarnings, target, portfolioHoldings, onSelect }: {
     records: readonly ResearchRecord[] | null;
     watchlistUnavailable?: boolean;
     trending: DiscoveryResponse | null;
     trendingPending?: boolean;
+    discoveryEarnings?: DiscoveryEarningsRead;
     target?: EarningsCalendarTarget;
     portfolioHoldings?: PortfolioHoldingsLoadResult | null;
     onSelect: (symbol: string, market: ResearchMarket) => void;
 }) {
     const isV9 = Boolean(useContext(V9Navigation));
     const searchParams = useSearchParams();
-    const windowRange = isV9 && searchParams.get('window') === '90' && !target ? 90 : 30;
+    const windowRange = isV9 && searchParams.get('window') === '90' ? 90 : 30;
     const [rangeChoice, setRangeChoice] = useState<{ requested: ResearchCalendarRange; selected: ResearchCalendarRange } | null>(null);
     const range = rangeChoice?.requested === windowRange ? rangeChoice.selected : windowRange;
     const [now] = useState(() => Date.now());
     const today = new Date(now).toISOString().slice(0, 10);
     const [page, setPage] = useState<number | null>(null);
-    const targetInRange = !!target && target.date >= today && target.date <= addDays(today, 30);
+    const targetInRange = !!target && target.date >= today && target.date <= addDays(today, range);
     const [pickedDay, setPickedDay] = useState<string | null>(targetInRange ? target!.date : null);
     const [kindFilter, setKindFilter] = useState<KindFilter>('all');
     const [showDividends, setShowDividends] = useState(false);
@@ -92,10 +94,12 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
     if (target) {
         params.set('market', target.market);
         params.set('ticker', target.symbol);
-    } else if (discoveryListings.size) {
+    } else if (!isV9 && discoveryListings.size) {
         params.set('discoverySymbols', [...discoveryListings.keys()].sort().join(','));
     }
-    const needsEarnings = target ? target.market === 'US' : monitored.length > 0 || discoveryListings.size > 0;
+    const linkedEvent = target?.market === 'US' && windowRange === 90 && discoveryEarnings?.canReuse(now)
+        ? discoveryEarnings.events.find(event => event.symbol === target.symbol && event.displayDate === target.date) : undefined;
+    const needsEarnings = target ? target.market === 'US' && !linkedEvent : monitored.length > 0 || (!isV9 && discoveryListings.size > 0);
     const macro = useCalendarRead(target ? null : `range=${range}`, '[]', range);
     const earnings = useCalendarRead(needsEarnings ? params.toString() : null, body, range, target && { ...target, today });
 
@@ -124,7 +128,8 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
     const savedEarnings = (earnings.data?.events ?? []).filter(event => event.type === 'earnings' && event.market === 'US'
         && isEarningsSource(event.source) && event.sourceDate === event.displayDate
         && event.displayDate >= today && event.displayDate <= end && savedSymbols.has(event.symbol));
-    const watchlistEvents = target ? (earnings.event ? [earnings.event] : [])
+    const selectedEvent = linkedEvent ?? earnings.event;
+    const watchlistEvents = target ? (selectedEvent ? [selectedEvent] : [])
         : [...calendarReviewEvents(inputs, today, end), ...savedEarnings];
     const scopedEvents = showScope ? watchlistEvents.filter(event => listingScope.listingKeys.has(researchListingKey(event.market, event.symbol))) : watchlistEvents;
     for (const event of scopedEvents) {
@@ -137,7 +142,9 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
     // Only a visible saved event can replace its Discovery copy.
     const scheduledEarnings = new Set((isV9 && kindFilter === 'trending' ? [] : scopedEvents)
         .filter(event => event.type === 'earnings').map(event => researchListingKey(event.market, event.symbol)));
-    for (const event of target ? [] : earnings.data?.discoveryEarnings ?? []) {
+    const discoveryEvents = isV9 ? discoveryEarnings?.events : earnings.data?.discoveryEarnings;
+    const laterEstimates = range === 30 ? discoveryEarnings?.events.filter(event => event.displayDate > end).length : 0;
+    for (const event of target ? [] : discoveryEvents ?? []) {
         const name = discoveryListings.get(event.symbol);
         const listing = researchListingKey('US', event.symbol);
         if (name === undefined || event.displayDate < today || event.displayDate > end || scheduledEarnings.has(listing)) continue;
@@ -198,16 +205,16 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
     const showsMacro = !target && (effectiveFilter === 'all' || effectiveFilter === 'macro');
     const showsSaved = !target && ['all', 'reviews', 'earnings'].includes(effectiveFilter);
     const savedEarningsFilter = effectiveFilter === 'earnings';
-    const showsEarnings = !!target || (showsTrending && discoveryListings.size > 0)
+    const showsEarnings = !!target || (!isV9 && showsTrending && discoveryListings.size > 0)
         || ((effectiveFilter === 'all' || savedEarningsFilter) && listingScope.scopedRecords.some(row =>
             row.market === 'US' && row.monitoringRules.earningsWithinDays !== null));
     const missingMalaysia = target?.market === 'MY' || (savedEarningsFilter && listingScope.scopedRecords.some(row => row.market === 'MY'));
     const discoveryUnavailable = showsTrending && !trending && !trendingPending;
     const watchlistPending = showsSaved && records === null && !watchlistUnavailable;
-    const loading = watchlistPending || (showsTrending && trendingPending && !trending)
+    const loading = watchlistPending || (showsTrending && (trendingPending || discoveryEarnings?.pending))
         || (showsMacro && macro.pending) || (showsEarnings && earnings.pending)
         || (showDividends && !dividendState && ['all', 'dividend'].includes(effectiveFilter));
-    const incomplete = discoveryUnavailable || missingMalaysia || (showsSaved && watchlistUnavailable)
+    const incomplete = discoveryUnavailable || (showsTrending && discoveryEarnings?.warning) || missingMalaysia || (showsSaved && watchlistUnavailable)
         || (showsMacro && (macro.error || macro.data?.warnings.length))
         || (showsEarnings && (earnings.error || earnings.data?.warnings.length))
         || (showDividends && dividendState?.status === 'invalid' && ['all', 'dividend'].includes(effectiveFilter));
@@ -233,6 +240,7 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
     const count = items.length ? `${items.length} ${items.length === 1 ? 'event' : 'events'} on ${byDay.size} ${byDay.size === 1 ? 'date' : 'dates'}`
         : loading ? 'Checking dates…' : incomplete ? 'Dates unavailable' : 'No matching events';
     const exportWarnings = [...(earnings.data?.warnings ?? [])];
+    if (linkedEvent && discoveryEarnings?.warning) exportWarnings.push(discoveryEarnings.warning);
     if (earnings.pending) exportWarnings.push('Earnings check in progress.');
     if (earnings.error) exportWarnings.push('Earnings coverage is unavailable.');
 
@@ -267,6 +275,10 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
         {showsSaved && watchlistUnavailable && <p role="alert" className={styles.meta}>Saved listing coverage is unavailable.</p>}
         {showsTrending && trendingPending && !trending && <p role="status" className={styles.meta}>Loading Discovery listings…</p>}
         {discoveryUnavailable && <p className={styles.meta}>Discovery listings are unavailable.</p>}
+        {showsTrending && !!laterEstimates && <p className={styles.meta}>
+            {laterEstimates} Discovery {laterEstimates === 1 ? 'estimate falls' : 'estimates fall'} after day 30.{' '}
+            <button type="button" className={styles.link} onClick={() => { resetSelection(); setRangeChoice({ requested: windowRange, selected: 90 }); }}>Show 90 days</button>
+        </p>}
         {showsMacro && <CalendarStatus read={macro} label="Macro dates" />}
         {showsEarnings && <CalendarStatus read={earnings} label="Earnings" />}
         {missingMalaysia && <p className={styles.meta}>Malaysia earnings coverage is unavailable.</p>}
@@ -281,8 +293,8 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
                 </li>)}</ul>}
         </section>}
         {showScope && <SavedListingScope {...listingScope} setScope={value => { resetSelection(); listingScope.setScope(value); }} holdings={portfolioHoldings} calendar />}
-        {isV9 && (target ? !!earnings.data : records !== null && (listingScope.scope === 'all' || listingScope.available)) && (
-            <V9CalendarDownload events={scopedEvents} generatedAt={earnings.data?.generatedAt ?? new Date(now).toISOString()}
+        {isV9 && (target ? !!earnings.data || !!linkedEvent : records !== null && (listingScope.scope === 'all' || listingScope.available)) && (
+            <V9CalendarDownload events={scopedEvents} generatedAt={earnings.data?.generatedAt ?? (linkedEvent && discoveryEarnings?.checkedAt) ?? new Date(now).toISOString()}
                 warnings={exportWarnings} today={today} end={end} range={range}
                 target={target} scopeLabel={listingScope.scopeLabel} checkedCount={checkedRecords.length}
                 savedCount={savedListingCount} scopedRecords={listingScope.scopedRecords} />
@@ -322,7 +334,7 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
                     : dividendState.message}
             </p>
         )}
-        {target && !targetInRange && <p className={styles.meta}>The linked date is outside the current 30-day window. Showing current dates.</p>}
+        {target && !targetInRange && <p className={styles.meta}>The linked date is outside the current {range}-day window. Showing current dates.</p>}
         {!target && !watchlistUnavailable && records?.length === 0 && <p className={styles.meta}>Add stocks to your watchlist to see their earnings and review dates here.</p>}
         {shownKinds.length > 0 && <ul className={styles.calendarLegend} aria-label="Calendar legend">{shownKinds.map(kind => <li key={kind} data-kind={kind}><i aria-hidden="true" />{kindLabel[kind]}</li>)}</ul>}
         {!target && items.length === 0 && !showEmptyGrid ? (
@@ -359,7 +371,7 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
         </div>
         </>}
         {showsMacro && macro.data && <p className={styles.meta}>Macro dates retrieved {retrievedAt(macro.data.generatedAt)}.</p>}
-        {showsEarnings && earnings.data && <p className={styles.meta}>Earnings dates retrieved {retrievedAt(earnings.data.generatedAt)}.
-            {allItems.some(item => item.source === 'Fizland earnings calendar') && <> <a href={fizlandCalendarUrl} target="_blank" rel="noopener noreferrer">Fizland earnings calendar ↗</a></>}</p>}
+        {showsEarnings && earnings.data && <p className={styles.meta}>Earnings dates retrieved {retrievedAt(earnings.data.generatedAt)}.</p>}
+        {items.some(item => item.source === 'Fizland earnings calendar') && <a className={styles.meta} href={fizlandCalendarUrl} target="_blank" rel="noopener noreferrer">Fizland earnings calendar ↗</a>}
     </div>;
 }

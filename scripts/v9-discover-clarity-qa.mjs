@@ -14,7 +14,7 @@ export async function runReadabilityQA({ setupContext, runCheck, assertNoOverflo
     for (const row of data.candidates) {
         Object.assign(row, {
             name: `${row.name} International Holdings Corporation with a deliberately long company name`,
-            ownership: null, catalyst: null,
+            ownership: null, catalyst: null, nextEarnings: null,
             valuation: row.symbol === 'CAT' ? unavailable : { ...unavailable, gap: 'split-coverage-unavailable' },
             qualityCoverage: { availableCount: 6, checks: keys.map((key, i) => ({
                 key, value: i === 6 ? null : i, reportingPeriods: [], missingReason: i === 6 ? 'Prior share count unavailable' : null,

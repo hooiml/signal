@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { V9Navigation } from '@/components/v9/v9-navigation';
-import { financialInputsText, tradingRiskSummary, valuationScreenText } from '@/components/v9/discovery-evidence-text';
+import { discoveryEarningsUnavailable, financialInputsText, nextCatalystText, tradingRiskSummary, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import {
     addPickerRun,
@@ -343,7 +343,7 @@ export function ResearchPickerV8({
                     const isSaved = savedSet.has(pick.symbol.trim().toUpperCase());
                     const rowButton = (
                         <button type="button" onClick={() => onSelect(pick.symbol)} aria-label={`Read ${pick.symbol}, ${pick.name}`}
-                            aria-describedby={isV9 && decision ? matchId : undefined}>
+                            aria-describedby={isV9 && decision ? `${matchId} ${matchId}-earnings` : undefined}>
                             <span className={styles.rank}>{index + 1}</span>
                             <span className={styles.name}>
                                 <span className={styles.titleLine}>
@@ -351,6 +351,8 @@ export function ResearchPickerV8({
                                     {isV9 && isSaved && <span className={styles.savedBadge} data-testid="picker-saved-badge">Saved</span>}
                                 </span>
                                 <small>{pick.name} · {pick.sector}</small>
+                                {isV9 && <small id={`${matchId}-earnings`} className={styles.screenSummary}>{nextCatalystText(pick,
+                                    scan.enrichmentPending || !!scan.earningsPending, discoveryEarningsUnavailable(scan.data))}</small>}
                             </span>
                             <span className={styles.score}><b>{pick.discoveryScore}</b>
                                 {isV9 && <span data-score-meter="" aria-hidden="true"><i style={{ width: `${pick.discoveryScore}%` }} /></span>}

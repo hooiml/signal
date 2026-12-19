@@ -126,6 +126,8 @@ export type QualityDiscoveryResult = DiscoveryResult & {
         readonly freeCashFlowYieldPercent: number | null;
     };
     readonly catalyst: DiscoveryCatalyst | null;
+    /** Next estimate through day 90. Legacy catalyst and scoring stay within 20 days. */
+    readonly nextEarnings?: DiscoveryCatalyst | null;
     readonly ownership: InstitutionalOwnershipEvidence | null;
 };
 

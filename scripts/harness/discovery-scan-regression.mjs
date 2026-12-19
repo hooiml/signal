@@ -90,7 +90,8 @@ const modules = {
     './institutional-ownership': { fetchInstitutionalOwnership: async () => { await ownershipWait; return null; } },
     './catalysts': {
         earningsCoverageWarning: () => 'Fixture earnings coverage is partial.',
-        fetchUpcomingCatalysts: async (symbols) => {
+        fetchUpcomingCatalysts: async (symbols, rangeDays) => {
+            assert.equal(rangeDays, 90);
             requestedEarnings.push(...symbols);
             return { catalysts: new Map(), coverage: 'partial' };
         },
@@ -181,6 +182,7 @@ assert.equal(writes.length, 0, 'The ranked frame does not save history');
 releaseOwnership();
 const final = await completed;
 assert.ok(final.warnings.includes('Fixture earnings coverage is partial.'));
+assert.ok(final.candidates.every(row => row.nextEarnings === null));
 assert.ok(requestedEarnings.includes('SBUX'));
 assert.equal(writes.length, 1);
 assert.deepEqual(writes[0][5].map(({ symbol }) => symbol), ['SBUX']);

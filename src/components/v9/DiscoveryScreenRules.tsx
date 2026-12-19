@@ -56,7 +56,7 @@ export function DiscoveryScreenRules({ filters, setFilters }: {
             {choice('valuation', 'Valuation screen', valuationLabels)}{number('earningsDays')}
             {number('min3m')}{number('max3m')}{number('min6m')}{number('max6m')}
             <p>Full checks require five trading checks and seven financial inputs with comparable cash and debt.
-                Tentative earnings dates run from the UTC scan day through day 20. Missing inputs cannot satisfy a rule.</p>
+                The earnings filter checks up to 20 days from the UTC scan day. Results show estimates through day 90. Missing inputs cannot satisfy a rule.</p>
             {error && <p role="alert">{error}</p>}
             <div>
                 <button type="submit" className={styles.filterChip}>Apply filters</button>

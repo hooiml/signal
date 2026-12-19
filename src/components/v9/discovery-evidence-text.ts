@@ -1,4 +1,5 @@
-import { DISCOVERY_EARNINGS_UNAVAILABLE_WARNING, EARNINGS_COVERAGE_PARTIAL_WARNING, discoveryQualityKeys, discoveryValuationGaps, type DiscoveryCatalyst, type DiscoveryResponse, type InstitutionalOwnershipEvidence, type QualityDiscoveryResult } from '../../lib/types/research-discovery';
+import { discoveryQualityKeys, discoveryValuationGaps, type DiscoveryCatalyst, type DiscoveryResponse, type InstitutionalOwnershipEvidence, type QualityDiscoveryResult } from '../../lib/types/research-discovery';
+import { isEarningsWarning } from '../../lib/research/discovery-earnings';
 import { discoveryValuationEvidence } from '../../lib/research/discovery-opportunity';
 import { discoveryTechnicalRiskEvidence } from '../../lib/research/discovery-score';
 import { hasDiscoveryTrend, stageLabels } from '../../lib/research/discovery-screen';
@@ -56,7 +57,7 @@ export function financialInputsText(coverage: QualityDiscoveryResult['qualityCov
 }
 
 // Group only identical limitations, never measured values or trading warnings.
-export function sharedScanGaps(rows: readonly QualityDiscoveryResult[], early: boolean, pending: boolean, earningsUnavailable: boolean) {
+export function sharedScanGaps(rows: readonly QualityDiscoveryResult[], early: boolean, pending: boolean, earningsUnavailable: boolean, earningsPending = false) {
     const groups = new Map<string, string[]>();
     function add(message: string, symbol: string) {
         const symbols = groups.get(message) ?? [];
@@ -66,7 +67,7 @@ export function sharedScanGaps(rows: readonly QualityDiscoveryResult[], early: b
     for (const row of rows) {
         if (row.valuation.guardrail === 'unavailable') add(valuationScreenText(row.valuation), row.symbol);
         if (!row.qualityCoverage) add(unknownFinancialCoverage, row.symbol);
-        if (!pending && !row.catalyst) add(nextCatalystText(row, false, earningsUnavailable), row.symbol);
+        if (!pending && !earningsPending && !row.nextEarnings && !row.catalyst) add(nextCatalystText(row, false, earningsUnavailable), row.symbol);
         if (!early && !pending && !row.ownership) add(holderFilingsText(null, false), row.symbol);
     }
     return new Map([...groups].filter(([, symbols]) => symbols.length > 1));
@@ -101,7 +102,8 @@ export function candidateSummary(row: QualityDiscoveryResult) {
         if (inputs?.balanceComparisonGap) return 'Check the reporting dates, currency and accounting basis before comparing cash and debt.';
         if (conflict) return `${conflict.label} was ${conflict.value}, outside the valuation thresholds. Compare it with sector peers.`;
         if (valuation.coverage !== 'complete') return 'Check the missing valuation ratios against the latest filing and share count.';
-        if (row.catalyst) return `Confirm the tentative ${row.catalyst.date} earnings date with the company.`;
+        const estimate = row.nextEarnings ?? row.catalyst;
+        if (estimate) return `Confirm the tentative ${estimate.date} earnings date with the company.`;
         if (!coverageRecorded || !inputs) return 'Check the underlying data. This scan did not record all coverage details.';
         return `Compare the reported P/E of ${valuation.metrics[0].value} with peers and recent earnings growth.`;
     }
@@ -114,12 +116,13 @@ export const earningsTimingText = (timing: DiscoveryCatalyst['timing']) =>
     timing === 'pre-market' ? 'before open' : timing === 'after-hours' ? 'after close' : 'time not supplied';
 
 export const discoveryEarningsUnavailable = (scan: DiscoveryResponse | null) =>
-    scan?.warnings.some(warning => warning === DISCOVERY_EARNINGS_UNAVAILABLE_WARNING || warning === EARNINGS_COVERAGE_PARTIAL_WARNING) ?? false;
+    scan?.warnings.some(isEarningsWarning) ?? false;
 
 export function nextCatalystText(row: QualityDiscoveryResult, pending: boolean, unavailable: boolean) {
+    const estimate = row.nextEarnings ?? row.catalyst;
+    if (estimate) return `Earnings ${estimate.date} · Estimated · ${estimate.source.split(' ')[0]} · ${earningsTimingText(estimate.timing)}`;
     if (pending) return 'Earnings loading…';
-    if (row.catalyst) return `Earnings ${row.catalyst.date} · Estimated · ${earningsTimingText(row.catalyst.timing)}`;
-    return unavailable ? 'Earnings coverage incomplete' : 'No earnings date supplied through day 20';
+    return unavailable ? 'Earnings coverage incomplete' : 'No earnings date supplied within 90 days';
 }
 
 // Quarterly holder filings describe reported positions.

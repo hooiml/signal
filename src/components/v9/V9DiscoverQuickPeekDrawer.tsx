@@ -26,6 +26,7 @@ export function V9DiscoverQuickPeekDrawer({
     row,
     history,
     enrichmentPending,
+    earningsPending,
     earningsUnavailable,
     isSaved,
     saving,
@@ -40,6 +41,7 @@ export function V9DiscoverQuickPeekDrawer({
     readonly row: QualityDiscoveryResult | DiscoveryContender | null;
     readonly history: readonly DiscoveryRankHistoryEntry[];
     readonly enrichmentPending: boolean;
+    readonly earningsPending?: boolean;
     readonly earningsUnavailable: boolean;
     readonly isSaved: boolean;
     readonly saving: boolean;
@@ -163,14 +165,14 @@ export function V9DiscoverQuickPeekDrawer({
 
                     <section className={styles.quickPeekSection} aria-label="Catalyst date">
                         <h3>Upcoming Catalyst</h3>
-                        {enrichmentPending ? <p className={styles.quickPeekMeta}>Earnings loading…</p> : row.catalyst ? (
+                        {enrichmentPending || (earningsPending && !row.nextEarnings) ? <p className={styles.quickPeekMeta}>Earnings loading…</p> : row.nextEarnings ? (
                             <p className={styles.quickPeekCatalyst}>
-                                <strong>Earnings · {row.catalyst.date}</strong> · {earningsTimingText(row.catalyst.timing)}
-                                <span>Unconfirmed · {row.catalyst.source}</span>
-                                {href && <Link prefetch={false} href={href('discover', { discover: 'calendar', market: 'US', ticker: row.symbol, calendarDate: row.catalyst.date })}>View in Calendar →</Link>}
+                                <strong>Earnings · {row.nextEarnings.date}</strong> · {earningsTimingText(row.nextEarnings.timing)}
+                                <span>Unconfirmed · {row.nextEarnings.source}</span>
+                                {href && <Link prefetch={false} href={href('discover', { discover: 'calendar', market: 'US', ticker: row.symbol, calendarDate: row.nextEarnings.date, window: '90' })}>View in Calendar →</Link>}
                             </p>
                         ) : (
-                            <p className={styles.quickPeekMeta}>{earningsUnavailable ? 'Earnings coverage incomplete' : 'No earnings date supplied through day 20.'}</p>
+                            <p className={styles.quickPeekMeta}>{earningsUnavailable ? 'Earnings coverage incomplete' : 'No earnings date supplied within 90 days.'}</p>
                         )}
                     </section>
 

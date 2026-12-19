@@ -109,10 +109,11 @@ Dates remain UTC calendar dates; before-open/after-close are provider labels, no
 converted clock times. Neither ticket nor handoff saves or changes research.
 
 Discover Calendar builds review deadlines locally from checked saved listings. It requests macro dates
-with an empty body and checks monitored US listings and Discovery symbols together with `type=earnings`.
-The optional `discoverySymbols` list requires an unrestricted market and ticker. Discovery results stay
-separate from saved earnings. Each read has its own retry and a 15-second deadline through body parsing.
-Range changes and navigation cancel obsolete reads. The agenda starts on the next event day and shows
+with an empty array and checks monitored US listings separately with `type=earnings`.
+V9 shares the public scan's 90-day estimates across Discover. Recovery uses `discoverySymbols` with
+an empty array, unrestricted market and ticker, and no saved data. Each read has its own retry and
+a 15-second deadline through body parsing. Switching calendar ranges filters the public estimates locally
+and replaces the saved and macro reads. The agenda starts on the next event day and shows
 MYT alongside known source times. Date-only estimates stay on their supplied date.
 
 Business Quality and Since Review allow a server retrieval clock up to ten minutes ahead. Quotes,

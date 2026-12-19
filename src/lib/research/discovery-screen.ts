@@ -75,6 +75,10 @@ function earningsOffset(date?: string, generatedAt?: string) {
     return offset >= 0 && offset <= 20 ? offset : null;
 }
 
+export function nearTermCatalyst(estimate: QualityDiscoveryResult['catalyst'], generatedAt: string) {
+    return earningsOffset(estimate?.date, generatedAt) === null ? null : estimate;
+}
+
 export function matchRules(row: ScreenRow, rules: ScreenRules, generatedAt?: string): ScreenMatch {
     const checks: (boolean | null)[] = [];
     const range = (value: number | null | undefined, min?: number, max?: number) => {

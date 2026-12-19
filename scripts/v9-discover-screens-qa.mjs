@@ -6,7 +6,7 @@ function fixture(original, newer) {
     const universe = ['AAPL', 'LLY', 'NVDA', 'CAT', 'COST', 'IBM', 'MSFT'];
     data.rankingVersion = 'fixture-v96';
     data.scanCoverage = { universe, checkedSymbols: newer ? universe.slice(0, -1) : universe };
-    if (newer) data.generatedAt = '2026-11-27T02:00:00.000Z';
+    if (newer) data.generatedAt = '2026-11-26T03:00:00.000Z';
     const keys = ['revenueGrowthPercent', 'grossMarginPercent', 'operatingMarginPercent', 'freeCashFlow', 'debt', 'cash', 'shareChangePercent'];
     for (const row of [...data.candidates, ...data.contenders, ...data.emergingCandidates]) {
         row.riskMissingChecks = row.symbol === 'COST' ? ['volumeSpikeRatio'] : [];
@@ -18,6 +18,7 @@ function fixture(original, newer) {
         if (row.symbol === 'LLY') row.discoveryScore = newer ? 92 : 79;
         if (row.symbol === 'AAPL' && newer) row.discoveryScore = 74;
         if (row.symbol === 'NVDA' && newer) row.catalyst = null;
+        row.nextEarnings = row.catalyst;
         if (row.symbol === 'CAT') row.discoveryScore = 81;
     }
     if (newer) data.candidates = data.candidates.filter(row => row.symbol !== 'CAT');

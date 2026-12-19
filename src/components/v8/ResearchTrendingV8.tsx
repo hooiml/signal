@@ -9,6 +9,7 @@ import { DiscoveryCandidateComparison } from '@/components/v9/DiscoveryCandidate
 import { balanceComparisonWarning, stockProfiles, tradingRiskSummary, discoveryEarningsUnavailable, financialInputsText, hasDiscoveryTrend, holderFilingsText, nextCatalystText, sharedScanGaps, signedPercent, unknownFinancialCoverage, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
+import { isEarningsWarning } from '@/lib/research/discovery-earnings';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import type { ScanParams } from '@/components/v9/discover-scan-navigation';
 import { useDiscoverScanList } from '@/components/v9/useDiscoverScanList';
@@ -141,7 +142,7 @@ export function ResearchTrendingV8({
     const currentPeek = peek?.generatedAt === data.generatedAt ? allRows.find(({ row }) => row.symbol === peek.row.symbol)?.row : undefined;
     const peekRow = currentPeek ?? peek?.row ?? null;
     const earningsUnavailable = discoveryEarningsUnavailable(data);
-    const gaps = sharedScanGaps(filteredPool.map(({ row }) => row), false, enrichmentPending, earningsUnavailable);
+    const gaps = sharedScanGaps(filteredPool.map(({ row }) => row), false, enrichmentPending, earningsUnavailable, scan.earningsPending);
     const recoveries = data.recoveryCandidates ?? [];
     const matchingRecovery = filterDiscoveryRows(recoveries, filters, savedSet, data.generatedAt);
     const peekHistory = currentPeek && !enrichmentPending
@@ -159,7 +160,7 @@ export function ResearchTrendingV8({
         {isV9 && (
             <DiscoveryScanFilters filters={filters} setFilters={setFilters} sectors={sectors} label="Filter trending candidates"
                 list="trending" rows={screenRows} scan={scan} savedSymbols={savedSet}>
-                {!enrichmentPending && <DiscoveryCandidateComparison rows={filteredPool.map(({ row, rank }) => ({ ...row, rank }))} data={data}
+                {!enrichmentPending && <DiscoveryCandidateComparison rows={filteredPool.map(({ row, rank }) => ({ ...row, rank }))} data={data} earningsPending={scan.earningsPending}
                     list="candidates" filters={filters} savedSymbols={savedSet} onSave={onSaveToWatchlist} />}
             </DiscoveryScanFilters>
         )}
@@ -184,7 +185,7 @@ export function ResearchTrendingV8({
                 const riskSummary = isV9 ? tradingRiskSummary(evidence) : evidence.summary;
                 const valuationSummary = isV9 ? valuationScreenText(row.valuation) : '';
                 const ownership = holderFilingsText(row.ownership, enrichmentPending);
-                const earnings = nextCatalystText(row, enrichmentPending, earningsUnavailable);
+                const earnings = nextCatalystText(row, enrichmentPending || !!scan.earningsPending, earningsUnavailable);
                 const description = [isV9 && `$${row.price.toFixed(2)}. Score ${row.discoveryScore}. Quality ${row.qualityScore ?? 'unavailable'}. ${financialInputsText(row.qualityCoverage)}`,
                     isV9 && stockProfiles[row.category][0], ...badges.map(badge => badge.label), `${isV9 ? 'Trading risk checks' : 'Technical screen'} · ${riskSummary}`, valuationSummary,
                     ownership, earnings].filter(Boolean).join('. ');
@@ -261,12 +262,12 @@ export function ResearchTrendingV8({
                         <span><b>{row.symbol}</b> · {row.name}</span>
                         <span>3M {signedPercent(row.momentum3MonthPercent)} · 6M {signedPercent(row.momentum6MonthPercent)}</span>
                         <small>{!row.aboveMa200 ? 'At or below 200-day average' : 'Six-month return still flat or negative'}</small>
-                        <small>{nextCatalystText(row, enrichmentPending, earningsUnavailable)}</small>
+                        <small>{nextCatalystText(row, enrichmentPending || !!scan.earningsPending, earningsUnavailable)}</small>
                     </button>
                 </li>)}
             </ul>
         </details>}
-        {data.warnings.map(warning => <p key={warning} className={styles.meta}>{warning}</p>)}
+        {data.warnings.filter(warning => !isV9 || !isEarningsWarning(warning)).map(warning => <p key={warning} className={styles.meta}>{warning}</p>)}
         {isV9 && (
             <V9DiscoverQuickPeekDrawer
                 list="candidates"
@@ -274,6 +275,7 @@ export function ResearchTrendingV8({
                 row={peekRow}
                 history={peekHistory}
                 enrichmentPending={enrichmentPending}
+                earningsPending={!!currentPeek && scan.earningsPending}
                 earningsUnavailable={currentPeek ? earningsUnavailable : peek?.earningsUnavailable ?? false}
                 isSaved={peekRow ? savedSet.has(peekRow.symbol.trim().toUpperCase()) : false}
                 saving={peekRow ? savingSymbol === peekRow.symbol : false}

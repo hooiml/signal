@@ -8,32 +8,9 @@ import type {
     ResearchMacroEvent,
 } from '../types/research-calendar';
 import { earningsCoverageWarning, fetchUpcomingCatalysts, type UpcomingCatalysts } from './catalysts';
-import { researchListingKey } from './listing-identity';
+import { earningsEvent } from './earnings-ticket';
 import { fetchResearchMacroCalendar } from './macro-calendar';
-import { addUtcDays, calendarReviewEvents, inRange, listingHref, utcDate } from './calendar-reviews';
-
-type CalendarListing = Pick<ResearchCalendarInput, 'symbol' | 'market'>;
-
-const earningsEvent = (input: CalendarListing, catalyst: ResearchCalendarCatalyst, start: string, end: string): ResearchCalendarEvent | null => {
-    if (!inRange(catalyst.date, start, end)) return null;
-    const timing = catalyst.timing === 'pre-market' ? 'Before market open' : catalyst.timing === 'after-hours' ? 'After market close' : 'Timing not supplied';
-    return {
-        id: `${researchListingKey(input.market, input.symbol)}:earnings:${catalyst.date}`,
-        symbol: input.symbol,
-        market: input.market,
-        type: 'earnings',
-        title: 'Earnings announcement',
-        detail: `${timing}${catalyst.fiscalQuarterEnding ? ` · Fiscal quarter ${catalyst.fiscalQuarterEnding}` : ''}${catalyst.epsForecast ? ` · EPS forecast ${catalyst.epsForecast}` : ''}`,
-        source: catalyst.source,
-        sourceDate: catalyst.date,
-        displayDate: catalyst.date,
-        timezone: 'UTC',
-        freshness: 'scheduled',
-        urgency: 'upcoming',
-        targetHref: `${listingHref(input)}&tab=events`,
-        earningsTiming: catalyst.timing,
-    };
-};
+import { addUtcDays, calendarReviewEvents, utcDate } from './calendar-reviews';
 
 const eventOrder = (left: ResearchCalendarEvent, right: ResearchCalendarEvent) =>
     left.displayDate.localeCompare(right.displayDate)

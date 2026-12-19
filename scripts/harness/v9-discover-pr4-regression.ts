@@ -77,7 +77,7 @@ assert.equal(shared.get('Holder filings unavailable')?.length, 4);
 assert.equal(shared.get('Earnings coverage incomplete')?.length, 4);
 assert.equal(sharedScanGaps(limited.slice(0, 1), false, false, true).size, 0);
 assert.equal(sharedScanGaps(limited, true, false, false).has('Holder filings unavailable'), false);
-assert.equal(sharedScanGaps(limited, true, false, false).get('No earnings date supplied through day 20')?.length, 4);
+assert.equal(sharedScanGaps(limited, true, false, false).get('No earnings date supplied within 90 days')?.length, 4);
 assert.equal([...sharedScanGaps(limited, false, true, true).keys()].some(message => /Earnings|Holder/.test(message)), false);
 assert.equal(financialInputsText(undefined), 'Financial input coverage unknown');
 assert.equal(financialInputsText(scoreDiscoveryQuality(null, 84).coverage), 'Financial inputs 0/7');
