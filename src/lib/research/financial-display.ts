@@ -302,7 +302,7 @@ export function annualShareSeries(f: ResearchSnapshot['fundamentals'] | null | u
         if (days < 330 || days > 400) return null;
     }
     const maxShares = Math.max(...sorted.map(row => row.shares!), 1);
-    const verifySplits = chart && f.source === 'SEC EDGAR';
+    const verifySplits = f.source === 'SEC EDGAR';
     const points: AnnualSharePoint[] = sorted.map((row, index) => {
         const shares = row.shares!;
         const priorShares = index > 0 ? sorted[index - 1].shares! : null;
@@ -311,7 +311,7 @@ export function annualShareSeries(f: ResearchSnapshot['fundamentals'] | null | u
             : null;
         const shareChangePercent = row.secShare || finite(row.shareChangePercent) ? row.shareChangePercent : derivedChange;
         const prior = sorted[index - 1];
-        const gap = verifySplits && (!prior || prior.currency !== row.currency
+        const gap = verifySplits && (!chart || !prior || prior.currency !== row.currency
             || ![prior, row].every(item => item.shareBasis === basis && item.secShare?.basis === basis
                 && item.secShare.reportingDate === item.reportingPeriod)
             || splitGap(chart, row.currency, prior.reportingPeriod, row.reportingPeriod));

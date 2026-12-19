@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { nearestPricePoint, priceRangeChange, priceSpanChange, valuationShareCount } from '@/lib/research/reading-display';
 import { formatResearchPrice, researchPriceCurrency } from '@/lib/research/price-format';
 import { financialPeriodLabel, formatResearchTimestamp, researchMetricPeriodLabel } from '@/lib/research/metric-provenance';
-import { balanceGapDetail, cashDebtDisplay, compactFinancialAmount } from '@/lib/research/financial-display';
+import { annualShareSeries, balanceGapDetail, cashDebtDisplay, compactFinancialAmount } from '@/lib/research/financial-display';
 import { alignedBalanceSheet } from '@/lib/research/balance-sheet';
 import { personalReviewDate, savedReviewMarkers } from '@/lib/research/review-lifecycle';
 import { ResearchDataAvailability } from './ResearchDataAvailability';
@@ -94,6 +94,10 @@ type ConnectedPanelProps = {
 export function ResearchConnectedPanel(props: ConnectedPanelProps) {
     const { tab, record, editHref, market, snapshot, loading, providerError = false, advanced, onBenchmarkRequest, benchmarkError, benchmarkLoading } = props;
     const fundamentals = snapshot?.fundamentals;
+    const shareSeries = annualShareSeries(fundamentals, snapshot?.chart);
+    const latestShareChange = fundamentals?.source === 'SEC EDGAR'
+        ? (shareSeries?.endPeriod === fundamentals.reportingPeriod ? shareSeries?.points.at(-1)?.shareChangePercent ?? null : null)
+        : fundamentals?.shareChangePercent;
     const currency = fundamentals?.history.find(period => period.reportingPeriod === fundamentals.reportingPeriod)?.currency;
     const valuation = snapshot?.valuation;
     const balance = alignedBalanceSheet(fundamentals);
@@ -131,14 +135,14 @@ export function ResearchConnectedPanel(props: ConnectedPanelProps) {
             <ResearchDataAvailability snapshot={snapshot} section="Financials" loading={loading} error={providerError} />
             {!snapshot && <p role={loading ? 'status' : undefined}>{loading ? 'Loading annual financial figures…' : 'Annual financial figures are unavailable. Retry provider data above.'}</p>}
             <ResearchFinancialSummary fundamentals={fundamentals} />
-            <ResearchQualityAndCushion fundamentals={fundamentals} />
+            <ResearchQualityAndCushion fundamentals={fundamentals} shareSeries={shareSeries} latestShareChange={latestShareChange} />
             <details className={connected.evidence}><summary>More financial measures and reporting dates</summary><h3>Annual margins</h3><Metrics rows={[
                 ['Gross margin', number(fundamentals?.grossMarginPercent, '%'), annualPeriod], ['Operating margin', number(fundamentals?.operatingMarginPercent, '%'), annualPeriod],
             ]} /><h3>Reported balances and shares</h3><p>Each value keeps the dates of the facts used. A newer response does not make an older reported balance current.</p><Metrics rows={[
                 ['Debt', money(fundamentals?.debt, fundamentals?.metricProvenance?.debt.currency), researchMetricPeriodLabel(fundamentals, 'debt')],
                 ['Cash', money(fundamentals?.cash, fundamentals?.metricProvenance?.cash.currency), researchMetricPeriodLabel(fundamentals, 'cash')],
                 [fundamentals?.source === 'Yahoo Finance' ? 'Annual diluted average shares' : 'Shares outstanding', number(fundamentals?.shares), researchMetricPeriodLabel(fundamentals, 'shares')],
-                ['Annual share count change', number(fundamentals?.shareChangePercent, '%'), researchMetricPeriodLabel(fundamentals, 'shareChange')],
+                ['Annual share count change', number(latestShareChange, '%'), researchMetricPeriodLabel(fundamentals, 'shareChange')],
             ]} /></details>
             <details><summary>What do these measures tell you?</summary><p>Revenue measures sales. Margins describe the share left after different costs. Free cash flow is cash remaining after capital spending; it can diverge from accounting profit. Debt, cash and changes in share count add context. These measures alone do not establish business quality; company fundamentals may be inapplicable to funds.</p></details>
             <details className={connected.evidence}><summary>Reported financial history</summary>{fundamentals?.history.length ? <div className={connected.tableScroll} tabIndex={0} role="region" aria-label="Reported financial history"><table><caption>Actual periods returned by the service · no interpolated observations</caption><thead><tr><th>Period / source</th><th>Revenue</th><th>Free cash flow</th><th>Net income</th></tr></thead><tbody>{fundamentals.history.map((period, index) => <tr key={`${period.reportingPeriod}-${index}`}><th>{date(period.reportingPeriod)}<small>{period.source}</small></th><td>{money(period.annualRevenue, period.currency)}</td><td>{money(period.freeCashFlow, period.currency)}</td><td>{money(period.annualNetIncome, period.currency)}</td></tr>)}</tbody></table></div> : <p className={styles.gapNote}>{loading ? 'Loading financial history…' : 'No comparable financial history returned. Missing values are not zero.'}</p>}</details>

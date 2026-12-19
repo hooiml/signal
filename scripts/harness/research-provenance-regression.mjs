@@ -481,6 +481,8 @@ assert.match(formatResearchTimestamp(payload.data.quote.observedAt), /20 Oct 202
         assert.deepEqual(restored.technicals, recovered.technicals);
         assert.equal(splitGap(restored.chart, 'USD', '2024-12-31', '2025-12-31'), null);
         assert.equal(annualShareSeries(financials, restored.chart).cumulativeChangePercent, 10);
+        assert.equal(annualShareSeries(financials).cumulativeChangePercent, null);
+        assert.equal(annualShareSeries(financials).points.at(-1).shareChangePercent, null);
         const unsigned = structuredClone(financials);
         delete unsigned.history[1].secShare;
         assert.equal(annualShareSeries(unsigned, restored.chart).cumulativeChangePercent, null);

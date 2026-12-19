@@ -140,7 +140,13 @@ assert.equal(
  null,
  'Cross-currency cash vs debt comparison must be withheld',
 );
-const shSeries = shareSeries(qualityFundamentals);
+const shareChart = {provenance:{currency:'USD',splits:{dates:[],coverage:{startDate:'2023-12-29',endDate:'2025-12-31'}}}};
+const verifiedShares = {...qualityFundamentals,history:qualityFundamentals.history.map(row=>({
+ ...row,shareBasis:'outstanding',secShare:{basis:'outstanding',reportingDate:row.reportingPeriod},
+}))};
+assert.equal(shareSeries(qualityFundamentals,shareChart).posture,null,'Unverified share basis cannot establish a buyback');
+assert.equal(shareSeries(verifiedShares).posture,null,'Missing split evidence cannot establish a buyback');
+const shSeries = shareSeries(verifiedShares,shareChart);
 assert.ok(shSeries);
 assert.equal(shSeries.posture,'buyback');
 assert.equal(shSeries.cumulativeChangePercent,-4.4);
