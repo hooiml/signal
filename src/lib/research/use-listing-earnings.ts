@@ -7,14 +7,16 @@ import { parseResearchCalendarResponse } from './calendar-response';
 import { earningsCalendarInput, nextEarningsEvent } from './earnings-ticket';
 import { researchPanelCoverage } from './reading-display';
 
-export function useListingEarnings(symbol: string, market: ResearchMarket, today?: string) {
+export function useListingEarnings(symbol: string | null, market: ResearchMarket, today?: string) {
     const supported = researchPanelCoverage(market).earningsDates;
     const [attempt, setAttempt] = useState(0);
     const [result, setResult] = useState<{ key: string; event: ResearchCalendarEvent | null; failed: boolean } | null>(null);
     const key = `${market}:${symbol}:${attempt}:${today ?? ''}`;
+    // Leaving Overview cancels the read. Returning starts with a pending ticket.
+    if (!symbol && result) setResult(null);
 
     useEffect(() => {
-        if (!supported) return;
+        if (!supported || !symbol) return;
         const controller = new AbortController();
         const fail = () => setResult({ key, event: null, failed: true });
         const timeout = setTimeout(() => { controller.abort(); fail(); }, 15_000);
@@ -33,5 +35,7 @@ export function useListingEarnings(symbol: string, market: ResearchMarket, today
         return () => { clearTimeout(timeout); controller.abort(); };
     }, [key, market, supported, symbol, today]);
 
-    return { supported, current: result?.key === key ? result : null, retry: () => setAttempt(value => value + 1) };
+    return { supported, current: symbol && result?.key === key ? result : null, retry: () => setAttempt(value => value + 1) };
 }
+
+export type ListingEarnings = ReturnType<typeof useListingEarnings>;

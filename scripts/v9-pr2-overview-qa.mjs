@@ -179,6 +179,24 @@ const msftSnapshot = buildSnapshot({ symbol: 'MSFT', market: 'US', name: 'Micros
 const nvdaSnapshot = buildSnapshot({ symbol: 'NVDA', market: 'US', name: 'NVIDIA Corp.', price: 132, currency: 'USD', low52: 90, high52: 148, emptyHistory: true });
 const mySnapshot = buildSnapshot({ symbol: '5347', market: 'MY', name: 'Tenaga Nasional Bhd', price: 14.2, currency: 'MYR', low52: 11.4, high52: 15.1 });
 
+const flowSnapshot = structuredClone(aaplSnapshot);
+flowSnapshot.symbol = 'FLOW';
+flowSnapshot.quote.name = 'Cash flow fixture';
+const lastYear = new Date(flowSnapshot.fetchedAt).getUTCFullYear() - 1;
+const annualRows = [0, 1].map(index => {
+    const year = lastYear - index;
+    const start = `${year}-01-01`;
+    return {
+        ...aaplSnapshot.fundamentals.history.at(-1), reportingPeriod: `${year}-12-31`, source: 'SEC EDGAR',
+        annualRevenue: index ? 1000 : 1100, revenueGrowthPercent: index ? null : 10,
+        annualNetIncome: index ? 100 : 125, netIncomePeriodStart: start, freeCashFlow: index ? 100 : 90,
+        cashFlowInputs: { operatingStart: start, capitalStart: start, operatingCashFlow: index ? 120 : 130, capitalExpenditure: index ? 20 : 40 },
+    };
+});
+flowSnapshot.fundamentals = { ...annualRows[0], history: annualRows };
+flowSnapshot.valuation = { ...researchSnapshotFixture.data.valuation, reportingPeriod: annualRows[0].reportingPeriod };
+flowSnapshot.warnings = ['Yahoo split coverage does not span the SEC share reporting date through the current quote.'];
+
 // Keep the detailed annual rows on the same basis as the Overview figures.
 for (const period of [msftSnapshot.fundamentals, msftSnapshot.fundamentals.history.at(-1)]) {
     Object.assign(period, { annualNetIncome: -50, freeCashFlow: null, operatingMarginPercent: 0, revenueGrowthPercent: null });
@@ -369,7 +387,7 @@ async function createPage(width, theme, owner = true) {
         if (url.pathname.startsWith('/api/research/symbol/')) {
             const sym = decodeURIComponent(url.pathname.split('/').at(-1) || 'AAPL').toUpperCase();
             const data = sym === 'SHARED' ? (url.searchParams.get('market') === 'MY' ? sharedMySnapshot : sharedUsSnapshot)
-                : { MSFT: msftSnapshot, NVDA: nvdaSnapshot, '5347': mySnapshot, FUND: fundSnapshot, EMPTY: missingSnapshot, UNKNOWN: unknownSnapshot, AAPL: aaplSnapshot }[sym];
+                : { MSFT: msftSnapshot, NVDA: nvdaSnapshot, '5347': mySnapshot, FUND: fundSnapshot, EMPTY: missingSnapshot, UNKNOWN: unknownSnapshot, AAPL: aaplSnapshot, FLOW: flowSnapshot }[sym];
             return route.fulfill({ json: { success: true, data } });
         }
         if (url.pathname.startsWith('/api/research/chart/')) {
@@ -687,6 +705,35 @@ try {
             assert.equal(stats.mutations.length, 0, 'zero mutations allowed');
         });
 
+        await runCheck(`Research accounting trend and cash-flow bridge (${width} ${theme})`, async () => {
+            let release;
+            const pending = new Promise(resolve => { release = resolve; });
+            await page.route('**/api/research/calendar?**ticker=FLOW', async route => { await pending; await route.fallback(); });
+            const evidence = page.getByTestId('v9-research-evidence');
+            try {
+                await page.goto(`${base}/v9?view=research&ticker=FLOW&market=US`, { waitUntil: 'domcontentloaded' });
+                await evidence.getByText(/Checking earnings dates/).waitFor();
+                const text = await evidence.innerText();
+                assert.match(text, /3 accounting checks available/);
+                assert.match(text, /Net income rose 25%\. Free cash flow stayed positive and fell 10% year over year/);
+                assert.match(text, /None flagged by the current-period checks/);
+                assert.match(text, /Valuation ratios unavailable.*Yahoo split coverage/s);
+                assert.match(text, /Compare operating cash flow and capital spending/);
+                assert.ok(await evidence.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+                await evidence.screenshot({ path: `${output}/cash-flow-evidence-${width}-${theme}.png` });
+            } finally {
+                release();
+            }
+            await evidence.getByRole('link', { name: 'Earnings date unconfirmed' }).waitFor();
+            assert.equal(stats.calendarPosts.filter(post => post.ticker === 'FLOW').length, 1);
+            await evidence.getByRole('link', { name: 'Cash-flow bridge' }).press('Enter');
+            const table = page.getByRole('table', { name: 'Profit and free cash flow' });
+            await table.waitFor();
+            assert.equal(new URL(page.url()).hash, '#v9-profit-title');
+            assert.match(await table.innerText(), /Operating cash flow 130.*Less capital spending 40.*Operating cash flow 120.*Less capital spending 20/s);
+            assert.deepEqual(stats.mutations, []);
+        });
+
         await context.close();
         await runCheck(`PR-43 instrument identity, detail, chart and explicit save (${width})`, () => checkInstrumentOverview(width));
         await runCheck(`PR-43 Compare instrument scope by column (${width})`, () => checkInstrumentCompare(width));
@@ -703,6 +750,7 @@ try {
         setAllow503(true);
         await page.goto(`${base}/v9?view=research&ticker=MSFT&market=US`, { waitUntil: 'domcontentloaded' });
         await page.getByRole('button', { name: 'Retry earnings' }).waitFor();
+        await page.getByTestId('v9-research-evidence').getByText(/Earnings dates unavailable/).waitFor();
         setAllow503(false);
         await page.getByRole('button', { name: 'Retry earnings' }).click();
         await page.getByTestId('earnings-ticket').getByText(/after close/i).waitFor();
@@ -710,6 +758,7 @@ try {
         const postsBeforeMy = stats.calendarPosts.length;
         await page.goto(`${base}/v9?view=research&ticker=5347&market=MY`, { waitUntil: 'domcontentloaded' });
         await page.getByTestId('v9-earnings-coverage-note').waitFor();
+        await page.getByTestId('v9-research-evidence').getByText(/Earnings dates unavailable for Malaysia/).waitFor();
         assert.equal(stats.calendarPosts.length, postsBeforeMy, 'MY listing must not POST /api/research/calendar');
 
         await page.goto(`${base}/v9?view=research&ticker=NVDA&market=US`, { waitUntil: 'domcontentloaded' });

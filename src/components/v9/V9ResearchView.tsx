@@ -23,6 +23,7 @@ import { isSecAccessionNumber } from '@/lib/research/sec-filing-selection';
 import { planInvalidationRuleDraft } from '@/lib/research/structured-triggers';
 import { toYahooSymbol } from '@/lib/research/yahoo-research';
 import { useReviewDay } from '@/lib/research/use-review-day';
+import { useListingEarnings } from '@/lib/research/use-listing-earnings';
 import { readResearchChart } from '@/components/v8/read-research-chart';
 import { readResearchSnapshot } from '@/components/v8/read-research-snapshot';
 import { useV9PeerCharts } from './useV9PeerCharts';
@@ -141,6 +142,7 @@ export function V9ResearchView({
     const [assessmentTime, setAssessmentTime] = useState(0);
     const instrument = verifiedResearchInstrument(snapshot?.quote, assessmentTime);
     const equity = instrument === 'EQUITY';
+    const earnings = useListingEarnings(panel === 'overview' && equity ? symbol : null, market);
     const [extendedChart, setExtendedChart] = useState<ResearchSnapshot['chart'] | null>(null);
     const [historyError, setHistoryError] = useState(false);
     const [historyAttempt, setHistoryAttempt] = useState(0);
@@ -311,7 +313,7 @@ export function V9ResearchView({
 
     return (
         <div className={researchStyles.page}>
-            <V9SecurityHeading symbol={symbol} market={market} snapshot={snapshot} instrument={instrument} showEarnings={panel === 'overview'}
+            <V9SecurityHeading symbol={symbol} market={market} snapshot={snapshot} instrument={instrument} earnings={panel === 'overview' ? earnings : null}
                 sourcesHref={panelHref('sources')} watchlistHref={v9Href('research', { market, tab: 'watchlist' })}
                 loading={loading} refreshError={snapshot ? error : ''}
                 onRefresh={panel === 'overview' || detail || panel === 'compare' || panel === 'peers' ? retryReading : undefined}
@@ -422,6 +424,7 @@ export function V9ResearchView({
                         workspace={workspace}
                         instrument={instrument}
                         assessmentTime={assessmentTime}
+                        earnings={earnings}
                         ownerRecord={ownerRecord}
                         panelHref={panelHref}
                         chart={<>

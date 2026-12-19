@@ -449,6 +449,15 @@ cash flow with the dated Overview tiles. Inspect the request log and guest stora
 before and after explicit Save. Reload to check which fields were saved. The suite
 also covers zero earnings, a different-currency plan and an ineligible fund.
 
+For V9 Research Assessment, run `node scripts/harness/research-provenance-regression.mjs`.
+The Overview suite above holds the earnings request open for the FLOW fixture.
+Inspect `cash-flow-evidence-*.png` in `.tmp/v9-pr2-overview/`. Three accounting
+checks can coexist with unavailable valuation ratios and a pending earnings date.
+Verify that rising profit and falling positive free cash flow leave the sign checks
+unchanged. Follow **Cash-flow bridge** by keyboard and compare both years of operating
+cash flow and capital spending. The header and assessment share one calendar read.
+For Malaysia, verify the coverage note and absence of a US calendar request.
+
 The same suite covers PR-43. Check the Overview, Financials and Valuation links
 for a verified equity, an ETF and an unclassified listing. The equity keeps its
 company metrics. The ETF and unknown listing show closing-price and volume data,

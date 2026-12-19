@@ -856,4 +856,97 @@ assert.equal(parsed.quote.classification, null);
 assert.equal(parsed.quote.price, fundQuote.price);
 assert.deepEqual(parsed.chart, researchSnapshotFixture.data.chart);
 
-console.log('Research provenance regression passed: Overview metric gaps, balance periods, quote provenance, authored reviews, nullable route boundaries, and cross-market Alerts and Inbox evaluation.');
+// Exercise the V9 assessment against parsed annual statements and the independent calendar states.
+const { V9ResearchEvidenceSummary } = load('src/components/v9/V9ResearchEvidenceSummary.tsx');
+const annualPair = (latest, prior) => usd(...[latest, prior].map((value, index) => ({
+    ...fact(value, `${2026 - index}-06-30`, true), start: `${2025 - index}-07-01`,
+})));
+const divergent = {
+    ...overview, symbol: 'EXAMPLE', fetchedAt: classifiedAt,
+    quote: { ...overview.quote, classification: { ...classification, sector: 'Technology', industry: 'Software' } },
+    fundamentals: parseSecCompanyFacts({ facts: { 'us-gaap': {
+        Revenues: annualPair(117800, 100000), NetIncomeLoss: annualPair(13134, 10000),
+        NetCashProvidedByUsedInOperatingActivities: annualPair(15000, 13000),
+        PaymentsToAcquirePropertyPlantAndEquipment: annualPair(5646, 3000),
+    } } }),
+    valuation: { ...researchSnapshotFixture.data.valuation, reportingPeriod: '2026-06-30' },
+    warnings: ['Passive benchmark data is temporarily unavailable.', 'Yahoo split coverage does not span the SEC share reporting date through the current quote.'],
+};
+const renderEvidence = (snapshot, current = null) => renderToStaticMarkup(React.createElement(V9ResearchEvidenceSummary, {
+    snapshot, now: Date.parse(classifiedAt), instrument: verifiedResearchInstrument(snapshot.quote, Date.parse(classifiedAt)),
+    earnings: { supported: snapshot.market === 'US', current }, financialsHref: '/financials', valuationHref: '/valuation',
+    filingsHref: '/filings', sourcesHref: '/sources', technicalsHref: '/technicals',
+}));
+const originalEvidence = structuredClone(divergent);
+const assessmentHtml = renderEvidence(parseResearchSnapshotResponse({ success: true, data: divergent }));
+assert.match(assessmentHtml, /3 accounting checks available.*Year ended 2026-06-30/);
+assert.match(assessmentHtml, /Net income rose 31\.34%\. Free cash flow stayed positive and fell 6\.46% year over year/);
+assert.match(assessmentHtml, /None flagged by the current-period checks/);
+assert.match(assessmentHtml, /Compare operating cash flow and capital spending with the year ended 2025-06-30.*href="\/financials#v9-profit-title"/);
+assert.match(assessmentHtml, /href="\/valuation">Valuation ratios unavailable.*Yahoo split coverage.*href="\/sources"/);
+assert.match(assessmentHtml, /Company classification · Technology · Software.*Checking earnings dates/);
+assert.doesNotMatch(assessmentHtml, /Provider source notices|caused by|due to|buy or sell/i);
+assert.deepEqual(divergent, originalEvidence);
+assert.match(renderEvidence(divergent, { failed: true }), /Earnings dates unavailable/);
+assert.match(renderEvidence(divergent, { event: null }), /No earnings date supplied/);
+assert.match(renderEvidence(divergent, { event: {} }), /Earnings date unconfirmed/);
+const priceOnly = renderEvidence({ ...divergent, fundamentals: researchSnapshotFixture.data.fundamentals, warnings: [] });
+assert.match(priceOnly, /No accounting checks available.*cannot be assessed from the price alone/);
+assert.doesNotMatch(priceOnly, /Cash-flow bridge|stayed positive/);
+const partialValuation = { ...divergent, valuation: { ...divergent.valuation, marketCap: 500, priceSales: 4, freeCashFlowYieldPercent: 0 }, warnings: [] };
+assert.match(renderEvidence(partialValuation), /3 accounting checks available.*Partial valuation.*Not supplied: P\/E\./);
+assert.match(renderEvidence({ ...partialValuation, valuation: { ...partialValuation.valuation, priceEarnings: 5 } }), /Valuation measures available/);
+const stale = renderEvidence({ ...divergent, fetchedAt: '2026-07-20T00:00:00Z' });
+assert.match(stale, /older data.*refresh the available data/i);
+assert.doesNotMatch(stale, /Cash-flow bridge/);
+const conflicting = structuredClone(divergent);
+conflicting.fundamentals.history[0].sourceUrl = 'https://data.sec.gov/api/xbrl/companyfacts/CIK0000000001.json';
+conflicting.fundamentals.history[1].sourceUrl = 'https://data.sec.gov/api/xbrl/companyfacts/CIK0000000002.json';
+assert.doesNotMatch(renderEvidence(conflicting), /31\.34%|6\.46%|Cash-flow bridge/);
+for (const mutate of [
+    f => f.history.pop(), f => f.history.push({ ...f.history[1] }), f => f.history[1].currency = 'CAD',
+    f => f.history[1].source = 'Yahoo Finance', f => f.history[1].reportingPeriod = '2024-06-30',
+    f => f.history[0].comparisonPeriod = '2024-06-30', f => f.history[0].comparableAnnual = false,
+    f => f.history[0].netIncomePeriodStart = '2025-07-02', f => f.history[1].cashFlowInputs.capitalStart = '2024-08-01',
+    f => f.history[1].freeCashFlow = null, f => f.history[1].annualNetIncome = 0,
+    f => f.history[1].freeCashFlow = -1, f => f.annualNetIncome += 1,
+]) {
+    const copy = structuredClone(divergent);
+    mutate(copy.fundamentals);
+    const html = renderEvidence(copy);
+    assert.doesNotMatch(html, /stayed positive|Cash-flow bridge/);
+    assert.match(html, /Accounting limits/);
+}
+for (const value of [null, -1, 0, 10000, 12000]) {
+    const copy = structuredClone(divergent);
+    copy.fundamentals.freeCashFlow = copy.fundamentals.history[0].freeCashFlow = value;
+    const html = renderEvidence(copy);
+    assert.doesNotMatch(html, /stayed positive|Cash-flow bridge/);
+    if (value === null) assert.match(html, /2 of 3 accounting checks available.*Free cash flow is unavailable/);
+    else if (value <= 0) assert.match(html, /data-finding="concern".*Reported free cash flow was (zero|negative)/);
+}
+const noBridge = structuredClone(divergent);
+delete noBridge.fundamentals.history[1].cashFlowInputs;
+assert.match(renderEvidence(noBridge), /Compare operating cash flow.*href="\/filings"/);
+const malaysia = structuredClone(divergent);
+malaysia.market = 'MY';
+malaysia.quote.currency = 'MYR';
+malaysia.warnings = [];
+malaysia.fundamentals.source = 'Yahoo Finance';
+for (const row of malaysia.fundamentals.history) {
+    Object.assign(row, { currency: 'MYR', source: 'Yahoo Finance' });
+    delete row.cashFlowInputs;
+    delete row.netIncomePeriodStart;
+}
+malaysia.fundamentals.annualNetIncome = malaysia.fundamentals.history[0].annualNetIncome = 12000;
+assert.match(renderEvidence(malaysia), /Net income rose 20%.*Bursa report.*Earnings dates unavailable for Malaysia/);
+assert.doesNotMatch(renderEvidence(malaysia), /href="\/filings"|Cash-flow bridge/);
+for (const quote of [fundQuote, { ...fundQuote, classification: null },
+    { ...divergent.quote, classification: { ...classification, sector: 'Financial Services', industry: 'Banks' } },
+    { ...divergent.quote, classification: { ...classification, sector: 'Real Estate', industry: 'REIT - Retail' } }]) {
+    const html = renderEvidence({ ...divergent, quote });
+    assert.match(html, /data-status="unsupported"/);
+    assert.doesNotMatch(html, /accounting checks available|Net income rose|Cash-flow bridge/);
+}
+
+console.log('Research provenance regression passed: Overview accounting trends, coverage, metric gaps, balance periods, quote provenance, authored reviews, nullable route boundaries, and cross-market Alerts and Inbox evaluation.');

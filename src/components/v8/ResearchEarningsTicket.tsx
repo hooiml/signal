@@ -4,12 +4,19 @@ import { useContext } from 'react';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import type { ResearchMarket } from '@/lib/types/research';
 import { earningsTimingLabel } from '@/lib/research/earnings-ticket';
-import { useListingEarnings } from '@/lib/research/use-listing-earnings';
+import { useListingEarnings, type ListingEarnings } from '@/lib/research/use-listing-earnings';
 import styles from './research-earnings-ticket.module.css';
 
 export function ResearchEarningsTicket({ symbol, market }: { symbol: string; market: ResearchMarket }) {
+    const earnings = useListingEarnings(symbol, market);
+    return <ResearchEarningsTicketView symbol={symbol} market={market} earnings={earnings} />;
+}
+
+export function ResearchEarningsTicketView({ symbol, market, earnings }: {
+    symbol: string; market: ResearchMarket; earnings: ListingEarnings;
+}) {
     const v9 = useContext(V9Navigation);
-    const { supported, current, retry } = useListingEarnings(symbol, market);
+    const { supported, current, retry } = earnings;
     const event = current?.event;
     if (!supported) return null;
     if (!current) return <p className={styles.status} data-testid="earnings-ticket" role="status">Earnings · Checking dates…</p>;

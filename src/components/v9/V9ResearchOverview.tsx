@@ -1,10 +1,10 @@
 import { ActionIconButton } from '@/components/ActionIconButton';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ResearchEarningsTicket } from '@/components/v8/ResearchEarningsTicket';
+import { ResearchEarningsTicketView } from '@/components/v8/ResearchEarningsTicket';
 import { researchInstrumentLabel, type ResearchInstrument } from '@/lib/research/instrument-classification';
 import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
-import { researchPanelCoverage } from '@/lib/research/reading-display';
+import type { ListingEarnings } from '@/lib/research/use-listing-earnings';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { V9ResearchEvidenceSummary } from './V9ResearchEvidenceSummary';
@@ -30,7 +30,7 @@ const fmtCompact = (value: number | null, currency?: string | null): string => {
 };
 
 export function V9SecurityHeading({
-    symbol, market, snapshot, instrument, sourcesHref, watchlistHref, tourSave, showEarnings, loading, refreshError, onRefresh,
+    symbol, market, snapshot, instrument, sourcesHref, watchlistHref, tourSave, earnings, loading, refreshError, onRefresh,
 }: {
     readonly symbol: string;
     readonly market: ResearchMarket;
@@ -39,7 +39,7 @@ export function V9SecurityHeading({
     readonly sourcesHref: string;
     readonly watchlistHref: string;
     readonly tourSave: ReactNode;
-    readonly showEarnings: boolean;
+    readonly earnings: ListingEarnings | null;
     readonly loading: boolean;
     readonly refreshError: string;
     readonly onRefresh?: () => void;
@@ -59,13 +59,13 @@ export function V9SecurityHeading({
                 <ResearchSkeletonLine className={researchStyles.skeletonTitle} />
             </> : quote?.name || symbol}</h1>
             {cold && <ResearchSkeletonLine className={researchStyles.skeletonIdentity} />}
-            {equity && snapshot && <div className={researchStyles.companyDetail}>
+            {equity && snapshot && <div id="v9-company-and-earnings" className={researchStyles.companyDetail}>
                 {(quote?.classification?.sector || snapshot.valuation.marketCap) && <p>
                     {[quote?.classification?.sector, snapshot.valuation.marketCap
                         ? `Mkt Cap ${fmtCompact(snapshot.valuation.marketCap, quote?.currency)}` : null].filter(Boolean).join(' · ')}
                 </p>}
-                {showEarnings && (researchPanelCoverage(snapshot.market).earningsDates
-                    ? <ResearchEarningsTicket symbol={snapshot.symbol} market={snapshot.market} />
+                {earnings && (earnings.supported
+                    ? <ResearchEarningsTicketView symbol={snapshot.symbol} market={snapshot.market} earnings={earnings} />
                     : <p data-testid="v9-earnings-coverage-note">Earnings · Unavailable for Malaysia listings (US Nasdaq calendar only)</p>)}
             </div>}
         </div>
@@ -100,13 +100,14 @@ export function V9SecurityHeading({
 }
 
 export function V9ResearchOverview({
-    snapshot, instrument, assessmentTime, ownerRecord, panelHref, chart, children, splitChart, workspace,
+    snapshot, instrument, assessmentTime, earnings, ownerRecord, panelHref, chart, children, splitChart, workspace,
 }: {
     readonly snapshot: ResearchSnapshot;
     readonly splitChart: ResearchSnapshot['chart'];
     readonly workspace: 'checking' | 'owner' | 'guest';
     readonly instrument: ResearchInstrument;
     readonly assessmentTime: number;
+    readonly earnings: ListingEarnings;
     readonly ownerRecord: ResearchRecord | null;
     readonly panelHref: (tab: 'sources' | 'financials' | 'technicals' | 'valuation' | 'filings' | 'review') => string;
     readonly chart: ReactNode;
@@ -122,6 +123,7 @@ export function V9ResearchOverview({
                     snapshot={snapshot}
                     instrument={instrument}
                     now={assessmentTime}
+                    earnings={earnings}
                     technicalsHref={panelHref('technicals')}
                     financialsHref={panelHref('financials')}
                     valuationHref={panelHref('valuation')}
