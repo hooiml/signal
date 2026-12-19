@@ -1,3 +1,4 @@
+import { unstable_cache } from 'next/cache';
 import { DISCOVERY_EARNINGS_UNAVAILABLE_WARNING, EARNINGS_COVERAGE_PARTIAL_WARNING, type DiscoveryCatalyst } from '../types/research-discovery';
 
 export { EARNINGS_COVERAGE_PARTIAL_WARNING };
@@ -29,7 +30,10 @@ const timingValue = (value: unknown): DiscoveryCatalyst['timing'] => {
     return 'time-not-supplied';
 };
 
-const fetchCalendarDate = async (date: string, symbols: ReadonlySet<string>, signal: AbortSignal): Promise<ReadonlyMap<string, DiscoveryCatalyst>> => {
+type CalendarDay = [string, DiscoveryCatalyst][];
+
+const fetchCalendarDate = async (date: string, signal: AbortSignal): Promise<CalendarDay> => {
+    signal.throwIfAborted();
     const response = await fetch(`https://api.nasdaq.com/api/calendar/earnings?date=${date}`, {
         headers: {
             Accept: 'application/json, text/plain, */*',
@@ -37,16 +41,18 @@ const fetchCalendarDate = async (date: string, symbols: ReadonlySet<string>, sig
             Referer: 'https://www.nasdaq.com/',
             'User-Agent': 'Mozilla/5.0 Signal research dashboard',
         },
-        next: { revalidate: 21600 },
+        // A cached fetch can keep reading a cloned body after the scan has timed out.
+        cache: 'no-store',
         signal,
     });
     if (response.status >= 500 && response.status < 600) throw new RetryableEarningsRequestError(`Nasdaq earnings calendar failed (${response.status}).`);
     if (!response.ok) throw new Error(`Nasdaq earnings calendar failed (${response.status}).`);
     const root = objectValue(await response.json());
+    signal.throwIfAborted();
     const data = objectValue(root?.data);
     if (!data) throw new Error('Nasdaq earnings calendar returned invalid data.');
     const rows = data.rows;
-    if (rows === null) return new Map();
+    if (rows === null) return [];
     if (!Array.isArray(rows)) throw new Error('Nasdaq earnings calendar returned invalid data.');
     const catalysts = new Map<string, DiscoveryCatalyst>();
     for (const raw of rows) {
@@ -56,7 +62,6 @@ const fetchCalendarDate = async (date: string, symbols: ReadonlySet<string>, sig
             if (row[field] !== undefined && row[field] !== null && typeof row[field] !== 'string') throw new Error('Nasdaq earnings calendar returned an invalid row.');
         }
         const symbol = row.symbol.trim().toUpperCase();
-        if (!symbols.has(symbol)) continue;
         catalysts.set(symbol, {
             date,
             type: 'earnings',
@@ -66,7 +71,7 @@ const fetchCalendarDate = async (date: string, symbols: ReadonlySet<string>, sig
             source: 'Nasdaq earnings calendar',
         });
     }
-    return catalysts;
+    return [...catalysts];
 };
 
 export const fetchUpcomingCatalysts = async (
@@ -79,21 +84,23 @@ export const fetchUpcomingCatalysts = async (
     const catalysts = new Map<string, DiscoveryCatalyst>();
     if (requested.size === 0) return { catalysts, coverage: 'complete' };
     const deadline = AbortSignal.timeout(8_000);
-    // Some cached fetch implementations finish headers but leave the body pending after abort.
+    // Only cache a complete public day. Keep listing selection and scan deadlines out of the cache key.
     const scanDate = (date: string) => {
         const signal = AbortSignal.any([deadline, AbortSignal.timeout(2_000)]);
-        return new Promise<ReadonlyMap<string, DiscoveryCatalyst>>((resolve, reject) => {
+        const readDay = unstable_cache((day: string) => fetchCalendarDate(day, signal),
+            ['nasdaq-earnings-day-v1'], { revalidate: 21600 });
+        return new Promise<CalendarDay>((resolve, reject) => {
             signal.throwIfAborted();
             const abort = () => reject(signal.reason);
             signal.addEventListener('abort', abort, { once: true });
-            fetchCalendarDate(date, requested, signal).then(resolve, reject)
+            readDay(date).then(resolve, reject)
                 .finally(() => signal.removeEventListener('abort', abort));
         });
     };
     const gaps = new Set<string>();
     const retryDates: string[] = [];
     let successfulDays = 0;
-    const merge = (date: string, result: PromiseSettledResult<ReadonlyMap<string, DiscoveryCatalyst>>) => {
+    const merge = (date: string, result: PromiseSettledResult<CalendarDay>) => {
         if (result.status === 'rejected') {
             gaps.add(date);
             return;
@@ -101,6 +108,7 @@ export const fetchUpcomingCatalysts = async (
         successfulDays += 1;
         gaps.delete(date);
         for (const [symbol, catalyst] of result.value) {
+            if (!requested.has(symbol)) continue;
             const existing = catalysts.get(symbol);
             if (!existing || catalyst.date < existing.date) catalysts.set(symbol, catalyst);
         }

@@ -7,6 +7,7 @@ import { isEarningsCalendarRead } from '../qa-earnings-calendar-fixture.mjs';
 
 // Run the actual public route and service boundaries with isolated provider responses.
 const modules = new Map();
+const days = new Map();
 function load(file) {
     const absolute = path.resolve(file);
     if (modules.has(absolute)) return modules.get(absolute).exports;
@@ -17,6 +18,14 @@ function load(file) {
     }).outputText;
     const require = id => {
         if (id === 'next/server') return createRequire(absolute)(id);
+        if (id === 'next/cache') return { unstable_cache: (read, _key, options) => async (...args) => {
+            assert.equal(options.revalidate, 21600);
+            assert.equal(args.length, 1);
+            const [date] = args;
+            assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
+            if (!days.has(date)) days.set(date, JSON.stringify(await read(date)));
+            return JSON.parse(days.get(date));
+        } };
         assert.ok(id.startsWith('.') || id.startsWith('@/'), `Unexpected dependency: ${id}`);
         const resolved = id.startsWith('@/') ? path.resolve('src', id.slice(2)) : path.resolve(path.dirname(absolute), id);
         return load(`${resolved}.ts`);
@@ -157,12 +166,14 @@ const originalTimeout = AbortSignal.timeout;
 const calls = [];
 const providerFetch = handler => {
     calls.length = 0;
+    days.clear();
     globalThis.fetch = async (url, options) => {
         const parsed = new URL(url);
         assert.equal(parsed.origin, 'https://api.nasdaq.com', 'The public earnings route cannot request another provider.');
         assert.equal(parsed.pathname, '/api/calendar/earnings');
         assert.deepEqual([...parsed.searchParams.keys()], ['date'], 'The upstream calendar receives dates only.');
         assert.ok(options.signal instanceof AbortSignal);
+        assert.equal(options.cache, 'no-store');
         calls.push({ date: parsed.searchParams.get('date'), signal: options.signal });
         return handler(parsed.searchParams.get('date'), options);
     };
@@ -185,6 +196,9 @@ try {
     assert.equal(earliest.has('IGNORED'), false);
     assert.equal(calls.length, 7, 'A complete first batch stops the 91-day scan.');
     assert.equal(earliestCoverage, 'complete');
+    const other = await fetchUpcomingCatalysts(['IGNORED'], 90, now);
+    assert.deepEqual([...other.catalysts.keys()], ['IGNORED']);
+    assert.equal(calls.length, 7, 'Another listing uses the same completed public days without sharing the first selection.');
 
     providerFetch(date => json({ data: { rows: date < '2026-11-04' ? [row('AAPL')] : [row('AAPL'), row('MSFT', 'unknown-provider-time')] } }));
     const { catalysts: secondBatch } = await fetchUpcomingCatalysts(['AAPL', 'MSFT'], 90, now);
@@ -230,6 +244,7 @@ try {
     const stalled = await fetchUpcomingCatalysts(['MSFT'], 30, now);
     assert.equal(stalled.coverage, 'partial', 'A stalled body cannot hold a completed batch open past its deadline.');
     assert.equal(stalled.catalysts.get('MSFT').date, '2026-10-28');
+    assert.deepEqual([...days.keys()], ['2026-10-28'], 'Only the completed response may enter the day cache.');
     AbortSignal.timeout = originalTimeout;
 
     providerFetch(date => date === '2026-10-29' ? { ok: false, status: 429 }
@@ -285,6 +300,7 @@ try {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     }));
     const providerHosts = [];
+    days.clear();
     globalThis.fetch = async url => {
         const provider = new URL(url).hostname;
         providerHosts.push(provider);
@@ -312,6 +328,7 @@ try {
     assert.equal(providerHosts.filter(host => host === 'api.nasdaq.com').length, 7);
 
     const fetchCalendarFixture = globalThis.fetch;
+    days.clear();
     globalThis.fetch = async (url, options) => {
         const parsed = new URL(url);
         if (parsed.hostname !== 'api.nasdaq.com') return fetchCalendarFixture(url, options);
@@ -344,6 +361,7 @@ try {
         `range=30&discoverySymbols=${Array.from({ length: 51 }, (_, index) => `SYM${index}`).join(',')}`,
     ]) assert.equal((await postCalendar(savedInputs, params)).status, 400, params);
     globalThis.fetch = fetchCalendarFixture;
+    days.clear();
 
     providerHosts.length = 0;
     const marketResponse = await postCalendar(savedInputs, 'range=30&market=MY&ticker=aapl');
