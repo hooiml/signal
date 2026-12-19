@@ -107,7 +107,8 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
     const [focusedTab, setFocusedTab] = useState<DiscoverView | null>(null);
     const scanEnabled = open && view !== 'alerts' && !(view === 'calendar' && calendarTarget);
     const { ranked, data: completed, status, error, retry } = useDiscoveryScan(scanEnabled, progressive);
-    const earnings = useDiscoveryEarnings(progressive && scanEnabled ? completed : null);
+    const linkedTicket = open && view === 'calendar' && !!calendarTarget;
+    const earnings = useDiscoveryEarnings(progressive && (scanEnabled || linkedTicket) ? completed : null, linkedTicket);
     const scan: DiscoveryScan = { data: earnings?.data ?? completed ?? ranked ?? null, earningsPending: earnings?.pending,
         enrichmentPending: !completed && Boolean(ranked), watchlistStatus: watchlistUnavailable ? 'error' : records === null ? 'loading' : 'ready', error, retry };
     const listKey = status === 'failed' && !completed ? 'failed' : 'current';
@@ -171,6 +172,11 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
                 <span role="status">Discovery earnings · 90 days · {earnings.pending ? 'Checking dates…' : earnings.warning
                     ? <>{earnings.warning} {earnings.events.length > 0 && 'Showing available estimates.'}</>
                     : <>{earnings.events.length} of {earnings.total} stocks with estimates · {retrievedAt(earnings.checkedAt)}</>}</span>
+                {earnings.retainedAt.size > 0 && <details>
+                    <summary>{earnings.retainedAt.size} earlier {earnings.retainedAt.size === 1 ? 'estimate' : 'estimates'} may be stale</summary>
+                    <ul>{[...earnings.retainedAt].map(([symbol, timestamp]) =>
+                        <li key={symbol}>{symbol} · Last checked {retrievedAt(timestamp)}</li>)}</ul>
+                </details>}
                 {!earnings.pending && <button type="button" className={styles.link} onClick={earnings.retry}>
                     {earnings.warning ? 'Retry Discovery earnings' : 'Refresh earnings'}
                 </button>}

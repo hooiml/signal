@@ -116,6 +116,8 @@ export async function runEventQA({ setupContext, runCheck, assertNoOverflow, bas
                 assert.equal(reads.filter(r => r.symbols).length, 1);
                 await earnings.getByRole('button', { name: 'Refresh earnings' }).click();
                 await earnings.getByText(/temporarily unavailable/).waitFor();
+                await earnings.getByText(/earlier estimates may be stale/).click();
+                await earnings.getByText(/AAPL · Last checked/).waitFor();
                 assert.ok((await list.innerText()).includes(dated), 'A failed refresh keeps the latest estimate');
                 await earnings.getByRole('button', { name: 'Retry Discovery earnings' }).click();
                 await earnings.getByText(/3 of 6 stocks with estimates/).waitFor();

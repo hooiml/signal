@@ -16,6 +16,7 @@ export type DiscoveryEarnings = {
     day: string;
     symbols: string[];
     dates: Map<string, DiscoveryCatalyst>;
+    retainedAt: Map<string, string>;
     checkedAt: string;
     pending: boolean;
     warning?: string;
@@ -25,6 +26,7 @@ export function scanEarnings(scan: DiscoveryResponse, day: string, previous?: Di
     const rows = [...scan.candidates, ...scan.contenders, ...scan.emergingCandidates, ...(scan.recoveryCandidates ?? [])];
     const symbols = [...new Set(rows.map(row => row.symbol).filter(isResearchCalendarSymbol))].sort();
     const dates = new Map<string, DiscoveryCatalyst>();
+    const retainedAt = new Map<string, string>();
     const end = addUtcDays(day, 90);
     let warning = scan.warnings.find(isEarningsWarning);
     for (const { symbol, catalyst: legacy, nextEarnings: catalyst = legacy } of rows) {
@@ -34,14 +36,32 @@ export function scanEarnings(scan: DiscoveryResponse, day: string, previous?: Di
             continue;
         }
         dates.set(symbol, catalyst);
+        if (scan.generatedAt.slice(0, 10) !== day) retainedAt.set(symbol, scan.generatedAt);
     }
     const pending = symbols.length > 0 && (!!warning || rows.some(row => row.nextEarnings === undefined) || scan.generatedAt.slice(0, 10) !== day);
     // A newer price ranking can have worse earnings coverage. Keep only still-current, overlapping estimates.
-    if (pending && previous) for (const symbol of symbols) {
+    if (pending && previous?.day === day) for (const symbol of symbols) {
         const prior = previous.dates.get(symbol);
-        if (prior && !dates.has(symbol) && inRange(prior.date, day, end)) dates.set(symbol, prior);
+        if (prior && !dates.has(symbol) && inRange(prior.date, day, end)) {
+            dates.set(symbol, prior);
+            retainedAt.set(symbol, previous.retainedAt.get(symbol) ?? previous.checkedAt);
+        }
     }
-    return { scan, day, symbols, dates, checkedAt: scan.generatedAt, pending, warning };
+    return { scan, day, symbols, dates, retainedAt, checkedAt: scan.generatedAt, pending, warning };
+}
+
+export function earlierEstimates(current: DiscoveryEarnings, refreshed?: Map<string, DiscoveryCatalyst>) {
+    const retained = new Map<string, string>();
+    for (const symbol of current.dates.keys()) {
+        if (!refreshed?.has(symbol)) retained.set(symbol, current.retainedAt.get(symbol) ?? current.checkedAt);
+    }
+    return retained;
+}
+
+export function canReuseEarnings(state: DiscoveryEarnings, now: number) {
+    const age = now - Date.parse(state.checkedAt);
+    return !state.pending && !state.warning && !state.retainedAt.size
+        && age >= -60_000 && age < 3_600_000 && state.day === new Date(now).toISOString().slice(0, 10);
 }
 
 export function calendarEarnings(current: DiscoveryEarnings, calendar: ResearchCalendarResponse): DiscoveryEarnings {
@@ -64,7 +84,8 @@ export function calendarEarnings(current: DiscoveryEarnings, calendar: ResearchC
     }
     // A complete empty result supersedes earlier estimates. A gap or failed read cannot do that.
     const dates = warnings.length ? new Map([...current.dates, ...supplied]) : supplied;
-    return { ...current, dates, checkedAt: generatedAt, pending: false, warning: warnings[0] };
+    const retainedAt = warnings.length ? earlierEstimates(current, supplied) : new Map<string, string>();
+    return { ...current, dates, retainedAt, checkedAt: generatedAt, pending: false, warning: warnings[0] };
 }
 
 export function applyDiscoveryEarnings({ scan, dates, warning, day }: DiscoveryEarnings) {

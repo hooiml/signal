@@ -97,8 +97,8 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
     } else if (!isV9 && discoveryListings.size) {
         params.set('discoverySymbols', [...discoveryListings.keys()].sort().join(','));
     }
-    const linkedEvent = target?.market === 'US' && windowRange === 90
-        ? discoveryEarnings?.events.find(event => event.symbol === target.symbol && event.displayDate === target.date) : undefined;
+    const linkedEvent = target?.market === 'US' && windowRange === 90 && discoveryEarnings?.canReuse(now)
+        ? discoveryEarnings.events.find(event => event.symbol === target.symbol && event.displayDate === target.date) : undefined;
     const needsEarnings = target ? target.market === 'US' && !linkedEvent : monitored.length > 0 || (!isV9 && discoveryListings.size > 0);
     const macro = useCalendarRead(target ? null : `range=${range}`, '[]', range);
     const earnings = useCalendarRead(needsEarnings ? params.toString() : null, body, range, target && { ...target, today });

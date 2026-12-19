@@ -39,7 +39,7 @@ function load(file) {
 const { buildResearchCalendar, getResearchCalendar } = load('src/lib/research/calendar.ts');
 const { parseResearchCalendarInputs, parseResearchCalendarQuery } = load('src/lib/research/calendar-input.ts');
 const { parseResearchCalendarResponse } = load('src/lib/research/calendar-response.ts');
-const { applyDiscoveryEarnings, calendarEarnings, scanEarnings } = load('src/lib/research/discovery-earnings.ts');
+const { applyDiscoveryEarnings, calendarEarnings, canReuseEarnings, scanEarnings } = load('src/lib/research/discovery-earnings.ts');
 const { buildResearchCalendarRequest } = load('src/lib/research/calendar-request.ts');
 const { calendarDownloadEvents, serializeResearchCalendar } = load('src/lib/research/calendar-export.ts');
 const { createResearchRecord } = load('src/lib/research/records.ts');
@@ -286,6 +286,14 @@ try {
     const latest = { ...publicRead, generatedAt: '2026-10-28T13:01:00Z', discoveryEarnings: [] };
     const gaps = calendarEarnings(retry, { ...latest, warnings: [EARNINGS_COVERAGE_PARTIAL_WARNING] });
     assert.deepEqual(gaps.dates, retry.dates);
+    assert.equal(gaps.retainedAt.get('AAPL'), publicRead.generatedAt);
+    assert.equal(canReuseEarnings(restored, Date.parse(publicRead.generatedAt)), true);
+    assert.equal(canReuseEarnings(gaps, Date.parse(latest.generatedAt)), false);
+    assert.equal(canReuseEarnings(restored, Date.parse(publicRead.generatedAt) + 3_600_000), false);
+    assert.equal(scanEarnings(scan, day(1), restored).dates.size, 0);
+    const repeated = calendarEarnings(gaps, { ...latest, warnings: [EARNINGS_COVERAGE_PARTIAL_WARNING] });
+    assert.equal(repeated.retainedAt.get('AAPL'), publicRead.generatedAt);
+    assert.equal(calendarEarnings(repeated, latest).retainedAt.size, 0);
     assert.equal(gaps.warning, EARNINGS_COVERAGE_PARTIAL_WARNING);
     assert.throws(() => calendarEarnings(gaps, publicRead), 'An older read cannot replace newer estimates.');
     assert.equal(calendarEarnings(gaps, latest).dates.size, 0);
