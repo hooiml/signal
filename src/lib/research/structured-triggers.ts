@@ -331,14 +331,12 @@ const observedMetric = (
     }
     if (rule.metric === 'earnings-within-days') {
         if (context.earningsStatus === 'unavailable') return null;
-        if (!context.catalyst) return {
-            value: null,
-            label: 'No earnings date found in the 90-day coverage window',
-            observedAt: now.toISOString(),
-            source: 'Nasdaq earnings calendar',
-            freshness: context.earningsStatus === 'degraded' ? 'provider coverage degraded' : 'current 90-day scan',
+        if (!context.catalyst) return context.earningsStatus === 'degraded' ? null : {
+            value: null, label: 'No earnings date found in the 90-day coverage window', observedAt: now.toISOString(),
+            source: 'Nasdaq earnings calendar', freshness: 'current 90-day scan',
         };
         const value = Math.max(0, Math.ceil((Date.parse(`${context.catalyst.date}T00:00:00.000Z`) - now.getTime()) / DAY_MS));
+        if (context.earningsStatus === 'degraded' && value > rule.threshold) return null;
         return {
             value,
             label: `${value} days`,
@@ -403,7 +401,7 @@ const matches = (operator: ResearchStructuredTriggerOperator, observed: number, 
 const missingReason = (rule: ResearchStructuredTriggerRule, context: ResearchStructuredTriggerContext) => {
     if (rule.metric === 'earnings-within-days') return context.earningsStatus === 'unavailable'
         ? 'the earnings provider is unavailable'
-        : 'no trustworthy earnings observation is available';
+        : context.earningsStatus === 'degraded' ? 'earnings coverage is incomplete for the rule’s window' : 'no trustworthy earnings observation is available';
     if (rule.metric === 'evidence-age-days') return 'no dated accepted evidence is available';
     if (rule.metric === 'research-age-days') return authoredReviewDate(context.record) === null
         ? 'no personal review is recorded'

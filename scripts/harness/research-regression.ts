@@ -4172,7 +4172,7 @@ const runCalendarTests = async () => {
         inputs,
         parseResearchCalendarQuery(new URLSearchParams('range=30')),
         new Date('2026-07-15T12:00:00.000Z'),
-        async () => new Map(),
+        async () => ({ catalysts: new Map(), coverage: 'complete' }),
         async () => { throw new Error('Macro providers unavailable'); },
     );
     assertEqual(macroDegraded.events.some((event) => event.type === 'review'), true, 'calendar service preserves journal dates when macro providers fail');

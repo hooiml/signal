@@ -4,10 +4,14 @@ import {
     researchCalendarEarningsTimings,
     researchCalendarRanges,
     researchMacroCategories,
+    researchMacroIndicators,
+    researchMacroReleaseStages,
     researchMacroSources,
     type ResearchCalendarEvent,
     type ResearchCalendarResponse,
     type ResearchMacroEvent,
+    type ResearchMacroIndicator,
+    type ResearchMacroReleaseStage,
 } from '../types/research-calendar';
 import { isResearchCalendarDate, ResearchCalendarInputError } from './calendar-input';
 
@@ -34,7 +38,7 @@ const parseEvent = (value: unknown): ResearchCalendarEvent => {
     return value as ResearchCalendarEvent;
 };
 
-const parseMacroEvent = (value: unknown): ResearchMacroEvent => {
+const parseMacroEvent = (value: unknown, today: string): ResearchMacroEvent => {
     if (!isRecord(value)) throw new ResearchCalendarInputError('Invalid macro calendar event.');
     if (typeof value.id !== 'string' || value.id.length === 0 || value.id.length > 160) throw new ResearchCalendarInputError('Invalid macro event id.');
     if (value.market !== 'US' && value.market !== 'MY') throw new ResearchCalendarInputError('Invalid macro event market.');
@@ -43,9 +47,12 @@ const parseMacroEvent = (value: unknown): ResearchMacroEvent => {
     if (typeof value.date !== 'string' || !isResearchCalendarDate(value.date)) throw new ResearchCalendarInputError('Invalid macro event date.');
     if (value.timeLabel !== null && (typeof value.timeLabel !== 'string' || value.timeLabel.length > 40)) throw new ResearchCalendarInputError('Invalid macro event release time.');
     if (typeof value.source !== 'string' || !researchMacroSources.includes(value.source as ResearchMacroEvent['source'])) throw new ResearchCalendarInputError('Invalid macro event source.');
-    if (typeof value.sourceUrl !== 'string' || !/^https:\/\/(www\.federalreserve\.gov|www\.bls\.gov|open\.dosm\.gov\.my|www\.bnm\.gov\.my)\//.test(value.sourceUrl)) throw new ResearchCalendarInputError('Invalid macro event source URL.');
+    if (typeof value.sourceUrl !== 'string' || !/^https:\/\/(www\.federalreserve\.gov|www\.bls\.gov|www\.bea\.gov|open\.dosm\.gov\.my|www\.bnm\.gov\.my)\//.test(value.sourceUrl)) throw new ResearchCalendarInputError('Invalid macro event source URL.');
     if (typeof value.detail !== 'string' || value.detail.length > 500) throw new ResearchCalendarInputError('Invalid macro event detail.');
     if (!Array.isArray(value.trackedSymbols) || value.trackedSymbols.length > 50 || value.trackedSymbols.some((symbol) => typeof symbol !== 'string' || !/^[A-Z0-9.-]{1,15}$/.test(symbol))) throw new ResearchCalendarInputError('Invalid macro event tracked symbols.');
+    if (value.indicator !== undefined && !researchMacroIndicators.includes(value.indicator as ResearchMacroIndicator)) throw new ResearchCalendarInputError('Invalid macro indicator.');
+    if (value.releaseStage !== undefined && (value.indicator !== 'gdp' || !researchMacroReleaseStages.includes(value.releaseStage as ResearchMacroReleaseStage))) throw new ResearchCalendarInputError('Invalid macro release stage.');
+    if (value.previousDate !== undefined && (typeof value.previousDate !== 'string' || !isResearchCalendarDate(value.previousDate) || value.previousDate >= value.date || value.previousDate >= today)) throw new ResearchCalendarInputError('Invalid previous macro release date.');
     return value as ResearchMacroEvent;
 };
 
@@ -56,14 +63,19 @@ export const parseResearchCalendarResponse = (value: unknown): ResearchCalendarR
     if (typeof data.rangeDays !== 'number' || !researchCalendarRanges.includes(data.rangeDays as ResearchCalendarResponse['rangeDays'])) throw new ResearchCalendarInputError('Invalid calendar range.');
     if (data.timezone !== 'UTC') throw new ResearchCalendarInputError('Invalid calendar timezone.');
     if (!Array.isArray(data.events) || data.events.length > 250) throw new ResearchCalendarInputError('Invalid calendar event collection.');
+    if (data.discoveryEarnings !== undefined && (!Array.isArray(data.discoveryEarnings) || data.discoveryEarnings.length > 50)) throw new ResearchCalendarInputError('Invalid discovery earnings collection.');
+    const discoveryEarnings = data.discoveryEarnings?.map(parseEvent);
+    if (discoveryEarnings?.some((event) => event.market !== 'US' || event.type !== 'earnings' || event.source !== 'Nasdaq earnings calendar')) throw new ResearchCalendarInputError('Invalid discovery earnings event.');
     if (!Array.isArray(data.macroEvents) || data.macroEvents.length > 250) throw new ResearchCalendarInputError('Invalid macro event collection.');
     if (!Array.isArray(data.warnings) || data.warnings.some((warning) => typeof warning !== 'string')) throw new ResearchCalendarInputError('Invalid calendar warnings.');
+    const generatedAt = new Date(data.generatedAt).toISOString();
     return {
-        generatedAt: new Date(data.generatedAt).toISOString(),
+        generatedAt,
         rangeDays: data.rangeDays as ResearchCalendarResponse['rangeDays'],
         timezone: 'UTC',
         events: data.events.map(parseEvent),
-        macroEvents: data.macroEvents.map(parseMacroEvent),
+        ...(discoveryEarnings === undefined ? {} : { discoveryEarnings }),
+        macroEvents: data.macroEvents.map((event) => parseMacroEvent(event, generatedAt.slice(0, 10))),
         warnings: data.warnings,
     };
 };

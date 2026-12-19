@@ -1,4 +1,4 @@
-import type { DiscoveryRisk } from '../types/research-discovery';
+import type { DiscoveryResult, DiscoveryRisk } from '../types/research-discovery';
 
 export type EarlyTrendStage = 'emerging' | 'confirmed' | 'extended' | 'not ready';
 export type ValuationGuardrail = 'attractive' | 'fair' | 'expensive' | 'extreme' | 'unavailable';
@@ -8,6 +8,8 @@ type EarlyTrendInput = {
     readonly aboveMa200: boolean;
     readonly momentum3MonthPercent: number;
     readonly momentum6MonthPercent: number;
+    readonly momentum3MonthAvailable?: boolean;
+    readonly momentum6MonthAvailable?: boolean;
     readonly distanceFromMa50Percent: number;
     readonly risk: DiscoveryRisk;
 };
@@ -52,11 +54,18 @@ const valuationNumber = new Intl.NumberFormat('en-US', { maximumFractionDigits: 
 const availableValuationValue = (value: number | null) => value !== null && Number.isFinite(value) ? value : null;
 
 export const classifyEarlyTrend = (input: EarlyTrendInput): EarlyTrendStage => {
-    if (input.risk === 'high' || !input.aboveMa200 || input.momentum6MonthPercent <= 0) return 'not ready';
+    if (input.risk === 'high' || !input.aboveMa50 || !input.aboveMa200 || input.momentum6MonthPercent <= 0
+        || input.momentum3MonthAvailable === false || input.momentum6MonthAvailable === false) return 'not ready';
     if (input.distanceFromMa50Percent > 12 || input.momentum3MonthPercent > 35) return 'extended';
-    if (input.aboveMa50 && input.momentum3MonthPercent >= 5 && input.distanceFromMa50Percent >= -2 && input.distanceFromMa50Percent <= 6) return 'emerging';
-    if (input.aboveMa50 && input.momentum3MonthPercent >= 8 && input.distanceFromMa50Percent <= 12) return 'confirmed';
+    if (input.momentum3MonthPercent >= 5 && input.distanceFromMa50Percent <= 6) return 'emerging';
+    if (input.momentum3MonthPercent >= 8) return 'confirmed';
     return 'not ready';
+};
+
+export const classifyDiscoveryTrend = (input: DiscoveryResult): 'trending' | 'recovery' | null => {
+    if (input.price < 5 || input.averageDollarVolume < 20_000_000 || input.risk === 'high' || !input.aboveMa50
+        || input.momentum3MonthAvailable !== true || input.momentum6MonthAvailable !== true || input.momentum3MonthPercent <= 0) return null;
+    return input.aboveMa200 && input.momentum6MonthPercent > 0 ? 'trending' : 'recovery';
 };
 
 export const classifyValuation = (input: ValuationInput): ValuationGuardrail => {

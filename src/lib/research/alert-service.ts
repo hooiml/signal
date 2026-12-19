@@ -5,7 +5,7 @@ import type {
     ResearchAlertsResponse,
 } from '../types/research-alert';
 import { evaluateResearchAlerts } from './alerts';
-import { fetchUpcomingCatalysts } from './catalysts';
+import { earningsCoverageWarning, fetchUpcomingCatalysts, type UpcomingCatalysts } from './catalysts';
 import { researchListingKey } from './listing-identity';
 import { getResearchSnapshot } from './snapshot';
 import {
@@ -96,23 +96,20 @@ export const evaluateResearchAlertBatch = async (
 ): Promise<ResearchAlertEvaluationBatch> => {
     const now = new Date();
     const earningsInputs = inputs.filter((input) => input.market === 'US' && hasEnabledEarningsRule(input));
-    const catalystResult = await Promise.allSettled([
-        earningsInputs.length > 0
-            ? fetchUpcomingCatalysts(earningsInputs.map((input) => input.symbol), 90, now)
-            : Promise.resolve(new Map()),
-    ]);
-    const catalysts = catalystResult[0].status === 'fulfilled'
-        ? catalystResult[0].value
-        : new Map();
-    const usEarningsStatus: ResearchStructuredTriggerProviderStatus = catalystResult[0].status === 'fulfilled'
-        ? 'available'
-        : 'unavailable';
+    const emptyCatalysts: UpcomingCatalysts = { catalysts: new Map(), coverage: 'complete' };
+    const upcoming = earningsInputs.length > 0
+        ? await fetchUpcomingCatalysts(earningsInputs.map((input) => input.symbol), 90, now)
+            .catch((): UpcomingCatalysts => ({ ...emptyCatalysts, coverage: 'unavailable' }))
+        : emptyCatalysts;
+    const usEarningsStatus: ResearchStructuredTriggerProviderStatus = upcoming.coverage === 'complete'
+        ? 'available' : upcoming.coverage === 'partial' ? 'degraded' : 'unavailable';
+    const earningsWarning = earningsCoverageWarning(upcoming.coverage);
     const results: ResearchAlertEvaluation[] = [];
     for (let index = 0; index < inputs.length; index += 6) {
         results.push(...await Promise.all(inputs.slice(index, index + 6).map((input) =>
             evaluateTicker(
                 input,
-                input.market === 'US' ? catalysts.get(input.symbol) ?? null : null,
+                input.market === 'US' ? upcoming.catalysts.get(input.symbol) ?? null : null,
                 input.market === 'US' ? usEarningsStatus : 'unavailable',
                 now,
             ))));
@@ -124,7 +121,7 @@ export const evaluateResearchAlertBatch = async (
         evaluations: results,
         warnings: [
             ...(failedCount > 0 ? [`${failedCount} tickers have unavailable current price or technical coverage.`] : []),
-            ...(catalystResult[0].status === 'rejected' ? ['Upcoming earnings coverage is temporarily unavailable.'] : []),
+            ...(earningsWarning ? [earningsWarning] : []),
             ...(unavailableTriggerCount > 0 ? [`${unavailableTriggerCount} structured triggers are unavailable because required evidence is missing, stale, or provider-degraded.`] : []),
         ],
     };

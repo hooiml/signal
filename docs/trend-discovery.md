@@ -1,15 +1,17 @@
 # Trend Discovery
 
-Trend Discovery ranks sustained momentum and SEC-confirmed business quality within a curated universe of 40 established, liquid US-listed companies. It is a research shortlist, not a recommendation or a fraud detector.
+Trend Discovery ranks price trends and available SEC business-quality evidence across 74 curated, liquid US-listed companies. The universe covers technology, communications, consumer, industrials, healthcare, energy, financials, materials, utilities and real estate.
 
 ## Eligibility
 
-- At least 126 daily closes and usable 50-day and 200-day averages
+- USD price and daily chart observations within the preceding seven calendar days, at least 200 daily closes, usable 3M and 6M baselines, and sufficient data for the trading-risk checks
 - Price of at least $5
 - Average 20-day dollar volume of at least $20 million
-- High-risk candidates are excluded from the displayed top ten
+- Trading risk score below 40
+- Trending requires price above both the 50-day and 200-day averages and positive 3M and 6M momentum
+- Recovery requires price above the 50-day average and positive 3M momentum, with price at or below the 200-day average or nonpositive 6M momentum
 
-The universe is intentionally bounded in `src/lib/research/discovery-universe.ts` so free Yahoo requests remain predictable. Expanding it requires reviewing provider load and scan latency.
+The Yahoo scan uses up to eight requests at once and allows one retry for a timeout, network failure or 5xx response within its 14-second phase. Symbols with missing price or trading inputs are excluded and listed under scan coverage. A complete price-provider outage produces a scan error so an empty ranking cannot replace the last usable scan. Partial results show both missing chart symbols and shortlisted symbols with incomplete SEC evidence.
 
 ## Trend Score
 
@@ -34,11 +36,11 @@ Risk is a pattern warning, not a determination of manipulation:
 
 Scores below 15 are `low`, scores from 15 through 39 are `moderate`, and scores of 40 or more are `high`.
 
-V9 **Trading risk checks** counts warnings among completed checks and shows missing inputs separately. A missing input can still contribute to the original risk score. **No risk warnings** uses the existing low tier and can include incomplete coverage. Quick Peek and comparison show the five values, thresholds and gaps. Older scans without coverage metadata show estimated counts. These checks cannot establish safety.
+V9 **Trading risk checks** counts warnings among completed checks and shows missing inputs separately. **No risk warnings** uses the low risk tier. Quick Peek and comparison show the five values, thresholds and gaps. Older scans without coverage metadata show estimated counts.
 
 ## Business Quality
 
-The 25 strongest eligible trends are enriched from SEC EDGAR in batches of three. The 0-100 quality score allocates:
+Up to 25 Trending, 12 Early trends and 10 Recovery candidates enter a shared SEC EDGAR queue with three concurrent requests and a 12-second ranking budget. Candidates whose SEC data is unavailable retain their technical contribution and a missing-evidence disclosure. The 0-100 quality score allocates:
 
 - Revenue growth: up to 25 points
 - Gross margin: up to 15 points
@@ -54,9 +56,9 @@ Up to the first ten eligible candidates form the high-conviction `Leaders` list.
 The V8 Research page (`/research-v8`) has a `Discover` disclosure (`src/components/v8/ResearchDiscoverV8.tsx`) with five views; the first three share one scan request:
 
 - `Trending`: the same Leaders, read-only, with the ten Contenders behind `Show contenders` and the methodology behind `How this list is built`. Each row shows the institutional holder-filing balance (increases led, decreases led or mixed, with reported institutional ownership when available) as a delayed quarterly disclosure, never as current buying.
-- `Early trends`: the scan's `emergingCandidates` (at most eight; `Emerging` before `Confirmed`, see Early Trends below) with stage, distance from the 50-day average, score, 3M/6M momentum and risk. Names also in the Top 20 are marked `also in Trending`. Because the universe is the same 40 established companies, this view finds earlier entries, not lesser-known stocks.
+- `Early trends`: the scan's `emergingCandidates` (at most eight; `Emerging` before `Confirmed`, see Early Trends below) with stage, distance from the 50-day average, score, 3M/6M momentum and risk. Names also in the Top 20 are marked `also in Trending`.
 - `Stock Picker`: the existing `src/lib/research/picker.ts` rules (horizon, risk profile, minimum score, pick count, sector cap, skip saved) applied to ranked Trending candidates. New Discover baskets use the same USD close for the picks and VOO at each endpoint from `/api/research/chart/[symbol]`. The closing session is the latest VOO trading date before the New York calendar date of the basket start or measurement deadline. If both dates share the same close, resolution waits for the first subsequent completed session. Missing or revised prices leave the outcome pending. The browser-local store (`signal-picker-runs-v1`) uses locked updates across Picker versions and keeps previous baskets and their recorded observations.
-- `Calendar`: `/api/research/calendar` for the current workspace's saved securities (guest or owner), plus earnings dates already present on Top 20 candidates and the macro watch.
+- `Calendar`: saved securities, macro releases and estimated earnings for the displayed Trending, Early trends and Recovery lists across the selected 30 or 90 days. A listing also on the watchlist appears once. Filtering out a saved listing retains its Discovery event in views that include Discovery earnings. Only saved events qualify for the personal calendar download.
 - `Alerts`: `/api/research/alerts` for up to 50 saved securities of the current workspace. Market-condition alerts apply to every workspace; numeric review triggers exist only on owner records and are listed for owners, with editing left to the Research workspace.
 
 In V9 Stock Picker, open **Rule audit** on a shortlisted listing or under **Why other stocks were left out** for an excluded listing. The audit follows the active checks in selection order and marks the checks after the first rejection as **Not evaluated**. When a reached rule has unavailable input and the existing selection allows the candidate to continue, the audit shows **Missing input**. The measurement horizon sets the paper-basket outcome period.
@@ -75,9 +77,9 @@ Institutional ownership is separate supporting evidence and never changes the di
 
 ## History And Relative Strength
 
-Each hourly snapshot stores the ordered Trending list (Leaders and Contenders), the ordered Early trends list, and the symbols the scan successfully evaluated. Each ranked entry records its symbol, rank, score and observed price. The UI compares a stock with its history in the same list using the nearest eligible 1-day, 1-week and 1-month snapshots.
+Each hourly snapshot stores the ordered Trending list (Leaders and Contenders), Early trends and Recovery lists, the symbols with usable Yahoo charts and the symbols with enough ranking evidence to confirm list absence. Each ranked entry records its symbol, rank, score and observed price. History signals use the same list and ranking version at the nearest eligible 1-day, 1-week and 1-month snapshots.
 
-In V9, `1W rank` and `1D score` show the available nonzero changes. A stock earns `New` when the immediately preceding scan evaluated it and omitted it from that list. The first scan, a failed read, or an uncovered symbol leaves the badge blank. Older snapshots still support Trending period comparisons. Early trends comparisons and proof of prior scan coverage start with the new snapshots.
+In V9, `1W rank` and `1D score` show the available nonzero changes. A stock earns `New` when the immediately preceding comparable scan had enough ranking evidence for that symbol and omitted it from that list. The first scan, a failed read, or an uncovered symbol leaves the badge blank. Version 4 starts a new comparison history for the 74-symbol universe and eligibility rules.
 
 Sector-relative strength compares each candidate's three-month momentum with the average for other scanned companies in its mapped industry group. Positive values indicate outperformance versus those peers, not a forecast.
 
@@ -119,6 +121,8 @@ Quick Peek and comparison show up to five earlier UTC scan times from the 35-day
 
 V9 shows **Early uptrend** (`emerging`) before **Uptrend** (`confirmed`), then orders each stage by score. Both require a positive six-month trend, price above both moving averages and a trading risk score below 40. Early uptrend requires at least 5% three-month momentum and a price up to 6% above the 50-day average. Uptrend requires at least 8% three-month momentum and a price more than 6% through 12% above that average. Moves above 35% in three months or more than 12% above the 50-day average are extended and excluded.
 
+Stage priority applies when selecting candidates for SEC enrichment and again when ranking the final list. The list can have fewer than eight entries. Recovery is ordered by discovery score and returns up to eight candidates separately from the Trending ranks used by Picker and cohort performance.
+
 ## Valuation And Catalysts
 
 Valuation guardrails use SEC annual fundamentals and the current Yahoo price to derive P/E, price-to-sales, and free-cash-flow yield. The scan takes the first matching rule in this order:
@@ -133,14 +137,14 @@ Valuation guardrails use SEC annual fundamentals and the current Yahoo price to 
 
 The candidate screens show which threshold matched, where available metrics conflict and which inputs are missing. A P/S of 2× alone matches the P/S rule with partial coverage. A P/E of 17× alongside P/S of 20× and negative FCF yield matches the first rule with mixed evidence. These fixed thresholds have no sector or growth adjustment.
 
-Upcoming earnings catalysts are read from Nasdaq's public earnings calendar for the next 21 calendar days and cached for six hours. Dates outside that window or absent from Nasdaq remain blank. Provider failure degrades independently and is reported as a warning.
+The scan checks Nasdaq from the UTC scan day through day 20 inclusive. Daily responses are cached for six hours. V9 Quick Peek links an estimated date to the ticker's Calendar. Calendar checks its own selected window, so later dates can appear there even when the scan has none. A failed day leaves other dates usable and produces a coverage warning. The valuation details explain when missing filings, shares or split evidence prevent a ratio.
 
 ## Runtime
 
 V9 Discover requests `application/x-ndjson` from the discovery route. On a fresh lookup the first `ranked` frame contains all three ordered lists after price, SEC quality and history calculations. The screen can display prices, scores and ranks immediately. Holder filings and earnings remain pending until the `complete` frame arrives. Both frames use the same `generatedAt` and ranking version. Missing provider evidence is reported after settlement. If the stream ends early, the first scan offers a retry. A check with a completed scan already on screen keeps that scan visible.
 
-When a newer rank arrives during a check, Trending and Early trends show its unfiltered rankings separately. The active filters and any open comparison stay attached to the completed list. Picker can show its first shortlist early. It enables paper baskets and cohort history after completion and keeps the previous completed picks visible on refresh. Calendar waits for completed scan earnings. A failed earnings lookup is labelled as unavailable; a successful lookup with no matching event shows that no date was supplied.
+When a newer rank arrives during a check, Trending and Early trends show its unfiltered rankings separately. The active filters and any open comparison stay attached to the completed list. Picker can show its first shortlist early. It enables paper baskets and cohort history after completion and keeps the previous completed picks visible on refresh. Calendar can load saved events and macro dates while waiting for Discovery listings.
 
 Only the completed result enters the one-hour cache, the document's last-completed state and the existing hourly history write. A cache hit can return a single `complete` frame. Overlapping callers on one running server share the scan, including callers using the original JSON response. A disconnected reader stops receiving updates. Other readers can finish. The process-local behavior and timing were verified on loopback. [Prototype verification](discover-scan-latency.md)
 
-`/api/research/discovery` scans Yahoo chart history in batches of six, enriches the leader, contender, and early-trend shortlists through SEC EDGAR, checks the bounded Nasdaq catalyst window, and loads Nasdaq institutional ownership concurrently for at most 28 displayed candidates before caching the computed response for one hour. Each ownership request has an eight-second timeout, and provider responses are cached for six hours. Failed symbols, catalyst coverage, ownership coverage, history storage, and missing fundamentals degrade independently and are reported as warnings. The UI exposes Leaders with expandable Contenders plus a separate Early Trends view, with scan time, history, cohort performance, sector context, valuation, catalysts, ownership evidence, category, and scores.
+`/api/research/discovery` deduplicates up to 36 displayed candidates across the three lists for Nasdaq earnings and ownership reads. At most eight ownership reads run concurrently. The scan reports gaps in prices, fundamentals, earnings, ownership and history independently.

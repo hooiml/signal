@@ -5,8 +5,10 @@ import type {
     ResearchMacroEvent,
 } from '../types/research-calendar';
 import { BNM_2027_SCHEDULE_URL, BNM_MPC_SCHEDULE, BNM_URL, FOMC_STRATEGY_DATES, FOMC_URL } from '../policy-meetings';
+import { fetchBeaReleaseSchedule, fetchBlsReleaseSchedule } from './us-macro-schedule';
 
-const BLS_URL = 'https://www.bls.gov/schedule/news_release/bls.ics';
+export { parseBlsCalendarIcs } from './us-macro-schedule';
+
 const DOSM_URL = 'https://api.data.gov.my/data-catalogue?id=arc_dosm&limit=1000';
 const REQUEST_HEADERS = {
     Accept: 'text/html,text/calendar,application/json',
@@ -91,47 +93,6 @@ export const parseFomcCalendarHtml = (html: string, now = new Date()): readonly 
                 tentative ? `${detail} Dates remain tentative until confirmed by the Federal Reserve.` : detail,
             ));
         }
-    }
-    return events;
-};
-
-const unfoldIcs = (value: string): readonly string[] =>
-    value.replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
-
-const icsDate = (value: string, parameters: string): { readonly date: string; readonly timeLabel: string | null } | null => {
-    const match = value.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?Z?)?$/);
-    if (!match) return null;
-    return {
-        date: `${match[1]}-${match[2]}-${match[3]}`,
-        timeLabel: match[4] && match[5]
-            ? `${match[4]}:${match[5]} ${value.endsWith('Z') ? 'UTC' : /TZID=America\/New_York/i.test(parameters) ? 'ET' : 'source local time'}`
-            : null,
-    };
-};
-
-export const parseBlsCalendarIcs = (ics: string): readonly ResearchMacroEvent[] => {
-    const events: ResearchMacroEvent[] = [];
-    const blocks = unfoldIcs(ics).join('\n').split('BEGIN:VEVENT').slice(1);
-    for (const block of blocks) {
-        const summary = block.match(/^SUMMARY(?:;[^:]*)?:(.+)$/m)?.[1]?.trim();
-        const startsAt = block.match(/^DTSTART([^:]*):(.+)$/m);
-        const url = block.match(/^URL(?:;[^:]*)?:(.+)$/m)?.[1]?.trim() ?? BLS_URL;
-        const parsedDate = startsAt ? icsDate(startsAt[2]!.trim(), startsAt[1] ?? '') : null;
-        if (!summary || !parsedDate) continue;
-        const category = /consumer price index/i.test(summary)
-            ? 'inflation'
-            : /employment situation/i.test(summary) ? 'employment' : null;
-        if (!category) continue;
-        events.push(baseEvent(
-            'US',
-            category,
-            summary,
-            parsedDate.date,
-            parsedDate.timeLabel,
-            'U.S. Bureau of Labor Statistics',
-            url.startsWith('https://www.bls.gov/') ? url : BLS_URL,
-            category === 'inflation' ? 'Scheduled U.S. consumer inflation release.' : 'Scheduled U.S. employment report.',
-        ));
     }
     return events;
 };
@@ -225,27 +186,35 @@ export const fetchResearchMacroCalendar = async (
     now = new Date(),
     fetcher: Fetcher = fetch,
 ): Promise<{ readonly events: readonly ResearchMacroEvent[]; readonly warnings: readonly string[] }> => {
-    const providers = await Promise.allSettled([
-        fetchText(FOMC_URL, fetcher).then((html) => parseFomcCalendarHtml(html, now)),
-        fetchText(BLS_URL, fetcher).then(parseBlsCalendarIcs),
-        fetchText(DOSM_URL, fetcher).then((text) => parseDosmReleaseCalendar(JSON.parse(text))),
-    ]);
+    const window = { start: utcDate(now), end: addUtcDays(utcDate(now), rangeDays) };
+    const getText = (url: string) => fetchText(url, fetcher);
+    const [fomc, dosm, bls, bea] = await Promise.allSettled([
+        getText(FOMC_URL).then((html) => parseFomcCalendarHtml(html, now)),
+        getText(DOSM_URL).then((text) => parseDosmReleaseCalendar(JSON.parse(text))),
+        fetchBlsReleaseSchedule(window, getText),
+        fetchBeaReleaseSchedule(window, getText),
+    ] as const);
     const startYear = now.getUTCFullYear();
-    const endYear = new Date(`${addUtcDays(utcDate(now), rangeDays)}T00:00:00.000Z`).getUTCFullYear();
+    const endYear = Number(window.end.slice(0, 4));
     const years = [...new Set([startYear, endYear])];
     const bnm = bnmEventsForYears(years);
-    const fomc = providers[0];
-    const missingFomcYears = fomc?.status === 'fulfilled'
+    const missingFomcYears = fomc.status === 'fulfilled'
         ? years.filter((year) => !fomc.value.some((event) => event.date.startsWith(`${year}-`)))
         : [];
     const warnings = [
-        fomc?.status === 'rejected' ? 'Federal Reserve meeting coverage is temporarily unavailable.' : null,
+        fomc.status === 'rejected' ? 'Federal Reserve meeting coverage is temporarily unavailable.' : null,
         missingFomcYears.length > 0 ? `Federal Reserve meeting dates were not found for ${missingFomcYears.join(', ')}.` : null,
-        providers[1]?.status === 'rejected' ? 'U.S. inflation and employment release coverage is temporarily unavailable.' : null,
-        providers[2]?.status === 'rejected' ? 'Malaysia economic-release coverage is temporarily unavailable.' : null,
+        dosm.status === 'rejected' ? 'Malaysia economic-release coverage is temporarily unavailable.' : null,
+        ...(bls.status === 'fulfilled' ? bls.value.warnings : ['BLS release coverage is temporarily unavailable.']),
+        ...(bea.status === 'fulfilled' ? bea.value.warnings : ['BEA release coverage is temporarily unavailable.']),
         bnm.missingYears.length > 0 ? `BNM MPC dates are not maintained for ${bnm.missingYears.join(', ')}.` : null,
     ].filter((warning): warning is string => warning !== null);
-    const providerEvents = providers.flatMap((provider) => provider.status === 'fulfilled' ? provider.value : []);
+    const providerEvents = [
+        ...(fomc.status === 'fulfilled' ? fomc.value : []),
+        ...(dosm.status === 'fulfilled' ? dosm.value : []),
+        ...(bls.status === 'fulfilled' ? bls.value.events : []),
+        ...(bea.status === 'fulfilled' ? bea.value.events : []),
+    ];
     return {
         events: buildResearchMacroEvents({ inputs, events: [...providerEvents, ...bnm.events], now, rangeDays }),
         warnings,

@@ -35,10 +35,11 @@ export const saveDiscoverySnapshot = async (
     earlyCandidates: readonly QualityDiscoveryResult[],
     scannedSymbols: readonly string[],
     scan: DiscoveryScanMetadata,
+    recoveryCandidates?: readonly QualityDiscoveryResult[],
 ) => {
     const snapshotHour = new Date(generatedAt);
     snapshotHour.setUTCMinutes(0, 0, 0);
-    const stored = encodeDiscoverySnapshot(candidates, earlyCandidates, scannedSymbols, scan);
+    const stored = encodeDiscoverySnapshot(candidates, earlyCandidates, scannedSymbols, scan, recoveryCandidates);
     await ensureTable();
     await sql`
         INSERT INTO discovery_snapshots (snapshot_hour, generated_at, candidates)

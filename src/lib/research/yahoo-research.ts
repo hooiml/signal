@@ -30,6 +30,12 @@ export type YahooQuoteResult = Pick<YahooResearchResult, 'name' | 'currency' | '
     readonly recentCloses?: readonly number[];
 };
 
+export class YahooChartRequestError extends Error {
+    constructor(readonly status: number) {
+        super(`Yahoo Finance request failed (${status}).`);
+    }
+}
+
 const objectValue = (value: unknown): Record<string, unknown> | null =>
     typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null;
 
@@ -181,25 +187,27 @@ export const fetchYahooChartPayload = async (
     providerSymbol: string,
     range: '5d' | '1y' | '5y' | '10y',
     includeSplitEvents = false,
+    signal?: AbortSignal,
 ) => {
     const query = new URLSearchParams({ interval: '1d', range });
     if (includeSplitEvents) query.set('events', 'splits');
+    const requestTimeout = AbortSignal.timeout(10_000);
     const response = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(providerSymbol)}?${query.toString()}`, {
         headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 Signal research dashboard' },
         cache: 'no-store',
         redirect: 'error',
-        signal: AbortSignal.timeout(10_000),
+        signal: signal ? AbortSignal.any([signal, requestTimeout]) : requestTimeout,
     });
-    if (!response.ok) throw new Error(`Yahoo Finance request failed (${response.status}).`);
+    if (!response.ok) throw new YahooChartRequestError(response.status);
     return response.json();
 };
 
 const fetchYahooChart = async (providerSymbol: string, range: '5d' | '1y' | '5y' | '10y') =>
     fetchYahooChartPayload(providerSymbol, range);
 
-export const fetchYahooResearch = async (symbol: string, market: ResearchMarket): Promise<YahooResearchResult> => {
+export const fetchYahooResearch = async (symbol: string, market: ResearchMarket, signal?: AbortSignal): Promise<YahooResearchResult> => {
     const providerSymbol = toYahooSymbol(symbol, market);
-    return parseYahooResearchChart(await fetchYahooChartPayload(providerSymbol, '1y', true), true);
+    return parseYahooResearchChart(await fetchYahooChartPayload(providerSymbol, '1y', true, signal), true);
 };
 
 export const fetchYahooResearchChart = async (symbol: string, market: ResearchMarket, range: '1y' | '5y' | '10y') => {

@@ -9,6 +9,7 @@ import { earningsCalendarInput } from '@/lib/research/earnings-ticket';
 import { researchListingKey } from '@/lib/research/listing-identity';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchCalendarEvent } from '@/lib/types/research-calendar';
+import { EARNINGS_COVERAGE_PARTIAL_WARNING } from '@/lib/types/research-discovery';
 import type { V9Href } from './v9-navigation';
 import type { V9AlertsScanState } from './useV9AlertsScan';
 import { V9HoldingEvents } from './V9HoldingEvents';
@@ -26,7 +27,7 @@ function useEarningsCalendar(records: readonly ResearchRecord[] | null) {
     const listingKey = symbols.join(',');
     const [attempt, setAttempt] = useState(0);
     const [result, setResult] = useState<{
-        key: string; events: ResearchCalendarEvent[]; unavailable: Set<string>;
+        key: string; events: ResearchCalendarEvent[]; unavailable: Set<string>; partial: Set<string>;
     } | null>(null);
     const [today, setToday] = useState(() => new Date().toISOString().slice(0, 10));
     useEffect(() => {
@@ -44,6 +45,7 @@ function useEarningsCalendar(records: readonly ResearchRecord[] | null) {
             const requested = listingKey.split(',');
             const events: ResearchCalendarEvent[] = [];
             const unavailable = new Set<string>();
+            const partial = new Set<string>();
             for (let offset = 0; offset < requested.length && !cancelled; offset += calendarBatchLimit) {
                 const batch = requested.slice(offset, offset + calendarBatchLimit);
                 active = new AbortController();
@@ -55,7 +57,8 @@ function useEarningsCalendar(records: readonly ResearchRecord[] | null) {
                     });
                     if (!response.ok) throw new Error('Calendar request failed.');
                     const data = parseResearchCalendarResponse(await response.json());
-                    if (data.warnings.length || data.rangeDays !== 30) throw new Error('Calendar coverage unavailable.');
+                    if (data.rangeDays !== 30 || data.warnings.some(warning => warning !== EARNINGS_COVERAGE_PARTIAL_WARNING)) throw new Error('Calendar coverage unavailable.');
+                    if (data.warnings.length) for (const symbol of batch) partial.add(symbol);
                     events.push(...data.events.filter(event => batch.includes(event.symbol)));
                 } catch {
                     for (const symbol of batch) unavailable.add(symbol);
@@ -63,14 +66,14 @@ function useEarningsCalendar(records: readonly ResearchRecord[] | null) {
                     clearTimeout(timeout);
                 }
             }
-            if (!cancelled) setResult({ key, events, unavailable });
+            if (!cancelled) setResult({ key, events, unavailable, partial });
         }
         void load();
         return () => { cancelled = true; active.abort(); };
     }, [key, listingKey]);
     const current = result?.key === key ? result : null;
     return {
-        today, events: current?.events ?? [], unavailable: current?.unavailable,
+        today, events: current?.events ?? [], unavailable: current?.unavailable, partial: current?.partial,
         loading: symbols.length > 0 && !current,
         retry: () => setAttempt(value => value + 1),
     };
@@ -105,6 +108,7 @@ export function V9HoldingsEarnings({ records, rows, summaries, href, alerts, rec
         {recordsFailed ? <p role="status">Saved listings unavailable for earnings.</p>
             : records === null || calendar.loading ? <p role="status">Checking earnings coverage…</p> : null}
         {!!calendar.unavailable?.size && <p role="status">Calendar coverage unavailable. <button className={styles.stockLink} onClick={calendar.retry}>Retry earnings</button></p>}
+        {!!calendar.partial?.size && <p role="status">Earnings coverage is partial. Some dates could not be checked. <button className={styles.stockLink} onClick={calendar.retry}>Retry earnings</button></p>}
         <div className={styles.earningsCurrencies}>{summaries.map(summary => {
             const positions = rows.filter(row => row.holding.currency === summary.currency);
             if (!positions.length) return null;
@@ -119,6 +123,7 @@ export function V9HoldingsEarnings({ records, rows, summaries, href, alerts, rec
                 else if (researchRecord.monitoringRules.earningsWithinDays === null) gaps.add(`${listing} · earnings monitoring off`);
                 else if (!isResearchCalendarSymbol(holding.symbol)) gaps.add(`${listing} · symbol outside Calendar coverage`);
                 else if (calendar.unavailable?.has(holding.symbol)) gaps.add(`${listing} · Calendar request failed`);
+                else if (calendar.partial?.has(holding.symbol) && (!event || event.sourceDate > lastDay)) gaps.add(`${listing} · Calendar coverage incomplete`);
                 else if (!event) gaps.add(`${listing} · no earnings date supplied`);
                 else if (event.sourceDate <= lastDay) {
                     reporting.set(listing, { event, name: researchRecord.companyName || holding.symbol, priced: marketValue !== null });

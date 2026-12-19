@@ -5,7 +5,9 @@ export const researchCalendarEventTypes = ['review', 'earnings', 'stale'] as con
 export const researchCalendarFreshness = ['scheduled', 'overdue'] as const;
 export const researchCalendarEarningsTimings = ['pre-market', 'after-hours', 'time-not-supplied'] as const;
 export const researchMacroCategories = ['monetary-policy', 'inflation', 'employment', 'growth'] as const;
-export const researchMacroSources = ['Federal Reserve', 'U.S. Bureau of Labor Statistics', 'OpenDOSM', 'Bank Negara Malaysia'] as const;
+export const researchMacroSources = ['Federal Reserve', 'U.S. Bureau of Labor Statistics', 'U.S. Bureau of Economic Analysis', 'OpenDOSM', 'Bank Negara Malaysia'] as const;
+export const researchMacroIndicators = ['cpi', 'jobs', 'gdp', 'pce'] as const;
+export const researchMacroReleaseStages = ['advance', 'second', 'third'] as const;
 
 export type ResearchCalendarRange = typeof researchCalendarRanges[number];
 export type ResearchCalendarEventType = typeof researchCalendarEventTypes[number];
@@ -13,6 +15,8 @@ export type ResearchCalendarFreshness = typeof researchCalendarFreshness[number]
 export type ResearchCalendarEarningsTiming = typeof researchCalendarEarningsTimings[number];
 export type ResearchMacroCategory = typeof researchMacroCategories[number];
 export type ResearchMacroSource = typeof researchMacroSources[number];
+export type ResearchMacroIndicator = typeof researchMacroIndicators[number];
+export type ResearchMacroReleaseStage = typeof researchMacroReleaseStages[number];
 export type ResearchCalendarFilterValue = 'ALL';
 
 export type ResearchCalendarInput = {
@@ -62,6 +66,9 @@ export type ResearchMacroEvent = {
     readonly sourceUrl: string;
     readonly detail: string;
     readonly trackedSymbols: readonly string[];
+    readonly indicator?: ResearchMacroIndicator;
+    readonly releaseStage?: ResearchMacroReleaseStage;
+    readonly previousDate?: string;
 };
 
 export type ResearchCalendarResponse = {
@@ -69,6 +76,7 @@ export type ResearchCalendarResponse = {
     readonly rangeDays: ResearchCalendarRange;
     readonly timezone: 'UTC';
     readonly events: readonly ResearchCalendarEvent[];
+    readonly discoveryEarnings?: readonly ResearchCalendarEvent[];
     readonly macroEvents: readonly ResearchMacroEvent[];
     readonly warnings: readonly string[];
 };
@@ -78,4 +86,5 @@ export type ResearchCalendarQuery = {
     readonly market: ResearchMarket | ResearchCalendarFilterValue;
     readonly ticker: string | ResearchCalendarFilterValue;
     readonly type: ResearchCalendarEventType | ResearchCalendarFilterValue;
+    readonly discoverySymbols?: readonly string[];
 };

@@ -42,16 +42,17 @@ const quote = async (symbol, market) => {
     const availableCloses = shortHistory && symbol === 'AAPL'
         ? Array.from({ length: 126 }, (_, index) => 60 + index)
         : closes;
+    const day = index => new Date(Date.parse(now) - (availableCloses.length - 1 - index) * 86400000).toISOString().slice(0, 10);
     return {
         name: symbol, price: availableCloses.at(-1), currency: gap && symbol === 'GOOGL' ? 'EUR' : 'USD', observedAt: now,
         splitDates: [],
-        splitCoverage: riskGaps && symbol === 'MSFT' ? undefined : {
+        splitCoverage: riskGaps && symbol === 'META' ? undefined : {
             startDate: gap && symbol === 'META' ? '2026-10-01' : '2026-08-01', endDate: now.slice(0, 10),
         },
         technicals: { ma50: shortHistory && symbol === 'AAPL' ? 180 : 100, ma200: 90, averageVolume20: gap && symbol === 'AAPL' ? null : riskGaps && symbol === 'GOOGL' ? 0 : volume },
         history: { closes: availableCloses, volumes: availableCloses.map(() => volume).slice(riskGaps && symbol === 'AAPL' ? 1 : 0),
-            observations: availableCloses.map((close, index) => ({ date: `session-${index}`, close: riskGaps && symbol === 'MSFT' && index === 209 ? null : close })) },
-        chart: { points: availableCloses.map((_, index) => ({ time: `session-${index}`, ma50: 100, volume: (gap && symbol === 'MSFT' || riskGaps && symbol === 'AAPL') && index === 209 ? null : volume })).filter((_, index) => !(riskGaps && symbol === 'NVDA' && index === 205)) },
+            observations: availableCloses.map((close, index) => ({ date: day(index), close: riskGaps && symbol === 'MSFT' && index === 209 ? null : close })) },
+        chart: { points: availableCloses.map((_, index) => ({ time: day(index), ma50: 100, volume: (gap && symbol === 'MSFT' || riskGaps && symbol === 'AAPL') && index === 209 ? null : volume })).filter((_, index) => !(riskGaps && symbol === 'NVDA' && index === 205)) },
     };
 };
 const fundamentals = async (symbol) => {
@@ -77,7 +78,7 @@ let cacheStale = false;
 let cacheReads = 0;
 const revalidations = [];
 const unstableCache = (load, keyParts, options) => {
-    assert.deepEqual(keyParts, ['quality-trend-discovery-ranked-history', '3']);
+    assert.deepEqual(keyParts, ['quality-trend-discovery-ranked-history', '4']);
     assert.deepEqual(options, { revalidate: 3600 });
     const cacheResult = async () => {
         const result = await load();
@@ -95,11 +96,14 @@ const unstableCache = (load, keyParts, options) => {
 };
 const stubs = {
     '@/lib/db': { sql },
-    './yahoo-research': { fetchYahooResearch: quote },
+    './yahoo-research': { fetchYahooResearch: quote, YahooChartRequestError: class extends Error {} },
     './sec-edgar': { fetchSecFundamentals: fundamentals },
     'next/cache': { unstable_cache: fn => fn },
     'next/server': { NextResponse },
-    './catalysts': { fetchUpcomingCatalysts: (...args) => catalystFixture(...args) },
+    './catalysts': {
+        fetchUpcomingCatalysts: async (...args) => ({ catalysts: new Map(await catalystFixture(...args)), coverage: 'complete' }),
+        earningsCoverageWarning: coverage => coverage === 'complete' ? null : 'Coverage incomplete',
+    },
     './institutional-ownership': { fetchInstitutionalOwnership: (...args) => ownershipFixture(...args) },
 };
 const modules = new Map();
@@ -137,7 +141,8 @@ assert.equal(first.candidates[0].symbol, 'AAPL');
 now = '2026-11-29T09:00:00.000Z';
 gap = true;
 const partial = await getTrendDiscovery();
-assert.equal(partial.scannedCount, partial.universeSize, 'all Yahoo requests returned individually scannable prices');
+assert.equal(partial.scannedCount, partial.universeSize - 3);
+assert.deepEqual(partial.scanCoverage.missingSymbols, ['AAPL', 'MSFT', 'GOOGL']);
 assert.equal([...partial.candidates, ...partial.contenders].some(({ symbol }) => symbol === 'AAPL'), false, 'the existing missing-volume fallback excludes AAPL from Trending');
 assert.equal(partial.scanComparison.previousGeneratedAt, first.generatedAt);
 assert.deepEqual(partial.scanComparison.candidates[0], { symbol: 'AAPL', rank: 1, sector: 'Technology', risk: 'low' });
@@ -159,9 +164,10 @@ assert.deepEqual(mixedDates.checks.filter(({ key }) => key === 'cash' || key ===
 ]);
 assert.equal(candidate(first, 'GOOGL').valuation.priceEarnings, Number((closes.at(-1) * 200 / 100).toFixed(2)),
     'Discover values the verified DEI outstanding count');
-assert.equal(candidate(partial, 'GOOGL').valuation.priceEarnings, null, 'Discover withholds cross-currency multiples');
+assert.equal(candidate(partial, 'GOOGL'), undefined, 'Discover excludes non-USD quotes');
 assert.equal(candidate(partial, 'META').valuation.priceEarnings, null, 'Discover withholds an SEC share date outside split coverage');
 assert.equal(candidate(partial, 'META').valuation.secShare, undefined);
+assert.equal(candidate(partial, 'META').valuation.gap, 'split-coverage-unavailable');
 assert.equal(candidate(first, 'GOOGL').valuation.secShare.reportingDate, '2026-09-30');
 assert.equal(candidate(first, 'GOOGL').valuation.secShare.namespace, 'dei');
 
@@ -177,20 +183,16 @@ assert.equal(restored.scanComparison.partialCoverage, true);
 now = '2026-11-29T10:30:00.000Z';
 riskGaps = true;
 const technicalGaps = await getTrendDiscovery();
-const compressedVolume = candidate(technicalGaps, 'AAPL');
-assert.ok(compressedVolume, 'the compressed-volume candidate remains visible');
-assert.deepEqual(compressedVolume.riskMissingChecks, ['averageDollarVolume', 'volumeSpikeRatio'], 'a null chart bar exposes both volume gaps even when compressed history still has 20 values');
-assert.equal(compressedVolume.discoveryScore, candidate(restored, 'AAPL').discoveryScore, 'coverage metadata does not change the recorded score');
-assert.equal(technicalGaps.scanComparison.currentScannedSymbols.includes('AAPL'), false, 'v3 coverage still excludes the missing recent volume bar');
-assert.deepEqual(candidate(technicalGaps, 'MSFT').riskMissingChecks, ['distanceFromMa50Percent', 'maxDailyMovePercent', 'annualizedVolatilityPercent'], 'a missing dated close exposes each affected check');
-const uncoveredValuation = candidate(technicalGaps, 'MSFT').valuation;
-assert.ok(candidate(restored, 'MSFT').valuation.priceEarnings > 0);
+for (const symbol of ['AAPL', 'MSFT', 'NVDA', 'GOOGL']) {
+    assert.equal(candidate(technicalGaps, symbol), undefined, `${symbol} cannot rank with missing or unusable inputs`);
+    assert.ok(technicalGaps.scanCoverage.missingSymbols.includes(symbol));
+    assert.equal(technicalGaps.scanComparison.currentScannedSymbols.includes(symbol), false);
+}
+const uncoveredValuation = candidate(technicalGaps, 'META').valuation;
+assert.ok(candidate(restored, 'META').valuation.priceEarnings > 0);
 assert.deepEqual([uncoveredValuation.priceEarnings, uncoveredValuation.priceSales, uncoveredValuation.freeCashFlowYieldPercent],
     [null, null, null], 'Discover withholds all SEC share-based ratios when Yahoo supplies no split coverage.');
-assert.equal(technicalGaps.scanComparison.currentScannedSymbols.includes('MSFT'), true, 'new close evidence disclosure does not change v3 ranking coverage');
-assert.deepEqual(candidate(technicalGaps, 'NVDA').riskMissingChecks, ['averageDollarVolume', 'volumeSpikeRatio', 'distanceFromMa50Percent'], 'a missing OHLC chart bar cannot be hidden by older backfilled bars');
-assert.equal(technicalGaps.scanComparison.currentScannedSymbols.includes('NVDA'), true, 'an omitted OHLC bar leaves the existing v3 coverage rule unchanged');
-assert.equal(technicalGaps.scanComparison.currentScannedSymbols.includes('GOOGL'), true, 'zero denominator does not change v3 coverage');
+assert.ok(technicalGaps.scanComparison.currentScannedSymbols.includes('META'), 'split coverage affects valuation only');
 riskGaps = false;
 
 const parse = (data) => parseDiscoveryResponseV6({ success: true, data });
@@ -229,9 +231,8 @@ now = '2026-11-29T11:00:00.000Z';
 shortHistory = true;
 const short = parse(await getTrendDiscovery());
 const aapl = [...short.candidates, ...short.contenders].find(({ symbol }) => symbol === 'AAPL');
-assert.equal(aapl.momentum3MonthAvailable, true);
-assert.equal(aapl.momentum6MonthAvailable, false, 'missing 6M baseline stays distinguishable from a zero return');
-assert.equal(aapl.momentum6MonthPercent, 0, 'preserve the numeric scoring fallback');
+assert.equal(aapl, undefined, 'missing 6M baseline cannot be ranked as a zero return');
+assert.ok(short.scanCoverage.missingSymbols.includes('AAPL'));
 assert.equal(short.scanComparison.currentScannedSymbols.includes('AAPL'), false);
 
 const recordedRows = stored.get(first.generatedAt).candidates;
@@ -253,7 +254,7 @@ for (const [generated_at, candidates] of oldArchive) stored.set(generated_at, { 
 now = '2026-12-30T10:00:00.000Z';
 shortHistory = false;
 const firstCurrentVersion = parse(await getTrendDiscovery());
-assert.equal(firstCurrentVersion.rankingVersion, '3');
+assert.equal(firstCurrentVersion.rankingVersion, '4');
 assert.equal(firstCurrentVersion.scanComparison, null, 'Scan changes withholds all incompatible history');
 assert.deepEqual(firstCurrentVersion.rankHistory, [], 'Quick Peek and comparison receive no incompatible history');
 for (const row of [...firstCurrentVersion.candidates, ...firstCurrentVersion.contenders, ...firstCurrentVersion.emergingCandidates]) {
@@ -374,7 +375,7 @@ assert.equal(ranked.phase, 'ranked');
 assert.equal(ranked.data.generatedAt, now);
 for (const list of [ranked.data.candidates, ranked.data.contenders, ranked.data.emergingCandidates]) assert.ok(list.length > 0);
 assert.ok(allRows(ranked.data).every(({ ownership, catalyst }) => ownership === null && catalyst === null));
-assert.equal(catalystReads, 0);
+assert.equal(catalystReads, 1, 'earnings run alongside ownership');
 assert.equal(snapshotWrites, priorWrites, 'ranked phase never writes an interim history snapshot');
 assert.equal(cacheValue, undefined, 'ranked phase never enters the completed cache');
 assert.equal(cacheReads, 1, 'mixed Accept requests share a pending cache lookup');

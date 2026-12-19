@@ -4,6 +4,14 @@ export type DiscoveryRisk = 'low' | 'moderate' | 'high';
 export type DiscoveryCategory = 'quality compounder' | 'cyclical acceleration' | 'turnaround' | 'momentum only' | 'fundamentally unsupported' | 'unconfirmed';
 export type EarlyTrendStage = 'emerging' | 'confirmed' | 'extended' | 'not ready';
 export type ValuationGuardrail = 'attractive' | 'fair' | 'expensive' | 'extreme' | 'unavailable';
+export const discoveryValuationGaps = {
+    'sec-unavailable': 'SEC financial data could not be checked.',
+    unverified: 'SEC filings did not establish an unambiguous outstanding share count.',
+    split: 'A split occurred after the reported share count.',
+    'quote-before-share': 'The quote predates the share count filing.',
+    'quote-date-unavailable': 'The quote has no verified date.',
+    'split-coverage-unavailable': 'Split history does not cover the full period from the share count to the quote.',
+} as const;
 
 export const discoveryTechnicalRiskKeys = [
     'averageDollarVolume', 'maxDailyMovePercent', 'volumeSpikeRatio', 'distanceFromMa50Percent', 'annualizedVolatilityPercent',
@@ -104,6 +112,7 @@ export type QualityDiscoveryResult = DiscoveryResult & {
     readonly isNewToRankedList?: boolean;
     readonly earlyTrendStage: EarlyTrendStage;
     readonly valuation: {
+        readonly gap?: keyof typeof discoveryValuationGaps;
         readonly secShare?: SecShareProvenance;
         readonly guardrail: ValuationGuardrail;
         readonly priceEarnings: number | null;
@@ -171,10 +180,15 @@ export type DiscoveryResponse = {
     readonly scanCoverage?: {
         readonly universe: readonly string[];
         readonly checkedSymbols: readonly string[];
+        /** Symbols excluded because price and trading inputs were unavailable. */
+        readonly missingSymbols?: readonly string[];
+        /** Chart-eligible symbols with incomplete SEC ranking evidence. */
+        readonly partialSymbols?: readonly string[];
     };
     readonly candidates: readonly QualityDiscoveryResult[];
     readonly contenders: readonly DiscoveryContender[];
     readonly emergingCandidates: readonly QualityDiscoveryResult[];
+    readonly recoveryCandidates?: readonly QualityDiscoveryResult[];
     readonly performance: readonly DiscoveryPerformance[];
     readonly historySnapshotCount: number;
     readonly scanComparison?: DiscoveryScanComparison | null;
@@ -184,6 +198,7 @@ export type DiscoveryResponse = {
 
 export const DISCOVERY_NDJSON_TYPE = 'application/x-ndjson';
 export const DISCOVERY_EARNINGS_UNAVAILABLE_WARNING = 'Upcoming earnings coverage is temporarily unavailable.';
+export const EARNINGS_COVERAGE_PARTIAL_WARNING = 'Upcoming earnings coverage is partial. Some dates could not be checked.';
 
 export type DiscoveryStreamEvent =
     | { readonly phase: 'ranked' | 'complete'; readonly data: DiscoveryResponse }

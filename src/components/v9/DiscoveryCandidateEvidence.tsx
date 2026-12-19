@@ -1,6 +1,6 @@
 import { discoveryValuationEvidence } from '@/lib/research/discovery-opportunity';
 import { discoveryScoreBreakdown, discoveryScoreWeights, discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
-import type { DiscoveryRankedList, QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import { discoveryValuationGaps, type DiscoveryRankedList, type QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { discoveryTrendText, rankMovement, tradingRiskSummary } from './discovery-evidence-text';
 
 const points = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
@@ -79,6 +79,7 @@ export function ValuationEvidence({ valuation }: { valuation: QualityDiscoveryRe
     const { summary, metrics } = discoveryValuationEvidence(valuation);
     return <div>
         <strong>{summary}</strong>
+        {valuation.gap && <small>{discoveryValuationGaps[valuation.gap]}</small>}
         {metrics.map(metric => <small key={metric.key}>
             <b>{metric.label}</b> · {metric.value && `${metric.value} · `}{valuationStatus[metric.status]}
             {metric.status !== 'missing' && ` ${metric.rule}`}

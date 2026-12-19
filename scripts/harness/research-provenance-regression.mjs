@@ -545,6 +545,8 @@ for (const symbol of [seededSymbol, 'BOOK']) {
 const snapshotRequests = [];
 const catalystRequests = [];
 const dualEarningsDate = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
+const { earningsCoverageWarning, EARNINGS_COVERAGE_PARTIAL_WARNING } = load('src/lib/research/catalysts.ts');
+let catalystCoverage = 'complete';
 moduleOverrides.set(path.resolve('src/lib/research/snapshot.ts'), { getResearchSnapshot: async (symbol, market) => {
     snapshotRequests.push([market, symbol]);
     const snapshot = structuredClone(researchSnapshotFixture.data);
@@ -555,13 +557,17 @@ moduleOverrides.set(path.resolve('src/lib/research/snapshot.ts'), { getResearchS
         quote: { ...snapshot.quote, observedAt, currency: market === 'MY' ? 'MYR' : 'USD', price: market === 'MY' ? 12 : 24 },
     };
 } });
-moduleOverrides.set(path.resolve('src/lib/research/catalysts.ts'), { fetchUpcomingCatalysts: async (symbols) => {
-    catalystRequests.push(symbols);
-    return symbols.includes('DUAL') ? new Map([['DUAL', {
-        date: dualEarningsDate, type: 'earnings', timing: 'after-hours', fiscalQuarterEnding: null,
-        epsForecast: null, source: 'Nasdaq earnings calendar',
-    }]]) : new Map();
-} });
+moduleOverrides.set(path.resolve('src/lib/research/catalysts.ts'), {
+    earningsCoverageWarning,
+    fetchUpcomingCatalysts: async (symbols) => {
+        catalystRequests.push(symbols);
+        const catalysts = symbols.includes('DUAL') ? new Map([['DUAL', {
+            date: dualEarningsDate, type: 'earnings', timing: 'after-hours', fiscalQuarterEnding: null,
+            epsForecast: null, source: 'Nasdaq earnings calendar',
+        }]]) : new Map();
+        return { coverage: catalystCoverage, catalysts };
+    },
+});
 moduleOverrides.set(path.resolve('src/lib/research/macro-calendar.ts'), { fetchResearchMacroCalendar: async () => ({ events: [], warnings: [] }) });
 moduleOverrides.set(path.resolve('src/lib/research/research-attention.ts'), { enrichResearchInboxWithAttention: async inbox => inbox });
 const { buildResearchAlertRequest, monitoredAlertRecords } = load('src/lib/research/alert-request.ts');
@@ -644,6 +650,21 @@ try {
     assert.equal(dualData.triggerCoverage[3].observed, null);
     assert.deepEqual(dualData.alerts.map(entry => [entry.market, entry.symbol, entry.kind]), [['MY', 'DUAL', 'structured-trigger']]);
     assert.deepEqual(dualData.alerts[0].structuredTrigger, dualData.triggerCoverage[2]);
+
+    catalystCoverage = 'partial';
+    const partialAlerts = (await (await alertsRoute.POST(post('alerts', dualBody))).json()).data;
+    assert.ok(partialAlerts.warnings.includes(EARNINGS_COVERAGE_PARTIAL_WARNING));
+    assert.equal(partialAlerts.triggerCoverage[1].status, 'unavailable', 'A later known date cannot clear a rule whose earlier window has gaps.');
+    const wideEarningsRule = dualBody.map(input => ({ ...input, monitoringRules: { ...input.monitoringRules,
+        structuredTriggers: { ...input.monitoringRules.structuredTriggers, rules: input.monitoringRules.structuredTriggers.rules
+            .map(rule => rule.metric === 'earnings-within-days' ? { ...rule, threshold: 25 } : rule) },
+    } }));
+    const partialMatch = (await (await alertsRoute.POST(post('alerts', wideEarningsRule))).json()).data;
+    assert.equal(partialMatch.triggerCoverage[1].status, 'matched', 'A supplied date can still match a wider rule within partial coverage.');
+    assert.equal(partialMatch.triggerCoverage[1].observed.observedAt, dualEarningsDate);
+    assert.equal(partialMatch.triggerCoverage[3].status, 'unavailable', 'MY rules remain outside US provider coverage.');
+    catalystCoverage = 'complete';
+
     const { parseResearchAlertsResponse } = load('src/components/v6/ResearchAlertsV6.tsx');
     const parseAlerts = data => parseResearchAlertsResponse({ success: true, data });
     assert.deepEqual(parseAlerts(dualData), dualData);

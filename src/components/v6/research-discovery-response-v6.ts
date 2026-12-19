@@ -1,6 +1,6 @@
 import { parseDiscoveryRankCoverage, recentDiscoveryRankHistory } from '@/lib/research/discovery-history';
 import { isSecShareProvenance } from '@/lib/research/snapshot-input';
-import { discoveryQualityKeys, discoveryTechnicalRiskKeys, type DiscoveryQualityCoverage } from '@/lib/types/research-discovery';
+import { discoveryQualityKeys, discoveryTechnicalRiskKeys, discoveryValuationGaps, type DiscoveryQualityCoverage } from '@/lib/types/research-discovery';
 import type {
     DiscoveryCategory,
     DiscoveryCatalyst,
@@ -85,6 +85,7 @@ const isCandidate = (value: unknown): value is QualityDiscoveryResult => {
             && new Set(value.riskMissingChecks).size === value.riskMissingChecks.length))
         && typeof value.firstSeenAt === 'string' && isListedValue(value.earlyTrendStage, earlyTrendStages)
         && isRecord(value.valuation) && isListedValue(value.valuation.guardrail, valuationGuardrails)
+        && (value.valuation.gap === undefined || isListedValue(value.valuation.gap, Object.keys(discoveryValuationGaps)))
         && (value.valuation.secShare === undefined || (isSecShareProvenance(value.valuation.secShare) && value.valuation.secShare.basis === 'outstanding'))
         && isNullableNumber(value.valuation.priceEarnings) && isNullableNumber(value.valuation.priceSales)
         && isNullableNumber(value.valuation.freeCashFlowYieldPercent)
@@ -112,7 +113,17 @@ function parseScanCoverage(value: unknown, universeSize: number, scannedCount: n
     const observed = new Set([...value.checkedSymbols, ...ranked.map(row => row.symbol)]);
     if (!value.universe.every(symbol => symbol === symbol.trim().toUpperCase())
         || observed.size > scannedCount || ![...observed].every(symbol => universe.has(symbol))) return undefined;
-    return { universe: value.universe, checkedSymbols: value.checkedSymbols };
+    const missing = value.missingSymbols;
+    const partial = value.partialSymbols;
+    const checked = new Set(value.checkedSymbols);
+    const validMissing = isSymbolList(missing) && missing.length === universeSize - scannedCount
+        && missing.every(symbol => universe.has(symbol) && !observed.has(symbol));
+    return {
+        universe: value.universe, checkedSymbols: value.checkedSymbols,
+        ...(validMissing && { missingSymbols: missing }),
+        ...(isSymbolList(partial) && partial.every(symbol => universe.has(symbol) && !checked.has(symbol)
+            && !(validMissing && missing.includes(symbol))) && { partialSymbols: partial }),
+    };
 }
 
 function comparisonRows(value: unknown): readonly DiscoveryComparisonRow[] | null {
@@ -165,6 +176,8 @@ export const parseDiscoveryResponseV6 = (payload: unknown): DiscoveryResponse =>
         || !Array.isArray(data.candidates) || !data.candidates.every(isCandidate)
         || !Array.isArray(data.contenders) || !data.contenders.every(isContender)
         || !Array.isArray(data.emergingCandidates) || !data.emergingCandidates.every(isCandidate)
+        || (data.recoveryCandidates !== undefined && (!Array.isArray(data.recoveryCandidates)
+            || data.recoveryCandidates.length > 8 || !data.recoveryCandidates.every(isCandidate)))
         || !Array.isArray(data.performance) || !data.performance.every((item) => isRecord(item)
             && (item.period === '1D' || item.period === '1W' || item.period === '1M')
             && isNullableNumber(item.averageReturnPercent) && typeof item.trackedCount === 'number' && typeof item.winnerCount === 'number')
@@ -180,7 +193,8 @@ export const parseDiscoveryResponseV6 = (payload: unknown): DiscoveryResponse =>
         universeSize: data.universeSize,
         scannedCount: data.scannedCount,
         scanCoverage: parseScanCoverage(data.scanCoverage, data.universeSize, data.scannedCount,
-            [...data.candidates, ...data.contenders, ...data.emergingCandidates]),
+            [...data.candidates, ...data.contenders, ...data.emergingCandidates, ...(data.recoveryCandidates ?? [])]),
+        ...(data.recoveryCandidates && { recoveryCandidates: data.recoveryCandidates }),
         candidates: data.candidates,
         contenders: data.contenders,
         emergingCandidates: data.emergingCandidates,

@@ -17,8 +17,18 @@ function load(filename, dependencies = {}) {
 }
 
 const policy = load('src/lib/policy-meetings.ts');
+const types = load('src/lib/types/research-calendar.ts');
+const listings = load('src/lib/research/listing-identity.ts');
+const calendarInput = load('src/lib/research/calendar-input.ts', {
+    '../types/research-calendar': types,
+    './listing-identity': listings,
+});
+const usSchedule = load('src/lib/research/us-macro-schedule.ts', {
+    './calendar-input': calendarInput,
+});
 const { parseFomcCalendarHtml, fetchResearchMacroCalendar } = load('src/lib/research/macro-calendar.ts', {
     '../policy-meetings': policy,
+    './us-macro-schedule': usSchedule,
 });
 const us2026 = ['2026-01-28', '2026-03-18', '2026-04-29', '2026-06-17', '2026-07-29', '2026-09-16', '2026-10-28', '2026-12-09'];
 const my2026 = ['2026-01-22', '2026-03-05', '2026-05-07', '2026-07-09', '2026-09-03', '2026-11-05'];
@@ -72,10 +82,11 @@ const fetcher = (html, fail = false) => async (url) => {
 };
 const calendar = (date, range, html = html2026 + html2027, fail = false) =>
     fetchResearchMacroCalendar(inputs, range, new Date(date), fetcher(html, fail));
-const dates = (result) => result.events.map((event) => event.date);
+const dates = (result) => result.events.filter((event) => event.category === 'monetary-policy').map((event) => event.date);
+const policyWarnings = (result) => result.warnings.filter((warning) => /Federal Reserve|BNM/.test(warning));
 const crossing = await fetchResearchMacroCalendar(inputs, 90, now, fetcher(html2026 + html2027));
 assert.deepEqual(dates(crossing), ['2026-12-09', '2027-01-21', '2027-01-27', '2027-03-04']);
-assert.deepEqual(crossing.warnings, []);
+assert.deepEqual(policyWarnings(crossing), []);
 assert.deepEqual(dates(await calendar('2026-12-28T23:59:59Z', 30)), ['2027-01-21', '2027-01-27']);
 assert.deepEqual(dates(await calendar('2027-01-01T00:00:00Z', 30)), ['2027-01-21', '2027-01-27']);
 assert.deepEqual(dates(await calendar('2027-01-01T00:00:00Z', 90)), ['2027-01-21', '2027-01-27', '2027-03-04', '2027-03-17']);
@@ -87,12 +98,12 @@ assert.ok(dates(await calendar('2026-12-17T00:00:00Z', 90)).includes('2027-03-17
 assert.ok(!dates(await calendar('2026-12-16T00:00:00Z', 90)).includes('2027-03-17'));
 const strategyRange = await calendar('2027-10-01T00:00:00Z', 30);
 assert.deepEqual(dates(strategyRange), ['2027-10-27']);
-assert.match(strategyRange.events[0].title, /strategy meeting/);
+assert.match(strategyRange.events.find((event) => event.category === 'monetary-policy').title, /strategy meeting/);
 const emptyRange = await calendar('2027-02-01T00:00:00Z', 30);
-assert.deepEqual(emptyRange.events, []);
-assert.deepEqual(emptyRange.warnings, [], 'No meeting in a covered year is not a missing schedule');
+assert.deepEqual(dates(emptyRange), []);
+assert.deepEqual(policyWarnings(emptyRange), [], 'No meeting in a covered year is not a missing schedule');
 const missing = await calendar('2027-12-31T00:00:00Z', 90);
-assert.deepEqual(missing.events, []);
+assert.deepEqual(dates(missing), []);
 assert.ok(missing.warnings.includes('BNM MPC dates are not maintained for 2028.'));
 assert.ok(missing.warnings.includes('Federal Reserve meeting dates were not found for 2028.'));
 const absent = await calendar('2027-01-01T00:00:00Z', 30, html2026);

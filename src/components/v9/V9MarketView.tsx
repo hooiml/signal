@@ -10,6 +10,7 @@ import { marketSourceToggleStatus } from '@/components/v8/MarketV8ConnectedData'
 import type { MarketExposureWorkspace } from '@/components/v8/MarketV8Exposure';
 import type { Market, Mode } from '@/components/v8/market-v8-fixtures';
 import { V9MarketTodayPanel } from './V9MarketToday';
+import { NextBigEvents } from './NextBigEvents';
 import { V9CrossMarketStrip, V9MarketSavedRail, V9MarketSummaryRail } from './V9MarketSummaryRail';
 import { V9FearGreedCard } from './V9FearGreedCard';
 import { V9CopyMarketBrief } from './V9CopyMarketBrief';
@@ -108,6 +109,7 @@ export function V9MarketView({
         isDark={isDark}
         exposureWorkspace={exposureWorkspace}
         todayPanel={<V9MarketTodayPanel market={market} state={today} />}
+        upcomingEvents={online && <NextBigEvents key={utcDay} market={market} workspace={exposureWorkspace} />}
         onReload={onReload}
         renderBriefAction={snapshot => <V9CopyMarketBrief
             key={`${snapshot.kind}:${snapshot.date}:${snapshot.score}`}

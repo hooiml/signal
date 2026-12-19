@@ -31,7 +31,7 @@ const { parseResearchCalendarResponse } = load('src/lib/research/calendar-respon
 const { buildResearchCalendarRequest } = load('src/lib/research/calendar-request.ts');
 const { calendarDownloadEvents, serializeResearchCalendar } = load('src/lib/research/calendar-export.ts');
 const { createResearchRecord } = load('src/lib/research/records.ts');
-const { fetchUpcomingCatalysts } = load('src/lib/research/catalysts.ts');
+const { fetchUpcomingCatalysts, EARNINGS_COVERAGE_PARTIAL_WARNING } = load('src/lib/research/catalysts.ts');
 const { POST } = load('src/app/api/research/calendar/route.ts');
 const { parseEarningsCalendarTarget, earningsCalendarInput, nextEarningsEvent, earningsTimingLabel, reviewDateAfterEarnings } = load('src/lib/research/earnings-ticket.ts');
 const now = new Date('2026-10-28T12:00:00.000Z');
@@ -61,7 +61,7 @@ const fetcher = async (symbols, range, date) => {
     requestedSymbols = symbols;
     assert.equal(range, 30);
     assert.equal(date, now);
-    return new Map([['AAPL', catalyst()], ['MSFT', catalyst()]]);
+    return { coverage: 'complete', catalysts: new Map([['AAPL', catalyst()], ['MSFT', catalyst()]]) };
 };
 const macroFetcher = async () => { macroCalls += 1; return { events: [], warnings: ['Macro fixture'] }; };
 const result = await getResearchCalendar([...inputs, identity('MSFT')], query, now, fetcher, macroFetcher);
@@ -78,6 +78,8 @@ assert.equal(nextEarningsEvent(result, 'AAPL', 'US', '2026-10-30'), null, 'Past 
 assert.throws(() => nextEarningsEvent(result, 'MSFT', 'US', '2026-10-28'), /selected security/);
 assert.throws(() => nextEarningsEvent(result, 'AAPL', 'MY', '2026-10-28'), /selected security/);
 assert.throws(() => nextEarningsEvent({ ...result, warnings: ['Unavailable'] }, 'AAPL', 'US', '2026-10-28'), /unavailable/);
+assert.equal(nextEarningsEvent({ ...result, warnings: [EARNINGS_COVERAGE_PARTIAL_WARNING] }, 'AAPL', 'US', '2026-10-28').displayDate, '2026-10-29');
+assert.throws(() => nextEarningsEvent({ ...result, events: [], warnings: [EARNINGS_COVERAGE_PARTIAL_WARNING] }, 'AAPL', 'US', '2026-10-28'), /partial/);
 assert.equal(nextEarningsEvent({ ...result, events: [{ ...result.events[0], sourceDate: '2026-12-01', displayDate: '2026-12-01' }] }, 'AAPL', 'US', '2026-10-28'), null, 'Out-of-window dates are withheld.');
 assert.deepEqual(result.macroEvents, []);
 assert.deepEqual(result.warnings, []);
@@ -87,7 +89,7 @@ await getResearchCalendar(inputs, { ...query, type: 'ALL' }, now, fetcher, macro
 assert.equal(macroCalls, 1, 'The existing ALL workflow retains macro work.');
 let usCalls = 0;
 const myResult = await getResearchCalendar([identity('AAPL', 'MY')], { ...query, market: 'MY' }, now,
-    async () => { usCalls += 1; return new Map([['AAPL', catalyst()]]); }, macroFetcher);
+    async () => { usCalls += 1; return { coverage: 'complete', catalysts: new Map([['AAPL', catalyst()]]) }; }, macroFetcher);
 assert.equal(usCalls, 0, 'Malaysia does not request US Nasdaq coverage.');
 assert.deepEqual(myResult.events, []);
 const joined = buildResearchCalendar({
@@ -159,6 +161,7 @@ const providerFetch = handler => {
         const parsed = new URL(url);
         assert.equal(parsed.origin, 'https://api.nasdaq.com', 'The public earnings route cannot request another provider.');
         assert.equal(parsed.pathname, '/api/calendar/earnings');
+        assert.deepEqual([...parsed.searchParams.keys()], ['date'], 'The upstream calendar receives dates only.');
         assert.ok(options.signal instanceof AbortSignal);
         calls.push({ date: parsed.searchParams.get('date'), signal: options.signal });
         return handler(parsed.searchParams.get('date'), options);
@@ -168,7 +171,7 @@ const json = data => ({ ok: true, json: async () => data });
 const row = (symbol, time = 'time-after-hours') => ({ symbol, time, fiscalQuarterEnding: null, epsForecast: null });
 try {
     providerFetch(() => { throw new Error('No request expected'); });
-    assert.equal((await fetchUpcomingCatalysts([], 90, now)).size, 0);
+    assert.deepEqual(await fetchUpcomingCatalysts([], 90, now), { coverage: 'complete', catalysts: new Map() });
     assert.equal(calls.length, 0, 'An empty symbol set does no upstream work.');
 
     providerFetch(async date => {
@@ -176,27 +179,27 @@ try {
         await new Promise(resolve => setTimeout(resolve, 7 - Number(date.slice(-2)) % 7));
         return json({ data: { rows: [row('AAPL'), row('IGNORED')] } });
     });
-    const earliest = await fetchUpcomingCatalysts(['AAPL'], 90, now);
+    const { catalysts: earliest, coverage: earliestCoverage } = await fetchUpcomingCatalysts(['AAPL'], 90, now);
     assert.equal(earliest.get('AAPL').date, '2026-10-28');
     assert.equal(earliest.get('AAPL').timing, 'after-hours');
     assert.equal(earliest.has('IGNORED'), false);
     assert.equal(calls.length, 7, 'A complete first batch stops the 91-day scan.');
-    assert.equal(new Set(calls.map(call => call.signal)).size, 1, 'The entire scan shares one deadline.');
+    assert.equal(earliestCoverage, 'complete');
 
     providerFetch(date => json({ data: { rows: date < '2026-11-04' ? [row('AAPL')] : [row('AAPL'), row('MSFT', 'unknown-provider-time')] } }));
-    const secondBatch = await fetchUpcomingCatalysts(['AAPL', 'MSFT'], 90, now);
+    const { catalysts: secondBatch } = await fetchUpcomingCatalysts(['AAPL', 'MSFT'], 90, now);
     assert.equal(calls.length, 14, 'The scan stops after the complete chronological batch that finds every symbol.');
     assert.equal(secondBatch.get('AAPL').date, '2026-10-28');
     assert.equal(secondBatch.get('MSFT').date, '2026-11-04');
     assert.equal(secondBatch.get('MSFT').timing, 'time-not-supplied');
 
     providerFetch(() => json({ data: { rows: null } }));
-    assert.equal((await fetchUpcomingCatalysts(['MISSING'], 30, now)).size, 0);
+    assert.deepEqual(await fetchUpcomingCatalysts(['MISSING'], 30, now), { coverage: 'complete', catalysts: new Map() });
     assert.equal(calls.length, 31, 'A legitimate empty calendar checks the whole requested range.');
 
     for (const malformed of [null, {}, { data: null }, { data: {} }, { data: { rows: {} } }, { data: { rows: [null] } }, { data: { rows: [row('')] } }, { data: { rows: [{ ...row('AAPL'), epsForecast: 123 }] } }]) {
         providerFetch(() => json(malformed));
-        await assert.rejects(fetchUpcomingCatalysts(['AAPL'], 30, now), /invalid/);
+        assert.deepEqual(await fetchUpcomingCatalysts(['AAPL'], 30, now), { coverage: 'unavailable', catalysts: new Map() });
     }
     for (const handler of [
         () => ({ ok: false, status: 503 }),
@@ -210,17 +213,38 @@ try {
         assert.deepEqual(degraded.warnings, ['Upcoming earnings coverage is temporarily unavailable.'], 'Provider failure cannot become a successful no-event result.');
     }
 
-    let timeoutMs;
-    AbortSignal.timeout = milliseconds => { timeoutMs = milliseconds; return originalTimeout(10); };
+    const timeouts = [];
+    AbortSignal.timeout = milliseconds => { timeouts.push(milliseconds); return originalTimeout(10); };
     providerFetch((_date, options) => new Promise((resolve, reject) => {
         options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
         // Keep the process alive while exercising AbortSignal's unreferenced timer.
         const keepAlive = setTimeout(() => resolve(json({ data: { rows: [] } })), 100);
         options.signal.addEventListener('abort', () => clearTimeout(keepAlive), { once: true });
     }));
-    await assert.rejects(fetchUpcomingCatalysts(['AAPL'], 90, now), /timeout/i);
-    assert.equal(timeoutMs, 8_000, 'The upstream scan has a bounded eight-second wait.');
+    assert.deepEqual(await fetchUpcomingCatalysts(['AAPL'], 90, now), { coverage: 'unavailable', catalysts: new Map() });
+    assert.equal(timeouts[0], 8_000, 'The upstream scan has a bounded eight-second wait.');
+    assert.deepEqual(new Set(timeouts.slice(1)), new Set([2_000]), 'Each provider request also has its own bounded timeout.');
+    assert.equal(calls.length, 7, 'A timed-out provider does not start another batch.');
     AbortSignal.timeout = originalTimeout;
+
+    providerFetch(date => date === '2026-10-29' ? { ok: false, status: 429 }
+        : json({ data: { rows: date === '2026-10-28' ? [row('AAPL')] : date === '2026-11-07' ? [row('MSFT')] : [] } }));
+    const partial = await fetchUpcomingCatalysts(['AAPL', 'MSFT'], 30, now);
+    assert.equal(partial.coverage, 'partial');
+    assert.deepEqual([...partial.catalysts].map(([symbol, event]) => [symbol, event.date]), [['AAPL', '2026-10-28'], ['MSFT', '2026-11-07']]);
+    const partialCalendar = await getResearchCalendar(inputs, query, now);
+    assert.deepEqual(partialCalendar.warnings, [EARNINGS_COVERAGE_PARTIAL_WARNING]);
+    assert.equal(partialCalendar.events[0].sourceDate, '2026-10-28');
+
+    let earlyReadCount = 0;
+    providerFetch(date => {
+        if (date === '2026-10-28' && ++earlyReadCount === 1) return { ok: false, status: 503 };
+        return json({ data: { rows: [row('AAPL')] } });
+    });
+    const recovered = await fetchUpcomingCatalysts(['AAPL'], 30, now);
+    assert.equal(recovered.coverage, 'complete');
+    assert.equal(recovered.catalysts.get('AAPL').date, '2026-10-28', 'Retry recovers an earlier earnings date.');
+    assert.equal(calls.length, 8);
 
     providerFetch(() => json({ data: { rows: [row('AAPL')] } }));
     const routeResponse = await POST(new Request('http://localhost/api/research/calendar?range=30&market=US&ticker=AAPL&type=earnings', {
@@ -281,6 +305,34 @@ try {
     assert.deepEqual(savedCalendar.macroEvents.filter(event => event.date === reviewDate && event.category === 'inflation')
         .map(event => [event.market, event.trackedSymbols]), [['MY', ['AAPL']], ['US', ['AAPL']]]);
     assert.equal(providerHosts.filter(host => host === 'api.nasdaq.com').length, 7);
+
+    const fetchCalendarFixture = globalThis.fetch;
+    globalThis.fetch = async (url, options) => {
+        const parsed = new URL(url);
+        if (parsed.hostname !== 'api.nasdaq.com') return fetchCalendarFixture(url, options);
+        assert.deepEqual([...parsed.searchParams.keys()], ['date']);
+        const date = parsed.searchParams.get('date');
+        if (date === dateOffset(5)) return { ok: false, status: 429 };
+        const symbols = date === dateOffset(2) ? ['AAPL', 'LEADER'] : date === dateOffset(28) ? ['EARLY'] : date === dateOffset(80) ? ['RECOVERY', 'UNREQUESTED'] : [];
+        return json({ data: { rows: symbols.map(symbol => row(symbol)) } });
+    };
+    const requestedDiscovery = 'discoverySymbols=aapl,leader,early,recovery,aapl';
+    for (const range of [30, 90]) {
+        const response = await postCalendar(savedInputs, `range=${range}&${requestedDiscovery}`);
+        assert.equal(response.status, 200);
+        const calendar = parseResearchCalendarResponse(await response.json());
+        const expected = range === 90 ? ['AAPL', 'LEADER', 'EARLY', 'RECOVERY'] : ['AAPL', 'LEADER', 'EARLY'];
+        assert.deepEqual(calendar.discoveryEarnings.map(event => event.symbol), expected);
+        assert.deepEqual(calendar.events.filter(event => event.type === 'earnings').map(event => event.symbol), ['AAPL'], 'Discovery events stay outside saved listings and their export.');
+        assert.ok(calendar.warnings.includes(EARNINGS_COVERAGE_PARTIAL_WARNING));
+    }
+    for (const params of [
+        'range=30&type=earnings&market=US&ticker=AAPL&discoverySymbols=LEADER',
+        'range=30&market=MY&discoverySymbols=LEADER',
+        'range=30&discoverySymbols=LEADER,invalid%20symbol',
+        `range=30&discoverySymbols=${Array.from({ length: 51 }, (_, index) => `SYM${index}`).join(',')}`,
+    ]) assert.equal((await postCalendar(savedInputs, params)).status, 400, params);
+    globalThis.fetch = fetchCalendarFixture;
 
     providerHosts.length = 0;
     const marketResponse = await postCalendar(savedInputs, 'range=30&market=MY&ticker=aapl');

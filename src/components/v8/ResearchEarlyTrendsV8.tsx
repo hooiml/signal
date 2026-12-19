@@ -6,7 +6,7 @@ import { DiscoveryScanFilters } from '@/components/v9/DiscoveryScanFilters';
 import { DiscoveryScanHeader } from '@/components/v9/DiscoveryScanHelp';
 import { QualityCoverage } from '@/components/v9/DiscoveryQualityCoverage';
 import { DiscoveryCandidateComparison } from '@/components/v9/DiscoveryCandidateComparison';
-import { tradingRiskSummary, discoveryEarningsUnavailable, hasDiscoveryTrend, valuationScreenText } from '@/components/v9/discovery-evidence-text';
+import { tradingRiskSummary, discoveryEarningsUnavailable, hasDiscoveryTrend, nextCatalystText, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { V9Navigation } from '@/components/v9/v9-navigation';
@@ -115,7 +115,8 @@ export function ResearchEarlyTrendsV8({
                 const evidence = discoveryTechnicalRiskEvidence(row);
                 const riskSummary = isV9 ? tradingRiskSummary(evidence) : evidence.summary;
                 const valuationSummary = isV9 ? valuationScreenText(row.valuation) : '';
-                const description = [...badges.map(badge => badge.label), `${isV9 ? 'Trading risk checks' : 'Technical screen'} · ${riskSummary}`, valuationSummary].filter(Boolean).join('. ');
+                const earnings = nextCatalystText(row, enrichmentPending, earningsUnavailable);
+                const description = [...badges.map(badge => badge.label), `${isV9 ? 'Trading risk checks' : 'Technical screen'} · ${riskSummary}`, valuationSummary, earnings].filter(Boolean).join('. ');
                 const descriptionId = `${listId}-${row.rank}`;
                 const rowButton = (
                     <button type="button" className={styles.earlyRow} onClick={() => onSelect(row.symbol)} aria-label={`Read ${row.symbol}, ${row.name}, ${stageDescription}`} aria-describedby={descriptionId}>
@@ -129,6 +130,7 @@ export function ResearchEarlyTrendsV8({
                             </span>
                             <small>{row.name} · ${row.price.toFixed(2)}</small>
                             {isV9 && <small className={styles.screenSummary}>{valuationSummary}</small>}
+                            {isV9 && <small className={styles.screenSummary}>{earnings}</small>}
                         </span>
                         <span className={styles.stage} data-stage={row.earlyTrendStage}>{stage}<small>{isV9 && row.riskMissingChecks?.includes('distanceFromMa50Percent') ? '50-day comparison unavailable' : `${signedPercent(row.distanceFromMa50Percent)} vs 50-day avg`}{top20.has(row.symbol) ? ' · also in Trending' : ''}</small></span>
                         <span className={styles.score}>

@@ -6,6 +6,7 @@ import ts from 'typescript';
 import { chromium } from 'playwright';
 import { runClarityQA } from './v9-discover-clarity-qa.mjs';
 import { runScreenQA } from './v9-discover-screens-qa.mjs';
+import { runEventQA } from './v9-event-qa.mjs';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
 import { researchSnapshotFixture } from './harness/research-read-fixture.mjs';
 
@@ -980,6 +981,16 @@ async function checkResearchContinuity() {
 }
 
 try {
+    if (process.argv.includes('--events-only') || process.argv.length === 2) {
+        await runEventQA({ setupContext, runCheck, assertNoOverflow, base, output, discoveryFixture });
+        await writeFile(output + '/events-summary.json', JSON.stringify(report, null, 2));
+        if (process.argv.includes('--events-only')) {
+            assert.deepEqual(report.errors, []);
+            assert.deepEqual(report.failures, []);
+            await browser.close();
+            process.exit(0);
+        }
+    }
     if (process.argv.includes('--screens-only') || process.argv.length === 2) {
         await runScreenQA({ setupContext, runCheck, assertNoOverflow, base, output, discoveryFixture });
         await writeFile(output + '/screens-summary.json', JSON.stringify(report, null, 2));

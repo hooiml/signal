@@ -47,7 +47,7 @@ export function SavedListingScope({ scope, setScope, available, holdings, calend
         </div>
         <p className={styles.meta}>
             The check covers up to the first {researchSavedListingLimit} distinct saved listings. Portfolio-only listings and saved listings beyond that limit are outside this check.
-            {calendar && ' Scope filters saved earnings and reviews. Macro releases, Trending earnings and local dividends have their own filters.'}
+            {calendar && ' Scope filters saved earnings and reviews. Macro releases, Discovery earnings and local dividends have their own filters.'}
         </p>
         {!available && <p className={styles.meta} role="status">{holdings
             ? 'Portfolio holdings could not be read on this device.'

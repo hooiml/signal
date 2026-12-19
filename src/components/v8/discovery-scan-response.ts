@@ -61,7 +61,8 @@ export async function readDiscoveryScan(response: Response, signal: AbortSignal,
                 }
                 if (ranked && (ranked.generatedAt !== scan.generatedAt || ranked.rankingVersion !== scan.rankingVersion
                     || !sameRanks(ranked.candidates, scan.candidates) || !sameRanks(ranked.contenders, scan.contenders)
-                    || !sameRanks(ranked.emergingCandidates, scan.emergingCandidates))) {
+                    || !sameRanks(ranked.emergingCandidates, scan.emergingCandidates)
+                    || !sameRanks(ranked.recoveryCandidates ?? [], scan.recoveryCandidates ?? []))) {
                     throw new Error('The completed result did not match the ranked scan.');
                 }
                 return scan;
