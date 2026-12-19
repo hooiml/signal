@@ -59,6 +59,7 @@ export type ResearchChartProvenance = {
         readonly confirmedAt: string | null;
     } | null;
     readonly splits: {
+        readonly source?: 'Nasdaq split calendar';
         readonly dates: readonly string[];
         readonly coverage: { readonly startDate: string; readonly endDate: string } | null;
     };

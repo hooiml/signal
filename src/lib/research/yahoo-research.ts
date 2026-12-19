@@ -2,6 +2,7 @@ import { parseMarketReportDate } from '../market-observation-date';
 import type { ResearchMarket } from '../types/research';
 import type { ResearchChart, ResearchChartPoint } from '../types/research-snapshot';
 import { readResearchChartProvenance } from './chart-provenance';
+import { recentNasdaqSplits, type ConfirmSplit } from './nasdaq-splits';
 import { calculateTechnicals, type TechnicalSnapshot } from './technicals';
 import { calculateTechnicalSeries } from './technical-series';
 
@@ -169,15 +170,33 @@ function longerSplitHistory(payload: unknown, request: SplitRequest, period1: nu
         || meta.currency !== 'USD' || meta.instrumentType !== 'EQUITY' || meta.exchangeTimezoneName !== 'America/New_York'
         || !Number.isSafeInteger(meta.regularMarketTime) || providerTimestamp(meta.regularMarketTime)?.slice(0, 10) !== request.days.at(-1)
         || meta.range !== '' || meta.dataGranularity !== '1d' || times.length > 11_000 || times.length < request.days.length
-        || !objectValue(row.events)?.splits) return null;
+        || (row.events !== undefined && !objectValue(row.events))) return null;
     const { coverage, dates, days } = yahooSplits(row.events, times, rawArray(objectValue(quotes[0])?.close), true);
-    if (!coverage || !days || days[0] >= request.days[0] || !dates.length || !dates.every(date => days.includes(date))
+    if (!days || days[0] >= request.days[0] || !dates.every(date => days.includes(date))
         || Date.parse(days[0]) < period1 * 1000 || Date.parse(days[0]) > Math.max(period1, request.firstTrade) * 1000 + 7 * 86_400_000
         || !request.days.every((day, i) => days[days.length - request.days.length + i] === day)) return null;
-    return dates;
+    if (objectValue(row.events)?.splits === undefined) return 'omitted' as const;
+    return coverage && dates.length ? dates : null;
 }
 
-const splitCache = new Map<string, { expires: number; dates: readonly string[] | null }>();
+const confirmCalendarSplit: ConfirmSplit = async ({ symbol, date, ratio }, endDate, signal) => {
+    const payload = await fetchYahooChartPayload(symbol, '1y', true, signal);
+    const chart = objectValue(objectValue(payload)?.chart);
+    const rows = rawArray(chart?.result);
+    const row = objectValue(rows[0]), meta = objectValue(row?.meta);
+    const quotes = rawArray(objectValue(row?.indicators)?.quote);
+    if (chart?.error !== null || rows.length !== 1 || !row || quotes.length !== 1
+        || meta?.symbol !== symbol || meta.range !== '1y' || meta.dataGranularity !== '1d'
+        || meta.currency !== 'USD' || meta.exchangeTimezoneName !== 'America/New_York') return false;
+    const { coverage, days } = yahooSplits(row.events, rawArray(row.timestamp), rawArray(objectValue(quotes[0])?.close), true);
+    if (!coverage || coverage.endDate < endDate || !days?.includes(date)) return false;
+    return Object.values(objectValue(objectValue(row.events)?.splits) ?? {}).some(value => {
+        const actual = objectValue(value);
+        return providerTimestamp(actual?.date)?.slice(0, 10) === date && actual?.splitRatio === ratio;
+    });
+};
+
+const splitCache = new Map<string, { expires: number; dates: ReturnType<typeof longerSplitHistory> }>();
 
 export async function recoverYahooSplits(request: SplitRequest, signal?: AbortSignal) {
     const { symbol, days, valuationStart } = request;
@@ -201,12 +220,19 @@ export async function recoverYahooSplits(request: SplitRequest, signal?: AbortSi
             dates = longerSplitHistory(await response.json(), request, period1);
             const oldest = splitCache.keys().next().value;
             if (splitCache.size >= 100 && oldest) splitCache.delete(oldest);
-            splitCache.set(key, { expires: Date.now() + (dates ? 21_600_000 : 900_000), dates });
+            splitCache.set(key, { expires: Date.now() + (Array.isArray(dates) ? 21_600_000 : 900_000), dates });
         } catch {
             return null;
         }
     }
-    if (!dates) return null;
+    if (!dates || signal?.aborted) return null;
+    if (dates === 'omitted') {
+        if (!['NYQ', 'NMS', 'NGM', 'NCM'].includes(request.exchange)) return null;
+        const splits = await recentNasdaqSplits(symbol, days, confirmCalendarSplit, signal);
+        if (!splits) return null;
+        const startDate = splits.coverage.startDate > valuationStart ? splits.coverage.startDate : valuationStart;
+        return { splits, splitDates: splits.dates.filter(date => date >= startDate), splitCoverage: { startDate, endDate } };
+    }
     return {
         splitDates: dates.filter(date => date >= valuationStart),
         splitCoverage: { startDate: valuationStart, endDate },

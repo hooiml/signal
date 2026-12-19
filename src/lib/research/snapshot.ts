@@ -101,10 +101,11 @@ export const getResearchSnapshot = async (
     if (market === 'MY' && !ordinaryShares && !yahooData?.sharesOutstanding) warnings.push('Compatible outstanding shares are unavailable. Market capitalization, P/E, P/S and free-cash-flow yield are withheld; annual diluted average shares are not substituted.');
     if (ordinaryShares) warnings.push('Valuation uses the latest reported ordinary-share count; corporate actions since its reporting date are unverified.');
     const secShares = market === 'US' ? selectSecValuationShares(fundamentals, yahooData) : null;
-    if (secShares?.gap === 'split') warnings.push('A chart split occurred between the SEC share reporting date and the quote. Share-based valuation measures are unavailable.');
+    const splitSource = yahooData?.chart.provenance?.splits.source;
+    if (secShares?.gap === 'split') warnings.push(`${splitSource ? 'Nasdaq reported a split' : 'A chart split occurred'} between the SEC share reporting date and the quote. Share-based valuation measures are unavailable.`);
     if (secShares?.gap === 'quote-before-share') warnings.push('The latest quote predates the SEC filing that reports the share count. Share-based valuation measures are unavailable.');
     if (secShares?.gap === 'quote-date-unavailable') warnings.push('The quote observation date is unavailable. Share-based valuation measures require a dated quote.');
-    if (secShares?.gap === 'split-coverage-unavailable') warnings.push('Yahoo split coverage does not span the SEC share reporting date through the current quote. Share-based valuation measures are unavailable.');
+    if (secShares?.gap === 'split-coverage-unavailable') warnings.push(`${splitSource ? 'Nasdaq' : 'Yahoo'} split coverage does not span the SEC share reporting date through the current quote. Share-based valuation measures are unavailable.`);
     if (secShares?.gap === 'unverified' && fundamentals.source === 'SEC EDGAR') warnings.push('SEC EDGAR did not supply an unambiguous share count with filing provenance.');
     if (secShares?.provenance?.basis === 'as-converted') warnings.push('Valuation estimates use Visa’s rounded Class A equivalents, including convertible preferred stock.');
     const annualCurrencyAligned = market === 'US' ? yahooData?.currency === 'USD' : yahooData?.currency === 'MYR';
@@ -162,6 +163,7 @@ export const getResearchSnapshot = async (
         chart: yahooData?.chart ?? { interval: '1d', points: [] },
         sources: [...new Set([
             yahooData ? 'Yahoo Finance' : null,
+            splitSource ?? null,
             fundamentals.source,
         ].filter((source): source is string => source !== null))],
         warnings,

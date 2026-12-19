@@ -118,6 +118,7 @@ export type QualityDiscoveryResult = DiscoveryResult & {
     readonly earlyTrendStage: EarlyTrendStage;
     readonly valuation: {
         readonly gap?: keyof typeof discoveryValuationGaps;
+        readonly splitSource?: 'Nasdaq split calendar';
         readonly secShare?: SecShareProvenance;
         readonly guardrail: ValuationGuardrail;
         readonly priceEarnings: number | null;

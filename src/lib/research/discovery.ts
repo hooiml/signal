@@ -122,7 +122,8 @@ type DiscoveryObservation<T> = {
     readonly coversRanking: boolean;
 };
 
-type ScanQuote = Pick<YahooResearchResult, 'observedAt' | 'currency' | 'splitDates' | 'splitCoverage' | 'splitRequest'>;
+type ScanQuote = Pick<YahooResearchResult, 'observedAt' | 'currency' | 'splitDates' | 'splitCoverage' | 'splitRequest'>
+    & Pick<QualityDiscoveryResult['valuation'], 'splitSource'>;
 type ScanObservation = { readonly candidate: DiscoveryResult; readonly quote: ScanQuote };
 
 function missingTechnicalRiskChecks(candidate: DiscoveryCandidate, data: YahooResearchResult): readonly DiscoveryTechnicalRiskKey[] {
@@ -235,6 +236,7 @@ const enrichCandidate = (candidate: ContextualCandidate, fundamentals: Awaited<R
                 valuation: {
                     guardrail: classifyValuation(valuation),
                     ...(shares.gap && { gap: shares.gap }),
+                    ...(quote?.splitSource && { splitSource: quote.splitSource }),
                     ...(valuation.marketCap !== null && shares.provenance && { secShare: shares.provenance }),
                     priceEarnings: valuation.priceEarnings,
                     priceSales: valuation.priceSales,
@@ -299,7 +301,8 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
         const facts = fundamentals.get(candidate);
         const quote = quotes.get(candidate.symbol);
         const history = quote?.splitRequest && recovered.get(quote.splitRequest);
-        const resolved = quote && history ? { ...quote, splitDates: history.splitDates, splitCoverage: history.splitCoverage } : quote;
+        const resolved = quote && history ? { ...quote, splitDates: history.splitDates, splitCoverage: history.splitCoverage,
+            splitSource: 'source' in history.splits ? history.splits.source : undefined } : quote;
         return [candidate, facts ? enrichCandidate(candidate, facts, resolved) : withoutFundamentals(candidate)];
     }));
     const enrichedCandidates = (list: readonly ContextualCandidate[]) => list.map((candidate) =>
