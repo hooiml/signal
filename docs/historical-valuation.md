@@ -22,8 +22,8 @@ Each observation requires:
 
 - one SEC accession and one fiscal start/end range;
 - `fp: FY`, a duration from 300 through 430 days, and form `10-K` or `10-K/A`;
-- USD revenue from the first supported standard concept;
-- USD net income when available;
+- entity-wide USD revenue from the first supported standard concept in the filing;
+- USD earnings attributable to common shareholders when available;
 - USD operating cash flow and capital expenditure when both are available;
 - diluted weighted-average shares in `shares`;
 - the SEC filed date and official accession link;
@@ -32,6 +32,10 @@ Each observation requires:
 - all later Yahoo stock-split factors needed to align the filing's reported diluted shares with the provider's current split-adjusted historical-close basis.
 
 The strict-next-close rule is conservative because Company Facts supplies a filed date but not an exchange-session-safe public timestamp. Same-day close is never used. Signal does not use a fact before its filing date and does not combine facts from different accessions.
+
+Both valuation paths prefer `Revenues`, then `RevenuesNetOfInterestExpense`, `SalesRevenueNet`, and contract revenue excluding or including assessed tax, in that order. Contract revenue can cover only part of an issuer's business, such as non-lease services. The adapters use concept priority even when a lower-priority amount is larger.
+
+Earnings prefer income available to common shareholders on a diluted basis, then basic, then `NetIncomeLoss`. The final fallback, `ProfitLoss`, is withheld when the filing reports nonzero income or loss attributable to noncontrolling interests. Capital spending uses `PaymentsToAcquirePropertyPlantAndEquipment` or, when absent, `PaymentsToAcquireProductiveAssets`. The latter can include software and intangible assets. The two amounts are never added together. Issuers may define free cash flow differently.
 
 The chart connects discrete filing observations for readability. It is not a daily multiple series. The accessible table is the complete alternative and carries fiscal period, filing/form, price date, formulas, gaps, amendment status, and source links.
 

@@ -3,6 +3,7 @@ import { parseMarketReportDate } from '../market-observation-date';
 import { researchBalanceConcepts, secShareConcepts } from '../types/research-snapshot';
 import type { ResearchBalanceFact, ResearchBalanceSheet, SecShareProvenance } from '../types/research-snapshot';
 import { resolveSecBalanceSheet } from './balance-sheet';
+import { capexConcepts, isEntityWide, netIncomeConcepts, noncontrollingConcepts, operatingCashConcepts, revenueConcepts, shareholderIncome } from './sec-financial-facts';
 import { isAnnualFactDuration, isAnnualShareSpan, isSecAnnualShareFilingForm, isSecShareCount, isSecShareFilingForm } from './metric-provenance';
 import type { AnnualCashFlowInputs, AnnualCurrencyMismatch, ResearchFundamentalPeriod, ResearchFundamentalProvenance } from '../types/research-snapshot';
 
@@ -58,8 +59,8 @@ const factValues = (facts: Record<string, unknown>, names: readonly string[], un
             const start = typeof item?.start === 'string' ? item.start : null;
             const accession = typeof item?.accn === 'string' && /^\d{10}-\d{2}-\d{6}$/.test(item.accn) ? item.accn : null;
             // Company Facts is entity-wide. Ignore explicitly dimensional observations if supplied.
-            const entityWide = ['segment', 'dimensions', 'dimension', 'axis', 'member', 'class', 'shareClass']
-                .every(key => item?.[key] == null);
+            const entityWide = isEntityWide(item);
+            if (unit !== 'shares' && start && item?.accn != null && !accession) return [];
             return typeof value === 'number' && Number.isFinite(value) && typeof end === 'string' && typeof filed === 'string' && typeof form === 'string'
                 ? [{ value, concept: name, start, instant: item?.start == null, end, filed, form, accession, fiscalPeriod, entityWide }]
                 : [];
@@ -67,9 +68,6 @@ const factValues = (facts: Record<string, unknown>, names: readonly string[], un
     }
     return values;
 };
-
-const isAnnualFiling = (item: FactValue) => (item.form === '10-K' || item.form === '20-F') && item.fiscalPeriod === 'FY';
-const isAnnualDuration = (item: FactValue) => isAnnualFactDuration(item.start, item.end);
 
 type ShareFact = {
     readonly value: number;
@@ -130,36 +128,53 @@ const change = (current: number | null, previous: number | null) =>
         ? null
         : Number((((current - previous) / Math.abs(previous)) * 100).toFixed(1));
 
-const annualByEnd = (values: readonly FactValue[], durationOnly: boolean) => {
-    const byEnd = new Map<string, FactValue>();
-    for (const item of values.filter((value) => isAnnualFiling(value) && (!durationOnly || isAnnualDuration(value)))) {
-        if (!byEnd.has(item.end) || (byEnd.get(item.end)?.filed ?? '') < item.filed) byEnd.set(item.end, item);
-    }
-    return byEnd;
-};
-
-const periodValue = (values: ReadonlyMap<string, FactValue>, period: string) =>
-    values.get(period)?.value ?? null;
-
-const netIncomeConcepts = ['NetIncomeLoss', 'ProfitLoss'];
-const operatingCashConcepts = ['NetCashProvidedByUsedInOperatingActivities'];
-const capexConcepts = ['PaymentsToAcquirePropertyPlantAndEquipment'];
 type AnnualFact = FactValue & { readonly start: string };
+type RevenuePeriods = ReadonlyMap<string, AnnualFact | null>;
+
+// Legacy inputs without accession metadata can only match other unkeyed inputs.
+const sameFiling = (a: AnnualFact, b: AnnualFact) => a.accession === b.accession && a.form === b.form
+    && (!a.accession || a.filed === b.filed);
+
+const durationKey = (fact: AnnualFact) => `${fact.start}/${fact.end}`;
+
+// Select the latest filing first, then the most inclusive supported concept.
+// Preserve an ambiguous fiscal end as a gap instead of silently backdating it.
+function annualFacts(facts: Record<string, unknown>, concepts: readonly string[], currency: string, revenue?: RevenuePeriods) {
+    const groups = new Map<string, AnnualFact[]>();
+    for (const fact of factValues(facts, concepts, currency)) {
+        const start = parseMarketReportDate(fact.start);
+        if (!fact.entityWide || fact.fiscalPeriod !== 'FY' || !/^(10-K|20-F|40-F)(\/A)?$/.test(fact.form)
+            || !start || !parseMarketReportDate(fact.filed) || !parseMarketReportDate(fact.end, fact.filed)
+            || !isAnnualFactDuration(start, fact.end) || Date.parse(fact.end) - Date.parse(start) > 430 * 86_400_000) continue;
+        const reading = { ...fact, start };
+        const anchor = currency === 'USD' ? revenue?.get(fact.end) : null;
+        if (anchor && !sameFiling(reading, anchor)) continue;
+        const key = revenue ? durationKey(reading) : fact.end;
+        const group = groups.get(key) ?? [];
+        group.push(reading);
+        groups.set(key, group);
+    }
+    const selected = new Map<string, AnnualFact | null>();
+    for (const [key, group] of groups) {
+        const [best, ...others] = group.sort((a, b) => b.filed.localeCompare(a.filed)
+            || concepts.indexOf(a.concept) - concepts.indexOf(b.concept));
+        const conflict = others.some(other => other.filed === best.filed && other.concept === best.concept
+            && (other.value !== best.value || other.start !== best.start || !sameFiling(best, other)));
+        selected.set(key, conflict ? null : best);
+    }
+    return selected;
+}
 
 // Keep the latest annual filing for each currency and exact fiscal duration.
-const annualMonetaryFacts = (facts: Record<string, unknown>, concepts: readonly string[]) => {
+const annualMonetaryFacts = (facts: Record<string, unknown>, concepts: readonly string[], revenue: RevenuePeriods) => {
     const currencies = new Set(concepts.flatMap(name => Object.keys(objectValue(objectValue(facts[name])?.units) ?? {}))
         .filter(unit => /^[A-Z]{3}$/.test(unit)));
     const byDuration = new Map<string, Map<string, AnnualFact>>();
     for (const currency of currencies) {
-        for (const fact of factValues(facts, concepts, currency)) {
-            const start = parseMarketReportDate(fact.start);
-            if (!isAnnualFiling(fact) || !start || !parseMarketReportDate(fact.end)
-                || !parseMarketReportDate(fact.filed) || !isAnnualDuration(fact)) continue;
-            const duration = `${fact.start}/${fact.end}`;
+        for (const [duration, fact] of annualFacts(facts, concepts, currency, revenue)) {
+            if (!fact) continue;
             const byCurrency = byDuration.get(duration) ?? new Map<string, AnnualFact>();
-            const prior = byCurrency.get(currency);
-            if (!prior || prior.filed < fact.filed) byCurrency.set(currency, { ...fact, start });
+            byCurrency.set(currency, fact);
             byDuration.set(duration, byCurrency);
         }
     }
@@ -179,17 +194,18 @@ const cashFlowInputs = (operating: AnnualFact, capital: AnnualFact): AnnualCashF
     operatingCashFlow: operating.value, capitalExpenditure: capital.value,
 });
 
-const annualCashFlows = (facts: Record<string, unknown>) => {
+const annualCashFlows = (facts: Record<string, unknown>, revenue: RevenuePeriods) => {
     const cashByEnd = new Map<string, Map<string, DatedValue & { inputs: AnnualCashFlowInputs }>>();
     const splitUnitsByEnd = new Map<string, Set<string>>();
-    const operatingByDuration = annualMonetaryFacts(facts, operatingCashConcepts);
-    const capexByDuration = annualMonetaryFacts(facts, capexConcepts);
+    const operatingByDuration = annualMonetaryFacts(facts, operatingCashConcepts, revenue);
+    const capexByDuration = annualMonetaryFacts(facts, capexConcepts, revenue);
     for (const [duration, operatingCash] of operatingByDuration) {
         const capex = capexByDuration.get(duration);
         if (!capex) continue;
         for (const [currency, operating] of operatingCash) {
             const expenditure = capex.get(currency);
-            if (!expenditure) continue;
+            if (!expenditure || !sameFiling(operating, expenditure)) continue;
+            if (currency === 'USD' && revenue.has(operating.end) && revenue.get(operating.end)?.start !== operating.start) continue;
             const value = operating.value - expenditure.value;
             if (Number.isFinite(value)) keepLatest(cashByEnd, operating.end, currency, {
                 value, inputs: cashFlowInputs(operating, expenditure),
@@ -224,9 +240,9 @@ const annualCashFlows = (facts: Record<string, unknown>) => {
     return { cashByEnd, splitUnitsByEnd, mismatchedStarts };
 };
 
-const supplementalAnnualCurrency = (facts: Record<string, unknown>, { cashByEnd, splitUnitsByEnd }: ReturnType<typeof annualCashFlows>, sourceUrl?: string): AnnualCurrencyMismatch[] => {
+const supplementalAnnualCurrency = (income: ReturnType<typeof annualMonetaryFacts>, { cashByEnd, splitUnitsByEnd }: ReturnType<typeof annualCashFlows>, sourceUrl?: string): AnnualCurrencyMismatch[] => {
     const incomeByEnd = new Map<string, Map<string, DatedValue>>();
-    for (const byCurrency of annualMonetaryFacts(facts, netIncomeConcepts).values()) {
+    for (const byCurrency of income.values()) {
         for (const [currency, fact] of byCurrency) keepLatest(incomeByEnd, fact.end, currency, fact);
     }
     const observations: AnnualCurrencyMismatch[] = [];
@@ -310,21 +326,23 @@ export const parseSecCompanyFacts = (payload: unknown, sourceUrl?: string): SecF
     if (!facts || (!gaap && !objectValue(dei?.EntityCommonStockSharesOutstanding)))
         throw new Error('SEC EDGAR returned an invalid company facts response.');
     const usGaap = gaap ?? {};
-    const revenue = factValues(usGaap, ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet'], 'USD');
     const balanceAt = secBalanceSheets(usGaap);
     const { evidence: balanceSheet, debt, metricProvenance: balanceProvenance } = balanceAt();
     const shares = readShareFacts(facts, sourceUrl);
     const latestShares = selectShareFact(shares.filter(({ provenance }) => provenance.basis === 'outstanding'));
-    const revenueByPeriod = annualByEnd(revenue, true);
-    const grossProfitByPeriod = annualByEnd(factValues(usGaap, ['GrossProfit'], 'USD'), true);
-    const operatingIncomeByPeriod = annualByEnd(factValues(usGaap, ['OperatingIncomeLoss'], 'USD'), true);
-    const netIncomeByPeriod = annualByEnd(factValues(usGaap, netIncomeConcepts, 'USD'), true);
-    const cashFlows = annualCashFlows(usGaap);
+    const revenueByPeriod = annualFacts(usGaap, revenueConcepts, 'USD');
+    const grossProfit = annualFacts(usGaap, ['GrossProfit'], 'USD', revenueByPeriod);
+    const operatingIncome = annualFacts(usGaap, ['OperatingIncomeLoss'], 'USD', revenueByPeriod);
+    const income = annualMonetaryFacts(usGaap, netIncomeConcepts, revenueByPeriod);
+    const outsideIncome = annualFacts(usGaap, noncontrollingConcepts, 'USD', revenueByPeriod);
+    const cashFlows = annualCashFlows(usGaap, revenueByPeriod);
     const revenuePeriods = [...revenueByPeriod.keys()].sort((left, right) => right.localeCompare(left)).slice(0, 5);
     const sharesByPeriod = new Map(revenuePeriods.map(period => [period, annualShareFact(shares, period)]));
     const history = revenuePeriods.map((reportingPeriod, index): ResearchFundamentalPeriod => {
-        const annualRevenue = periodValue(revenueByPeriod, reportingPeriod);
-        const netIncome = netIncomeByPeriod.get(reportingPeriod);
+        const revenue = revenueByPeriod.get(reportingPeriod);
+        const annualRevenue = revenue?.value ?? null;
+        const duration = revenue ? durationKey(revenue) : '';
+        const netIncome = shareholderIncome(income.get(duration)?.get('USD') ?? null, outsideIncome.get(duration) ?? null);
         const previousPeriod = revenuePeriods[index + 1] ?? null;
         const usdCash = cashFlows.cashByEnd.get(reportingPeriod)?.get('USD');
         const inputs = usdCash?.inputs ?? cashFlows.mismatchedStarts.get(reportingPeriod);
@@ -337,9 +355,10 @@ export const parseSecCompanyFacts = (payload: unknown, sourceUrl?: string): SecF
             currency: 'USD',
             source: 'SEC EDGAR',
             annualRevenue,
-            revenueGrowthPercent: change(annualRevenue, previousPeriod ? periodValue(revenueByPeriod, previousPeriod) : null),
-            grossMarginPercent: ratio(periodValue(grossProfitByPeriod, reportingPeriod), annualRevenue),
-            operatingMarginPercent: ratio(periodValue(operatingIncomeByPeriod, reportingPeriod), annualRevenue),
+            revenueGrowthPercent: change(annualRevenue, previousPeriod && isAnnualShareSpan(previousPeriod, reportingPeriod)
+                ? revenueByPeriod.get(previousPeriod)?.value ?? null : null),
+            grossMarginPercent: ratio(grossProfit.get(duration)?.value ?? null, annualRevenue),
+            operatingMarginPercent: ratio(operatingIncome.get(duration)?.value ?? null, annualRevenue),
             annualNetIncome: netIncome?.value ?? null,
             ...(netIncome?.start && { netIncomePeriodStart: netIncome.start }),
             freeCashFlow: usdCash?.value ?? null,
@@ -356,7 +375,7 @@ export const parseSecCompanyFacts = (payload: unknown, sourceUrl?: string): SecF
     // Income-statement and cash-flow figures all come from the latest annual revenue period.
     // A metric missing from that period stays unavailable rather than borrowing an older year.
     const current = history[0] ?? null;
-    const annualCurrencyMismatches = supplementalAnnualCurrency(usGaap, cashFlows, sourceUrl);
+    const annualCurrencyMismatches = supplementalAnnualCurrency(income, cashFlows, sourceUrl);
     const cash = balanceSheet.cash;
     return {
         balanceSheet,
@@ -433,6 +452,6 @@ const fetchAndNormalizeSecFundamentals = async (symbol: string): Promise<SecFund
 
 export const fetchSecFundamentals = unstable_cache(
     fetchAndNormalizeSecFundamentals,
-    ['sec-fundamentals-v6-verified-financial-inputs'],
+    ['sec-fundamentals-v7-annual-facts'],
     { revalidate: 21600 },
 );

@@ -5,6 +5,8 @@ import type {
     HistoricalValuationReport,
 } from '../types/historical-valuation';
 import type { ResearchMarket } from '../types/research';
+import { parseMarketReportDate } from '../market-observation-date';
+import { capexConcepts, isEntityWide, netIncomeConcepts, noncontrollingConcepts, operatingCashConcepts, revenueConcepts, shareholderIncome } from './sec-financial-facts';
 
 export const historicalValuationLimits = {
     maxObservations: 8,
@@ -44,10 +46,6 @@ type HistoricalValuationBuildInput = {
     readonly generatedAt?: string;
 };
 
-const revenueConcepts = ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet'] as const;
-const netIncomeConcepts = ['NetIncomeLoss', 'ProfitLoss'] as const;
-const operatingCashConcepts = ['NetCashProvidedByUsedInOperatingActivities'] as const;
-const capexConcepts = ['PaymentsToAcquirePropertyPlantAndEquipment'] as const;
 const dilutedSharesConcepts = ['WeightedAverageNumberOfDilutedSharesOutstanding'] as const;
 
 const objectValue = (value: unknown): Record<string, unknown> | null =>
@@ -93,6 +91,8 @@ const factValues = (
                 || typeof accession !== 'string'
                 || !/^\d{10}-\d{2}-\d{6}$/.test(accession)
                 || typeof item?.fp !== 'string'
+                || (unit === 'USD' && (item.fp !== 'FY' || !isEntityWide(item)
+                    || !parseMarketReportDate(item.start) || !parseMarketReportDate(item.filed) || !parseMarketReportDate(item.end, item.filed)))
             ) return [];
             return [{
                 concept,
@@ -128,6 +128,7 @@ const firstMatchingFact = (
         const match = values.find((fact) =>
             fact.concept === concept
             && fact.accession === anchor.accession
+            && (fact.unit !== 'USD' || fact.form === anchor.form)
             && fact.start === anchor.start
             && fact.end === anchor.end
             && fact.filed === anchor.filed);
@@ -145,7 +146,8 @@ const currentAnnualAnchors = (values: readonly RawFact[]) => {
         const latestEnd = [...new Set(facts.map((fact) => fact.end))].sort().at(-1);
         if (!latestEnd) return [];
         for (const concept of revenueConcepts) {
-            const anchor = facts.find((fact) => fact.end === latestEnd && fact.concept === concept);
+            const [anchor, ...others] = facts.filter((fact) => fact.end === latestEnd && fact.concept === concept);
+            if (others.length) throw new Error(`SEC ${concept} contains conflicting annual contexts for one accession.`);
             if (anchor) return [anchor];
         }
         return [];
@@ -237,6 +239,7 @@ const buildObservations = (
     if (!usGaap) throw new Error('SEC EDGAR returned no US-GAAP Company Facts.');
     const revenues = factValues(usGaap, revenueConcepts, 'USD');
     const netIncomeValues = factValues(usGaap, netIncomeConcepts, 'USD');
+    const outsideIncome = factValues(usGaap, noncontrollingConcepts, 'USD');
     const operatingCashValues = factValues(usGaap, operatingCashConcepts, 'USD');
     const capexValues = factValues(usGaap, capexConcepts, 'USD');
     const dilutedSharesValues = factValues(usGaap, dilutedSharesConcepts, 'shares');
@@ -244,7 +247,8 @@ const buildObservations = (
 
     const raw = anchors.map((anchor): HistoricalValuationObservation => {
         const revenue = firstMatchingFact(revenues, anchor, revenueConcepts);
-        const netIncome = firstMatchingFact(netIncomeValues, anchor, netIncomeConcepts);
+        const netIncome = shareholderIncome(firstMatchingFact(netIncomeValues, anchor, netIncomeConcepts),
+            firstMatchingFact(outsideIncome, anchor, noncontrollingConcepts));
         const operatingCash = firstMatchingFact(operatingCashValues, anchor, operatingCashConcepts);
         const capex = firstMatchingFact(capexValues, anchor, capexConcepts);
         const dilutedShares = firstMatchingFact(dilutedSharesValues, anchor, dilutedSharesConcepts);
