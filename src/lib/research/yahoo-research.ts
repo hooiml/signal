@@ -5,12 +5,21 @@ import { readResearchChartProvenance } from './chart-provenance';
 import { calculateTechnicals, type TechnicalSnapshot } from './technicals';
 import { calculateTechnicalSeries } from './technical-series';
 
+type SplitRequest = {
+    readonly symbol: string;
+    readonly exchange: string;
+    readonly firstTrade: number;
+    readonly days: readonly string[];
+    readonly valuationStart: string;
+};
+
 export type YahooResearchResult = {
     readonly instrumentType?: string | null;
     readonly sharesOutstanding?: number | null;
     readonly observedAt?: string | null;
     readonly splitDates?: readonly string[];
     readonly splitCoverage?: { readonly startDate: string; readonly endDate: string };
+    readonly splitRequest?: SplitRequest;
     readonly name: string | null;
     readonly currency: string | null;
     readonly price: number | null;
@@ -100,7 +109,7 @@ function trailingYearOffset(timestamps: readonly unknown[]) {
 function yahooSplits(events: unknown, timestamps: readonly unknown[], closes: readonly unknown[], requested: boolean) {
     const map = objectValue(objectValue(events)?.splits);
     const entries = Object.entries(map ?? {});
-    let complete = requested && !!map && entries.length <= 100 && timestamps.length === closes.length;
+    let complete = requested && entries.length <= 100 && timestamps.length === closes.length;
     const dates = entries.flatMap(([key, value]) => {
         const event = objectValue(value);
         const date = parseMarketReportDate(providerTimestamp(event?.date)?.slice(0, 10));
@@ -111,12 +120,12 @@ function yahooSplits(events: unknown, timestamps: readonly unknown[], closes: re
         // Retain a known split as a veto even if another entry is corrupt.
         return date ? [date] : [];
     }).sort();
-    const unknown = { dates, coverage: undefined };
+    const unknown = { dates, coverage: undefined, days: undefined };
     if (!complete) return unknown;
 
     // Bound the evidence by positive closes. Do not bridge internal holes or
     // more than a week between daily bars, even with an explicit empty map.
-    const days = timestamps.map(time => Number.isSafeInteger(time) ? providerTimestamp(time)?.slice(0, 10) : undefined);
+    const days = timestamps.map(time => Number.isSafeInteger(time) ? providerTimestamp(time)?.slice(0, 10) ?? '' : '');
     const positive = (value: unknown) => (numberValue(value) ?? 0) > 0;
     const first = closes.findIndex(positive);
     const last = closes.reduce<number>((index, value, i) => positive(value) ? i : index, -1);
@@ -127,7 +136,91 @@ function yahooSplits(events: unknown, timestamps: readonly unknown[], closes: re
     }
     const startDate = days[first], endDate = days[last];
     if (!startDate || !endDate || dates.some(date => date < startDate || date > endDate)) return unknown;
-    return { dates, coverage: { startDate, endDate } };
+    return { dates, coverage: map ? { startDate, endDate } : undefined,
+        days: first === 0 && last === days.length - 1 ? days : undefined };
+}
+
+// Only an omitted map on an otherwise verified US equity window can trigger a second read.
+// A malformed map or any known event must never be replaced.
+function splitRequest(meta: Record<string, unknown>, events: unknown, days: readonly string[] | undefined,
+    observedAt: string | null, valuationStart: string | undefined): SplitRequest | undefined {
+    const firstTrade = numberValue(meta.firstTradeDate);
+    const listed = parseMarketReportDate(providerTimestamp(firstTrade)?.slice(0, 10));
+    const actions = objectValue(events);
+    if (!days || days.length > 1_400 || !valuationStart || observedAt?.slice(0, 10) !== days.at(-1)
+        || !Number.isSafeInteger(meta.regularMarketTime) || (numberValue(meta.regularMarketPrice) ?? 0) <= 0
+        || (events !== undefined && (!actions || actions.splits !== undefined))
+        || typeof meta.symbol !== 'string' || !/^[A-Z0-9.-]{1,15}$/.test(meta.symbol)
+        || meta.currency !== 'USD' || meta.instrumentType !== 'EQUITY' || meta.exchangeTimezoneName !== 'America/New_York'
+        || typeof meta.exchangeName !== 'string' || !meta.exchangeName || !firstTrade || !Number.isSafeInteger(firstTrade)
+        || !listed || listed >= days[0]) return;
+    return { symbol: meta.symbol, exchange: meta.exchangeName, firstTrade, days, valuationStart };
+}
+
+function longerSplitHistory(payload: unknown, request: SplitRequest, period1: number) {
+    const chart = objectValue(objectValue(payload)?.chart);
+    const results = rawArray(chart?.result);
+    const row = objectValue(results[0]);
+    const meta = objectValue(row?.meta);
+    const quotes = rawArray(objectValue(row?.indicators)?.quote);
+    const times = rawArray(row?.timestamp);
+    if (chart?.error !== null || results.length !== 1 || !row || quotes.length !== 1
+        || meta?.symbol !== request.symbol || meta.exchangeName !== request.exchange || meta.firstTradeDate !== request.firstTrade
+        || meta.currency !== 'USD' || meta.instrumentType !== 'EQUITY' || meta.exchangeTimezoneName !== 'America/New_York'
+        || !Number.isSafeInteger(meta.regularMarketTime) || providerTimestamp(meta.regularMarketTime)?.slice(0, 10) !== request.days.at(-1)
+        || meta.range !== '' || meta.dataGranularity !== '1d' || times.length > 11_000 || times.length < request.days.length
+        || !objectValue(row.events)?.splits) return null;
+    const { coverage, dates, days } = yahooSplits(row.events, times, rawArray(objectValue(quotes[0])?.close), true);
+    if (!coverage || !days || days[0] >= request.days[0] || !dates.length || !dates.every(date => days.includes(date))
+        || Date.parse(days[0]) < period1 * 1000 || Date.parse(days[0]) > Math.max(period1, request.firstTrade) * 1000 + 7 * 86_400_000
+        || !request.days.every((day, i) => days[days.length - request.days.length + i] === day)) return null;
+    return dates;
+}
+
+const splitCache = new Map<string, { expires: number; dates: readonly string[] | null }>();
+
+export async function recoverYahooSplits(request: SplitRequest, signal?: AbortSignal) {
+    const { symbol, days, valuationStart } = request;
+    const endDate = days[days.length - 1];
+    const key = [symbol, request.exchange, request.firstTrade, ...days].join('|');
+    const cached = splitCache.get(key);
+    let dates = cached && cached.expires > Date.now() ? cached.dates : undefined;
+    if (dates === undefined) {
+        // range=max silently aggregates daily bars and buckets event keys by month or quarter.
+        const period2 = Date.parse(endDate) / 1000 + 86_400;
+        const period1 = period2 - 40 * 365 * 86_400;
+        const query = new URLSearchParams({ interval: '1d', period1: String(period1), period2: String(period2),
+            includeAdjustedClose: 'false', events: 'splits' });
+        try {
+            const timeout = AbortSignal.timeout(2_000);
+            const response = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?${query}`, {
+                headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 Signal research dashboard' },
+                cache: 'no-store', redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+            });
+            if (response.status !== 200) return null;
+            dates = longerSplitHistory(await response.json(), request, period1);
+            const oldest = splitCache.keys().next().value;
+            if (splitCache.size >= 100 && oldest) splitCache.delete(oldest);
+            splitCache.set(key, { expires: Date.now() + (dates ? 21_600_000 : 900_000), dates });
+        } catch {
+            return null;
+        }
+    }
+    if (!dates) return null;
+    return {
+        splitDates: dates.filter(date => date >= valuationStart),
+        splitCoverage: { startDate: valuationStart, endDate },
+        splits: { dates: dates.filter(date => date >= days[0]), coverage: { startDate: days[0], endDate } },
+    };
+}
+
+async function withSplitHistory(data: YahooResearchResult, market: ResearchMarket, signal?: AbortSignal) {
+    const provenance = data.chart.provenance;
+    if (market !== 'US' || !provenance || !data.splitRequest) return data;
+    const recovered = await recoverYahooSplits(data.splitRequest, signal);
+    if (!recovered) return data;
+    const { splits, splitDates, splitCoverage } = recovered;
+    return { ...data, splitDates, splitCoverage, chart: { ...data.chart, provenance: { ...provenance, splits } } };
 }
 
 export const parseYahooResearchChart = (
@@ -185,6 +278,7 @@ export const parseYahooResearchChart = (
     const startDate = observations.find(row => (row.close ?? 0) > 0)?.date;
     const splitCoverage = splits.coverage && startDate ? { startDate, endDate: splits.coverage.endDate } : undefined;
     const splitDates = splitCoverage ? splits.dates.filter(date => date >= splitCoverage.startDate) : splits.dates;
+    const request = extended && !splitCoverage ? splitRequest(meta, raw.events, splits.days, observedAt, startDate) : undefined;
     const regular = objectValue(objectValue(meta.currentTradingPeriod)?.regular);
     const startsAt = providerTimestamp(regular?.start);
     // For daily bars Yahoo publishes the opening timestamp. Match the actual bar
@@ -207,6 +301,7 @@ export const parseYahooResearchChart = (
         sharesOutstanding: numberValue(meta.sharesOutstanding) !== null && Number(meta.sharesOutstanding) > 0 ? Number(meta.sharesOutstanding) : null,
         observedAt,
         splitDates,
+        ...(request && { splitRequest: request }),
         ...(splitCoverage && { splitCoverage }),
         name: stringValue(meta.longName) ?? stringValue(meta.shortName) ?? stringValue(meta.symbol),
         currency: stringValue(meta.currency),
@@ -252,17 +347,20 @@ const fetchYahooChart = async (providerSymbol: string, range: '5d' | '1y' | '5y'
 
 export const fetchYahooResearch = async (
     symbol: string, market: ResearchMarket, signal?: AbortSignal, splitHistory: '1y' | '5y' = '1y',
+    recovery: 'immediate' | 'shortlist' = 'immediate',
 ): Promise<YahooResearchResult> => {
     const providerSymbol = toYahooSymbol(symbol, market);
-    return parseYahooResearchChart(await fetchYahooChartPayload(providerSymbol, splitHistory, true, signal), true,
+    const data = parseYahooResearchChart(await fetchYahooChartPayload(providerSymbol, splitHistory, true, signal), true,
         splitHistory === '5y' ? { symbol: providerSymbol, trailingYear: true } : undefined);
+    return recovery === 'shortlist' ? data : withSplitHistory(data, market, signal);
 };
 
 export const fetchYahooResearchChart = async (symbol: string, market: ResearchMarket, range: '1y' | '5y' | '10y') => {
     const providerSymbol = toYahooSymbol(symbol, market);
     const splitEventsRequested = range === '5y';
-    return parseYahooResearchChart(await fetchYahooChartPayload(providerSymbol, range, splitEventsRequested), splitEventsRequested,
-        splitEventsRequested ? { symbol: providerSymbol, trailingYear: false } : undefined).chart;
+    const data = parseYahooResearchChart(await fetchYahooChartPayload(providerSymbol, range, splitEventsRequested), splitEventsRequested,
+        splitEventsRequested ? { symbol: providerSymbol, trailingYear: false } : undefined);
+    return (await withSplitHistory(data, market)).chart;
 };
 
 export const fetchYahooQuote = async (symbol: string, market: ResearchMarket): Promise<YahooQuoteResult> => {

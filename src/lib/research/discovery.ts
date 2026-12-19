@@ -13,7 +13,7 @@ import { earningsCoverageWarning, fetchUpcomingCatalysts } from './catalysts';
 import { fetchInstitutionalOwnership } from './institutional-ownership';
 import { discoveryUniverse } from './discovery-universe';
 import { fetchSecFundamentals } from './sec-edgar';
-import { fetchYahooResearch, YahooChartRequestError, type YahooResearchResult } from './yahoo-research';
+import { fetchYahooResearch, recoverYahooSplits, YahooChartRequestError, type YahooResearchResult } from './yahoo-research';
 
 const discoveryScanScope: DiscoveryScanMetadata['scope'] = {
     market: 'US',
@@ -122,7 +122,7 @@ type DiscoveryObservation<T> = {
     readonly coversRanking: boolean;
 };
 
-type ScanQuote = Pick<YahooResearchResult, 'observedAt' | 'currency' | 'splitDates' | 'splitCoverage'>;
+type ScanQuote = Pick<YahooResearchResult, 'observedAt' | 'currency' | 'splitDates' | 'splitCoverage' | 'splitRequest'>;
 type ScanObservation = { readonly candidate: DiscoveryResult; readonly quote: ScanQuote };
 
 function missingTechnicalRiskChecks(candidate: DiscoveryCandidate, data: YahooResearchResult): readonly DiscoveryTechnicalRiskKey[] {
@@ -154,14 +154,14 @@ function missingTechnicalRiskChecks(candidate: DiscoveryCandidate, data: YahooRe
 
 async function readScanQuote(symbol: string, signal: AbortSignal): Promise<YahooResearchResult> {
     try {
-        return await fetchYahooResearch(symbol, discoveryScanScope.market, signal, '5y');
+        return await fetchYahooResearch(symbol, discoveryScanScope.market, signal, '5y', 'shortlist');
     } catch (error) {
         const retryable = error instanceof YahooChartRequestError ? error.status >= 500 && error.status <= 599
             : error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError');
         if (signal.aborted || !retryable) throw error;
         await new Promise((resolve) => setTimeout(resolve, 300));
         signal.throwIfAborted();
-        return fetchYahooResearch(symbol, discoveryScanScope.market, signal, '5y');
+        return fetchYahooResearch(symbol, discoveryScanScope.market, signal, '5y', 'shortlist');
     }
 }
 
@@ -174,7 +174,8 @@ async function scanSymbol(symbol: string, today: number, signal: AbortSignal): P
         if (riskMissingChecks.length !== 0) return null;
         return {
             candidate: { ...scoreDiscoveryCandidate(candidate), riskMissingChecks },
-            quote: { currency: data.currency, observedAt: data.observedAt, splitDates: data.splitDates, splitCoverage: data.splitCoverage },
+            quote: { currency: data.currency, observedAt: data.observedAt, splitDates: data.splitDates,
+                splitCoverage: data.splitCoverage, splitRequest: data.splitRequest },
         };
     } catch (error) {
         if (!(error instanceof Error)) throw error;
@@ -209,9 +210,9 @@ const withoutFundamentals = (candidate: ContextualCandidate): DiscoveryObservati
     };
 };
 
-const enrichCandidate = async (candidate: ContextualCandidate, quote?: ScanQuote): Promise<DiscoveryObservation<EnrichedCandidate>> => {
+const enrichCandidate = (candidate: ContextualCandidate, fundamentals: Awaited<ReturnType<typeof fetchSecFundamentals>>,
+    quote?: ScanQuote): DiscoveryObservation<EnrichedCandidate> => {
     try {
-        const fundamentals = await fetchSecFundamentals(candidate.symbol);
         const balance = alignedBalanceSheet(fundamentals);
         const quality = scoreDiscoveryQuality(fundamentals, candidate.trendScore, balance ? null : fundamentals.balanceSheet?.netCashGap ?? 'basis');
         const shares = selectSecValuationShares(fundamentals, quote ?? null);
@@ -288,8 +289,19 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
             if (candidate) pool.add(candidate);
         }
     }
-    const enrichment = await collectObservations([...pool], 3, secBudgetMs, (candidate) => enrichCandidate(candidate, quotes.get(candidate.symbol)));
-    const enriched = new Map([...pool].map((candidate) => [candidate, enrichment.get(candidate) ?? withoutFundamentals(candidate)]));
+    // Optional history cannot consume SEC workers or delay individual ranking inputs.
+    const pending = [...pool].flatMap(({ symbol }) => quotes.get(symbol)?.splitRequest ?? []);
+    const [fundamentals, recovered] = await Promise.all([
+        collectObservations([...pool], 3, secBudgetMs, candidate => fetchSecFundamentals(candidate.symbol).catch(() => null)),
+        collectObservations(pending, 4, 3_500, recoverYahooSplits),
+    ]);
+    const enriched = new Map([...pool].map(candidate => {
+        const facts = fundamentals.get(candidate);
+        const quote = quotes.get(candidate.symbol);
+        const history = quote?.splitRequest && recovered.get(quote.splitRequest);
+        const resolved = quote && history ? { ...quote, splitDates: history.splitDates, splitCoverage: history.splitCoverage } : quote;
+        return [candidate, facts ? enrichCandidate(candidate, facts, resolved) : withoutFundamentals(candidate)];
+    }));
     const enrichedCandidates = (list: readonly ContextualCandidate[]) => list.map((candidate) =>
         (enriched.get(candidate) ?? withoutFundamentals(candidate)).candidate);
     const ranked = rankDiscoveryTiers(enrichedCandidates(shortlist));

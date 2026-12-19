@@ -357,8 +357,22 @@ assert.match(formatResearchTimestamp(payload.data.quote.observedAt), /20 Oct 202
     const stubbedPaths = Object.keys(providerOverrides).map(name => path.resolve('src/lib/research', name));
     stubbedPaths.forEach((providerPath, index) => moduleOverrides.set(providerPath, Object.values(providerOverrides)[index]));
     const originalFetch = globalThis.fetch;
+    let longerHistory;
+    let longerReads = 0;
     try {
-        globalThis.fetch = async url => {
+        globalThis.fetch = async (url, options) => {
+            if (new URL(url).searchParams.has('period1')) {
+                longerReads++;
+                const query = new URL(url).searchParams;
+                assert.equal(query.get('events'), 'splits');
+                assert.equal(query.get('interval'), '1d');
+                assert.equal(query.get('includeAdjustedClose'), 'false');
+                assert.equal(Number(query.get('period2')), Date.parse('2026-08-04') / 1000);
+                assert.equal(Number(query.get('period2')) - Number(query.get('period1')), 40 * 365 * 86400);
+                assert.equal(options.redirect, 'error');
+                assert.ok(options.signal instanceof AbortSignal);
+                return longerHistory(options.signal);
+            }
             assert.equal(String(url), 'https://query1.finance.yahoo.com/v8/finance/chart/SHAR?interval=1d&range=5y&events=splits');
             return Response.json(providerPayload);
         };
@@ -447,6 +461,102 @@ assert.match(formatResearchTimestamp(payload.data.quote.observedAt), /20 Oct 202
         delete extended.events;
         extended.indicators.adjclose = [{ adjclose: prices }];
         assert.deepEqual(ratios(await read()), [null, null, null, null], 'Equal closes and adjusted closes cannot certify a missing map.');
+        assert.equal(longerReads, 0, 'Missing listing metadata, existing events and malformed maps cannot request a replacement.');
+        const longPayload = () => {
+            const row = structuredClone(extended);
+            row.meta.range = '';
+            row.timestamp.unshift(row.meta.firstTradeDate);
+            row.indicators = { quote: [{ close: row.timestamp.map(() => 777) }] };
+            row.events = { splits: splitOn('2024-12-10') };
+            return { chart: { error: null, result: [row] } };
+        };
+        Object.assign(extended.meta, { instrumentType: 'EQUITY', exchangeTimezoneName: 'America/New_York',
+            firstTradeDate: seconds('2024-12-10'), exchangeName: 'NMS' });
+        longerHistory = () => Response.json(longPayload());
+        const restored = await read();
+        assert.deepEqual(ratios(restored), [1200, 10, 1, 10]);
+        assert.equal(restored.chart.provenance.source, 'Yahoo Finance');
+        assert.deepEqual(restored.chart.provenance.splits, { dates: [], coverage: recovered.chart.provenance.splits.coverage });
+        assert.deepEqual(restored.chart.points, recovered.chart.points);
+        assert.deepEqual(restored.technicals, recovered.technicals);
+        assert.equal(splitGap(restored.chart, 'USD', '2024-12-31', '2025-12-31'), null);
+        assert.equal(annualShareSeries(financials, restored.chart).cumulativeChangePercent, 10);
+        const unsigned = structuredClone(financials);
+        delete unsigned.history[1].secShare;
+        assert.equal(annualShareSeries(unsigned, restored.chart).cumulativeChangePercent, null);
+        const { fetchYahooResearchChart } = load('src/lib/research/yahoo-research.ts');
+        const fullChart = await fetchYahooResearchChart('SHAR', 'US', '5y');
+        assert.deepEqual(fullChart.provenance.splits, restored.chart.provenance.splits);
+        assert.equal(fullChart.points.length, 601);
+        assert.equal(longerReads, 1, 'Chart and snapshot reuse the same verified event history.');
+        const { sinceReview } = load('src/lib/research/since-review.ts');
+        const { createResearchRecord, appendResearchReview } = load('src/lib/research/records.ts');
+        const saved = createResearchRecord({ symbol: 'SHAR', market: 'US', companyName: 'Fixture', saveOnly: true });
+        const review = appendResearchReview({ ...saved, decisionJournal: { ...saved.decisionJournal,
+            observedPrice: 8, observedCurrency: 'USD' } }, '2025-12-30T20:00:00Z');
+        const priceChange = snapshot => sinceReview(review, snapshot, Date.parse(snapshot.fetchedAt), true).price.change;
+        assert.equal(priceChange(restored), 25);
+        extended.events = { splits: { bad: {} } };
+        assert.equal((await read()).valuation.marketCap, null);
+        delete extended.events;
+        extended.indicators.quote[0].close = [...prices];
+        extended.indicators.quote[0].close[350] = null;
+        assert.equal((await read()).valuation.marketCap, null);
+        extended.indicators.quote[0].close = prices;
+        assert.equal(longerReads, 1, 'Cached evidence never rescues a malformed primary response.');
+        for (const corrupt of [
+            row => { delete row.events; },
+            row => { row.events.splits = {}; },
+            row => { row.meta.symbol = 'OTHER'; },
+            row => { delete row.meta.symbol; },
+            row => { row.meta.dataGranularity = '1mo'; },
+            row => { row.meta.currency = 'CAD'; },
+            row => { row.meta.firstTradeDate++; },
+            row => { row.meta.exchangeName = 'NYQ'; },
+            row => { row.timestamp.pop(); row.indicators.quote[0].close.pop(); },
+            row => { row.timestamp.splice(117, 1); row.indicators.quote[0].close.splice(117, 1); },
+            row => { row.indicators.quote[0].close[45] = null; },
+            row => { row.events.splits.bad = { date: seconds('2024-12-10') }; },
+            row => { row.events.splits[seconds('2024-12-10')].numerator = 0; },
+        ]) {
+            extended.meta.firstTradeDate++;
+            longerHistory = () => {
+                const payload = longPayload();
+                corrupt(payload.chart.result[0]);
+                return Response.json(payload);
+            };
+            const unavailable = await read();
+            assert.deepEqual(ratios(unavailable), [null, null, null, null]);
+            assert.equal(unavailable.chart.provenance.splits.coverage, null);
+            assert.equal(annualShareSeries(financials, unavailable.chart).cumulativeChangePercent, null);
+            assert.equal(priceChange(unavailable), null);
+        }
+        extended.meta.firstTradeDate++;
+        longerHistory = () => new Response(null, { status: 429 });
+        assert.equal((await read()).valuation.shareCount, null);
+        const controller = new AbortController();
+        let pendingBody;
+        longerHistory = signal => ({ status: 200, json: () => {
+            pendingBody = signal;
+            controller.abort();
+            return Promise.reject(signal.reason);
+        } });
+        const { fetchYahooResearch } = load('src/lib/research/yahoo-research.ts');
+        const aborted = await fetchYahooResearch('SHAR', 'US', controller.signal, '5y');
+        assert.ok(pendingBody.aborted);
+        assert.equal(aborted.splitCoverage, undefined);
+        assert.equal(aborted.price, 10);
+        longerHistory = () => {
+            const payload = longPayload();
+            payload.chart.result[0].events.splits = { ...splitOn('2025-04-01'), ...splitOn('2026-08-03') };
+            return Response.json(payload);
+        };
+        const crossing = await read();
+        assert.match(crossing.warnings.join(' '), /A chart split occurred/);
+        assert.equal(crossing.valuation.shareCount, null);
+        assert.equal(priceChange(crossing), null);
+        assert.equal(annualShareSeries(financials, crossing.chart).points.at(-1).shareChangePercent, null);
+        assert.match(splitGap(crossing.chart, 'USD', '2024-12-31', '2025-12-31'), /Split reported 2025-04-01/);
         providerPayload = chartPayload({ events: { splits: splitOn(amendment.end) } });
         assert.deepEqual(ratios(await read()), [1200, 10, 1, 10], 'Only splits after the share reporting date invalidate that count.');
         providerPayload = chartPayload({ events: { splits: splitOn('2026-08-03') } });
