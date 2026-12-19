@@ -8,6 +8,7 @@ import { chromium } from 'playwright';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
 import { emptyEarningsCalendarFixture, researchSnapshotFixture } from './harness/research-read-fixture.mjs';
 import { fulfillEarningsCalendarRead } from './qa-earnings-calendar-fixture.mjs';
+import { fulfillPulseCalendarRead } from './qa-pulse-calendar-fixture.mjs';
 import { runShortcuts } from './v9-shortcuts-qa.mjs';
 import { runWorkflows } from './v9-workflows-qa.mjs';
 import { runBriefAttention } from './v9-brief-attention-qa.mjs';
@@ -130,6 +131,7 @@ async function setup(width, theme, owner = false, freshnessCase = null) {
         if (url.origin !== new URL(base).origin) return route.abort();
         if (!url.pathname.startsWith('/api/')) return route.continue();
         if (await fulfillEarningsCalendarRead(route)) return;
+        if (await fulfillPulseCalendarRead(route)) return;
         report.requests.push(`${req.method()} ${url.pathname}`);
         if (url.pathname === '/api/signals/intraday' && req.method() === 'GET') return route.fulfill({ json: intradayFixture(url) });
         if (url.pathname === '/api/signals/v2' && req.method() === 'GET') {
@@ -360,9 +362,8 @@ async function runAssessment() {
                         await hero.getByText(/Calculated daily score/).waitFor();
                         await hero.getByText(/70/).first().waitFor();
                         assert.ok(await hero.locator('time[datetime="2026-09-12"]').count(), 'calculated score identifies its date');
-                        const delta = hero.getByRole('button', { name: /Calculated score vs.*\+10(?:\.0)? pts/ });
-                        await delta.waitFor();
-                        assert.equal(await delta.locator('[data-direction]').count(), 0, 'unavailable calculated change has neutral styling');
+                        assert.doesNotMatch(await hero.innerText(), /\+10(?:\.0)? pts/, 'unverified change withheld');
+                        await hero.getByText(/Score comparison/).first().waitFor();
                         await crossCheck.getByText('101.3', { exact: true }).waitFor();
                         await page.setViewportSize({ width: 375, height: 900 });
                         await contextBadge.waitFor();
@@ -1352,6 +1353,9 @@ async function runDailyBrief() {
             await page.goto(`${base}/v9?market=US&mode=standard&enableSocial=false`, { waitUntil: 'domcontentloaded' });
             const drawer = page.getByRole('dialog', { name: 'Daily market brief' });
             const trigger = page.getByRole('button', { name: 'Open daily market brief' });
+            await page.getByRole('complementary', { name: 'Market headlines' }).getByText('Today in Kuala Lumpur').waitFor();
+            assert.equal(await drawer.count(), 0, 'current news never opens the brief automatically');
+            await trigger.press('Enter');
             await drawer.getByText('Today in Kuala Lumpur').waitFor();
             const box = await drawer.boundingBox();
             const viewport = page.viewportSize();
@@ -1368,6 +1372,7 @@ async function runDailyBrief() {
             assert.equal(new URL(page.url()).searchParams.get('market'), 'US');
             await page.keyboard.press('Escape');
             await drawer.waitFor({ state: 'hidden' });
+            assert.ok(await trigger.evaluate(node => document.activeElement === node), 'Escape returns focus to Brief');
             await page.reload({ waitUntil: 'domcontentloaded' });
             const headlines = page.getByRole('complementary', { name: 'Market headlines' });
             await headlines.getByText('Today in Kuala Lumpur').waitFor();
@@ -1386,8 +1391,31 @@ async function runDailyBrief() {
             await page.locator('#daily-brief-title').waitFor({ state: 'detached' });
             await page.evaluate(() => document.activeElement?.blur());
             await page.clock.fastForward(next - Date.now() + 60_000);
+            await headlines.getByText('Next edition').waitFor();
+            assert.equal(await drawer.count(), 0, 'MYT midnight leaves the destination in place');
+            await trigger.press('Space');
             await drawer.getByText('Next edition').waitFor();
-            assert.equal(await page.evaluate(() => localStorage.getItem('signal-v9-daily-brief-day')), new Date(next + 28_800_000).toISOString().slice(0, 10));
+            assert.match(await drawer.innerText(), /Next edition[\s\S]*Earlier or undated[\s\S]*Today in Kuala Lumpur/);
+        });
+        await scenario('direct Portfolio visit with blocked brief storage waits for explicit open', async () => {
+            await context.addInitScript(() => {
+                const get = Storage.prototype.getItem;
+                Storage.prototype.getItem = function (key) {
+                    if (key === 'signal-v9-daily-brief-day') throw new DOMException('Blocked', 'SecurityError');
+                    return get.call(this, key);
+                };
+            });
+            const signals = [];
+            page.on('request', request => { if (new URL(request.url()).pathname === '/api/signals/v2') signals.push(request); });
+            await page.goto(`${base}/v9?view=portfolio&market=US&mode=standard&enableSocial=false`);
+            const trigger = page.getByRole('button', { name: 'Open daily market brief' });
+            await trigger.getByText('Brief', { exact: true }).waitFor();
+            assert.equal(await page.getByRole('dialog', { name: 'Daily market brief' }).count(), 0);
+            assert.equal(signals.length, 0);
+            await trigger.press('Enter');
+            await page.getByRole('dialog', { name: 'Daily market brief' }).getByRole('heading', { name: 'What changed' }).waitFor();
+            assert.equal(signals.length, 1);
+            assert.equal(new URL(page.url()).searchParams.get('view'), 'portfolio');
         });
     } finally { await context.close(); }
 }

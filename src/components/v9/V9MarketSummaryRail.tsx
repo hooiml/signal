@@ -5,6 +5,7 @@ import type { MarketInternalsPayload } from '@/app/api/signals/internals/route';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import { getLivePulseSnapshot } from '@/lib/v9-live-market-pulse';
+import { pulseScoreChange } from '@/lib/v9-pulse-context';
 import { getIndicatorBaseWeights, getIndicatorDisplayName } from '@/lib/indicator-registry';
 import { buildMarketBrief } from '@/lib/market-brief';
 import { marketEvidenceCoverage, marketEvidenceDay } from '@/lib/market-evidence-coverage';
@@ -14,7 +15,7 @@ import { MarketUnscored } from '@/components/v8/V8Primitives';
 import { confirmationBadge } from './V9MarketInternals';
 import { V9MiniSparkline } from './V9Primitives';
 import { V9MarketGauge } from './V9MarketGauge';
-import { PendingMarketDrivers } from './V9MarketPulse';
+import { savedCoverageLabel } from './V9MarketPulse';
 import { V9PulseContextReading } from './V9PulseContextReading';
 import pulseStyles from './v9-market-pulse.module.css';
 import styles from './v9-workspace.module.css';
@@ -24,14 +25,21 @@ type Tone = 'up' | 'neutral' | 'down';
 const toneForTier = (tier: MarketSignal['tier']): Tone =>
     tier === 'buy' || tier === 'strong-buy' ? 'up' : tier === 'sell' || tier === 'strong-sell' ? 'down' : 'neutral';
 
-export function V9MarketSavedRail({ pulse, loading, briefAction, ageLabel, timedOut, onRetry }: {
+export function V9MarketSavedRail({ pulse, loading, briefAction, ageLabel, online, error, onRetry, upcomingEvents }: {
     readonly pulse: SavedMarketPulse;
     readonly loading: boolean;
     readonly briefAction: ReactNode;
     readonly ageLabel: string;
-    readonly timedOut: boolean;
+    readonly online: boolean;
+    readonly error: string;
+    readonly upcomingEvents: ReactNode;
     readonly onRetry?: () => void;
 }) {
+    const sameDay = new Date(pulse.savedAt).toISOString().slice(0, 10) === pulse.snapshotDate;
+    const asOf = sameDay ? pulse.savedAt : pulse.snapshotDate;
+    const refresh = !online ? 'Offline · Refresh unavailable.' : loading ? 'Refreshing market data…'
+        : /timed out|deadline exceeded/i.test(error) ? 'Refresh timed out.'
+            : error ? `Refresh failed. ${error}` : 'No current reading available.';
     return (
         <section className={`${pulseStyles.sentiment} ${pulseStyles.savedSentiment}`} data-tone="neutral" aria-label="Market assessment">
             <h1 className={styles.visuallyHidden}>{pulse.config.market === 'MY' ? 'Malaysia · Bursa' : 'United States'}</h1>
@@ -41,14 +49,14 @@ export function V9MarketSavedRail({ pulse, loading, briefAction, ageLabel, timed
             </header>
             <V9MarketGauge score={pulse.score} mode={pulse.config.mode} tone={toneForTier(pulse.tier)} label={marketReadingLabel(pulse.tier)} testId="connected-score" />
             <div className={pulseStyles.savedDates}>
-                <p>Saved snapshot · <time dateTime={pulse.snapshotDate}>{marketTimestampLabel(pulse.snapshotDate)}</time>{ageLabel && ` · ${ageLabel}`}</p>
-                <p>Last updated <time dateTime={pulse.savedAt}>{marketTimestampLabel(pulse.savedAt)}</time></p>
+                <p>As of <time dateTime={asOf}>{marketTimestampLabel(asOf)}</time>{!sameDay && ' UTC'}{ageLabel && ` · ${ageLabel}`}</p>
+                <p>{savedCoverageLabel(pulse)}</p>
             </div>
-            {loading && <PendingMarketDrivers />}
             <div className={pulseStyles.savedStatus}>
-                <p role="status">{loading ? 'Refreshing market data…' : timedOut ? 'Stale snapshot · Refresh timed out.' : 'Stale snapshot · Live market data unavailable.'}</p>
+                <p role="status">{refresh}</p>
                 {!loading && onRetry && <button className={pulseStyles.link} type="button" onClick={onRetry}>Retry</button>}
             </div>
+            {upcomingEvents}
             <div className={pulseStyles.scoreActions}>
                 <a className={pulseStyles.settingsLink} href="#market-settings">Market settings</a>
                 {briefAction}
@@ -100,6 +108,7 @@ export function V9MarketSummaryRail({
     receivedAt,
     comparisonNotice,
     briefAction,
+    upcomingEvents,
     onOpenDrivers,
     onOpenToday,
     onOpenScenarios,
@@ -113,6 +122,7 @@ export function V9MarketSummaryRail({
     readonly receivedAt?: string;
     readonly comparisonNotice?: string | null;
     readonly briefAction: ReactNode;
+    readonly upcomingEvents: ReactNode;
     readonly onOpenDrivers: () => void;
     readonly onOpenToday: () => void;
     readonly onOpenScenarios: () => void;
@@ -132,8 +142,7 @@ export function V9MarketSummaryRail({
     const brief = buildMarketBrief(signal, evidenceReference);
     const coverage = marketEvidenceCoverage(signal, evidenceReference);
     const { observedPct, freshPct, stalePct, fallbackPct } = coverage;
-    const delta = signal.metadata.score_delta?.delta;
-    const prevDate = signal.metadata.score_delta?.previous_date;
+    const change = pulseScoreChange(signal, brief, { market, mode, enableSocial: social });
     const currentScore = signal.composite_score >= 0 && signal.composite_score <= 100 ? signal.composite_score : null;
     const unavailable = brief.status === 'unavailable';
     const tone = unavailable ? 'neutral' : toneForTier(signal.tier);
@@ -200,14 +209,13 @@ export function V9MarketSummaryRail({
                 <V9MarketGauge score={currentScore} mode={mode} tone={tone} label={marketReadingLabel(signal.tier)} testId="connected-score" />
             </>}
             {!comparisonNotice && (
-                <button type="button" className={pulseStyles.sentimentDelta} onClick={onOpenDrivers} aria-label={!unavailable && typeof delta === 'number' && Number.isFinite(delta)
-                    ? `Score change ${signed(delta, 1)} pts${prevDate ? ` since ${marketTimestampLabel(prevDate)}` : ''}` : undefined}>
-                    {unavailable ? `Calculated score ${prevDate ? `vs ${marketTimestampLabel(prevDate)}` : 'vs prior'} · ${typeof delta === 'number' && Number.isFinite(delta) ? `${signed(delta, 1)} pts` : 'Details'}` : typeof delta === 'number' && Number.isFinite(delta)
-                        ? <>{delta > 0 ? '↑ ' : delta < 0 ? '↓ ' : ''}{Math.abs(delta)} {Math.abs(delta) === 1 ? 'point' : 'points'}{prevDate && ` since ${marketTimestampLabel(prevDate)}`}</>
+                <button type="button" className={pulseStyles.sentimentDelta} onClick={onOpenDrivers}>
+                    {change ? `${unavailable ? 'Calculated score' : 'Score'} ${change.delta === 0 ? 'unchanged' : signed(change.delta, 1) + ' pts'} since ${marketTimestampLabel(change.previous_date)} ↗`
                         : 'Score comparison details ↗'}
                 </button>
             )}
             {comparisonNotice && <p className={styles.v9Caution}>{comparisonNotice}</p>}
+            {upcomingEvents}
             {!unavailable && <V9PulseContextReading signal={signal} config={{ market, mode, enableSocial: social }}
                 brief={brief} freshVolatility={coverage.freshKeys.includes('vix')} />}
             {limitedReason && <p className={pulseStyles.limitedReason}><b>Limited evidence · {marketReadingLabel(signal.tier)}</b> {limitedReason.text}</p>}

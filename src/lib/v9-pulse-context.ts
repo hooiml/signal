@@ -9,6 +9,20 @@ import { getLivePulseSnapshot } from './v9-live-market-pulse';
 const day = 86_400_000;
 export const minimumPulseDays = 15;
 
+/** A recorded pair can establish a score difference, but cannot explain its cause. */
+export function pulseScoreChange(signal: MarketSignal, brief: MarketBrief, config?: SignalConfig) {
+    const change = signal.metadata.score_delta;
+    if (!change || change.delta == null || change.previous_score == null
+        || !brief.comparisonDate || brief.comparisonDate !== change.previous_date
+        || !parseMarketReportDate(change.snapshot_date) || !parseMarketReportDate(brief.comparisonDate)
+        || brief.comparisonDate >= change.snapshot_date
+        || change.previous_score + change.delta !== signal.composite_score) return null;
+    const reconciled = ['strengthened', 'weakened', 'unchanged', 'offsetting', 'new-unchanged'].includes(brief.change.code);
+    if (!reconciled && (!config || signal.metadata.change_reconciliation
+        || pulseHistory(signal, config)?.previousScore !== change.previous_score)) return null;
+    return { previous_date: brief.comparisonDate, delta: change.delta };
+}
+
 /** Compare recorded scores only. The history query is scoped to the requested configuration. */
 export function pulseHistory(signal: MarketSignal, config: SignalConfig) {
     const { metadata, composite_score: score } = signal;
@@ -45,6 +59,7 @@ export function pulseHistory(signal: MarketSignal, config: SignalConfig) {
     const atOrBelow = sample.filter(([, value]) => value <= score).length;
     return {
         date, start, end: ago(1), model, news: checkNews ? news : undefined,
+        previousScore: metadata.score_delta?.previous_date ? scores.get(metadata.score_delta.previous_date) : null,
         first: sample[0]?.[0], last: sample.at(-1)?.[0], count: sample.length, atOrBelow,
         percentile: sample.length >= minimumPulseDays ? Math.round(atOrBelow / sample.length * 100) : null,
         change: baseline ? { from: baseline[0], days: (Date.parse(date) - Date.parse(baseline[0])) / day, delta: score - baseline[1] } : null,

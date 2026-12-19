@@ -6,7 +6,8 @@ export async function runEventQA({ setupContext, runCheck, assertNoOverflow, bas
     const event = { id: 'jobs', market: 'US', indicator: 'jobs', date: day(2), previousDate: day(-29), timeLabel: '08:30 ET',
         category: 'employment', title: 'Employment Situation', detail: 'US job growth', source: 'U.S. Bureau of Labor Statistics',
         sourceUrl: 'https://www.bls.gov/schedule/', trackedSymbols: [] };
-    const macroEvents = [event, { ...event, id: 'prices', indicator: 'cpi', category: 'inflation', date: day(8), title: 'CPI' },
+    const macroEvents = [event, { ...event, id: 'prices', indicator: 'cpi', category: 'inflation', title: 'CPI' },
+        { ...event, id: 'pending', indicator: undefined, date: day(8), title: 'Later release', timeLabel: null },
         { ...event, id: 'my', market: 'MY', indicator: undefined, title: 'Malaysia labour force', source: 'OpenDOSM',
             sourceUrl: 'https://open.dosm.gov.my/', timeLabel: '12:00 MYT' }];
     const fixture = structuredClone(discoveryFixture);
@@ -39,22 +40,34 @@ export async function runEventQA({ setupContext, runCheck, assertNoOverflow, bas
                     market: 'US', indicator: 'jobs', points: [{ time: day(-30), close: 100 }, { time: day(-29), close: 101 }],
                     observations: [{ period: '2026-09', change: 7 }, { period: '2026-10', change: 12 }],
                 } }));
-                await page.goto(base + '/v9?market=US', { waitUntil: 'domcontentloaded' });
+                await page.goto(base + '/v9?market=US&mode=standard&enableSocial=false', { waitUntil: 'domcontentloaded' });
+                await page.getByTestId('v9-top-stage').waitFor();
                 const panel = page.getByRole('region', { name: 'Next big events' });
                 if (malformed) {
                     await panel.getByText(/Calendar unavailable/).waitFor();
                     malformed = false;
                     await panel.getByRole('button', { name: 'Retry' }).click();
                 }
-                const jobs = panel.getByRole('button', { name: /US jobs report/ });
+                const next = panel.locator('summary').filter({ hasText: 'US jobs report' });
+                await next.waitFor();
+                assert.match(await next.innerText(), /US jobs report \+ Consumer prices \(CPI\)[\s\S]*2[01]:30 MYT/);
+                assert.ok(await next.evaluate(node => {
+                    const box = node.getBoundingClientRect();
+                    return node.closest('[aria-label="Market assessment"]') && box.top > 0 && box.bottom < innerHeight - 64;
+                }), 'Next release visible above mobile navigation on entry');
+                await page.screenshot({ path: `${output}/${label}-entry.png` });
+                await next.press('Enter');
+                const jobs = panel.locator('button').filter({ hasText: 'US jobs report' });
                 await jobs.waitFor();
-                assert.match(await jobs.innerText(), /2[01]:30 MYT/);
+                await jobs.locator('..').getByRole('button', { name: /Consumer prices/ }).waitFor();
+                await panel.getByText(/Time pending/).waitFor();
                 assert.equal(await panel.getByText('Malaysia labour force').count(), 0);
                 assert.deepEqual(reads.at(-1), { symbols: null, body: '[]', range: '90' });
                 await jobs.press('Enter');
                 await panel.getByText(/S&P 500 \+1.00%/).waitFor();
                 await panel.getByText(/Latest .*12k jobs/).waitFor();
                 await panel.getByRole('link', { name: /BLS/ }).waitFor();
+                assert.equal(reads.length, width === 375 ? 2 : 1, 'one macro read plus explicit retry only');
                 const notes = panel.getByText(/Calendar coverage notes/);
                 await notes.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
                 await notes.click();

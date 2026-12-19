@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { blsReadings, latestReadings, priorRelease, releaseClock, sessionMove } from '../../src/lib/research/event-history';
+import { blsReadings, latestReadings, priorRelease, releaseClock, sessionMove, upcomingReleases } from '../../src/lib/research/event-history';
 import type { ResearchMacroEvent } from '../../src/lib/types/research-calendar';
 
 const now = '2026-12-19T00:00:00Z';
@@ -15,6 +15,20 @@ assert.match(clock({ timeLabel: '14:00 ET' }).label, /24 Dec.*03:00 MYT/);
 assert.match(clock({ timeLabel: '12:00 MYT' }).label, /23 Dec.*12:00 MYT/);
 assert.equal(clock({ timeLabel: null }).at, null);
 assert.equal(clock({ date: '2026-12-18' }).elapsed, true);
+const releases: ResearchMacroEvent[] = [
+    { ...event, id: 'pending', timeLabel: null },
+    { ...event, id: 'other-market', market: 'MY' },
+    { ...event, id: 'elapsed', date: '2026-12-18' },
+    event,
+    { ...event, id: 'pending-2', timeLabel: null },
+    { ...event, id: 'later', date: '2026-12-24' },
+    { ...event, id: 'fifth', date: '2026-12-25' },
+    { ...event, id: 'pce', indicator: 'pce', timeLabel: '13:30 UTC' },
+];
+const slots = (at: string) => upcomingReleases(releases, 'US', Date.parse(at)).map(group => group.events.map(row => row.id));
+assert.deepEqual(slots(now), [['us-gdp', 'pce'], ['pending'], ['pending-2'], ['later']]);
+assert.deepEqual(slots('2026-12-23T13:30:00Z'), [['pending'], ['pending-2'], ['later'], ['fifth']]);
+assert.deepEqual(slots('2026-12-26T00:00:00Z'), []);
 assert.equal(priorRelease({ ...event, previousDate: '2026-12-20' }, now.slice(0, 10)), undefined);
 assert.equal(priorRelease({ ...event, category: 'monetary-policy', title: 'FOMC decision' }, '2026-12-19'), '2026-12-09');
 assert.equal(priorRelease({ ...event, category: 'monetary-policy', title: 'FOMC strategy meeting' }, '2026-12-19'), undefined);

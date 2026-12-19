@@ -1,7 +1,7 @@
 'use client';
 
 import { ActionIconButton } from '@/components/ActionIconButton';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { computeVixStress } from '@/components/v8/MarketStressTest';
 import { indexName } from '@/components/v8/MarketV8ContextSummary';
 import { signed } from '@/components/v8/market-v8-fixtures';
@@ -14,7 +14,7 @@ import { MARKET_SCORE_TIER_THRESHOLDS } from '@/lib/market-score-thresholds';
 import { tierForMarketScore } from '@/lib/market-sensitivity';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { getLivePulseSnapshot } from '@/lib/v9-live-market-pulse';
-import { pulseConflict } from '@/lib/v9-pulse-context';
+import { pulseConflict, pulseScoreChange } from '@/lib/v9-pulse-context';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import { V9MarketGauge } from './V9MarketGauge';
 import loading from './v9-loading.module.css';
@@ -32,9 +32,9 @@ export function pulseMetricKey(market: MarketSignal['metadata']['market'], key: 
     return unit === 'scaled model points' ? 'fx' : undefined;
 }
 
-export function V9PulseTicker({ market, signal, saved, pending = false }: { market: 'US' | 'MY'; signal?: MarketSignal | null; saved?: SavedMarketPulse; pending?: boolean }) {
+export function V9PulseTicker({ market, signal, pending = false }: { market: 'US' | 'MY'; signal?: MarketSignal | null; pending?: boolean }) {
     const indices = signal ? indexMoves(signal) : [];
-    const snapshot = signal ? getLivePulseSnapshot(signal) : saved;
+    const snapshot = signal && getLivePulseSnapshot(signal);
     const displayDate = snapshot?.snapshotDate;
     return <div className={styles.ticker}>
         <span className={styles.kicker}>{market === 'US' ? 'US markets' : 'Malaysia markets'}</span>
@@ -60,10 +60,11 @@ export function PendingMarketDrivers() {
     </div>;
 }
 
-export function V9PulsePendingRail({ mode }: { mode: MarketSignal['mode'] }) {
+export function V9PulsePendingRail({ mode, upcomingEvents }: { mode: MarketSignal['mode']; upcomingEvents: ReactNode }) {
     return <section className={`${styles.sentiment} ${styles.savedSentiment}`} aria-label="Market assessment" aria-busy="true">
         <header className={styles.sentimentHead}><h2>Market sentiment</h2></header>
         <V9MarketGauge score={null} mode={mode} tone="neutral" label="" />
+        {upcomingEvents}
         <PendingMarketDrivers />
         <div className={styles.placeholderCoverage} aria-hidden="true"><span className={placeholder} /><span className={placeholder} /></div>
     </section>;
@@ -77,16 +78,21 @@ export function V9PulsePendingChart() {
     </div>;
 }
 
+export function savedCoverageLabel(saved: SavedMarketPulse) {
+    if (!saved.indicators?.length) return 'Recorded coverage unavailable';
+    const coverage = saved.indicators.reduce((sum, item) => sum + item.weight, 0);
+    return `Recorded coverage · ${number.format(coverage * 100)}% of score weight`;
+}
+
 export function V9PulseIndicatorSlots({ market, social, pending, saved }: {
     market: 'US' | 'MY'; social: boolean; pending: boolean; saved?: SavedMarketPulse;
 }) {
     if (saved && (!pending || saved.indicators?.length)) {
         const indicators = saved.indicators ?? [];
-        const coverage = indicators.reduce((sum, item) => sum + item.weight, 0);
         const note = saved.history.find(point => point.date === saved.snapshotDate)?.coverageNote;
         return <section className={`${styles.indicators} ${styles.indicatorSlots}`} aria-label="Explore indicators" aria-busy={pending} data-testid="v9-archived-indicators">
             <div className={styles.panelHead}><h2>Archived indicators</h2><time dateTime={saved.snapshotDate}>{marketTimestampLabel(saved.snapshotDate)}</time></div>
-            <p>{indicators.length ? `Recorded coverage · ${number.format(coverage * 100)}% of score weight.` : 'Indicator coverage unavailable for this saved score.'} {note}</p>
+            <p>{savedCoverageLabel(saved)}. {note}</p>
             <div className={styles.indicatorGrid}>
                 {indicators.map(item => <article key={item.key} className={styles.indicatorSlot} data-signal-metric={pulseMetricKey(market, item.key, item.unit)}>
                     <h3>{item.name}</h3>
@@ -184,14 +190,13 @@ export function pulseBriefSummary(signal: MarketSignal, brief: ReturnType<typeof
     const market = signal.metadata.market === 'MY' ? 'Malaysian' : 'US';
     const headline = `${marketReadingLabel(signal.tier)} sentiment${gain && loss ? ` as ${market} indexes diverge` : ''}`;
     const score = `${signal.composite_score}/100`;
-    const delta = signal.metadata.score_delta?.delta;
-    // Only describe a move when the existing brief reconciled comparable observations.
-    const comparable = ['strengthened', 'weakened', 'unchanged', 'offsetting', 'new-unchanged'].includes(brief.change.code);
+    const change = pulseScoreChange(signal, brief);
     let reading = `Signal’s score is ${score}.`;
-    if (comparable && brief.comparisonDate && typeof delta === 'number' && Number.isFinite(delta)) {
+    if (change) {
+        const { delta } = change;
         const movement = delta === 0 ? 'unchanged'
             : `${delta > 0 ? 'up' : 'down'} ${Math.abs(delta)} ${Math.abs(delta) === 1 ? 'point' : 'points'}`;
-        reading = `Signal’s score is ${score}, ${movement} since ${marketTimestampLabel(brief.comparisonDate)}.`;
+        reading = `Signal’s score is ${score}, ${movement} since ${marketTimestampLabel(change.previous_date)}.`;
     }
     const context = [
         gain && `${indexName(gain.symbol)} rose ${gain.changePercent.toFixed(2)}%`,
@@ -223,7 +228,7 @@ export function V9PulseFooter({ signal, verified, social, loading, error, onRetr
     const tone = tier.includes('buy') ? 'up' : tier.includes('sell') ? 'down' : 'neutral';
     return <div className={styles.stageFoot}>
         {loading ? <p className={styles.refreshNote} role="status">Refreshing market data. The previous reading remains visible with its original date.</p>
-            : error ? <div className={styles.refreshNote} role="alert"><p><b>Stale reading.</b> {error} Displaying the previous reading.</p><button type="button" className={styles.link} onClick={onRetry}>Retry</button></div>
+            : error ? <div className={styles.refreshNote} role="alert"><p><b>Refresh failed.</b> {error} Displaying the previous reading.</p><button type="button" className={styles.link} onClick={onRetry}>Retry</button></div>
             : <p>{threshold !== null && verified && <b>{threshold} {threshold === 1 ? 'point' : 'points'} to the constructive range. </b>}
             {leading && Math.abs(leading.impact) >= 0.005
                 ? <span>{leading.name} contributed {signed(leading.impact, 2)} points relative to the neutral baseline of 50.</span>

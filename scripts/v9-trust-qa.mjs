@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
+import { fulfillPulseCalendarRead } from './qa-pulse-calendar-fixture.mjs';
 import { researchReadFixture, researchSnapshotFixture, emptyEarningsCalendarFixture } from './harness/research-read-fixture.mjs';
 import { isolatedSnapshot } from './harness/research-improvements-regression.mjs';
 
@@ -17,7 +18,6 @@ const [template] = research.parseWatchlist(await (await research.route.GET()).js
 const { appendResearchReview } = isolatedSnapshot().load('src/lib/research/records.ts');
 const market = marketRequestFixture();
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
-const suppressBrief = () => localStorage.setItem('signal-v9-daily-brief-day', new Date(Date.now() + 28800000).toISOString().slice(0, 10));
 const diagnostics = page => {
     page.on('pageerror', error => report.errors.push(error.message));
     page.on('console', message => {
@@ -49,7 +49,6 @@ async function noOverlap(first, second) {
 async function run(width, theme) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, serviceWorkers: 'block' });
     const page = await context.newPage(); page.setDefaultTimeout(12000);
-    await context.addInitScript(suppressBrief);
     const records = ['AAPL', 'NVDA'].map(symbol => ({ ...structuredClone(template), symbol, market: 'US', companyName: `Fixture ${symbol}` }));
     let failSave = false; const writes = [];
     diagnostics(page);
@@ -181,7 +180,6 @@ async function run(width, theme) {
 async function guest(width, theme) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, serviceWorkers: 'block' });
     const page = await context.newPage(); page.setDefaultTimeout(12000); const writes = [];
-    await context.addInitScript(suppressBrief);
     await page.addInitScript(() => localStorage.setItem('signal.guest-research.v1', JSON.stringify({ version: 1, guestId: '11111111-1111-4111-8111-111111111111', records: [{ symbol: 'AAPL', market: 'US', companyName: 'Guest fixture', notes: 'Saved guest note' }] })));
     diagnostics(page);
     await context.route('**/*', async route => {
@@ -222,7 +220,6 @@ async function guest(width, theme) {
 async function pulse(width, theme, noArchive = false, clientArchive = false) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, serviceWorkers: 'block' });
     const page = await context.newPage(); page.setDefaultTimeout(12000);
-    await context.addInitScript(suppressBrief);
     let state = 'timeout'; let releaseHeld; const held = new Promise(resolve => { releaseHeld = resolve; });
     const seed = await (await market.route.GET(market.request('market=US&mode=standard&enableSocial=false'))).json();
     seed.data.composite_score = 45;
@@ -237,8 +234,11 @@ async function pulse(width, theme, noArchive = false, clientArchive = false) {
         if (path === '/api/signals/v2') {
             if (state === 'timeout') { await held; return route.abort().catch(() => {}); }
             if (state === 'fail') return route.fulfill({ status: 500, json: { success: false, error: 'Synthetic refresh failure' } });
+            if (state === 'source') return route.fulfill({ json: { ...seed, data: { ...seed.data, metadata: { ...seed.data.metadata, source_included: true } } } });
+            if (state === 'chart') return route.fulfill({ json: { ...seed, data: { ...seed.data, metadata: { ...seed.data.metadata, score_history: [] } } } });
             return route.fulfill({ json: seed });
         }
+        if (await fulfillPulseCalendarRead(route)) return;
         if (path === '/api/signals/replay') {
             const summary = { date: '2026-09-09', score: 30, tier: 'sell', origin: 'observed', coverageNote: 'Saved coverage note.', hasFullEvidence: true, updatedAt: '2026-09-09T20:00:00.000Z' };
             const matching = clientArchive && url.searchParams.get('market') === 'US' && url.searchParams.get('mode') === 'standard' && url.searchParams.get('enableSocial') === 'false';
@@ -277,16 +277,25 @@ async function pulse(width, theme, noArchive = false, clientArchive = false) {
             await geometry(page, card.locator('strong')); await noOverlap(card.getByRole('heading', { name: 'Archived VIX' }), card.locator('strong'));
             await page.locator('time[datetime="2026-09-09"]').first().waitFor();
             await page.getByRole('region', { name: 'Market assessment' }).getByRole('button', { name: 'Retry', exact: true }).waitFor();
-            await page.getByText(/Stale/i).first().waitFor();
+            const assessment = page.getByRole('region', { name: 'Market assessment' });
+            await assessment.getByText(/Refresh timed out/).waitFor();
+            await assessment.getByText(/Recorded coverage · 35% of score weight/).waitFor();
+            assert.doesNotMatch(await assessment.innerText(), /Stale snapshot|Last updated/i);
             assert.equal(await page.getByText(/2026-09-12/).count(), 0, 'Do not mix live evidence into archive');
             await page.screenshot({ path: `${output}/pulse-${clientArchive ? 'client' : 'server'}-archive-${theme}-${width}.png`, fullPage: true });
             await archived.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${output}/pulse-${clientArchive ? 'client' : 'server'}-viewport-${theme}-${width}.png` });
-            state = 'live'; await page.getByRole('button', { name: 'Retry', exact: true }).first().click();
+            for (const [failure, reason] of [['source', /selected source setting/], ['chart', /matching score and chart/]]) {
+                state = failure;
+                await assessment.getByRole('button', { name: 'Retry', exact: true }).click();
+                await assessment.getByText(reason).waitFor();
+                assert.equal(await assessment.getByTestId('connected-score').innerText(), '30');
+            }
+            state = 'live'; await assessment.getByRole('button', { name: 'Retry', exact: true }).click();
             await page.locator('time[datetime^="2026-09-12"]').first().waitFor();
             assert.equal(await page.getByTestId('v9-archived-indicators').count(), 0, 'Live and saved indicators must not mix');
             state = 'fail'; await page.getByRole('button', { name: 'Reload data', exact: true }).click();
-            const staleAlert = page.getByRole('alert').filter({ hasText: 'Stale reading.' }); await staleAlert.waitFor();
-            await staleAlert.getByRole('button', { name: 'Retry', exact: true }).waitFor();
+            const failedRefresh = page.getByRole('alert').filter({ hasText: 'Refresh failed.' }); await failedRefresh.waitFor();
+            await failedRefresh.getByRole('button', { name: 'Retry', exact: true }).waitFor();
             await page.locator('time[datetime^="2026-09-12"]').first().waitFor();
             const source = page.locator('input[aria-label="Include social in score"]');
             await Promise.all([page.waitForRequest(request => { const url = new URL(request.url()); return url.pathname === '/api/signals/v2' && url.searchParams.get('market') === 'US' && url.searchParams.get('enableSocial') === 'true'; }), source.check({ force: true })]);

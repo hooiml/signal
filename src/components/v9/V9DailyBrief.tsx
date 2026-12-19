@@ -12,30 +12,15 @@ import { BriefAttention } from './BriefAttention';
 import { useBriefEvidence, type BriefWorkspace } from './useBriefEvidence';
 import styles from './v9-daily-brief.module.css';
 
-const seenKey = 'signal-v9-daily-brief-day';
 const timeZone = 'Asia/Kuala_Lumpur';
 const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
 const dateLabel = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const published = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-let lastSeen = '';
 
-function seen(day: string) {
-    try { return lastSeen === day || localStorage.getItem(seenKey) === day; }
-    catch { return lastSeen === day; }
-}
-
-function markSeen(day: string) {
-    lastSeen = day;
-    try { localStorage.setItem(seenKey, day); } catch { /* Keep the in-memory dismissal for this visit. */ }
-}
-
-function BriefContent({ signal, receivedAt, day }: { signal: MarketSignal; receivedAt: string; day: string }) {
+function BriefSummary({ signal, receivedAt }: { signal: MarketSignal; receivedAt: string }) {
     const snapshot = getLivePulseSnapshot(signal);
     const brief = buildMarketBrief(signal, snapshot?.snapshotDate ?? receivedAt);
     const summary = pulseBriefSummary(signal, brief);
-    const articles = pulseHeadlines(signal, receivedAt);
-    const current = articles.filter(item => item.time !== null && dayKey.format(item.time) === day);
-    const earlier = articles.filter(item => !current.includes(item));
     return <>
         <section className={styles.lead}>
             <div className={styles.meta}>
@@ -53,6 +38,14 @@ function BriefContent({ signal, receivedAt, day }: { signal: MarketSignal; recei
                 <ul>{brief.watch.map(item => <li key={item.text}>{item.text}</li>)}</ul>
             </>}
         </section>
+    </>;
+}
+
+function BriefHeadlines({ signal, receivedAt, day }: { signal: MarketSignal; receivedAt: string; day: string }) {
+    const articles = pulseHeadlines(signal, receivedAt);
+    const current = articles.filter(item => item.time !== null && dayKey.format(item.time) === day);
+    const earlier = articles.filter(item => !current.includes(item));
+    return <>
         <div className={styles.newsHeader}><h3>Today’s headlines</h3><small>Times in MYT</small></div>
         {current.length === 0 && <p>No headlines dated today for this market.</p>}
         {[current, earlier].map((items, index) => items.length > 0 && <section key={index}>
@@ -78,30 +71,31 @@ type Props = BriefWorkspace & {
 
 export function V9DailyBrief({ market, onChange, config, ready, online, pulse, onRetryPulse, ...workspace }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
-    const [visit, setVisit] = useState({ day: '', pending: false });
+    const [day, setDay] = useState('');
     const [revision, setRevision] = useState(0);
     const selected = market ?? config.market;
     const shared = selected === config.market ? pulse : null;
     const other = useV9MarketSignal({ ...config, market: selected },
-        ready && online && !shared && (!!market || visit.pending), revision);
+        ready && online && !shared && !!market, revision);
     const { signal, receivedAt, loading, error } = shared ?? other;
     const viewingPulse = pulse !== null;
-    const evidence = useBriefEvidence(workspace, market, visit.day, online);
+    const evidence = useBriefEvidence(workspace, market, day, online);
+    const reading = online && ready && day && !loading && !error && signal && receivedAt ? { signal, receivedAt } : null;
 
     useEffect(() => {
         let timer: number;
         function checkDay() {
             window.clearTimeout(timer);
             if (document.visibilityState !== 'visible') return;
-            const day = dayKey.format(new Date());
-            if (visit.day !== day) {
-                if (visit.day) {
+            const today = dayKey.format(new Date());
+            if (day !== today) {
+                if (day) {
                     if (viewingPulse && online) onRetryPulse();
                     setRevision(value => value + 1);
                 }
-                setVisit({ day, pending: !seen(day) });
+                setDay(today);
             }
-            const midnight = Date.parse(day + 'T00:00:00+08:00') + 86_400_000;
+            const midnight = Date.parse(today + 'T00:00:00+08:00') + 86_400_000;
             timer = window.setTimeout(checkDay, Math.max(1, midnight - Date.now()));
         }
         timer = window.setTimeout(checkDay, 0);
@@ -110,35 +104,20 @@ export function V9DailyBrief({ market, onChange, config, ready, online, pulse, o
             window.clearTimeout(timer);
             document.removeEventListener('visibilitychange', checkDay);
         };
-    }, [visit.day, viewingPulse, online, onRetryPulse]);
+    }, [day, viewingPulse, online, onRetryPulse]);
 
     useEffect(() => {
         if (!market || !dialog.current) return;
         if (!dialog.current.open) dialog.current.showModal();
-        markSeen(dayKey.format(new Date()));
-    }, [market, visit.day]);
-
-    useEffect(() => {
-        if (!visit.pending || market || !ready || !online || loading || error || !signal || !receivedAt) return;
-        const snapshot = getLivePulseSnapshot(signal);
-        const saved = Date.parse(snapshot?.savedAt ?? '');
-        const dated = Number.isFinite(saved) ? dayKey.format(saved) : snapshot?.snapshotDate;
-        if (dated !== visit.day && !pulseHeadlines(signal, receivedAt).some(item => item.time !== null && dayKey.format(item.time) === visit.day)) return;
-        const frame = requestAnimationFrame(() => {
-            if (!seen(visit.day) && document.visibilityState === 'visible' && !document.querySelector('dialog[open], [popover]:popover-open')
-                && document.activeElement === document.body) onChange(config.market);
-            setVisit({ day: visit.day, pending: false });
-        });
-        return () => cancelAnimationFrame(frame);
-    }, [market, visit, ready, online, loading, error, signal, receivedAt, config.market, onChange]);
+    }, [market]);
 
     return <dialog ref={dialog} className={styles.drawer} aria-labelledby="daily-brief-title"
-        onClose={() => { onChange(null); setVisit({ day: dayKey.format(new Date()), pending: false }); }}
+        onClose={() => onChange(null)}
         onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
         {market && <div className={styles.sheet}>
             <header>
                 <div className={styles.heading}>
-                    <div><small>{visit.day && dateLabel.format(new Date(visit.day + 'T12:00:00+08:00'))} · MYT</small>
+                    <div><small>{day && dateLabel.format(new Date(day + 'T12:00:00+08:00'))} · MYT</small>
                         <h2 id="daily-brief-title">Daily market brief</h2></div>
                     <ActionIconButton icon="close" label="Close daily market brief" onClick={() => dialog.current?.close()} />
                 </div>
@@ -148,15 +127,16 @@ export function V9DailyBrief({ market, onChange, config, ready, online, pulse, o
                 </div>
             </header>
             <div className={styles.body} key={market} tabIndex={0}>
-                {online && <BriefAttention {...workspace} market={market} day={visit.day} evidence={evidence}
-                    close={() => dialog.current?.close()} />}
                 {!online ? <p role="status">You’re offline. Reconnect to load the latest brief.</p>
-                    : !ready || loading ? <p role="status">Loading market brief…</p>
-                        : error || !signal || !receivedAt ? <div role="alert"><p>The latest brief is unavailable.</p>
-                            <button type="button" onClick={shared ? onRetryPulse : () => setRevision(value => value + 1)}>Try again</button></div>
-                            : <BriefContent signal={signal} receivedAt={receivedAt} day={visit.day} />}
+                    : !ready || !day || loading ? <p role="status">Loading market brief…</p>
+                        : reading ? <BriefSummary {...reading} />
+                            : <div role="alert"><p>The latest brief is unavailable.</p>
+                                <button type="button" onClick={shared ? onRetryPulse : () => setRevision(value => value + 1)}>Try again</button></div>}
+                {online && <BriefAttention {...workspace} market={market} day={day} evidence={evidence}
+                    close={() => dialog.current?.close()} />}
+                {reading && <BriefHeadlines {...reading} day={day} />}
             </div>
-            <footer><span>Once daily on this device</span>
+            <footer><span>Today starts at midnight MYT</span>
                 <button type="button" onClick={() => dialog.current?.close()}>Close</button>
             </footer>
         </div>}

@@ -28,10 +28,10 @@ export async function runBriefAttention({ setup, scenario, base, output, load, c
             await context.addInitScript(({ holdings, theme }) => {
                 localStorage.setItem('signal-portfolio-holdings-v1', JSON.stringify(holdings));
                 localStorage.setItem('signal-v8-theme-v1', theme);
-                localStorage.setItem('signal-v9-daily-brief-day', new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit' }).format());
             }, { holdings, theme });
             await context.route('**/api/research/**', async route => {
                 const request = route.request(), url = new URL(request.url());
+                if (url.pathname === '/api/research/calendar' && url.search === '?range=90') return route.fallback();
                 if (url.pathname === '/api/research/search') return route.fulfill({ json: { success: true, data: [] } });
                 if (url.pathname === '/api/research/watchlist' && request.method() === 'GET')
                     return route.fulfill({ json: { success: true, data: saved, archivedSymbols: [] } });
@@ -60,7 +60,8 @@ export async function runBriefAttention({ setup, scenario, base, output, load, c
                 const dialog = page.getByRole('dialog', { name: 'Daily market brief' });
                 await page.locator('button[aria-label="Open daily market brief"]').waitFor({ state: 'attached' });
                 assert.equal(reads.length, 0, 'closed brief makes no evidence reads');
-                if (!await dialog.isVisible()) await page.getByRole('button', { name: 'Open daily market brief' }).click();
+                assert.equal(await dialog.isVisible(), false);
+                await page.getByRole('button', { name: 'Open daily market brief' }).click();
                 const section = dialog.getByRole('region', { name: 'Needs your attention' });
                 await section.waitFor();
                 await section.getByText(/10-Q/).first().waitFor();
@@ -143,14 +144,12 @@ export async function runBriefAttention({ setup, scenario, base, output, load, c
         const { context, page } = await setup(1280, 'light', kind === 'stale');
         const reads = [];
         try {
-            await context.addInitScript(() => localStorage.setItem('signal-v9-daily-brief-day', new Intl.DateTimeFormat('en-CA', {
-                timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit',
-            }).format()));
             if (kind === 'guest-populated') await context.addInitScript(() => localStorage.setItem('signal.guest-research.v1', JSON.stringify({
                 version: 1, guestId: '12345678-1234-1234-1234-123456789abc', records: [{ symbol: 'MSFT', market: 'US', companyName: 'Fixture Microsoft', notes: 'Private fixture note' }],
             })));
             await context.route('**/api/research/**', async route => {
                 const request = route.request(), url = new URL(request.url());
+                if (url.pathname === '/api/research/calendar' && url.search === '?range=90') return route.fallback();
                 if (url.pathname === '/api/research/search') return route.fulfill({ json: { success: true, data: [] } });
                 if (kind === 'guest-populated' && url.pathname === '/api/research/watchlist') reads.push(url.pathname);
                 if (url.pathname === '/api/research/watchlist' && kind === 'stale')
@@ -171,7 +170,8 @@ export async function runBriefAttention({ setup, scenario, base, output, load, c
                 await page.goto(`${base}/v9?market=US&mode=standard&enableSocial=false`, { waitUntil: 'domcontentloaded' });
                 const dialog = page.getByRole('dialog', { name: 'Daily market brief' });
                 await page.locator('button[aria-label="Open daily market brief"]').waitFor({ state: 'attached' });
-                if (!await dialog.isVisible()) await page.getByRole('button', { name: 'Open daily market brief' }).click();
+                assert.equal(await dialog.isVisible(), false);
+                await page.getByRole('button', { name: 'Open daily market brief' }).click();
                 const section = dialog.getByRole('region', { name: 'Needs your attention' });
                 await section.waitFor();
                 if (kind === 'guest-empty') {
@@ -201,11 +201,9 @@ export async function runBriefAttention({ setup, scenario, base, output, load, c
         });
         const requests = [];
         try {
-            await context.addInitScript(() => localStorage.setItem('signal-v9-daily-brief-day', new Intl.DateTimeFormat('en-CA', {
-                timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit',
-            }).format()));
             await context.route('**/api/research/**', async route => {
                 const request = route.request(), url = new URL(request.url());
+                if (url.pathname === '/api/research/calendar' && url.search === '?range=90') return route.fallback();
                 if (url.pathname === '/api/research/search') return route.fulfill({ json: { success: true, data: [] } });
                 if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { success: true, data: many, archivedSymbols: [] } });
                 if (url.pathname.startsWith('/api/research/filings/')) {

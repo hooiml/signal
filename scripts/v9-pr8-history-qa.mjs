@@ -5,6 +5,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import { chromium } from 'playwright';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
+import { fulfillPulseCalendarRead } from './qa-pulse-calendar-fixture.mjs';
 
 const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000';
 assert.ok(['127.0.0.1', 'localhost'].includes(new URL(base).hostname));
@@ -133,6 +134,7 @@ async function setup(width, theme, options = {}) {
         const req = route.request(), url = new URL(req.url());
         if (url.origin !== new URL(base).origin) return route.abort();
         if (!url.pathname.startsWith('/api/')) return route.continue();
+        if (await fulfillPulseCalendarRead(route)) return;
         if (url.pathname === '/api/signals/v2') {
             const key = `${url.searchParams.get('market') || 'US'}:${url.searchParams.get('mode') || 'standard'}:${url.searchParams.get('enableSocial') || 'true'}`;
             report.requests.push({ signal: Object.fromEntries(url.searchParams) });

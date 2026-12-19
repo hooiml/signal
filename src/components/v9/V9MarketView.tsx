@@ -11,7 +11,7 @@ import { marketSourceToggleStatus } from '@/components/v8/MarketV8ConnectedData'
 import type { MarketExposureWorkspace } from '@/components/v8/MarketV8Exposure';
 import type { Market, Mode } from '@/components/v8/market-v8-fixtures';
 import { V9MarketTodayPanel } from './V9MarketToday';
-import { NextBigEvents } from './NextBigEvents';
+import { NextBigEvents, usePulseCalendar } from './NextBigEvents';
 import { V9CrossMarketStrip, V9MarketSavedRail, V9MarketSummaryRail } from './V9MarketSummaryRail';
 import { V9FearGreedCard } from './V9FearGreedCard';
 import { V9CopyMarketBrief } from './V9CopyMarketBrief';
@@ -59,6 +59,8 @@ export function V9MarketView({
     readonly onReload: () => void;
 }) {
     const { signal, loading, error, receivedAt } = activeSlot;
+    const calendar = usePulseCalendar(online, utcDay);
+    const upcomingEvents = online && <NextBigEvents key={market} market={market} workspace={exposureWorkspace} calendar={calendar} />;
     const hasLiveReading = isCompletePulse(signal, { market, mode, enableSocial: social }, savedPulse);
     const socialExplanation = signal && hasLiveReading && !loading && !error ? socialScoreExplanation(signal, social) : null;
     const snapshot = hasLiveReading ? getLivePulseSnapshot(signal) : savedPulse;
@@ -110,7 +112,7 @@ export function V9MarketView({
         isDark={isDark}
         exposureWorkspace={exposureWorkspace}
         todayPanel={<V9MarketTodayPanel market={market} state={today} />}
-        upcomingEvents={online && <NextBigEvents key={utcDay} market={market} workspace={exposureWorkspace} />}
+        upcomingEvents={upcomingEvents}
         onReload={onReload}
         renderBriefAction={snapshot => <V9CopyMarketBrief
             key={`${snapshot.kind}:${snapshot.date}:${snapshot.score}`}
@@ -119,7 +121,7 @@ export function V9MarketView({
             internals={online && !loading && !error ? currentInternals : null}
         />}
         renderSavedSummaryRail={(pulse, refreshing, briefAction) => <V9MarketSavedRail pulse={pulse} loading={refreshing} briefAction={briefAction}
-            ageLabel={ageLabel} timedOut={/timed out|deadline exceeded/i.test(error)} onRetry={online && error ? onReload : undefined} />}
+            upcomingEvents={upcomingEvents} ageLabel={ageLabel} online={online} error={error} onRetry={online && error ? onReload : undefined} />}
         renderSummaryRail={({ signal: railSignal, referenceDate, receivedAt: refreshedAt, comparisonNotice, briefAction, onOpenDrivers, onOpenToday, onOpenScenarios, onReviewEvidence }) => (
             <V9MarketSummaryRail
                 market={market}
@@ -130,6 +132,7 @@ export function V9MarketView({
                 receivedAt={refreshedAt}
                 comparisonNotice={comparisonNotice}
                 briefAction={briefAction}
+                upcomingEvents={upcomingEvents}
                 onOpenDrivers={onOpenDrivers}
                 onOpenToday={onOpenToday}
                 onOpenScenarios={onOpenScenarios}

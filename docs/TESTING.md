@@ -25,8 +25,11 @@ classification, partial calendar responses, release timing and historical compar
 Use `node scripts/harness/us-macro-schedule-regression.mjs --live` to check public feeds.
 Set `SIGNAL_QA_URL` to the isolated production preview and run
 `node scripts/v9-pr4-discover-qa.mjs --events-only` or the full Discover suite.
-Check the Market Pulse countdown, past data, retry, Recovery and Quick Peek calendar links
-at 1280, 768 and 375 pixels in both themes. Run `node scripts/v9-calendar-download-qa.mjs`
+Check **Next up** under sentiment before scrolling at 375px. Verify one anonymous 90-day
+read, simultaneous releases, MYT countdown and expiry, pending times, past data, retry,
+Full calendar, Recovery and Quick Peek at 1280, 768 and 375 pixels in both themes.
+Rewind and confirm the schedule disappears. Return to latest without a second calendar read.
+Run `node scripts/v9-calendar-download-qa.mjs`
 for saved versus Discovery events, overlapping listings and personal download scope.
 Check the same-day GDP and PCE agenda, MYT and ET labels, filters, and the 30-to-90-day switch.
 During the delayed earnings read, verify that macro events and saved reviews remain available
@@ -66,8 +69,9 @@ through tab, stock, module and history navigation, reload cancellation, failed s
 explicit Save and Cancel. Check a guest note separately. A MYR 90 invalidation
 with 10% allocation and no cost or entry must withhold risk for a USD 100 quote.
 At 1280, 768 and 375 pixels in both themes, verify the dated archive after a
-timeout, retry into newer evidence, a failed refresh and a configuration with
-no archive. The report and captures go to `.tmp/v91-qa/`.
+timeout, source and chart mismatches, retry into newer evidence, a failed refresh and a configuration with
+no archive. Match saved coverage against the archived weights and keep refresh failure separate from age.
+The report and captures go to `.tmp/v91-qa/`.
 
 For action icons, point `SIGNAL_QA_URL` at the local production preview and run
 `node scripts/v9-pr4-discover-qa.mjs --icons-only`. Verify the accessible name,
@@ -108,8 +112,9 @@ and paper simulations stay separate.
 
 For a focused V9 daily brief check, set `SIGNAL_QA_URL` to the local production build
 and run `node scripts/v9-workspace-qa.mjs --daily-brief-only`. This scenario also runs
-in the workspace suite. It covers MYT midnight, dated news, reopening, market isolation
-and dismissal across reloads. The focused command also checks **Needs your attention**
+in the workspace suite. Verify that a direct visit, reload and MYT midnight leave the dialog closed.
+Check **Brief** with Enter and Space, Escape and return focus, dated news, market isolation
+and blocked storage. The focused command also checks **Needs your attention**
 with synthetic watchlists and local holdings at 1280, 768 and 375 pixels in both themes.
 Verify listing-specific destinations, owner and guest isolation, manual alert scans,
 bounded earnings and SEC reads, and stale or unavailable evidence. Inspect the
@@ -335,7 +340,9 @@ check that the rollup and existing quote and Calendar request counts stay the
 same. The suite also covers guest notes, delayed and unavailable saved research,
 pending quotes, an empty saved list, zero market value and cash-only holdings.
 
-For V9.7 Market Pulse, run `node scripts/harness/v9-market-pulse-regression.mjs` and
+For V9.7 Market Pulse, run `node scripts/harness/market-assessment-regression.mjs` for
+saved coverage, refresh status, MY model points, US VIX fallback and unavailable observations.
+Run `node scripts/harness/v9-market-pulse-regression.mjs` and
 `node scripts/v9-7-pulse-qa.mjs` with `SIGNAL_QA_URL` set to the local production server
 on port 3197. Inspect `.tmp/v9-7/` for US and Malaysia at 1280, 768 and 375 pixels
 in both themes. Check the keyboard disclosures, seven-day comparison, 30-day rank,

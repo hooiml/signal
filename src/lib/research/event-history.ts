@@ -86,3 +86,21 @@ export function releaseClock(event: ResearchMacroEvent, now: number) {
     const localTime = myTime.format(at) + ' MYT';
     return { localTime, label: localTime + ' · ' + (minutes > 0 ? 'in ' + countdown : 'scheduled time passed'), elapsed: at <= now, at };
 }
+
+/** Limit the number of slots only after joining all releases at a known instant. */
+export function upcomingReleases(events: readonly ResearchMacroEvent[], market: ResearchMacroEvent['market'], now: number) {
+    const groups = new Map<number | string, { clock: ReturnType<typeof releaseClock>; events: ResearchMacroEvent[] }>();
+    for (const event of events) {
+        if (event.market !== market) continue;
+        const clock = releaseClock(event, now);
+        if (clock.elapsed) continue;
+        const key = clock.at ?? event.id;
+        const group = groups.get(key);
+        if (group) group.events.push(event);
+        else groups.set(key, { clock, events: [event] });
+    }
+    return [...groups.values()].sort((a, b) => {
+        if (a.clock.at !== null && b.clock.at !== null) return a.clock.at - b.clock.at;
+        return a.events[0].date.localeCompare(b.events[0].date) || Number(a.clock.at === null) - Number(b.clock.at === null);
+    }).slice(0, 4);
+}

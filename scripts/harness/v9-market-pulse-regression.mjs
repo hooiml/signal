@@ -329,7 +329,18 @@ for (const settings of [{ ...config, market: 'MY' }, { ...config, mode: 'contrar
 }
 console.log('Market mode comparison regression passed for same-response readings, component changes, weights, coverage, versions and settings.');
 
-const { pulseHistory, pulseConflict } = load('src/lib/v9-pulse-context.ts');
+const { pulseHistory, pulseConflict, pulseScoreChange } = load('src/lib/v9-pulse-context.ts');
+const comparable = { comparisonDate: '2026-11-25', change: { code: 'strengthened' } };
+const changeSignal = { composite_score: 71, metadata: { score_delta: {
+    snapshot_date: '2026-11-26', previous_date: comparable.comparisonDate, previous_score: 69, delta: 2,
+} } };
+assert.deepEqual(pulseScoreChange(changeSignal, comparable), { previous_date: comparable.comparisonDate, delta: 2 });
+for (const code of ['unavailable', 'configuration', 'compatibility-unknown', 'coverage-or-weights', 'observation-uncertain', 'scored-change']) {
+    assert.equal(pulseScoreChange(changeSignal, { ...comparable, change: { code } }), null, code);
+}
+for (const fields of [{ delta: null }, { previous_score: 70 }, { previous_date: null }, { snapshot_date: comparable.comparisonDate }]) {
+    assert.equal(pulseScoreChange({ ...changeSignal, metadata: { score_delta: { ...changeSignal.metadata.score_delta, ...fields } } }, comparable), null);
+}
 const { buildMarketBrief } = load('src/lib/market-brief.ts');
 const { marketAlignment } = load('src/lib/market-display.ts');
 for (const settings of [config, { ...config, mode: 'contrarian' }, myConfig, { ...myConfig, enableSocial: true }]) {
@@ -374,6 +385,16 @@ for (const settings of [config, { ...config, mode: 'contrarian' }, myConfig, { .
     assert.equal(result.end, pointFor(1).date);
     assert.equal(result.percentile, 60, 'Nine at or below including one tie, excluding the current score');
     assert.equal(result.change.delta, reading.composite_score - 40);
+    const prior = pointFor(1, reading.composite_score - 2);
+    const recordedBrief = { comparisonDate: prior.date, change: { code: 'unavailable' } };
+    const paired = { ...reading, metadata: { ...reading.metadata, score_history: [prior, pointFor(0)],
+        score_delta: { snapshot_date: savedDate, previous_date: prior.date, previous_score: prior.score, delta: 2 } } };
+    assert.deepEqual(pulseScoreChange(paired, recordedBrief, settings), { previous_date: prior.date, delta: 2 });
+    assert.equal(pulseScoreChange(paired, recordedBrief), null, 'a pair alone cannot explain a move in the daily brief');
+    for (const invalid of [{ score: 0 }, { model_version: null }, { origin: 'reconstructed' }]) {
+        paired.metadata.score_history = [{ ...prior, ...invalid }, pointFor(0)];
+        assert.equal(pulseScoreChange(paired, recordedBrief, settings), null);
+    }
     assert.equal(compare(sample.slice(0, 14)).percentile, null);
     assert.equal(compare(Array.from({ length: 30 }, (_, i) => pointFor(i + 1, 100))).percentile, 0);
     assert.equal(compare(Array.from({ length: 30 }, (_, i) => pointFor(i + 1, 0))).percentile, 100);

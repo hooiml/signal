@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
+import { fulfillPulseCalendarRead } from './qa-pulse-calendar-fixture.mjs';
 
 const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3197';
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname));
@@ -46,11 +47,13 @@ try {
         page.on('pageerror', error => report.errors.push(error.message));
         page.on('requestfailed', req => { if (!req.failure()?.errorText.includes('ERR_ABORTED')) report.errors.push(req.url()); });
         let partial = false;
-        await context.route('**/*', route => {
+        let calendarReads = 0;
+        await context.route('**/*', async route => {
             const req = route.request();
             const url = new URL(req.url());
             if (url.origin !== new URL(base).origin) return route.abort();
             if (!url.pathname.startsWith('/api/')) return route.continue();
+            if (await fulfillPulseCalendarRead(route)) { calendarReads++; return; }
             if (req.method() !== 'GET') report.errors.push(`${req.method()} ${url.pathname}`);
             const send = data => route.fulfill({ json: { success: true, data } });
             if (url.pathname === '/api/signals/v2') {
@@ -81,7 +84,7 @@ try {
         await page.evaluate(() => document.fonts.ready);
         assert.equal(await page.locator('html').getAttribute('data-v8-theme'), theme);
         assert.match(await summary.innerText(), market === 'US' ? /Score down 4 in 7d/ : /Score down 13 in 7d/);
-        assert.match(await summary.innerText(), market === 'US' ? /VIX 20.00/ : /USD\/MYR scaled 20.00/);
+        assert.match(await summary.innerText(), market === 'US' ? /VIX 20.00 index points/ : /FX volatility · 20.00 model points/);
         assert.match(await summary.innerText(), /0\/2 agree/);
         assert.match(await summary.innerText(), market === 'US' ? /60 \/ 100/ : /13 \/ 100/);
         const geometry = await panel.evaluate(node => {
@@ -97,6 +100,7 @@ try {
         if (market === 'MY') {
             assert.match(await summary.innerText(), /timing unverified/);
             assert.match(await panel.innerText(), /date below applies only to the scored proxy/);
+            assert.match(await panel.innerText(), /Model points measure how much the USD\/MYR exchange rate fluctuates/);
         }
         assert.match(await panel.innerText(), /30 of 30 days/);
         assert.match(await panel.innerText(), market === 'US' ? /18 of 30 scores/ : /4 of 30 scores/);
@@ -120,12 +124,17 @@ try {
         await events.locator('summary').press('Enter');
         assert.equal(await tick.evaluate(node => getComputedStyle(node).display), 'none');
         const slider = chart.getByRole('slider', { name: 'Market condition score' });
+        const upcoming = page.getByRole('region', { name: 'Next big events' });
+        await upcoming.getByText(/No upcoming dates/).waitFor();
         await slider.press('Home');
         await slider.press('Enter');
         await page.getByRole('region', { name: 'Historical snapshot' }).waitFor();
+        assert.equal(await upcoming.count(), 0, 'no current calendar in replay');
         assert.equal(await panel.count(), 0);
         await page.getByRole('button', { name: 'Return to latest' }).click();
         await summary.waitFor();
+        await upcoming.getByText(/No upcoming dates/).waitFor();
+        assert.equal(calendarReads, 1, 'returning from replay reuses the Market calendar');
         partial = true;
         await page.getByRole('button', { name: 'Contrarian', exact: true }).click();
         await summary.filter({ hasText: 'Recent change unavailable' }).waitFor();

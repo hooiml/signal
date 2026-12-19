@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
+import { fulfillPulseCalendarRead } from './qa-pulse-calendar-fixture.mjs';
 
 const origin = new URL(process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3274').origin;
 assert.ok(['127.0.0.1', 'localhost'].includes(new URL(origin).hostname));
@@ -62,6 +63,12 @@ async function setup(width, options = {}) {
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
     page.on('requestfailed', request => { if (!request.failure()?.errorText.includes('ERR_ABORTED')) errors.push(request.failure()?.errorText); });
     const requests = [];
+    const calendarReads = [];
+    const release = {
+        id: 'scheduled-cpi', market: 'US', indicator: 'cpi', category: 'inflation', title: 'Consumer prices',
+        date: new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10), timeLabel: '08:30 ET',
+        detail: 'CPI', source: 'U.S. Bureau of Labor Statistics', sourceUrl: 'https://www.bls.gov/schedule/', trackedSymbols: [],
+    };
     const market = options.market ?? 'US';
     const mode = options.mode ?? 'standard';
     const social = mode === 'contrarian';
@@ -69,6 +76,7 @@ async function setup(width, options = {}) {
         const url = new URL(route.request().url());
         if (url.origin !== origin) return route.abort();
         if (!url.pathname.startsWith('/api/')) return route.continue();
+        if (await fulfillPulseCalendarRead(route, [release])) { calendarReads.push(url.search); return; }
         assert.equal(route.request().method(), 'GET');
         const q = url.searchParams;
         const key = `${q.get('market')}:${q.get('mode')}:${q.get('enableSocial')}`;
@@ -116,7 +124,7 @@ async function setup(width, options = {}) {
     });
     await page.goto(`${origin}/v9?view=market&market=${market}&mode=${mode}&enableSocial=${social}`);
     await page.getByRole('region', { name: 'Market score and history' }).waitFor();
-    return { context, page, requests };
+    return { context, page, requests, calendarReads };
 }
 
 async function copy(page) {
@@ -176,6 +184,7 @@ try {
             await checkContextOrder(page, width);
             liveBrief(await copy(page));
             const history = page.getByRole('region', { name: 'Market score and history' });
+            await page.getByRole('region', { name: 'Next big events' }).locator('summary').filter({ hasText: 'Consumer prices' }).waitFor();
             await history.locator('summary[aria-label="Score model details"]').press('Enter');
             await history.getByRole('button', { name: 'As recorded', exact: true }).press('Enter');
             const slider = history.getByRole('slider', { name: 'Market condition score' });
@@ -184,6 +193,7 @@ try {
             await slider.press('Enter');
             const rewind = page.getByRole('region', { name: 'Historical snapshot' });
             await rewind.getByRole('heading', { name: /Reading on 10 Sept? 2026/ }).waitFor();
+            assert.equal(await page.getByRole('region', { name: 'Next big events' }).count(), 0);
             assert.equal(await rewind.getByTestId('connected-score').innerText(), '63');
             assert.ok(await rewind.getByRole('button', { name: title }).isDisabled());
             releaseArchive();
@@ -212,10 +222,14 @@ try {
     let releaseSignal;
     const holdSignal = new Promise(resolve => { releaseSignal = resolve; });
     const savedOptions = { holdSignal };
-    const saved = await setup(390, savedOptions);
+    const saved = await setup(375, savedOptions);
     try {
         await saved.page.getByText('Saved reading', { exact: true }).waitFor();
         assert.equal(await saved.page.getByTestId('connected-score').innerText(), '30');
+        const next = saved.page.getByRole('region', { name: 'Next big events' }).locator('summary');
+        await next.waitFor();
+        assert.match(await next.innerText(), /Consumer prices[\s\S]*MYT/);
+        assert.ok(await next.evaluate(node => node.getBoundingClientRect().bottom < innerHeight - 64));
         const savedPlot = saved.page.getByRole('region', { name: 'Market score and history' });
         await savedPlot.getByRole('slider').waitFor();
         const pendingInputs = saved.page.getByRole('region', { name: 'Explore indicators' });
@@ -226,6 +240,8 @@ try {
         assert.doesNotMatch(text, /Cross-Market Internals|2026-09-12|VIX Index/);
         releaseSignal();
         await saved.page.getByText('Live breadth', { exact: true }).first().waitFor();
+        await next.waitFor();
+        assert.deepEqual(saved.calendarReads, ['?range=90'], 'live replacement reuses the saved card calendar');
         liveBrief(await copy(saved.page));
         let releaseRefresh;
         savedOptions.holdRefresh = new Promise(resolve => { releaseRefresh = resolve; });

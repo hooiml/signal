@@ -294,6 +294,35 @@ const myProxySignal = calculateCompositeScoreV2([
 ], { market: 'MY', mode: 'standard' });
 myProxySignal.confidence.conflicting_indicators = ['vix'];
 const explicitVixProxyHtml = renderHero(myProxySignal, '2026-10-20');
+const { V9PulseContextReading } = load('src/components/v9/V9PulseContextReading.tsx');
+const { buildMarketBrief } = load('src/lib/market-brief.ts');
+const renderContext = (unit, freshVolatility = true) => {
+    const signal = structuredClone(myProxySignal);
+    signal.components.vix.metadata.unit = unit;
+    return renderToStaticMarkup(createElement(V9PulseContextReading, {
+        signal, config: { market: 'MY', mode: 'standard', enableSocial: true },
+        brief: buildMarketBrief(signal, '2026-10-20'), freshVolatility,
+    }));
+};
+assert.match(renderContext('scaled model points'), /FX volatility · 20\.00 model points/);
+assert.doesNotMatch(renderContext('scaled model points'), /US VIX fallback|USD\/MYR scaled/);
+assert.match(renderContext('VIX points'), /US VIX fallback 20\.00 index points/);
+assert.doesNotMatch(renderContext('VIX points'), /model points/);
+assert.match(renderContext(undefined), /Volatility unavailable/);
+assert.match(renderContext('scaled model points', false), /Volatility unavailable/);
+
+const { V9MarketSavedRail } = load('src/components/v9/V9MarketSummaryRail.tsx');
+const renderSaved = (error, ageLabel = 'Today UTC', indicators = [{ weight: .5 }, { weight: .35 }]) =>
+    renderToStaticMarkup(createElement(V9MarketSavedRail, {
+        pulse: { config: { market: 'US', mode: 'standard' }, snapshotDate: '2026-10-20', savedAt: '2026-10-20T16:00:00Z',
+            score: 68, tier: 'buy', indicators },
+        loading: false, online: true, ageLabel, error, onRetry: () => {}, upcomingEvents: 'Next release',
+    }));
+const savedFailure = renderSaved('Data request failed (500).');
+assert.match(savedFailure, /Saved reading[\s\S]*As of[\s\S]*Today UTC[\s\S]*Recorded coverage · 85% of score weight/);
+assert.match(savedFailure, /Refresh failed\. Data request failed \(500\)\.[\s\S]*Retry[\s\S]*Next release/);
+assert.doesNotMatch(savedFailure, /Stale snapshot|Last updated/i);
+assert.match(renderSaved('Request deadline exceeded.', '1 day ago', []), /1 day ago[\s\S]*Recorded coverage unavailable[\s\S]*Refresh timed out/);
 assert.match(explicitVixProxyHtml, /data-indicator="vix">VIX Index →<\/button> · [^<]* · observed [^<]* · US proxy/, 'MY VIX is labelled a US proxy only with explicit VIX-points units');
 const scaledVixSignal = structuredClone(myProxySignal);
 scaledVixSignal.components.vix.metadata.unit = 'model points';

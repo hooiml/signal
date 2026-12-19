@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useContext, useEffect, useState } from 'react';
 import type { MarketExposureWorkspace } from '../v8/MarketV8Exposure';
 import { parseResearchCalendarResponse } from '@/lib/research/calendar-response';
-import { priorRelease, releaseClock, releaseSeries, sessionMove } from '@/lib/research/event-history';
+import { priorRelease, releaseSeries, sessionMove, upcomingReleases } from '@/lib/research/event-history';
 import { sectorForSymbol } from '@/lib/research/discovery-sectors';
 import type { ResearchCalendarResponse, ResearchMacroEvent } from '@/lib/types/research-calendar';
 import { V9Navigation } from './v9-navigation';
@@ -58,14 +58,12 @@ function ReleaseHistory({ event, today }: { event: ResearchMacroEvent; today: st
     </>;
 }
 
-export function NextBigEvents({ market, workspace }: { market: 'US' | 'MY'; workspace?: MarketExposureWorkspace }) {
-    const href = useContext(V9Navigation)!;
-    const [data, setData] = useState<ResearchCalendarResponse | null>();
+// The score can move between pending, saved and live cards during one calendar read.
+export function usePulseCalendar(online: boolean, utcDay: string) {
+    const [result, setResult] = useState<{ day: string; data: ResearchCalendarResponse | null }>();
     const [revision, setRevision] = useState(0);
-    const [selected, setSelected] = useState('');
-    const [now, setNow] = useState(() => Date.now());
     useEffect(() => {
-        const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+        if (!online) return;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 15_000);
         let active = true;
@@ -75,38 +73,68 @@ export function NextBigEvents({ market, workspace }: { market: 'US' | 'MY'; work
                 if (!response.ok) throw new Error();
                 const calendar = parseResearchCalendarResponse(await response.json());
                 if (calendar.rangeDays !== 90) throw new Error();
-                if (active) setData(calendar);
-            }).catch(() => { if (active) setData(null); }).finally(() => clearTimeout(timeout));
-        return () => { active = false; controller.abort(); clearTimeout(timeout); window.clearInterval(timer); };
-    }, [revision]);
-    const upcoming = (data?.macroEvents ?? []).filter(event => event.market === market)
-        .map(event => ({ event, clock: releaseClock(event, now) })).filter(item => !item.clock.elapsed)
-        .sort((a, b) => a.event.date.localeCompare(b.event.date) || (a.clock.at ?? Infinity) - (b.clock.at ?? Infinity)).slice(0, 4);
-    const open = upcoming.find(item => item.event.id === selected)?.event;
+                if (active) setResult({ day: utcDay, data: calendar });
+            }).catch(() => { if (active) setResult({ day: utcDay, data: null }); }).finally(() => clearTimeout(timeout));
+        return () => { active = false; controller.abort(); clearTimeout(timeout); };
+    }, [online, utcDay, revision]);
+    return { data: result?.day === utcDay ? result.data : undefined, retry: () => { setResult(undefined); setRevision(n => n + 1); } };
+}
+
+export function NextBigEvents({ market, workspace, calendar }: {
+    market: 'US' | 'MY'; workspace?: MarketExposureWorkspace; calendar: ReturnType<typeof usePulseCalendar>;
+}) {
+    const href = useContext(V9Navigation)!;
+    const { data, retry } = calendar;
+    const [selected, setSelected] = useState('');
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        // Align ticks with release minutes and catch up after a backgrounded tab resumes.
+        let timer: number;
+        function tick() {
+            window.clearTimeout(timer);
+            const time = Date.now();
+            setNow(time);
+            timer = window.setTimeout(tick, 60_000 - time % 60_000);
+        }
+        timer = window.setTimeout(tick, 0);
+        document.addEventListener('visibilitychange', tick);
+        return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', tick); };
+    }, []);
+    const upcoming = upcomingReleases(data?.macroEvents ?? [], market, now);
+    const next = upcoming[0];
+    const open = upcoming.flatMap(group => group.events).find(event => event.id === selected);
     const sectors = open && context[open.category].sectors;
     const matches = workspace?.status === 'ready' && market === 'US' && sectors
         ? workspace.records.filter(row => row.market === market && sectors.includes(sectorForSymbol(row.symbol))) : [];
+    const detail = open && <div className={styles.detail}>
+        <b>{open.title}</b> · <a href={open.sourceUrl} target="_blank" rel="noreferrer">{open.source} ↗</a>
+        <p>Scheduled for {open.date} {open.timeLabel ?? '· time pending'} · {open.category === 'monetary-policy' && /strategy/i.test(open.title) ? 'Policy discussion' : 'High priority'} · Editorial assessment</p>
+        <p>{open.detail} {context[open.category].why}</p>
+        <p>Watch sectors · {sectors?.join(', ')}</p>
+        {!!matches.length && <p>Saved in these sectors · {matches.map(row => <Link key={row.symbol} href={href('research', { ticker: row.symbol, market })} prefetch={false}>{row.symbol} </Link>)}</p>}
+        <ReleaseHistory key={open.id} event={open} today={new Date(now).toISOString().slice(0, 10)} />
+    </div>;
     return <section className={styles.panel} aria-label="Next big events">
-        <header><h2>Next big events</h2><span>{market} · 90 days</span>
+        <header><h2>Next up · {market}</h2>
             <Link prefetch={false} href={href('discover', { discover: 'calendar', window: '90' })}>Full calendar →</Link>
         </header>
         {!upcoming.length && <p role="status">{data === undefined ? 'Checking release dates…' : data === null
-            ? <>Calendar unavailable. <button onClick={() => { setData(undefined); setRevision(n => n + 1); }}>Retry</button></>
+            ? <>Calendar unavailable. <button type="button" onClick={retry}>Retry</button></>
             : 'No upcoming dates from available sources.'}</p>}
-        <div className={styles.events}>
-            {upcoming.map(({ event, clock }) => <button key={event.id} type="button" aria-expanded={event === open}
-                onClick={() => setSelected(event === open ? '' : event.id)}>
-                <strong>{eventName(event)}</strong><span>{clock.label}</span>
-            </button>)}
-        </div>
-        {open && <div className={styles.detail}>
-            <b>{open.title}</b> · <a href={open.sourceUrl} target="_blank" rel="noreferrer">{open.source} ↗</a>
-            <p>Scheduled for {open.date} {open.timeLabel ?? '· time pending'} · {open.category === 'monetary-policy' && /strategy/i.test(open.title) ? 'Policy discussion' : 'High priority'} · Editorial assessment</p>
-            <p>{open.detail} {context[open.category].why}</p>
-            <p>Watch sectors · {sectors?.join(', ')}</p>
-            {!!matches.length && <p>Saved in these sectors · {matches.map(row => <Link key={row.symbol} href={href('research', { ticker: row.symbol, market })} prefetch={false}>{row.symbol} </Link>)}</p>}
-            <ReleaseHistory key={open.id} event={open} today={new Date(now).toISOString().slice(0, 10)} />
-        </div>}
+        {next && <details className={styles.schedule} onToggle={event => { if (!event.currentTarget.open) setSelected(''); }}>
+            <summary>
+                <strong>{next.events.slice(0, 2).map(eventName).join(' + ')}{next.events.length > 2 && ` + ${next.events.length - 2} more`}</strong>
+                <span>{next.clock.label}</span>
+            </summary>
+            {upcoming.map(({ events, clock }, index) => <div className={styles.events} key={events[0].id}>
+                {index > 0 && <span>{clock.label}</span>}
+                {events.map(event => <button key={event.id} type="button" aria-expanded={event === open}
+                    onClick={() => setSelected(event === open ? '' : event.id)}>
+                    <strong>{eventName(event)}</strong>
+                </button>)}
+                {open && events.includes(open) && detail}
+            </div>)}
+        </details>}
         {!!data?.warnings.length && <details><summary>Calendar coverage notes ({data.warnings.length})</summary>
             {data.warnings.map(warning => <p key={warning}>{warning}</p>)}
         </details>}

@@ -464,6 +464,7 @@
 }
 .topbar .topSearch > button kbd { margin-left: auto; }
 .topbar .topActions { justify-self: end; display: flex; align-items: center; gap: 7px; }
+.briefLabel { font-size: .6875rem; font-weight: 650; line-height: 1; }
 .topbar .topActions > button, .topbar .attentionTrigger {
     display: grid;
     place-items: center;

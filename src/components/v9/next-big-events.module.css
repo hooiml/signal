@@ -1,36 +1,32 @@
 .panel {
-    margin: 0 0 16px;
+    width: 100%;
+    margin: 7px 0;
+    text-align: left;
     border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--panel-fill, var(--surface));
+    border-radius: 10px;
+    background: var(--surface-subtle);
     color: var(--ink);
     font-size: .8125rem;
     overflow-wrap: anywhere;
 }
-.panel header { display: flex; gap: 6px 12px; align-items: center; flex-wrap: wrap; padding: 12px 16px 10px; }
-.panel h2 { font-size: .94rem; font-weight: 650; margin: 0; }
+.panel header { display: flex; gap: 4px 8px; align-items: center; flex-wrap: wrap; padding: 6px 12px 0; font-size: .75rem; }
+.panel h2 { font-size: inherit; font-weight: 650; margin: 0; }
 .panel header a { margin-left: auto; }
 .panel a, .panel summary, .panel p button { color: var(--link); cursor: pointer; font-weight: 600; }
 .panel span, .panel p { color: var(--muted); font-size: .78rem; line-height: 1.5; }
 .panel p { margin: 5px 0 0; }
-.panel > p { padding: 0 16px 12px; }
-.events { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.panel > p { padding: 0 12px 8px; }
+.panel > details:not(.schedule), .detail, .events { border-top: 1px solid var(--line); padding: 8px 12px; }
+.schedule > summary { padding: 5px 12px 8px; color: var(--ink); }
+.schedule > summary span { display: block; font-weight: 450; font-variant-numeric: tabular-nums; }
+.schedule > summary:hover { background: var(--brand-soft); }
+.events { display: grid; }
+.detail { padding-inline: 0; }
 .events button {
-    display: grid; align-content: start; gap: 3px; text-align: left;
-    padding: 11px 16px; cursor: pointer; font: inherit; color: inherit;
-    border: none; border-top: 1px solid var(--line); background: transparent;
+    text-align: left; min-height: 38px; cursor: pointer; font: inherit; color: inherit;
+    border: none; background: transparent;
 }
 .events button:hover, .events button[aria-expanded=true] { background: var(--brand-soft); }
 .events button[aria-expanded=true] { box-shadow: inset 0 -2px var(--signal-mark); }
 .events strong::after { content: ' +'; color: var(--link); }
 .events button[aria-expanded=true] strong::after { content: ' −'; }
-.panel details, .detail { border-top: 1px solid var(--line); padding: 10px 16px; }
-@media (max-width: 1000px) {
-    .events { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .panel header, .events button { padding-inline: 12px; }
-}
-@media (max-width: 520px) {
-    .panel header span { display: none; }
-    .events { grid-template-columns: minmax(0, 1fr); }
-    .events button { padding-block: 8px; }
-}

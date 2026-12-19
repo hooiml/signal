@@ -207,8 +207,7 @@ button.sentimentDelta { color: var(--muted); font-size: .75rem; min-height: 32px
 .regime { width: 100%; margin: 0 0 8px; border-block: 1px solid var(--line); text-align: left; color: var(--muted); font-size: .73rem; line-height: 1.4; }
 .regime summary { padding: 6px 3px; cursor: pointer; font-variant-numeric: tabular-nums; }
 .regime summary strong { color: var(--ink); font-weight: 650; }
-.regime summary span { display: inline; }
-.regime summary span::before { content: ' · '; }
+.regime summary span { display: block; margin-top: 2px; }
 .regime summary span:last-child { color: var(--brand); }
 .regime > div { margin: 0 10px; padding-bottom: 8px; border-top: 1px solid var(--line); }
 .regime > div p { margin: 7px 0 0; }
@@ -227,6 +226,7 @@ button.sentimentDelta { color: var(--muted); font-size: .75rem; min-height: 32px
 @media (min-width: 961px) {
     /* Expanding chart details should not push the evidence away from the score. */
     .stage[data-rewound="false"]:has(.scorePanel details[open]) > :first-child { align-self: start; }
+    .stage[data-rewound="false"]:has(.sentiment details[open]) .scorePanel { align-self: start; }
     .sentiment:has(.regime) { justify-content: space-between; }
     .sentiment:has(.regime) .coverageWrap { margin-top: 0; }
 }

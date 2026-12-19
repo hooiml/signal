@@ -270,12 +270,13 @@ export function V9WorkspaceFrame({
 
                     <div className={styles.topActions}>
                         <V9KeyboardShortcuts navigate={switchView} />
-                        <button type="button" aria-label="Open daily market brief" title="Daily market brief"
+                        <button type="button" aria-label="Open daily market brief" title="Today’s market brief"
                             aria-haspopup="dialog" onClick={onOpenBrief}>
                             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="M5 20a2 2 0 0 1-2-2V8h4m-2 12h14a2 2 0 0 0 2-2V4H7v14a2 2 0 0 1-2 2Z"/>
                                 <path d="M10.5 8h7m-7 4h7m-7 4h4"/>
                             </svg>
+                            <span className={styles.briefLabel}>Brief</span>
                         </button>
                         <V9AttentionPopover
                             records={records}

@@ -23,8 +23,9 @@ export function V9PulseContextReading({ signal, config, brief, freshVolatility }
     const vix = signal.components.vix;
     const unit = vix?.metadata?.unit;
     const local = config.market === 'MY' && unit === 'scaled model points';
-    const volatility = freshVolatility && vix?.value > 0 && (local || unit === 'VIX points')
-        ? `${local ? 'USD/MYR scaled' : config.market === 'MY' ? 'US VIX fallback' : 'VIX'} ${vix.value.toFixed(2)}` : null;
+    const volatility = freshVolatility && vix?.value > 0 && Number.isFinite(vix.value) && (local || unit === 'VIX points')
+        ? local ? `FX volatility · ${vix.value.toFixed(2)} model points`
+            : `${config.market === 'MY' ? 'US VIX fallback' : 'VIX'} ${vix.value.toFixed(2)} index points` : null;
     const mode = config.mode === 'standard' ? 'Momentum' : 'Contrarian';
     const direction = !change ? 'Recent change unavailable' : change.delta === 0 ? `Score flat in ${change.days}d`
         : `Score ${change.delta > 0 ? 'up' : 'down'} ${Math.abs(change.delta)} in ${change.days}d`;
@@ -39,7 +40,9 @@ export function V9PulseContextReading({ signal, config, brief, freshVolatility }
             {regime && <p>The backdrop uses volatility, the raw score and index moves. {local && 'It uses US VIX when available, otherwise the local proxy. The VIX observation date is unavailable. The date below applies only to the scored proxy. '}
                 {config.mode === 'contrarian' ? 'Contrarian treats a risk-on backdrop as possible crowding and a risk-off backdrop as possible excess fear.'
                     : 'Momentum reads the score in the direction of the trend.'}</p>}
-            {volatility && <p>Scored volatility · {volatility} · {local ? 'model points' : 'index points'} · Observed {marketTimestampLabel(vix.last_updated)}.</p>}
+            {volatility && <p>Scored volatility · {volatility} · Observed {marketTimestampLabel(vix.last_updated)}.
+                {local && ' Model points measure how much the USD/MYR exchange rate fluctuates.'}</p>}
+            <p>Coverage counts the inputs used in the score. Timing tells you when each input was observed.</p>
             <p>{alignment.detail}</p>
             {conflict && <p>{conflict}</p>}
             {history ? <>
