@@ -52,7 +52,7 @@ Comparisons use finite explicit thresholds. `above` and `below` are strict, so e
 | RSI (14) | above, below | RSI points, `0-100` | Calculated RSI carried by the latest dated daily chart row |
 | Price vs MA50 | above, below | percentage, `-100-1,000` | Dated quote and latest dated MA50: `(price / MA50 - 1) * 100` |
 | Price vs MA200 | above, below | percentage, `-100-1,000` | Dated quote and latest dated MA200: `(price / MA200 - 1) * 100` |
-| Earnings date | within | whole days, `0-90` | Bounded Nasdaq earnings-calendar scan |
+| Earnings date | within | whole days, `0-90` | [US earnings estimates from Nasdaq with Fizland fallback](trend-discovery.md#earnings-coverage) |
 | Research age | above | whole days, `1-3,650` | Authored personal-review date; unavailable for an unreviewed bookmark |
 | Latest evidence age | above | whole days, `1-3,650` | Latest accepted-evidence reporting period, falling back to accepted date |
 | Price / earnings | above, below | ratio, `0-1,000` | Current price plus latest validated annual inputs |

@@ -9,7 +9,7 @@ import { earningsCalendarInput } from '@/lib/research/earnings-ticket';
 import { researchListingKey } from '@/lib/research/listing-identity';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchCalendarEvent } from '@/lib/types/research-calendar';
-import { EARNINGS_COVERAGE_PARTIAL_WARNING } from '@/lib/types/research-discovery';
+import { EARNINGS_COVERAGE_PARTIAL_WARNING, isEarningsSource } from '@/lib/types/research-discovery';
 import type { V9Href } from './v9-navigation';
 import type { V9AlertsScanState } from './useV9AlertsScan';
 import { V9HoldingEvents } from './V9HoldingEvents';
@@ -93,7 +93,7 @@ export function V9HoldingsEarnings({ records, rows, summaries, href, alerts, rec
     const lastDay = end.toISOString().slice(0, 10);
     const nextByListing = new Map<string, ResearchCalendarEvent>();
     for (const event of calendar.events) {
-        if (event.type !== 'earnings' || event.source !== 'Nasdaq earnings calendar' || event.market !== 'US'
+        if (event.type !== 'earnings' || !isEarningsSource(event.source) || event.market !== 'US'
             || event.sourceDate !== event.displayDate || event.sourceDate < calendar.today) continue;
         const key = researchListingKey(event.market, event.symbol);
         const previous = nextByListing.get(key);
@@ -104,7 +104,7 @@ export function V9HoldingsEarnings({ records, rows, summaries, href, alerts, rec
         today={calendar.today} lastDay={lastDay} recordsFailed={recordsFailed} records={records} loading={calendar.loading} />}
     <section className={styles.earnings} aria-labelledby="portfolio-earnings-title">
         <h3 id="portfolio-earnings-title">Earnings in the next seven days</h3>
-        <p>{calendar.today} to {lastDay} (UTC). Nasdaq Calendar dates are estimates without issuer confirmation.</p>
+        <p>{calendar.today} to {lastDay} (UTC). Earnings dates are estimates without issuer confirmation.</p>
         {recordsFailed ? <p role="status">Saved listings unavailable for earnings.</p>
             : records === null || calendar.loading ? <p role="status">Checking earnings coverage…</p> : null}
         {!!calendar.unavailable?.size && <p role="status">Calendar coverage unavailable. <button className={styles.stockLink} onClick={calendar.retry}>Retry earnings</button></p>}
@@ -143,7 +143,7 @@ export function V9HoldingsEarnings({ records, rows, summaries, href, alerts, rec
                 {summary.missingMarketValues > 0 && <p>Missing prices exclude {summary.missingMarketValues} {summary.missingMarketValues === 1 ? 'position' : 'positions'} from the calculation.</p>}
                 {ready && [...reporting.values()].sort((a, b) => a.event.sourceDate.localeCompare(b.event.sourceDate) || a.event.symbol.localeCompare(b.event.symbol)).map(({ event, name, priced }) =>
                     <p key={event.id}><Link prefetch={false} href={href('discover', { discover: 'calendar', ticker: event.symbol, market: event.market, calendarDate: event.sourceDate })}>
-                        {name} ({event.symbol}) · {event.sourceDate}</Link> · Estimated{!priced && ' · price unavailable'}</p>)}
+                        {name} ({event.symbol}) · {event.sourceDate}</Link> · Estimated · {event.source}{!priced && ' · price unavailable'}</p>)}
                 {ready && gaps.size > 0 && <details><summary>Missing earnings coverage ({gaps.size})</summary>
                     <ul>{[...gaps].map(gap => <li key={gap}>{gap}</li>)}</ul></details>}
             </div>;

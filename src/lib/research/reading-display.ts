@@ -92,7 +92,7 @@ export function researchPanelCoverage(market: ResearchMarket) {
 export function researchCoverageNote(market: ResearchMarket): string | null {
     const coverage = researchPanelCoverage(market);
     const secPanels = [!coverage.secFilings && 'filing discovery', !coverage.filingAlignedValuation && 'filing-aligned valuation'].filter(Boolean);
-    const limits = [secPanels.length && `${secPanels.join(' and ')} use US SEC reports`, !coverage.earningsDates && 'earnings dates use the US Nasdaq calendar'].filter(Boolean);
+    const limits = [secPanels.length && `${secPanels.join(' and ')} use US SEC reports`, !coverage.earningsDates && 'earnings dates cover US listings only'].filter(Boolean);
     return limits.length ? `Malaysia coverage: ${limits.join('; ')}. Current financials and prices use the data returned for this stock.` : null;
 }
 

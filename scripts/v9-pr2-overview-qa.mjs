@@ -368,7 +368,7 @@ async function createPage(width, theme, owner = true) {
                                 symbol: ticker,
                                 title: `${ticker} earnings`,
                                 detail: 'Fixture',
-                                source: 'Nasdaq earnings calendar',
+                                source: 'Fizland earnings calendar',
                                 sourceDate: todayPlus14,
                                 displayDate: todayPlus14,
                                 timezone: 'UTC',
@@ -621,6 +621,7 @@ try {
             assert.match(ticketText, /Earnings/);
             assert.match(ticketText, /after close/i);
             assert.match(ticketText, /Date unconfirmed/);
+            assert.match(ticketText, /Fizland earnings calendar/);
             const href = await ticket.getAttribute('href');
             assert.ok(href && href.includes('/v9?') && href.includes('view=discover') && href.includes('discover=calendar') && href.includes('ticker=AAPL') && href.includes(`calendarDate=${todayPlus14}`), `unexpected ticket href: ${href}`);
             assert.equal(await ticket.getAttribute('target'), '_blank');

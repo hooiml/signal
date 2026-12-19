@@ -1,4 +1,5 @@
 import type { ResearchCalendarEvent } from '../types/research-calendar';
+import { fizlandCalendarUrl } from '../types/research-discovery';
 
 // The grid moves overdue reviews to today. Their original deadlines belong in the file.
 export function calendarDownloadEvents(events: readonly ResearchCalendarEvent[], start: string, end: string) {
@@ -44,6 +45,7 @@ export function serializeResearchCalendar(events: readonly ResearchCalendarEvent
             `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${date}`, 'DURATION:P1D',
             `SUMMARY:${escapeText(summary)}`, `DESCRIPTION:${escapeText(description)}`);
         if (earnings) lines.push('STATUS:TENTATIVE');
+        if (event.source === 'Fizland earnings calendar') lines.push(`URL:${fizlandCalendarUrl}`);
         lines.push('TRANSP:TRANSPARENT', 'END:VEVENT');
     }
     return [...lines, 'END:VCALENDAR'].map(foldLine).join('\r\n') + '\r\n';

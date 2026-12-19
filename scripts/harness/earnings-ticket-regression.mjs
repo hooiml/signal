@@ -8,6 +8,7 @@ import { isEarningsCalendarRead } from '../qa-earnings-calendar-fixture.mjs';
 // Run the actual public route and service boundaries with isolated provider responses.
 const modules = new Map();
 const days = new Map();
+const weeks = new Map();
 function load(file) {
     const absolute = path.resolve(file);
     if (modules.has(absolute)) return modules.get(absolute).exports;
@@ -18,13 +19,14 @@ function load(file) {
     }).outputText;
     const require = id => {
         if (id === 'next/server') return createRequire(absolute)(id);
-        if (id === 'next/cache') return { unstable_cache: (read, _key, options) => async (...args) => {
+        if (id === 'next/cache') return { unstable_cache: (read, [key], options) => async (...args) => {
             assert.equal(options.revalidate, 21600);
             assert.equal(args.length, 1);
             const [date] = args;
             assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
-            if (!days.has(date)) days.set(date, JSON.stringify(await read(date)));
-            return JSON.parse(days.get(date));
+            const cache = key.startsWith('fizland-') ? weeks : days;
+            if (!cache.has(date)) cache.set(date, JSON.stringify(await read(date)));
+            return JSON.parse(cache.get(date));
         } };
         assert.ok(id.startsWith('.') || id.startsWith('@/'), `Unexpected dependency: ${id}`);
         const resolved = id.startsWith('@/') ? path.resolve('src', id.slice(2)) : path.resolve(path.dirname(absolute), id);
@@ -164,12 +166,20 @@ assert.throws(() => parseResearchCalendarResponse(response(invalidReview)), /Inv
 const originalFetch = globalThis.fetch;
 const originalTimeout = AbortSignal.timeout;
 const calls = [];
-const providerFetch = handler => {
+const weekCalls = [];
+const providerFetch = (handler, fallback = () => ({ ok: false, status: 503 })) => {
     calls.length = 0;
+    weekCalls.length = 0;
+    weeks.clear();
     days.clear();
     globalThis.fetch = async (url, options) => {
         const parsed = new URL(url);
-        assert.equal(parsed.origin, 'https://api.nasdaq.com', 'The public earnings route cannot request another provider.');
+        if (parsed.origin === 'https://fizland.com') {
+            const start = parsed.searchParams.get('start');
+            weekCalls.push({ url, options, start });
+            return fallback(start, options);
+        }
+        assert.equal(parsed.origin, 'https://api.nasdaq.com');
         assert.equal(parsed.pathname, '/api/calendar/earnings');
         assert.deepEqual([...parsed.searchParams.keys()], ['date'], 'The upstream calendar receives dates only.');
         assert.ok(options.signal instanceof AbortSignal);
@@ -180,6 +190,17 @@ const providerFetch = handler => {
 };
 const json = data => ({ ok: true, json: async () => data });
 const row = (symbol, time = 'time-after-hours') => ({ symbol, time, fiscalQuarterEnding: null, epsForecast: null });
+const isoDay = (start, offset) => new Date(Date.parse(start) + offset * 86_400_000).toISOString().slice(0, 10);
+const week = (start, byDate = {}) => {
+    const fetchedAt = new Date().toISOString();
+    return { start, days: Array.from({ length: 7 }, (_, i) => {
+        const date = isoDay(start, i);
+        const events = (byDate[date] ?? []).map(([ticker, session = 'unknown']) =>
+            ({ ticker, date, session, status: 'estimated', epsForecast: 4.863764, fetchedAt }));
+        return { date, events, failed: false, fetchedAt };
+    }) };
+};
+const down = () => ({ ok: false, status: 503 });
 try {
     providerFetch(() => { throw new Error('No request expected'); });
     assert.deepEqual(await fetchUpcomingCatalysts([], 90, now), { coverage: 'complete', catalysts: new Map() });
@@ -210,6 +231,87 @@ try {
     providerFetch(() => json({ data: { rows: null } }));
     assert.deepEqual(await fetchUpcomingCatalysts(['MISSING'], 30, now), { coverage: 'complete', catalysts: new Map() });
     assert.equal(calls.length, 31, 'A legitimate empty calendar checks the whole requested range.');
+    assert.equal(weekCalls.length, 0, 'A successful empty scan does not need a second provider.');
+
+    const day = offset => isoDay(now.toISOString(), offset);
+    const listings = {
+        [day(-1)]: [['AAPL']], [day(2)]: [['MSFT', 'before'], ['IGNORED']], [day(20)]: [['MSFT']],
+        [day(30)]: [['AAPL', 'after']], [day(31)]: [['AMD']], [day(90)]: [['NVDA']], [day(91)]: [['LATE']],
+    };
+    providerFetch(down, start => json(week(start, listings)));
+    const fallbackCalendar = parseResearchCalendarResponse(response(await getResearchCalendar(inputs, query, now)));
+    const ticket = nextEarningsEvent(fallbackCalendar, 'AAPL', 'US', day(0));
+    assert.equal(ticket.source, 'Fizland earnings calendar');
+    assert.equal(ticket.displayDate, day(30));
+    assert.equal(ticket.earningsTiming, 'after-hours');
+    assert.equal(calls.length, 7, 'Stop after the first entirely failed Nasdaq batch.');
+    assert.equal(weekCalls.length, 5);
+    assert.deepEqual(fallbackCalendar.warnings, []);
+    const fallbackQuery = { ...query, ticker: 'ALL', market: 'ALL', rangeDays: 90, discoverySymbols: ['AAPL', 'MSFT', 'NVDA', 'LATE'] };
+    const extended = parseResearchCalendarResponse(response(await getResearchCalendar(inputs, fallbackQuery, now)));
+    assert.deepEqual(extended.discoveryEarnings.map(e => [e.symbol, e.displayDate, e.earningsTiming]), [
+        ['MSFT', day(2), 'pre-market'], ['AAPL', day(30), 'after-hours'], ['NVDA', day(90), 'time-not-supplied'],
+    ]);
+    assert.equal(weekCalls.length, 14, 'Shared public weeks serve both ranges, including day 90.');
+    for (const { url, start, options } of weekCalls) {
+        assert.equal(url, `https://fizland.com/api/report-calendar?start=${start}`);
+        assert.equal(options.cache, 'no-store');
+        assert.equal(options.body, undefined);
+        assert.ok(options.signal instanceof AbortSignal);
+    }
+    const exported = serializeResearchCalendar(extended.events, '', extended.generatedAt);
+    assert.match(exported, /DESCRIPTION:Fizland earnings calendar/);
+    assert.match(exported, /URL:https:\/\/fizland.com\/digests\//);
+    assert.match(exported, /STATUS:TENTATIVE/);
+    assert.doesNotMatch(exported, /MSFT|NVDA|Nasdaq/);
+    const discovery = await fetchUpcomingCatalysts(['MSFT', 'AAPL', 'AMD'], 20, now);
+    assert.deepEqual([...discovery.catalysts.keys()], ['MSFT']);
+    assert.equal(discovery.catalysts.get('MSFT').date, day(2));
+    assert.equal(weekCalls.length, 14);
+    for (const source of ['Research journal', 'Unknown provider']) {
+        assert.throws(() => parseResearchCalendarResponse(response({ ...extended, events: [{ ...ticket, source }] })), /event source/);
+    }
+
+    for (const mutate of [
+        payload => { payload.start = day(4); },
+        payload => { payload.days.pop(); },
+        (_, d) => { d.failed = true; },
+        (_, d) => { d.date = day(1); },
+        (_, d) => { d.events = null; },
+        (_, d) => { d.fetchedAt = d.events[0].fetchedAt = new Date(Date.now() - 86_400_000).toISOString(); },
+        (_, d) => { d.events[0].date = day(1); },
+        (_, d) => { d.events[0].ticker = ''; },
+        (_, d) => { d.events[0].session = 'invalid'; },
+        (_, d) => { d.events[0].epsForecast = 'bad'; },
+        (_, d) => { d.events[0].status = 'cancelled'; },
+    ]) {
+        providerFetch(down, start => {
+            const payload = week(start, { [day(0)]: [['AAPL']] });
+            mutate(payload, payload.days.find(d => d.date === day(0)));
+            return json(payload);
+        });
+        assert.deepEqual(await fetchUpcomingCatalysts(['AAPL'], 0, now), { coverage: 'unavailable', catalysts: new Map() });
+        assert.equal(weeks.size, 0, 'Invalid and failed weeks cannot poison the cache.');
+    }
+    providerFetch(date => date === day(0) ? json({ data: { rows: [row('AAPL')] } }) : down(), start => {
+        const payload = week(start, { [day(0)]: [['NVDA']], [day(1)]: [['MSFT']] });
+        payload.days.find(d => d.date === day(2)).failed = true;
+        return json(payload);
+    });
+    const mixed = await fetchUpcomingCatalysts(['AAPL', 'MSFT', 'NVDA'], 2, now);
+    assert.equal(mixed.coverage, 'partial');
+    assert.equal(mixed.catalysts.get('AAPL').source, 'Nasdaq earnings calendar');
+    assert.equal(mixed.catalysts.get('MSFT').source, 'Fizland earnings calendar');
+    assert.equal(mixed.catalysts.has('NVDA'), false, 'The fallback only supplies missing dates.');
+    assert.equal(weeks.size, 0);
+
+    providerFetch(() => json({ data: { asOf: 'Thu, Oct 29, 2026', rows: [row('AAPL')] } }),
+        start => json(week(start, { [day(0)]: [['AAPL'], ['MSFT']] })));
+    const conflict = await fetchUpcomingCatalysts(['AAPL', 'MSFT'], 1, now);
+    assert.equal(conflict.coverage, 'complete');
+    assert.equal(conflict.catalysts.get('MSFT').date, day(0), 'Fizland fills the date rejected for a mismatched Nasdaq asOf.');
+    assert.equal(conflict.catalysts.get('AAPL').date, day(1), 'A fallback projection cannot displace a valid primary date.');
+    assert.equal(conflict.catalysts.get('AAPL').source, 'Nasdaq earnings calendar');
 
     for (const malformed of [null, {}, { data: null }, { data: {} }, { data: { rows: {} } }, { data: { rows: [null] } }, { data: { rows: [row('')] } }, { data: { rows: [{ ...row('AAPL'), epsForecast: 123 }] } }]) {
         providerFetch(() => json(malformed));
@@ -237,14 +339,33 @@ try {
     }));
     assert.deepEqual(await fetchUpcomingCatalysts(['AAPL'], 90, now), { coverage: 'unavailable', catalysts: new Map() });
     assert.equal(timeouts[0], 8_000, 'The upstream scan has a bounded eight-second wait.');
-    assert.deepEqual(new Set(timeouts.slice(1)), new Set([2_000]), 'Each provider request also has its own bounded timeout.');
+    assert.deepEqual(new Set(timeouts.slice(1)), new Set([2_000]), 'Each Nasdaq request also has its own bounded timeout.');
     assert.equal(calls.length, 7, 'A timed-out provider does not start another batch.');
+    providerFetch(down, () => ({ ok: true, json: () => new Promise(resolve => setTimeout(() => resolve({}), 100)) }));
+    assert.deepEqual(await fetchUpcomingCatalysts(['MSFT'], 90, now), { coverage: 'unavailable', catalysts: new Map() });
+    assert.equal(weekCalls.length, 7, 'A stalled fallback body shares the scan deadline and bounds concurrency.');
+    assert.equal(weeks.size, 0);
     providerFetch(date => date === '2026-10-28' ? json({ data: { rows: [row('MSFT')] } })
         : { ok: true, json: () => new Promise(resolve => setTimeout(() => resolve({ data: { rows: [] } }), 100)) });
     const stalled = await fetchUpcomingCatalysts(['MSFT'], 30, now);
     assert.equal(stalled.coverage, 'partial', 'A stalled body cannot hold a completed batch open past its deadline.');
     assert.equal(stalled.catalysts.get('MSFT').date, '2026-10-28');
     assert.deepEqual([...days.keys()], ['2026-10-28'], 'Only the completed response may enter the day cache.');
+    AbortSignal.timeout = ms => originalTimeout(ms === 8_000 ? 500 : 10);
+    providerFetch(date => date === day(0)
+        ? { ok: true, json: () => new Promise(resolve => setTimeout(() => resolve({ data: { rows: [] } }), 100)) }
+        : json({ data: { rows: [] } }), start => json(week(start, listings)));
+    const stalledDay = await fetchUpcomingCatalysts(['AAPL'], 30, now);
+    assert.equal(calls.length, 7, 'A partially stalled batch leaves time for weekly reads.');
+    assert.equal(stalledDay.coverage, 'complete');
+    assert.equal(stalledDay.catalysts.get('AAPL').date, day(30));
+    for (const [key, cached] of weeks) {
+        const expired = JSON.parse(cached).map(d => ({ ...d, fetchedAt: Date.now() - 21_601_000 }));
+        weeks.set(key, JSON.stringify(expired));
+    }
+    const expired = await fetchUpcomingCatalysts(['AAPL'], 30, now);
+    assert.equal(expired.coverage, 'partial');
+    assert.equal(expired.catalysts.size, 0, 'A stale cache hit cannot restore an expired date.');
     AbortSignal.timeout = originalTimeout;
 
     providerFetch(date => date === '2026-10-29' ? { ok: false, status: 429 }
@@ -331,6 +452,7 @@ try {
     days.clear();
     globalThis.fetch = async (url, options) => {
         const parsed = new URL(url);
+        if (parsed.hostname === 'fizland.com') return down();
         if (parsed.hostname !== 'api.nasdaq.com') return fetchCalendarFixture(url, options);
         assert.deepEqual([...parsed.searchParams.keys()], ['date']);
         const date = parsed.searchParams.get('date');
@@ -380,4 +502,31 @@ try {
     AbortSignal.timeout = originalTimeout;
 }
 
-console.log('Calendar contracts passed: distinct saved US/MY events, duplicate rejection, public unsaved reads, scoped US earnings, timing, next UTC review day, failures and bounded provider work.');
+console.log('Calendar contracts passed: saved US/MY events, public reads, provider fallback, timing, exports, failures and bounded work.');
+
+if (process.argv.includes('--live')) {
+    // Simulate a stalled primary and read only public weekly data. No app server or saved records.
+    const tickers = ['JPM', 'MSFT', 'AAPL', 'NVDA', 'AMD', 'META', 'TSLA'];
+    providerFetch((_date, options) => new Promise(resolve => {
+        const keepAlive = setTimeout(() => resolve(down()), 3_000);
+        options.signal.addEventListener('abort', () => clearTimeout(keepAlive), { once: true });
+    }), (start, options) =>
+        originalFetch(`https://fizland.com/api/report-calendar?start=${start}`, options));
+    try {
+        const today = new Date();
+        const started = Date.now();
+        const live = await fetchUpcomingCatalysts(tickers, 90, today);
+        const elapsed = Date.now() - started;
+        console.log('Fizland live scan', { elapsed, coverage: live.coverage, weeks: weekCalls.length,
+            events: [...live.catalysts].map(([ticker, event]) => [ticker, event.date, event.timing]) });
+        assert.ok(elapsed < 15_000 && weekCalls.length <= 14);
+        assert.ok(live.catalysts.size > 0, 'No live public dates recovered.');
+        for (const [ticker, event] of live.catalysts) {
+            assert.ok(tickers.includes(ticker));
+            assert.equal(event.source, 'Fizland earnings calendar');
+            assert.ok(event.date >= isoDay(today.toISOString(), 0) && event.date <= isoDay(today.toISOString(), 90));
+        }
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+}

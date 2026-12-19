@@ -42,7 +42,7 @@ export function V9HoldingEvents({ rows, records, alerts, earnings, today, lastDa
         const { symbol: ticker, market } = record;
         const event = earnings.get(key);
         if (event && event.sourceDate <= lastDay && record.monitoringRules.earningsWithinDays !== null) {
-            entries.push({ date: event.sourceDate, title: key + ' · Earnings estimate', source: 'Nasdaq Calendar',
+            entries.push({ date: event.sourceDate, title: key + ' · Earnings estimate', source: event.source,
                 url: href('discover', { discover: 'calendar', market, ticker, calendarDate: event.sourceDate }) });
         }
         for (const review of dueReviewReasons(record, lastDay)) {

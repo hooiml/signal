@@ -4,6 +4,7 @@ import { useContext, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import { V9CalendarDownload } from '@/components/v9/V9CalendarDownload';
+import { fizlandCalendarUrl, isEarningsSource } from '@/lib/types/research-discovery';
 import { getHomeSessionContext } from '@/lib/home-schedule';
 import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
 import {
@@ -121,7 +122,7 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
 
     const allItems: Item[] = [];
     const savedEarnings = (earnings.data?.events ?? []).filter(event => event.type === 'earnings' && event.market === 'US'
-        && event.source === 'Nasdaq earnings calendar' && event.sourceDate === event.displayDate
+        && isEarningsSource(event.source) && event.sourceDate === event.displayDate
         && event.displayDate >= today && event.displayDate <= end && savedSymbols.has(event.symbol));
     const watchlistEvents = target ? (earnings.event ? [earnings.event] : [])
         : [...calendarReviewEvents(inputs, today, end), ...savedEarnings];
@@ -358,6 +359,7 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
         </div>
         </>}
         {showsMacro && macro.data && <p className={styles.meta}>Macro dates retrieved {retrievedAt(macro.data.generatedAt)}.</p>}
-        {showsEarnings && earnings.data && <p className={styles.meta}>Earnings dates retrieved {retrievedAt(earnings.data.generatedAt)}.</p>}
+        {showsEarnings && earnings.data && <p className={styles.meta}>Earnings dates retrieved {retrievedAt(earnings.data.generatedAt)}.
+            {allItems.some(item => item.source === 'Fizland earnings calendar') && <> <a href={fizlandCalendarUrl} target="_blank" rel="noopener noreferrer">Fizland earnings calendar ↗</a></>}</p>}
     </div>;
 }

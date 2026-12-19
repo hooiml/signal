@@ -1,4 +1,5 @@
 import { unstable_cache } from 'next/cache';
+import { fetchFizlandWeek, IncompleteWeek, type EarningsDay } from './fizland-earnings';
 import { DISCOVERY_EARNINGS_UNAVAILABLE_WARNING, EARNINGS_COVERAGE_PARTIAL_WARNING, type DiscoveryCatalyst } from '../types/research-discovery';
 
 export { EARNINGS_COVERAGE_PARTIAL_WARNING };
@@ -30,9 +31,11 @@ const timingValue = (value: unknown): DiscoveryCatalyst['timing'] => {
     return 'time-not-supplied';
 };
 
-type CalendarDay = [string, DiscoveryCatalyst][];
+const nasdaqDate = new Intl.DateTimeFormat('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+});
 
-const fetchCalendarDate = async (date: string, signal: AbortSignal): Promise<CalendarDay> => {
+const fetchCalendarDate = async (date: string, signal: AbortSignal): Promise<EarningsDay['rows']> => {
     signal.throwIfAborted();
     const response = await fetch(`https://api.nasdaq.com/api/calendar/earnings?date=${date}`, {
         headers: {
@@ -50,7 +53,9 @@ const fetchCalendarDate = async (date: string, signal: AbortSignal): Promise<Cal
     const root = objectValue(await response.json());
     signal.throwIfAborted();
     const data = objectValue(root?.data);
-    if (!data) throw new Error('Nasdaq earnings calendar returned invalid data.');
+    if (!data || (data.asOf !== undefined && data.asOf !== nasdaqDate.format(new Date(date)))) {
+        throw new Error('Nasdaq earnings calendar returned invalid data.');
+    }
     const rows = data.rows;
     if (rows === null) return [];
     if (!Array.isArray(rows)) throw new Error('Nasdaq earnings calendar returned invalid data.');
@@ -74,6 +79,32 @@ const fetchCalendarDate = async (date: string, signal: AbortSignal): Promise<Cal
     return [...catalysts];
 };
 
+const cacheSeconds = 21_600;
+const fresh = (day: EarningsDay) => {
+    const age = Date.now() - day.fetchedAt;
+    return age >= -60_000 && age < cacheSeconds * 1000;
+};
+
+// Bound the cache lookup and the entire body read, even if the transport ignores abort.
+const readCalendar = async (date: string, provider: 'nasdaq' | 'fizland', deadline: AbortSignal) => {
+    const signal = provider === 'nasdaq' ? AbortSignal.any([deadline, AbortSignal.timeout(2_000)]) : deadline;
+    const read = unstable_cache(async (start: string): Promise<EarningsDay[]> => {
+        const days = provider === 'nasdaq'
+            ? [{ date: start, rows: await fetchCalendarDate(start, signal), fetchedAt: Date.now() }]
+            : await fetchFizlandWeek(start, signal);
+        signal.throwIfAborted();
+        if (!days.every(fresh)) throw new IncompleteWeek(days.filter(fresh));
+        return days;
+    }, [`${provider}-earnings-v2`], { revalidate: cacheSeconds });
+    return new Promise<EarningsDay[]>((resolve, reject) => {
+        signal.throwIfAborted();
+        const abort = () => reject(signal.reason);
+        signal.addEventListener('abort', abort, { once: true });
+        read(date).then(resolve, error => error instanceof IncompleteWeek ? resolve(error.days) : reject(error))
+            .finally(() => signal.removeEventListener('abort', abort));
+    });
+};
+
 export const fetchUpcomingCatalysts = async (
     symbols: readonly string[],
     rangeDays = 20,
@@ -84,57 +115,58 @@ export const fetchUpcomingCatalysts = async (
     const catalysts = new Map<string, DiscoveryCatalyst>();
     if (requested.size === 0) return { catalysts, coverage: 'complete' };
     const deadline = AbortSignal.timeout(8_000);
-    // Only cache a complete public day. Keep listing selection and scan deadlines out of the cache key.
-    const scanDate = (date: string) => {
-        const signal = AbortSignal.any([deadline, AbortSignal.timeout(2_000)]);
-        const readDay = unstable_cache((day: string) => fetchCalendarDate(day, signal),
-            ['nasdaq-earnings-day-v1'], { revalidate: 21600 });
-        return new Promise<CalendarDay>((resolve, reject) => {
-            signal.throwIfAborted();
-            const abort = () => reject(signal.reason);
-            signal.addEventListener('abort', abort, { once: true });
-            readDay(date).then(resolve, reject)
-                .finally(() => signal.removeEventListener('abort', abort));
-        });
-    };
-    const gaps = new Set<string>();
+    const scanDate = (date: string) => readCalendar(date, 'nasdaq', deadline);
+    const dates = Array.from({ length: rangeDays + 1 }, (_, i) => calendarDate(i, now));
+    const gaps = new Set(dates);
     const retryDates: string[] = [];
-    let successfulDays = 0;
-    const merge = (date: string, result: PromiseSettledResult<CalendarDay>) => {
-        if (result.status === 'rejected') {
-            gaps.add(date);
-            return;
-        }
-        successfulDays += 1;
-        gaps.delete(date);
-        for (const [symbol, catalyst] of result.value) {
+    const merge = (day: EarningsDay) => {
+        // Next may serve a previous value while revalidating. Never use an expired day.
+        if (!fresh(day) || !gaps.delete(day.date)) return;
+        for (const [symbol, catalyst] of day.rows) {
             if (!requested.has(symbol)) continue;
             const existing = catalysts.get(symbol);
-            if (!existing || catalyst.date < existing.date) catalysts.set(symbol, catalyst);
+            // The two feeds can disagree on an estimate. Keep a supplied Nasdaq date.
+            if (!existing || (existing.source === catalyst.source && catalyst.date < existing.date)) catalysts.set(symbol, catalyst);
         }
     };
 
     let offset = 0;
     for (; offset <= rangeDays && !deadline.aborted; ) {
-        const batchSize = Math.min(7, rangeDays - offset + 1);
-        const dates = Array.from({ length: batchSize }, (_, index) => calendarDate(offset + index, now));
-        const results = await Promise.allSettled(dates.map(scanDate));
+        const batch = dates.slice(offset, offset + 7);
+        const results = await Promise.allSettled(batch.map(scanDate));
         for (const [index, result] of results.entries()) {
-            merge(dates[index], result);
-            if (result.status === 'rejected' && (result.reason instanceof RetryableEarningsRequestError || result.reason instanceof TypeError)) retryDates.push(dates[index]);
+            if (result.status === 'fulfilled') result.value.forEach(merge);
+            else if (result.reason instanceof RetryableEarningsRequestError || result.reason instanceof TypeError) retryDates.push(batch[index]);
         }
-        offset += batchSize;
-        if (catalysts.size === requested.size) break;
+        offset += batch.length;
+        // Even a few stalled dates per batch can otherwise spend the whole fallback budget.
+        const stalled = results.some(result => result.status === 'rejected' && result.reason?.name === 'TimeoutError');
+        if (catalysts.size === requested.size || stalled || batch.every(date => gaps.has(date))) break;
     }
 
     // Retry a few transient gaps only when the feed supplied usable days.
-    if (successfulDays > 0 && retryDates.length > 0 && !deadline.aborted) {
-        const dates = retryDates.slice(0, 4);
-        const results = await Promise.allSettled(dates.map(scanDate));
-        for (const [index, result] of results.entries()) merge(dates[index], result);
+    if (gaps.size < dates.length && retryDates.length > 0 && !deadline.aborted) {
+        const results = await Promise.allSettled(retryDates.slice(0, 4).map(scanDate));
+        for (const result of results) if (result.status === 'fulfilled') result.value.forEach(merge);
     }
 
-    const exhausted = offset > rangeDays || catalysts.size === requested.size;
-    const coverage = successfulDays === 0 ? 'unavailable' : gaps.size > 0 || !exhausted ? 'partial' : 'complete';
+    const needed = catalysts.size === requested.size ? dates.slice(0, offset) : dates;
+    // Use stable Monday keys across dates and ranges. Only merge missing, in-range days.
+    const mondayOffset = (now.getUTCDay() + 6) % 7;
+    const weeks: string[] = [];
+    for (let i = -mondayOffset; i < needed.length; i += 7) {
+        if (needed.slice(Math.max(0, i), i + 7).some(date => gaps.has(date))) weeks.push(calendarDate(i, now));
+    }
+    // At most 14 weekly requests for 91 inclusive dates, seven in flight at a time.
+    const worker = async () => {
+        while (!deadline.aborted && weeks.length) {
+            const start = weeks.shift();
+            if (!start) return;
+            const days = await readCalendar(start, 'fizland', deadline).catch(() => []);
+            days.forEach(merge);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(7, weeks.length) }, worker));
+    const coverage = gaps.size === dates.length ? 'unavailable' : needed.some(date => gaps.has(date)) ? 'partial' : 'complete';
     return { catalysts, coverage };
 };

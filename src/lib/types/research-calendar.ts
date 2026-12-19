@@ -1,4 +1,5 @@
 import type { ResearchMarket } from './research';
+import type { EarningsSource } from './research-discovery';
 
 export const researchCalendarRanges = [30, 90] as const;
 export const researchCalendarEventTypes = ['review', 'earnings', 'stale'] as const;
@@ -35,7 +36,7 @@ export type ResearchCalendarCatalyst = {
     readonly timing: ResearchCalendarEarningsTiming;
     readonly fiscalQuarterEnding: string | null;
     readonly epsForecast: string | null;
-    readonly source: 'Nasdaq earnings calendar';
+    readonly source: EarningsSource;
 };
 
 export type ResearchCalendarEvent = {
@@ -45,7 +46,7 @@ export type ResearchCalendarEvent = {
     readonly type: ResearchCalendarEventType;
     readonly title: string;
     readonly detail: string;
-    readonly source: 'Research journal' | 'Nasdaq earnings calendar';
+    readonly source: 'Research journal' | EarningsSource;
     readonly sourceDate: string;
     readonly displayDate: string;
     readonly timezone: 'UTC';

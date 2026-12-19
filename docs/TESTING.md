@@ -22,7 +22,15 @@ for saved-listing filters, exclusions and partial coverage.
 
 For Discovery and upcoming events, run the research harness for scan deadlines,
 classification, partial calendar responses, release timing and historical comparisons.
+For focused history checks, run `node scripts/harness/discover-scan-storage-regression.mjs`
+and `node scripts/harness/discovery-scan-regression.mjs`. They simulate cold setup,
+transient failures, a lost save acknowledgement, timed-out reads and writes,
+and a shared refresh across JSON and streaming readers without a live database.
 Use `node scripts/harness/us-macro-schedule-regression.mjs --live` to check public feeds.
+Run `node scripts/harness/earnings-ticket-regression.mjs` for earnings provider failures,
+date and source validation, caching and download scope. Add `--live` to simulate a stalled
+Nasdaq batch and check public Fizland weeks with fixed US tickers and no saved data.
+Check elapsed time, coverage and returned estimates. Provider dates and availability can change.
 Set `SIGNAL_QA_URL` to the isolated production preview and run
 `node scripts/v9-pr4-discover-qa.mjs --events-only` or the full Discover suite.
 Check **Next up** under sentiment before scrolling at 375px. Verify one anonymous 90-day
@@ -285,6 +293,8 @@ The SEC earnings-per-share growth fixture requires net income and diluted shares
 Run `node scripts/harness/research-provenance-regression.mjs`, `node scripts/harness/research-improvements-regression.mjs` and `npm run test:research` for split evidence. The symbol route and chart parser fixtures exercise missing, explicit empty, malformed and out-of-range maps, interior gaps, split boundaries, stale share counts and missing quote dates. An older split can establish a valid five-year interval while the price chart, technicals and SEC valuation retain their one-year window. Discovery checks request counts and equal scores across valuation gaps. Research depth and saved reviews cover invalid intervals, intervening splits and unaffected cash amounts.
 
 For a public sample, compare the [one-year PANW chart](https://query1.finance.yahoo.com/v8/finance/chart/PANW?interval=1d&range=1y&events=splits) with the [five-year response](https://query1.finance.yahoo.com/v8/finance/chart/PANW?interval=1d&range=5y&events=splits). Repeat for PLTR and HON. Check the actual returned dates and maps each time. On 2026-12-19 the longer request supplied maps for five of the 21 missing maps in the audit shortlist (PANW, AMZN, AVGO, TSLA and GE). PLTR still lacked a map. This sample tests split availability only. A multiple also needs compatible SEC facts and a dated quote. In the production preview, compare the stock valuation with Discover Peek, confirm Business Quality and Since your review suppress changes across splits, and check cold-scan coverage against the existing deadline.
+
+For the secondary read, compare the five-year dates with the matching tail of the [MSFT daily response](https://query1.finance.yahoo.com/v8/finance/chart/MSFT?interval=1d&period1=536198400&period2=1797638400&includeAdjustedClose=false&events=splits). Repeat for MA and PLTR. The sample ends on 2026-12-18. Check the dated events against [Microsoft investor relations](https://www.microsoft.com/en-us/investor/faq) and [Mastercard's split history](https://investor.mastercard.com/stock-information/stock-splits/default.aspx). PLTR omitted the map on both reads and must stay unavailable without new evidence. Yahoo [describes chart events](https://help.yahoo.com/kb/finance-for-web/show-events-tknproductfinancename-web-charts-sln5686.html) but does not guarantee this response format. Check that a missing day, changed listing, invalid factor or failed second read leaves coverage unknown. In V9 Overview, verify that Cushion & Shares retains reported counts while withholding unsupported SEC changes.
 
 Run `node scripts/harness/research-backup-storage.mjs` to exercise owner writes and
 restore against disposable PostgreSQL. Set `SIGNAL_TEST_PG_BIN` to the PostgreSQL

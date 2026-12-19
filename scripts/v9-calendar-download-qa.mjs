@@ -44,7 +44,7 @@ const event = (market, symbol, type, offset, options = {}) => ({
     targetHref: `/research?ticker=${symbol}&market=${market}&tab=${type === 'earnings' ? 'events' : 'overview&review=edit'}`,
     ...(type === 'earnings' ? { earningsTiming: 'after-hours' } : {}),
 });
-const dualEarnings = event('US', 'DUAL', 'earnings', 10, { detail: 'After market close' });
+const dualEarnings = { ...event('US', 'DUAL', 'earnings', 10, { detail: 'After market close' }), source: 'Fizland earnings calendar' };
 const success = data => ({ success: true, data });
 const trending = {
     symbol: 'TREND', name: 'Trending fixture', price: 100,
@@ -197,7 +197,7 @@ async function exercise(width, owner) {
         assert.match(first.text, /Malaysia earnings coverage is unavailable/i);
         assert.doesNotMatch(first.text, /Upcoming earnings coverage is temporarily unavailable/i);
         assert.ok(first.events.some(item => item.includes(`DTSTART;VALUE=DATE:${day(-3).replaceAll('-', '')}`)), 'Overdue date remains source date');
-        assert.ok(first.events.some(item => /STATUS:TENTATIVE/.test(item) && /Nasdaq/.test(item) && /unconfirmed/i.test(item) && /After market close/i.test(item)));
+        assert.ok(first.events.some(item => /STATUS:TENTATIVE/.test(item) && /Fizland/.test(item) && /unconfirmed/i.test(item) && /After market close/i.test(item)));
         assert.ok(!/Fixture GDP|Fixture PCE|LAST \(US\)|stale|TREND|EARLY|RECOVERY|DIV \(US\)/i.test(first.text));
         const ids = first.events.map(item => item.match(/^UID:(.+)$/m)?.[1]);
         assert.equal(new Set(ids).size, 3);
@@ -314,6 +314,8 @@ async function exercise(width, owner) {
             assert.equal(target.events.length, 1);
             assert.match(target.text, /DUAL \(US\)/);
             assert.match(target.text, /STATUS:TENTATIVE/);
+            assert.match(target.text, /Fizland earnings calendar/);
+            assert.doesNotMatch(target.text, /Nasdaq/);
             assert.doesNotMatch(target.text, /DUAL \(MY\)|scheduled review/);
         }
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}px has no horizontal overflow`);

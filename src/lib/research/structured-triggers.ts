@@ -333,7 +333,7 @@ const observedMetric = (
         if (context.earningsStatus === 'unavailable') return null;
         if (!context.catalyst) return context.earningsStatus === 'degraded' ? null : {
             value: null, label: 'No earnings date found in the 90-day coverage window', observedAt: now.toISOString(),
-            source: 'Nasdaq earnings calendar', freshness: 'current 90-day scan',
+            source: 'US earnings calendar scan', freshness: 'current 90-day scan',
         };
         const value = Math.max(0, Math.ceil((Date.parse(`${context.catalyst.date}T00:00:00.000Z`) - now.getTime()) / DAY_MS));
         if (context.earningsStatus === 'degraded' && value > rule.threshold) return null;
@@ -342,7 +342,7 @@ const observedMetric = (
             label: `${value} days`,
             observedAt: context.catalyst.date,
             source: context.catalyst.source,
-            freshness: `scheduled ${context.catalyst.date}`,
+            freshness: `estimated ${context.catalyst.date}`,
         };
     }
     if (!snapshot || currentInputIssue(rule, context)) return null;

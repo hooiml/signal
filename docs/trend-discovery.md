@@ -141,7 +141,17 @@ Valuation guardrails use SEC annual fundamentals and the current Yahoo price to 
 
 The candidate screens show which threshold matched, where available metrics conflict and which inputs are missing. A P/S of 2× alone matches the P/S rule with partial coverage. A P/E of 17× alongside P/S of 20× and negative FCF yield matches the first rule with mixed evidence. These fixed thresholds have no sector or growth adjustment.
 
-The scan checks Nasdaq from the UTC scan day through day 20 inclusive. Daily responses are cached for six hours. V9 Quick Peek links an estimated date to the ticker's Calendar. Calendar checks its own selected window, so later dates can appear there even when the scan has none. A failed day leaves other dates usable and produces a coverage warning. The valuation details explain when missing filings, shares or split evidence prevent a ratio.
+The valuation details explain when missing filings, shares or split evidence prevent a ratio.
+
+## Earnings coverage
+
+Discover checks the UTC scan day through day 20 inclusive. Quick Peek links an estimate to Calendar. Research uses 30 days, Calendar uses 30 or 90 days and Alerts checks 90 days. A legitimate empty response means the provider supplied no date in that window.
+
+The shared reader checks Nasdaq in chronological batches of seven dates. A wholly failed batch or a stalled date stops further batches. For missing dates it reads [Fizland's US calendar](https://fizland.com/digests/upcoming-us-earnings-and-macro-calendar) by Monday start date, with at most 14 weeks, seven concurrent reads and one eight-second deadline across providers. Only public dates go upstream. The reader checks the returned dates, freshness, failure flags, sessions and exact symbols. Only complete days from Nasdaq and complete weeks from Fizland enter the six-hour caches. A failed week can still contribute valid days. Remaining gaps give partial coverage, or unavailable when no requested day succeeded.
+
+Each listing keeps its earliest supplied Nasdaq date. Fizland can supply a missing listing on an uncovered day. Estimates can differ between providers and are always unconfirmed. On 19 December 2026, [Fizland's week of 25 January](https://fizland.com/api/report-calendar?start=2027-01-25) listed MSFT for 26 January 2027 with unknown timing, while [Nasdaq](https://api.nasdaq.com/api/calendar/earnings?date=2027-01-27) listed 27 January. Neither date belongs in that day's 30-day ticket.
+
+Fizland documents its keyless weekly GET in the [OpenAPI schema](https://fizland.com/openapi.json). Follow its [usage guidance](https://fizland.com/docs/ai#rules) and [terms](https://fizland.com/terms) for attributed research access. Calendar links the source and the personal download includes the provider and tentative status. Signal does not offer bulk feed exports.
 
 ## Runtime
 
@@ -151,4 +161,8 @@ When a newer rank arrives during a check, Trending and Early trends show its unf
 
 Only the completed result enters the one-hour cache, the document's last-completed state and the existing hourly history write. A cache hit can return a single `complete` frame. Overlapping callers on one running server share the scan, including callers using the original JSON response. A disconnected reader stops receiving updates. Other readers can finish. The process-local behavior and timing were verified on loopback. [Prototype verification](discover-scan-latency.md)
 
-`/api/research/discovery` deduplicates up to 36 displayed candidates across the three lists for Nasdaq earnings and ownership reads. At most eight ownership reads run concurrently. The scan reports gaps in prices, fundamentals, earnings, ownership and history independently.
+The history read starts alongside price checks. It has an eight-second request deadline and can hold up ready rankings for at most 2.5 seconds. The database returns up to 841 hourly snapshots across 35 days, including both partial hours. A failed read leaves comparisons unavailable but still allows the completed scan to save. A failed or unconfirmed save leaves previous comparisons and their snapshot count visible. Cached responses keep the warnings from that scan. A cache hit never retries a save.
+
+The completed scan has three seconds to save. One SQL statement removes snapshots older than 90 days and stores the latest scan per UTC hour. A missing table triggers setup. Otherwise, a transient connection or database failure can retry once within the same deadline. An equal or older timestamp cannot overwrite the saved scan. The database requests bypass the fetch cache.
+
+`/api/research/discovery` deduplicates up to 36 displayed candidates across the three lists for earnings and Nasdaq ownership reads. At most eight ownership reads run concurrently. The scan reports gaps in prices, fundamentals, earnings, ownership and history independently.

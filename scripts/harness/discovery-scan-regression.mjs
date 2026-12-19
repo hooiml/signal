@@ -42,13 +42,16 @@ function chart(symbol, series, { timestamp = timestamps, currency = 'USD', volum
     const split = symbol === 'AAPL' ? timestamp[1] : symbol === 'MSFT' ? timestamp.at(-1) : null;
     return Response.json({ chart: { result: [{
         timestamp,
-        meta: { symbol, currency, range: '5y', dataGranularity: '1d', regularMarketTime: timestamp.at(-1), regularMarketPrice: close.at(-1) },
+        meta: { symbol, currency, range: '5y', dataGranularity: '1d', regularMarketTime: timestamp.at(-1), regularMarketPrice: close.at(-1),
+            instrumentType: 'EQUITY', firstTradeDate: timestamp[0] - 86400, exchangeName: 'NMS', exchangeTimezoneName: 'America/New_York' },
         ...(split && { events: { splits: { [split]: { date: split, numerator: 2, denominator: 1 } } } }),
         indicators: { quote: [{ open: close, high: close, low: close, close, volume: volumes }] },
     }] } });
 }
 
 const calls = new Map();
+const historyReads = [];
+const secReads = [];
 const writes = [];
 const requestedEarnings = [];
 let active = 0;
@@ -67,8 +70,9 @@ const modules = {
     },
     './sec-edgar': {
         fetchSecFundamentals: async (symbol) => {
+            secReads.push(symbol);
             if (symbol === 'MCD') throw new Error('SEC fixture unavailable');
-            if (['AAPL', 'MSFT', 'NVDA'].includes(symbol)) {
+            if (['AAPL', 'MSFT', 'NVDA', 'MA'].includes(symbol)) {
                 const reportingDate = new Date(timestamps[150] * 1000).toISOString().slice(0, 10);
                 return { ...fundamentals, shares: 100, annualNetIncome: 1000, annualRevenue: 2000,
                     metricProvenance: { ...fundamentals.metricProvenance, shares: { reportingPeriods: [reportingDate],
@@ -91,8 +95,21 @@ const confirmed = ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'AVGO', 'TSL
 const load = loadFixture(modules, async (url) => {
     const parsed = new URL(url);
     assert.equal(parsed.host, 'query1.finance.yahoo.com');
-    assert.equal(parsed.search, '?interval=1d&range=5y&events=splits');
     const symbol = parsed.pathname.split('/').at(-1);
+    if (parsed.searchParams.has('period1')) {
+        historyReads.push(symbol);
+        if (symbol !== 'MA') return new Response(null, { status: 429 });
+        const payload = await chart(symbol, prices.confirmed).json();
+        payload.chart.error = null;
+        const row = payload.chart.result[0];
+        row.meta.range = '';
+        const event = row.meta.firstTradeDate;
+        row.timestamp.unshift(event);
+        row.indicators.quote[0].close.unshift(40);
+        row.events = { splits: { [event]: { date: event, numerator: 10, denominator: 1 } } };
+        return Response.json(payload);
+    }
+    assert.equal(parsed.search, '?interval=1d&range=5y&events=splits');
     calls.set(symbol, (calls.get(symbol) ?? 0) + 1);
     active++;
     peakConcurrent = Math.max(peakConcurrent, active);
@@ -136,8 +153,13 @@ const bySymbol = symbol => trending.find(row => row.symbol === symbol);
 assert.ok(bySymbol('AAPL').valuation.priceEarnings > 0);
 assert.equal(bySymbol('MSFT').valuation.gap, 'split');
 assert.equal(bySymbol('NVDA').valuation.gap, 'split-coverage-unavailable');
+assert.ok(bySymbol('MA').valuation.priceEarnings > 0);
+assert.equal(bySymbol('MA').discoveryScore, bySymbol('NVDA').discoveryScore);
+assert.deepEqual(historyReads.sort(), secReads.filter(symbol => !['AAPL', 'MSFT'].includes(symbol)).sort(),
+    'Only the unique shortlist without five-year evidence receives the optional request.');
+assert.equal(new Set(historyReads).size, historyReads.length);
 assert.equal(bySymbol('AAPL').discoveryScore, bySymbol('NVDA').discoveryScore);
-assert.equal([...calls.values()].reduce((a, b) => a + b), discoveryUniverse.length + 1, 'Only the transient failure adds a request.');
+assert.equal([...calls.values()].reduce((a, b) => a + b), discoveryUniverse.length + 1, 'Only the transient failure adds a primary request.');
 assert.ok(trending.length > 10);
 assert.ok(trending.every((row) => row.aboveMa50 && row.aboveMa200 && row.momentum3MonthPercent > 0 && row.momentum6MonthPercent > 0));
 assert.deepEqual(result.recoveryCandidates.map(({ symbol }) => symbol), ['SBUX']);
@@ -181,6 +203,44 @@ assert.equal(stalledSignal.aborted, true, 'The chart phase cancels its outstandi
 assert.deepEqual(timely.scanCoverage.missingSymbols, ['AAPL']);
 assert.ok(timely.warnings.some(warning => warning.includes('pending at the scan deadline: AAPL')));
 assert.deepEqual(timely.emergingCandidates, [], 'Measured flat charts produce no Early trends entries');
+
+const historyTimers = new Map();
+let readSignal, writeSignal;
+let chartsStarted = 0;
+const hungStorage = loadFixture({
+    ...modules,
+    './discovery-store': {
+        listDiscoverySnapshots: signal => {
+            readSignal = signal;
+            return new Promise(() => {});
+        },
+        saveDiscoverySnapshot: (...args) => {
+            writeSignal = args.at(-1);
+            return new Promise(() => {});
+        },
+    },
+}, async (url) => {
+    chartsStarted++;
+    return chart(new URL(url).pathname.split('/').at(-1), prices.flat);
+}, (callback, milliseconds) => {
+    if (milliseconds !== 2_500 && milliseconds !== 3_000) return setTimeout(callback, milliseconds);
+    historyTimers.set(milliseconds, { callback, chartsStarted });
+    return undefined;
+});
+const stalledHistory = hungStorage('src/lib/research/discovery.ts').getTrendDiscovery();
+await new Promise(setImmediate);
+assert.equal(historyTimers.get(2_500).chartsStarted, discoveryUniverse.length, 'the rank wait starts after chart collection');
+assert.equal(readSignal.aborted, false);
+historyTimers.get(2_500).callback();
+await new Promise(setImmediate);
+assert.equal(readSignal.aborted, true);
+assert.equal(writeSignal.aborted, false, 'a read timeout does not preempt the save');
+historyTimers.get(3_000).callback();
+const live = await stalledHistory;
+assert.equal(writeSignal.aborted, true);
+assert.equal(live.scannedCount, discoveryUniverse.length);
+assert.equal(live.scanComparison, null);
+assert.equal(live.warnings.filter(warning => /Discovery history/i.test(warning)).length, 2);
 
 const offline = loadFixture(modules, async () => new Response(null, { status: 429 }));
 const previousWrites = writes.length;

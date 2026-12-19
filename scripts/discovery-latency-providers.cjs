@@ -107,15 +107,20 @@ if (mode === 'fixture' || mode === 'provider') {
             const { query, params } = await new Request(input, init).json();
             const statement = query.trim().replace(/\s+/g, ' ');
             if (statement.startsWith('SELECT generated_at, candidates FROM discovery_snapshots ')) {
-                console.log('SIGNAL_DISCOVERY_HISTORY read', history.size);
-                return Response.json({ fields: [{ name: 'generated_at', dataTypeID: 25 }, { name: 'candidates', dataTypeID: 3802 }],
-                    rows: [...history.values()].sort((a, b) => b[0].localeCompare(a[0])) });
+                const now = Date.now();
+                const rows = [...history.values()].filter(([time]) => Date.parse(time) >= now - 35 * 86_400_000 && Date.parse(time) <= now)
+                    .sort((a, b) => b[0].localeCompare(a[0])).slice(0, 841);
+                console.log('SIGNAL_DISCOVERY_HISTORY read', rows.length);
+                return Response.json({ fields: [{ name: 'generated_at', dataTypeID: 25 }, { name: 'candidates', dataTypeID: 3802 }], rows });
             }
-            if (statement.startsWith('INSERT INTO discovery_snapshots ')) {
+            if (statement.startsWith("WITH expired AS ( DELETE FROM discovery_snapshots WHERE generated_at < NOW() - INTERVAL '90 days' ) INSERT INTO discovery_snapshots ")) {
                 const [hour, generatedAt, snapshot] = params;
+                for (const [key, [time]] of history) {
+                    if (Date.parse(time) < Date.now() - 90 * 86_400_000) history.delete(key);
+                }
                 if (!history.has(hour) || history.get(hour)[0] < generatedAt) history.set(hour, [generatedAt, snapshot]);
                 console.log('SIGNAL_DISCOVERY_HISTORY save', generatedAt);
-            } else if (!/^(CREATE TABLE IF NOT EXISTS discovery_snapshots |CREATE INDEX IF NOT EXISTS idx_discovery_snapshots_generated |DELETE FROM discovery_snapshots )/.test(statement)) {
+            } else if (!/^(CREATE TABLE IF NOT EXISTS discovery_snapshots |CREATE INDEX IF NOT EXISTS idx_discovery_snapshots_generated )/.test(statement)) {
                 throw new Error('Query outside the preview discovery history fixture.');
             }
             return Response.json({ fields: [], rows: [] });

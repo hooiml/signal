@@ -13,7 +13,7 @@ import { earningsCoverageWarning, fetchUpcomingCatalysts } from './catalysts';
 import { fetchInstitutionalOwnership } from './institutional-ownership';
 import { discoveryUniverse } from './discovery-universe';
 import { fetchSecFundamentals } from './sec-edgar';
-import { fetchYahooResearch, YahooChartRequestError, type YahooResearchResult } from './yahoo-research';
+import { fetchYahooResearch, recoverYahooSplits, YahooChartRequestError, type YahooResearchResult } from './yahoo-research';
 
 const discoveryScanScope: DiscoveryScanMetadata['scope'] = {
     market: 'US',
@@ -24,7 +24,9 @@ const discoveryScanScope: DiscoveryScanMetadata['scope'] = {
 
 const chartBudgetMs = 14_000;
 const secBudgetMs = 12_000;
-const historyBudgetMs = 2_500;
+const historyReadBudgetMs = 8_000;
+const historyRankWaitMs = 2_500;
+const historyWriteBudgetMs = 3_000;
 const ownershipBudgetMs = 10_000;
 const dayMs = 86_400_000;
 
@@ -120,7 +122,7 @@ type DiscoveryObservation<T> = {
     readonly coversRanking: boolean;
 };
 
-type ScanQuote = Pick<YahooResearchResult, 'observedAt' | 'currency' | 'splitDates' | 'splitCoverage'>;
+type ScanQuote = Pick<YahooResearchResult, 'observedAt' | 'currency' | 'splitDates' | 'splitCoverage' | 'splitRequest'>;
 type ScanObservation = { readonly candidate: DiscoveryResult; readonly quote: ScanQuote };
 
 function missingTechnicalRiskChecks(candidate: DiscoveryCandidate, data: YahooResearchResult): readonly DiscoveryTechnicalRiskKey[] {
@@ -152,14 +154,14 @@ function missingTechnicalRiskChecks(candidate: DiscoveryCandidate, data: YahooRe
 
 async function readScanQuote(symbol: string, signal: AbortSignal): Promise<YahooResearchResult> {
     try {
-        return await fetchYahooResearch(symbol, discoveryScanScope.market, signal, '5y');
+        return await fetchYahooResearch(symbol, discoveryScanScope.market, signal, '5y', 'shortlist');
     } catch (error) {
         const retryable = error instanceof YahooChartRequestError ? error.status >= 500 && error.status <= 599
             : error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError');
         if (signal.aborted || !retryable) throw error;
         await new Promise((resolve) => setTimeout(resolve, 300));
         signal.throwIfAborted();
-        return fetchYahooResearch(symbol, discoveryScanScope.market, signal, '5y');
+        return fetchYahooResearch(symbol, discoveryScanScope.market, signal, '5y', 'shortlist');
     }
 }
 
@@ -172,7 +174,8 @@ async function scanSymbol(symbol: string, today: number, signal: AbortSignal): P
         if (riskMissingChecks.length !== 0) return null;
         return {
             candidate: { ...scoreDiscoveryCandidate(candidate), riskMissingChecks },
-            quote: { currency: data.currency, observedAt: data.observedAt, splitDates: data.splitDates, splitCoverage: data.splitCoverage },
+            quote: { currency: data.currency, observedAt: data.observedAt, splitDates: data.splitDates,
+                splitCoverage: data.splitCoverage, splitRequest: data.splitRequest },
         };
     } catch (error) {
         if (!(error instanceof Error)) throw error;
@@ -207,9 +210,9 @@ const withoutFundamentals = (candidate: ContextualCandidate): DiscoveryObservati
     };
 };
 
-const enrichCandidate = async (candidate: ContextualCandidate, quote?: ScanQuote): Promise<DiscoveryObservation<EnrichedCandidate>> => {
+const enrichCandidate = (candidate: ContextualCandidate, fundamentals: Awaited<ReturnType<typeof fetchSecFundamentals>>,
+    quote?: ScanQuote): DiscoveryObservation<EnrichedCandidate> => {
     try {
-        const fundamentals = await fetchSecFundamentals(candidate.symbol);
         const balance = alignedBalanceSheet(fundamentals);
         const quality = scoreDiscoveryQuality(fundamentals, candidate.trendScore, balance ? null : fundamentals.balanceSheet?.netCashGap ?? 'basis');
         const shares = selectSecValuationShares(fundamentals, quote ?? null);
@@ -248,15 +251,22 @@ const enrichCandidate = async (candidate: ContextualCandidate, quote?: ScanQuote
 
 export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) => void): Promise<DiscoveryResponse> => {
     const today = Date.parse(new Date().toISOString().slice(0, 10));
-    const historyWarning = 'Discovery history storage is unavailable; current rankings are still live.';
-    const readHistory = withinBudget(historyBudgetMs, () => listDiscoverySnapshots().catch(() => null), () => null);
+    // Give a cold database the overlapping chart and SEC time, but never
+    // spend that entire allowance waiting once the rankings are ready.
+    const historyController = new AbortController();
+    const readHistory = listDiscoverySnapshots(AbortSignal.any([
+        historyController.signal, AbortSignal.timeout(historyReadBudgetMs),
+    ])).catch(() => null);
     const attempted = new Set<string>();
     const results = await collectObservations(discoveryUniverse, 8, chartBudgetMs, (symbol, signal) => {
         attempted.add(symbol);
         return scanSymbol(symbol, today, signal);
     });
     const observations = discoveryUniverse.flatMap((symbol) => results.get(symbol) ?? []);
-    if (observations.length === 0) throw new Error('Trend discovery is temporarily unavailable. No symbols returned usable price and trading data.');
+    if (observations.length === 0) {
+        historyController.abort();
+        throw new Error('Trend discovery is temporarily unavailable. No symbols returned usable price and trading data.');
+    }
     const scanned = observations.map(({ candidate }) => candidate);
     const missingSymbols = discoveryUniverse.filter((symbol) => !results.get(symbol));
     const timedOut = missingSymbols.filter(symbol => attempted.has(symbol) && !results.has(symbol));
@@ -279,13 +289,27 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
             if (candidate) pool.add(candidate);
         }
     }
-    const enrichment = await collectObservations([...pool], 3, secBudgetMs, (candidate) => enrichCandidate(candidate, quotes.get(candidate.symbol)));
-    const enriched = new Map([...pool].map((candidate) => [candidate, enrichment.get(candidate) ?? withoutFundamentals(candidate)]));
+    // Optional history cannot consume SEC workers or delay individual ranking inputs.
+    const pending = [...pool].flatMap(({ symbol }) => quotes.get(symbol)?.splitRequest ?? []);
+    const [fundamentals, recovered] = await Promise.all([
+        collectObservations([...pool], 3, secBudgetMs, candidate => fetchSecFundamentals(candidate.symbol).catch(() => null)),
+        collectObservations(pending, 4, 3_500, recoverYahooSplits),
+    ]);
+    const enriched = new Map([...pool].map(candidate => {
+        const facts = fundamentals.get(candidate);
+        const quote = quotes.get(candidate.symbol);
+        const history = quote?.splitRequest && recovered.get(quote.splitRequest);
+        const resolved = quote && history ? { ...quote, splitDates: history.splitDates, splitCoverage: history.splitCoverage } : quote;
+        return [candidate, facts ? enrichCandidate(candidate, facts, resolved) : withoutFundamentals(candidate)];
+    }));
     const enrichedCandidates = (list: readonly ContextualCandidate[]) => list.map((candidate) =>
         (enriched.get(candidate) ?? withoutFundamentals(candidate)).candidate);
     const ranked = rankDiscoveryTiers(enrichedCandidates(shortlist));
     const generatedAt = new Date().toISOString();
-    const storedHistory = await readHistory;
+    const storedHistory = await withinBudget(historyRankWaitMs, () => readHistory, () => {
+        historyController.abort();
+        return null;
+    });
     const history = storedHistory ?? [];
     const rankedRow = (candidate: EnrichedCandidate, index: number, list?: 'earlyCandidates' | 'recoveryCandidates'): QualityDiscoveryResult => ({
         ...candidate,
@@ -324,6 +348,7 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
     const scanComparison = selectDiscoveryScanComparison(generatedAt, scan, history);
     const rankHistory = selectDiscoveryRankHistory(generatedAt, scan, history);
     const rankingWarnings = [
+        storedHistory === null ? 'Discovery history could not be loaded. Current rankings are still live.' : null,
         missingSymbols.length > 0 ? `The ranking excludes ${missingSymbols.length} of ${discoveryUniverse.length} symbols with missing price or trading data.` : null,
         timedOut.length ? `Price requests still pending at the scan deadline: ${timedOut.join(', ')}.` : null,
         skipped.length ? `Not checked before the scan deadline: ${skipped.join(', ')}.` : null,
@@ -343,7 +368,7 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
         historySnapshotCount: history.length,
         scanComparison,
         rankHistory,
-        warnings: storedHistory === null ? [...rankingWarnings, historyWarning] : rankingWarnings,
+        warnings: rankingWarnings,
     };
     onRanked?.(rankedResponse);
 
@@ -373,15 +398,11 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
         catalyst: catalysts.get(candidate.symbol) ?? null,
         ownership: ownershipResults.get(candidate.symbol) ?? null,
     });
-    let historySaved = true;
-    try {
-        await saveDiscoverySnapshot(generatedAt, [...candidates, ...contenders], emergingCandidates, scannedSymbols, scan, recoveryCandidates);
-    } catch (error) {
-        if (!(error instanceof Error)) throw error;
-        historySaved = false;
-    }
+    const historySaved = await withinBudget(historyWriteBudgetMs, (signal) =>
+        saveDiscoverySnapshot(generatedAt, [...candidates, ...contenders], emergingCandidates, scannedSymbols, scan, recoveryCandidates, signal)
+            .then(() => true, () => false), () => false);
     const enrichmentWarnings = [
-        storedHistory === null || !historySaved ? historyWarning : null,
+        !historySaved ? 'Could not confirm that this scan was saved to Discovery history.' : null,
         catalystResult ? catalystResult.warning : DISCOVERY_EARNINGS_UNAVAILABLE_WARNING,
         ownershipUnavailableCount > 0 ? `${ownershipUnavailableCount} candidates have no current institutional-ownership coverage.` : null,
     ].filter((warning): warning is string => warning !== null);
@@ -391,7 +412,6 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
         contenders: contenders.map(withEnrichment),
         emergingCandidates: emergingCandidates.map(withEnrichment),
         recoveryCandidates: recoveryCandidates.map(withEnrichment),
-        historySnapshotCount: historySaved ? history.length : 0,
         warnings: [...rankingWarnings, ...enrichmentWarnings],
     };
 };

@@ -3,6 +3,7 @@ import { useContext } from 'react';
 import { researchListingKey, researchSavedListingLimit } from '@/lib/research/listing-identity';
 import { watchlistReview } from '@/lib/research/watchlist-review';
 import type { ResearchMarket } from '@/lib/types/research';
+import { isEarningsSource } from '@/lib/types/research-discovery';
 import { V9Navigation } from './v9-navigation';
 import type { BriefWorkspace, useBriefEvidence } from './useBriefEvidence';
 import styles from './v9-daily-brief.module.css';
@@ -61,12 +62,12 @@ export function BriefAttention({ records, access, holdings, alerts, utcDay, day,
             for (const event of earnings.events) {
                 const record = listings.find(row => row.symbol === event.symbol);
                 const windowDays = record?.monitoringRules.earningsWithinDays;
-                if (!windowDays || event.type !== 'earnings' || event.market !== market || event.source !== 'Nasdaq earnings calendar'
+                if (!windowDays || event.type !== 'earnings' || event.market !== market || !isEarningsSource(event.source)
                     || event.sourceDate !== event.displayDate || event.freshness !== 'scheduled') continue;
                 const days = (Date.parse(event.sourceDate) - Date.parse(utcDay)) / 86_400_000;
                 if (days >= 0 && days <= Math.min(6, windowDays)) items.push({
                     symbol: event.symbol, tab: 'calendar', title: 'Estimated earnings', date: event.sourceDate,
-                    source: 'Nasdaq earnings calendar (UTC)', priority: days <= 1 ? 1 : 2,
+                    source: `${event.source} (UTC)`, priority: days <= 1 ? 1 : 2,
                 });
             }
         }
@@ -87,7 +88,7 @@ export function BriefAttention({ records, access, holdings, alerts, utcDay, day,
         }
         if (partial) notes.push('Partial SEC history. Only filings after the review date are shown.');
         if (filingError) notes.push('Some SEC filings are unavailable.');
-    } else if (listings.length) notes.push('SEC filings and Nasdaq earnings cover US listings only.');
+    } else if (listings.length) notes.push('SEC filings and earnings dates cover US listings only.');
 
     const scan = alerts.data;
     if (listings.length) {

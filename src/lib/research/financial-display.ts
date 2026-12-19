@@ -1,6 +1,7 @@
 import type { ResearchFundamentalPeriod, ResearchSnapshot } from '../types/research-snapshot';
 import { isAnnualShareSpan } from './metric-provenance';
 import { alignedBalanceSheet } from './balance-sheet';
+import { splitGap } from './business-quality';
 
 export type AnnualAmount = 'annualRevenue' | 'annualNetIncome' | 'freeCashFlow';
 export type AnnualMarginField = 'grossMarginPercent' | 'operatingMarginPercent';
@@ -277,7 +278,7 @@ export function annualDilutedEpsGrowth(history: readonly ResearchFundamentalPeri
     return finite(growth) ? growth : null;
 }
 
-export function annualShareSeries(f: ResearchSnapshot['fundamentals'] | null | undefined): AnnualShareSeries | null {
+export function annualShareSeries(f: ResearchSnapshot['fundamentals'] | null | undefined, chart?: ResearchSnapshot['chart']): AnnualShareSeries | null {
     if (!f || !f.source) return null;
     const shareBasis = (row: ResearchFundamentalPeriod) => row.shareBasis ?? (f.source === 'Yahoo Finance' ? 'diluted average' : 'outstanding');
     const available = f.history.filter(row => {
@@ -301,6 +302,7 @@ export function annualShareSeries(f: ResearchSnapshot['fundamentals'] | null | u
         if (days < 330 || days > 400) return null;
     }
     const maxShares = Math.max(...sorted.map(row => row.shares!), 1);
+    const verifySplits = f.source === 'SEC EDGAR';
     const points: AnnualSharePoint[] = sorted.map((row, index) => {
         const shares = row.shares!;
         const priorShares = index > 0 ? sorted[index - 1].shares! : null;
@@ -308,17 +310,22 @@ export function annualShareSeries(f: ResearchSnapshot['fundamentals'] | null | u
             ? Number((((shares - priorShares) / priorShares) * 100).toFixed(2))
             : null;
         const shareChangePercent = row.secShare || finite(row.shareChangePercent) ? row.shareChangePercent : derivedChange;
+        const prior = sorted[index - 1];
+        const gap = verifySplits && (!chart || !prior || prior.currency !== row.currency
+            || ![prior, row].every(item => item.shareBasis === basis && item.secShare?.basis === basis
+                && item.secShare.reportingDate === item.reportingPeriod)
+            || splitGap(chart, row.currency, prior.reportingPeriod, row.reportingPeriod));
         const heightPercent = shares === 0 ? 0 : Math.max(18, Math.round((shares / maxShares) * 100));
         return {
             reportingPeriod: row.reportingPeriod,
             shares,
-            shareChangePercent: finite(shareChangePercent) ? shareChangePercent : null,
+            shareChangePercent: !gap && finite(shareChangePercent) ? shareChangePercent : null,
             heightPercent,
         };
     });
     const firstShares = points[0].shares;
     const lastShares = points[points.length - 1].shares;
-    const cumulativeChangePercent = firstShares > 0
+    const cumulativeChangePercent = firstShares > 0 && (!verifySplits || points.slice(1).every(point => point.shareChangePercent !== null))
         ? Number((((lastShares - firstShares) / firstShares) * 100).toFixed(2))
         : null;
     const posture: AnnualShareSeries['posture'] = cumulativeChangePercent === null ? null : cumulativeChangePercent === 0 ? 'unchanged'

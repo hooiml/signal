@@ -14,6 +14,7 @@ import {
     type ResearchMacroReleaseStage,
 } from '../types/research-calendar';
 import { isResearchCalendarDate, ResearchCalendarInputError } from './calendar-input';
+import { isEarningsSource } from '../types/research-discovery';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -25,13 +26,13 @@ const parseEvent = (value: unknown): ResearchCalendarEvent => {
     if (typeof value.type !== 'string' || !researchCalendarEventTypes.includes(value.type as ResearchCalendarEvent['type'])) throw new ResearchCalendarInputError('Invalid calendar event type.');
     if (typeof value.title !== 'string' || value.title.length === 0 || value.title.length > 160) throw new ResearchCalendarInputError('Invalid calendar event title.');
     if (typeof value.detail !== 'string' || value.detail.length > 500) throw new ResearchCalendarInputError('Invalid calendar event detail.');
-    if (value.source !== 'Research journal' && value.source !== 'Nasdaq earnings calendar') throw new ResearchCalendarInputError('Invalid calendar event source.');
     if (typeof value.sourceDate !== 'string' || !isResearchCalendarDate(value.sourceDate)) throw new ResearchCalendarInputError('Invalid calendar event source date.');
     if (typeof value.displayDate !== 'string' || !isResearchCalendarDate(value.displayDate)) throw new ResearchCalendarInputError('Invalid calendar event display date.');
     if (value.timezone !== 'UTC') throw new ResearchCalendarInputError('Invalid calendar event timezone.');
     if (typeof value.freshness !== 'string' || !researchCalendarFreshness.includes(value.freshness as ResearchCalendarEvent['freshness'])) throw new ResearchCalendarInputError('Invalid calendar event freshness.');
     if (value.urgency !== 'action' && value.urgency !== 'upcoming') throw new ResearchCalendarInputError('Invalid calendar event urgency.');
     if (value.earningsTiming !== undefined && (value.type !== 'earnings' || typeof value.earningsTiming !== 'string' || !researchCalendarEarningsTimings.includes(value.earningsTiming as NonNullable<ResearchCalendarEvent['earningsTiming']>))) throw new ResearchCalendarInputError('Invalid earnings timing.');
+    if (value.type === 'earnings' ? !isEarningsSource(value.source) || value.market !== 'US' : value.source !== 'Research journal') throw new ResearchCalendarInputError('Invalid calendar event source.');
     const target = typeof value.targetHref === 'string' ? /^\/research\?ticker=([A-Z0-9.-]+)(?:&market=(US|MY))?&tab=(overview&review=edit|events)$/.exec(value.targetHref) : null;
     if (!target || target[1] !== value.symbol || (target[2] !== undefined && target[2] !== value.market)
         || target[3] !== (value.type === 'earnings' ? 'events' : 'overview&review=edit')) throw new ResearchCalendarInputError('Invalid calendar event destination.');
@@ -65,7 +66,7 @@ export const parseResearchCalendarResponse = (value: unknown): ResearchCalendarR
     if (!Array.isArray(data.events) || data.events.length > 250) throw new ResearchCalendarInputError('Invalid calendar event collection.');
     if (data.discoveryEarnings !== undefined && (!Array.isArray(data.discoveryEarnings) || data.discoveryEarnings.length > 50)) throw new ResearchCalendarInputError('Invalid discovery earnings collection.');
     const discoveryEarnings = data.discoveryEarnings?.map(parseEvent);
-    if (discoveryEarnings?.some((event) => event.market !== 'US' || event.type !== 'earnings' || event.source !== 'Nasdaq earnings calendar')) throw new ResearchCalendarInputError('Invalid discovery earnings event.');
+    if (discoveryEarnings?.some((event) => event.type !== 'earnings')) throw new ResearchCalendarInputError('Invalid discovery earnings event.');
     if (!Array.isArray(data.macroEvents) || data.macroEvents.length > 250) throw new ResearchCalendarInputError('Invalid macro event collection.');
     if (!Array.isArray(data.warnings) || data.warnings.some((warning) => typeof warning !== 'string')) throw new ResearchCalendarInputError('Invalid calendar warnings.');
     const generatedAt = new Date(data.generatedAt).toISOString();

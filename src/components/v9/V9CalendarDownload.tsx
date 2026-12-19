@@ -24,7 +24,7 @@ export function V9CalendarDownload({ events, generatedAt, warnings, today, end, 
     const scope = target ? `${target.symbol} (${target.market}).`
         : `${scopeLabel} · ${scopedRecords.length} of ${checkedCount} checked saved listings in scope.`;
     const earningsCoverage = target || eligible ? warnings.filter(warning => /earnings|nasdaq/i.test(warning)) : [];
-    const supplied = target ? (earnings.size ? 'Nasdaq supplied an estimated earnings date.' : earningsCoverage.length ? '' : 'Nasdaq supplied no upcoming earnings date.')
+    const supplied = target ? (earnings.size ? 'Estimated earnings date supplied.' : earningsCoverage.length ? '' : 'No upcoming earnings date supplied.')
         : eligible && (!earningsCoverage.length || earnings.size)
             ? `Earnings dates supplied for ${earnings.size} of ${eligible} US listings with earnings monitoring enabled.` : '';
     const omitted = savedCount - checkedCount;

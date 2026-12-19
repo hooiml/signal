@@ -4,7 +4,7 @@ import {
     annualHistorySeries,
     annualMarginComparison,
     annualMarginSeries,
-    annualShareSeries,
+    type AnnualShareSeries,
     balanceGapDetail,
     balanceSheetCushion,
     compactFinancialAmount,
@@ -88,26 +88,28 @@ const signedPercentagePoints = (delta: number): string => {
     return 'unchanged (0 pp)';
 };
 
-export function ResearchQualityAndCushion({ fundamentals }: { fundamentals: ResearchSnapshot['fundamentals'] | undefined }) {
+export function ResearchQualityAndCushion({ fundamentals, shareSeries, latestShareChange }: {
+    fundamentals: ResearchSnapshot['fundamentals'] | undefined;
+    shareSeries: AnnualShareSeries | null;
+    latestShareChange: number | null | undefined;
+}) {
     const hasMarginData = fundamentals && (
         (fundamentals.grossMarginPercent !== null && Number.isFinite(fundamentals.grossMarginPercent))
         || (fundamentals.operatingMarginPercent !== null && Number.isFinite(fundamentals.operatingMarginPercent))
     );
     const cushion = balanceSheetCushion(fundamentals);
-    const shareSeries = annualShareSeries(fundamentals);
     const hasBalanceOrShares = Boolean(
         cushion
         || fundamentals?.balanceSheet && (fundamentals.balanceSheet.cash || fundamentals.balanceSheet.reportedDebt
             || fundamentals.balanceSheet.currentDebt || fundamentals.balanceSheet.noncurrentDebt)
         || shareSeries
         || (fundamentals?.shares !== null && fundamentals?.shares !== undefined && Number.isFinite(fundamentals.shares))
-        || (fundamentals?.shareChangePercent !== null && fundamentals?.shareChangePercent !== undefined && Number.isFinite(fundamentals.shareChangePercent)),
+        || Number.isFinite(latestShareChange),
     );
 
     if (!hasMarginData && !hasBalanceOrShares) return null;
 
     const shareLabel = fundamentals?.source === 'Yahoo Finance' ? 'Annual diluted average shares' : 'Shares outstanding';
-    const latestShareChange = fundamentals?.shareChangePercent;
     const sharePostureLabel = shareSeries?.posture
         ? shareSeries.posture === 'buyback'
             ? `Net share reduction (${financialPercentage(shareSeries.cumulativeChangePercent)} from ${shareSeries.startPeriod.slice(0, 4)} to ${shareSeries.endPeriod.slice(0, 4)})`

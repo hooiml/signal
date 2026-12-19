@@ -148,7 +148,7 @@ export function V9AnnualFinancialsCard({
     }, [grossSeries, opSeries]);
 
     const cushion = useMemo(() => balanceSheetCushion(fundamentals), [fundamentals]);
-    const shareSeries = useMemo(() => annualShareSeries(fundamentals), [fundamentals]);
+    const shareSeries = useMemo(() => annualShareSeries(fundamentals, snapshot.chart), [fundamentals, snapshot.chart]);
     const sharePoints = useMemo(() => (shareSeries?.points ?? []).slice(-5), [shareSeries]);
 
     const subtitle = mode === 'revenue'
