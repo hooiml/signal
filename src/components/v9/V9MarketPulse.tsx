@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { useRef, useState } from 'react';
 import { computeVixStress } from '@/components/v8/MarketStressTest';
 import { indexName } from '@/components/v8/MarketV8ContextSummary';
@@ -229,7 +230,7 @@ export function V9PulseFooter({ signal, verified, social, loading, error, onRetr
                 : <span>{verified ? 'Review input contributions in Breakdown.' : 'Review the evidence for this assessment.'}</span>}</p>}
         {simulation && <button ref={openButton} type="button" className={styles.coverage} onClick={() => { setAssumption(null); dialog.current?.showModal(); }}>Simulate VIX</button>}
         {simulation && <dialog ref={dialog} className={styles.scenarioDialog} aria-labelledby="pulse-simulate-vix" onClose={() => openButton.current?.focus()}>
-            <header><h2 id="pulse-simulate-vix">Simulate VIX</h2><button type="button" aria-label="Close VIX simulation" onClick={() => dialog.current?.close()}>×</button></header>
+            <header><h2 id="pulse-simulate-vix">Simulate VIX</h2><ActionIconButton icon="close" label="Close VIX simulation" onClick={() => dialog.current?.close()} /></header>
             <p>What if the VIX changed from {vix.value.toFixed(2)}? The scenario holds the other input readings fixed.</p>
             <div className={styles.simulatedGauge} aria-live="polite">
                 <span className={styles.kicker}>Simulated score</span>

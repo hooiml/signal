@@ -17,7 +17,7 @@ export function DiscoveryScanLoading({ ranked, early }: { ranked?: DiscoveryResp
                         <i className={loading.bone} style={{ width: '50%' }} />
                         <i className={loading.bone} style={{ height: 5 }} /></div>)}
             </div>}
-        <span aria-hidden="true" className={loading.bone} style={{ width: 'var(--scan-action-width, 176px)', maxWidth: '100%', height: 44 }} />
+        <span aria-hidden="true" className={loading.bone} style={{ width: 44, height: 44 }} />
     </div>;
 }
 

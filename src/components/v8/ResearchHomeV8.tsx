@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { useState, type ReactNode } from 'react';
 import { useReviewDay } from '@/lib/research/use-review-day';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
@@ -104,7 +105,7 @@ export function ResearchWatchlistV8({
                     <option value="high" disabled={!hasHighQuotes}>{hasHighQuotes ? 'Closest to 52-week high' : liveQuotes && quoteStatus === 'loading' ? 'Closest to 52-week high · loading…' : 'Closest to 52-week high · unavailable'}</option>
                     <option value="move" disabled={!hasMoveQuotes}>{hasMoveQuotes ? 'Biggest daily % move' : liveQuotes && quoteStatus === 'loading' ? 'Biggest daily % move · loading…' : 'Biggest daily % move · unavailable'}</option>
                 </select></label>
-                <button type="button" className={actionClassName} disabled={loading} onClick={onReload}>Reload watchlist</button>
+                <ActionIconButton icon="refresh" label="Reload watchlist" className={actionClassName} disabled={loading} busy={loading} onClick={onReload} />
             </div>
             <p id="watchlist-sort-note" className={styles.homeNote}>{!records && workspace === 'v9' ? 'Price sorting needs loaded quotes.' : sortNote}</p>
             {owner ? <>

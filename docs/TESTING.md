@@ -52,9 +52,15 @@ At 1280, 768 and 375 pixels in both themes, verify the dated archive after a
 timeout, retry into newer evidence, a failed refresh and a configuration with
 no archive. The report and captures go to `.tmp/v91-qa/`.
 
+For action icons, point `SIGNAL_QA_URL` at the local production preview and run
+`node scripts/v9-pr4-discover-qa.mjs --icons-only`. Verify the accessible name,
+hover title, icon alignment, request after refresh and keyboard dismissal of Settings.
+
 For V9.3 Discover, point `SIGNAL_QA_URL` at the local production server and run
 `node scripts/v9-pr4-discover-qa.mjs --clarity-only`. The synthetic checks cover both ranked lists,
 header help, Quick Peek, comparison, named filters, missing sectors and storage failures.
+Check that the five risk thresholds are listed, stock warnings separate measured values
+from missing inputs and hover, keyboard and touch dismissal leave the scan in place.
 Run the full Discover suite without flags for scan history, coverage, scoring and navigation.
 Inspect the 1280, 768 and 375 pixel captures under `.tmp/v9-pr4/` in both themes.
 

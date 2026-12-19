@@ -6,9 +6,11 @@ import { findGlossaryTerm, type GlossaryTerm, type GlossaryTermId } from '@/lib/
 import { metricLessonHref, type LearnMetric } from '@/lib/learn/metric-links';
 import styles from './metric-glossary.module.css';
 
+type Explanation = Pick<GlossaryTerm, 'id' | 'label'> & { definition: ReactNode };
+
 type Props = {
     /** A screen-specific definition with no separate Learn page. */
-    explanation?: Pick<GlossaryTerm, 'id' | 'label' | 'definition'>;
+    explanation?: Explanation;
     metric?: LearnMetric;
     term?: GlossaryTermId;
     researchReading?: { market: string; ticker: string; reading: string; reported?: string; observed?: string };
@@ -32,7 +34,7 @@ function GlossaryPopover({
     buttonProps,
     onInspect,
     researchReading,
-}: Omit<Props, 'term'> & { entry: Pick<GlossaryTerm, 'id' | 'label' | 'definition'> }) {
+}: Omit<Props, 'term'> & { entry: Explanation }) {
     const v9 = useContext(V9Navigation);
     const learnParams: Record<string, string> = metric ? { concept: metric } : { term: entry.id };
     const learnHref = v9?.('learn', { ...learnParams, ...researchReading })
@@ -101,7 +103,8 @@ function GlossaryPopover({
     return <>
         <button type="button" {...buttonProps} ref={trigger}
             className={`${buttonProps ? buttonProps.className ?? '' : styles.trigger} ${styles.control}`}
-            data-glossary={entry.id} popoverTarget={id} aria-haspopup="dialog" aria-expanded={open}
+            data-glossary={entry.id} popoverTarget={id} aria-haspopup={explanation ? undefined : 'dialog'} aria-expanded={open}
+            aria-describedby={explanation ? id : buttonProps?.['aria-describedby']}
             aria-label={buttonProps?.['aria-label'] ?? `${typeof children === 'string' ? children : entry.label} definition`}
             onPointerEnter={explanation ? event => {
                 if (event.pointerType !== 'mouse') return;
@@ -116,10 +119,8 @@ function GlossaryPopover({
             onClick={event => {
                 buttonProps?.onClick?.(event);
                 event.preventDefault();
-                if (hovering.current && popover.current?.matches(':popover-open')) {
-                    hovering.current = false;
-                    return;
-                }
+                // A mouse click on a hover preview must not pin it after the pointer leaves.
+                if (event.detail > 0 && hovering.current && popover.current?.matches(':popover-open')) return;
                 if (popover.current?.matches(':popover-open')) popover.current.hidePopover();
                 else { popover.current?.showPopover(); position(); }
             }}
@@ -137,11 +138,15 @@ function GlossaryPopover({
             }}>
             {children ?? entry.label}
         </button>
-        <span ref={popover} id={id} popover="auto" role="dialog" aria-labelledby={`${id}-title`}
+        <span ref={popover} id={id} popover="auto" role={explanation ? 'tooltip' : 'dialog'} aria-labelledby={explanation ? undefined : `${id}-title`}
             className={styles.popover} data-glossary-panel={entry.id}
             onPointerEnter={() => window.clearTimeout(dismissTimer.current)} onPointerLeave={leave}
             onFocus={() => { hovering.current = false; }}
-            onToggle={event => { setOpen(event.newState === 'open'); if (event.newState === 'open') position(); }}
+            onToggle={event => {
+                setOpen(event.newState === 'open');
+                if (event.newState === 'open') position();
+                else hovering.current = false;
+            }}
             onKeyDown={event => {
                 // A glossary inside an inspector must dismiss before the containing dialog.
                 if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
@@ -150,10 +155,10 @@ function GlossaryPopover({
             <span className={styles.title} id={`${id}-title`}>{entry.label}</span>
             <span className={styles.definition}>{entry.definition}</span>
             {onInspect && <button className={styles.inspect} type="button" onClick={() => { close(); if (trigger.current) onInspect(trigger.current); }}>View indicator</button>}
-            <span className={styles.actions}>
-                {!explanation && <a href={learnHref} target="_blank" rel="noopener noreferrer" aria-label={`Learn more about ${entry.label} (opens in a new tab)`}>Learn more <span aria-hidden="true">↗</span></a>}
+            {!explanation && <span className={styles.actions}>
+                <a href={learnHref} target="_blank" rel="noopener noreferrer" aria-label={`Learn more about ${entry.label} (opens in a new tab)`}>Learn more <span aria-hidden="true">↗</span></a>
                 <button type="button" onClick={close} aria-label={`Close ${entry.label} definition`}>Close</button>
-            </span>
+            </span>}
         </span>
     </>;
 }

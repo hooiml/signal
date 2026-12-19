@@ -47,7 +47,7 @@ export async function checkPaletteActions({ page, context, base, records, owner,
     await input.fill('compare AAPL');
     assert.equal(await dialog.getByRole('link', { name: /^Compare / }).count(), 0);
     await input.press('Escape');
-    await page.waitForFunction(() => document.activeElement?.textContent === 'Reload watchlist');
+    await opener.and(page.locator(':focus')).waitFor();
 
     const table = page.getByRole('table', { name: 'Stock comparison', exact: true });
     await runCommand('compare AAPL MSFT');

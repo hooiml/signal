@@ -40,7 +40,7 @@ if (process.argv.includes('--controlled-only')) {
     const firstMs = Date.now() - started;
     const first = await list.innerText();
     assert.ok(await page.getByText('Ranked results are ready. Holder filings and earnings are loading.').isVisible());
-    const rows = () => list.locator('li button[aria-label^="Read "]').evaluateAll(nodes => nodes.map(n => ({ name: n.getAttribute('aria-label'), text: n.innerText })));
+    const rows = () => list.locator('li button[aria-label^="Read "]').evaluateAll(nodes => nodes.map(n => ({ name: n.getAttribute('aria-label'), text: n.closest('[data-scan-row]').innerText })));
     const firstRows = await rows();
     await page.screenshot({ path: `${out}/ranked.png`, fullPage: true });
     await page.screenshot({ path: `${out}/ranked-viewport.png` });

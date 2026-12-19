@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { useEffect, useRef, useState } from 'react';
 import type { MarketInternalsPayload } from '@/app/api/signals/internals/route';
 import { getLivePulseSnapshot, isCompletePulse, socialScoreExplanation } from '@/lib/v9-live-market-pulse';
@@ -225,9 +226,8 @@ export function V9MarketView({
                         Compare
                     </button>
                     <button type="button" className={styles.ghostBtn} aria-label="Advanced Market" aria-pressed={advanced} onClick={toggleAdvanced}>Advanced</button>
-                    <button type="button" className={styles.ghostBtn} aria-label={loading ? undefined : 'Reload data'} onClick={onReload} disabled={loading || !online}>
-                        {loading ? 'Refreshing…' : 'Reload'}
-                    </button>
+                    <ActionIconButton icon="refresh" label={loading ? 'Refreshing…' : 'Reload data'} className={styles.ghostBtn}
+                        onClick={onReload} disabled={loading || !online} busy={loading} />
                 </div>}
             </div>
         </>)}

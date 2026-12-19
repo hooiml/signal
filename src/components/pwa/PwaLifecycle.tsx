@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
@@ -177,7 +178,7 @@ export const PwaLifecycle = () => {
             {message ? (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className={'leading-5 ' + tone.body}>{message}</p>
-                    <button type="button" onClick={() => setMessage(null)} className={'min-h-10 rounded px-3 font-bold underline underline-offset-4 ' + tone.quiet}>Dismiss notice</button>
+                    <ActionIconButton icon="close" label="Dismiss notice" onClick={() => setMessage(null)} className={'rounded px-3 ' + tone.quiet} />
                 </div>
             ) : null}
             </div>

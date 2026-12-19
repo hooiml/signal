@@ -30,12 +30,12 @@ for (const label of ['cold', 'warm']) {
             const visible = rect && rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight
                 && rect.right > 0 && rect.left < innerWidth;
             if (!observed.first && visible) {
-                observed.first = { ms: performance.now(), text: row.innerText, name: row.getAttribute('aria-label') };
+                observed.first = { ms: performance.now(), text: row.closest('[data-scan-row]').innerText, name: row.getAttribute('aria-label') };
             }
             const complete = [...document.querySelectorAll('[role="status"]')]
                 .find(node => node.textContent.includes('Scan complete.'));
             if (!observed.complete && complete) {
-                observed.complete = { ms: performance.now(), row: row?.innerText, name: row?.getAttribute('aria-label') };
+                observed.complete = { ms: performance.now(), row: row?.closest('[data-scan-row]').innerText, name: row?.getAttribute('aria-label') };
             }
         };
         const frame = () => {

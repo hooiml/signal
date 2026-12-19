@@ -7,6 +7,7 @@ import { chromium } from 'playwright';
 import { runClarityQA } from './v9-discover-clarity-qa.mjs';
 import { runScreenQA } from './v9-discover-screens-qa.mjs';
 import { runEventQA } from './v9-event-qa.mjs';
+import { runIconQA } from './action-icon-qa.mjs';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
 import { researchSnapshotFixture } from './harness/research-read-fixture.mjs';
 
@@ -738,7 +739,7 @@ async function assertDiscoverLayout(page, listId, label) {
         if (parseFloat(panelStyle.borderTopWidth) <= 0 || parseFloat(outerStyle.borderTopWidth) !== 0) problems.push('expected one panel border');
         if (parseFloat(panelStyle.borderTopLeftRadius) <= 0) problems.push('panel top corner is not rounded');
         for (const row of rows) {
-            const button = row.querySelector('button');
+            const button = row.querySelector('[data-scan-row]');
             const score = button.querySelector('[class*="_score_"]');
             const riskLabel = button.querySelector('[data-risk] small');
             if (!riskLabel || riskLabel.scrollWidth > riskLabel.clientWidth + 1) problems.push('technical screen label is clipped');
@@ -981,6 +982,14 @@ async function checkResearchContinuity() {
 }
 
 try {
+    if (process.argv.includes('--icons-only')) {
+        await runIconQA({ setupContext, runCheck, assertNoOverflow, base, output });
+        await writeFile(output + '/icons-summary.json', JSON.stringify(report, null, 2));
+        assert.deepEqual(report.errors, []);
+        assert.deepEqual(report.failures, []);
+        await browser.close();
+        process.exit(0);
+    }
     if (process.argv.includes('--events-only') || process.argv.length === 2) {
         await runEventQA({ setupContext, runCheck, assertNoOverflow, base, output, discoveryFixture });
         await writeFile(output + '/events-summary.json', JSON.stringify(report, null, 2));
@@ -1379,7 +1388,7 @@ try {
                     assert.equal(await refresh.isDisabled(), true);
                     await page.getByText('Checking for a newer scan…').waitFor();
                     await list.getByTestId('discover-peek-AAPL').waitFor();
-                    await list.getByText('Holder filings unavailable').first().waitFor();
+                    await list.getByText('Holder filings unavailable', { exact: true }).first().waitFor();
                     await assertNoOverflow(page, `refresh-pending-${width}`);
                     await respond(2, { json: scan('2026-11-26T02:00:00.000Z') });
                     await page.getByText(/unchanged|no newer scan/i).first().waitFor();
@@ -2099,6 +2108,7 @@ try {
             assert.match(await valuation.innerText(), /FCF yield\s*·\s*-2%\s*·\s*Conflicts/i);
             assert.match(await valuation.innerText(), /sector.*growth/i);
             const risk = drawer.getByRole('region', { name: 'Trading risk checks' });
+            assert.equal(await risk.getByRole('listitem').count(), 5);
             assert.match(await risk.innerText(), /No warnings · Full checks \(5\/5\)/i);
             for (const label of ['20-day average volume × latest price', 'Largest one-day move over 60 sessions', '20-day peak volume vs. average', 'Price vs. 50-day average', 'Annualized volatility over 60 sessions']) {
                 assert.match(await risk.innerText(), new RegExp(label, 'i'));

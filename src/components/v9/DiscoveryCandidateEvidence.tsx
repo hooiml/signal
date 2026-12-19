@@ -2,6 +2,7 @@ import { discoveryValuationEvidence } from '@/lib/research/discovery-opportunity
 import { discoveryScoreBreakdown, discoveryScoreWeights, discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { discoveryValuationGaps, type DiscoveryRankedList, type QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { discoveryTrendText, rankMovement, tradingRiskSummary } from './discovery-evidence-text';
+import styles from '@/components/v8/research-discover-v8.module.css';
 
 const points = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 
@@ -67,11 +68,11 @@ export function TechnicalRiskEvidence({ row }: { row: QualityDiscoveryResult }) 
         <strong>{tradingRiskSummary(evidence)}</strong>
         <small>Trading risk score {row.riskScore}/100. Zero warnings does not mean a stock is safe.</small>
         {!coverageRecorded && <small>This scan did not record input coverage. Counts use the values supplied.</small>}
-        {checks.map(check => <small key={check.key}>
+        <ul className={styles.riskRules}>{checks.map(check => <li key={check.key}><small>
             <b>{check.label}</b> · {check.value && `${check.value} · `}{riskStatus[check.status]}.
             {' '}Warning threshold · {check.rule}.{check.status === 'missing' && check.countedAsFlag && ' This missing input still added risk points.'}
             {check.status === 'flagged' && ` ${riskReasons[check.key]}`}
-        </small>)}
+        </small></li>)}</ul>
     </div>;
 }
 

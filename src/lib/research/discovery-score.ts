@@ -38,12 +38,19 @@ const compactDollars = new Intl.NumberFormat('en-US', { style: 'currency', curre
 const technicalValueText = (value: number, unit: TechnicalRiskCheck['unit']) =>
     unit === 'USD' ? dollars.format(value) : `${number.format(value)}${unit}`;
 
+const riskRule = ({ operator, threshold, unit }: TechnicalRiskCheck) =>
+    `${operator === '<' ? 'Below' : 'Above'} ${unit === 'USD' ? compactDollars.format(threshold) : technicalValueText(threshold, unit)}`;
+
+export const tradingRiskRules = technicalRiskChecks.map(check => ({
+    key: check.key, label: check.label, rule: riskRule(check),
+}));
+
 type TechnicalRiskInput = Pick<DiscoveryResult, DiscoveryTechnicalRiskKey | 'riskMissingChecks'>
     & Partial<Pick<DiscoveryResult, 'flags'>>;
 
 export function discoveryTechnicalRiskEvidence(candidate: TechnicalRiskInput) {
     const checks = technicalRiskChecks.map(check => {
-        const { key, label, operator, threshold, unit } = check;
+        const { key, label, unit } = check;
         const value = candidate[key];
         // Old responses recorded zero for missing volume. Current responses distinguish a measured zero.
         const legacyVolumeGap = candidate.riskMissingChecks === undefined && value === 0
@@ -51,8 +58,7 @@ export function discoveryTechnicalRiskEvidence(candidate: TechnicalRiskInput) {
         const missing = legacyVolumeGap || !Number.isFinite(value) || candidate.riskMissingChecks?.includes(key);
         const countedAsFlag = candidate.flags?.includes(check.flag) ?? triggersTechnicalFlag(value, check);
         const status = missing ? 'missing' : countedAsFlag ? 'flagged' : 'clear';
-        const rule = `${operator === '<' ? 'Below' : 'Above'} ${unit === 'USD' ? compactDollars.format(threshold) : technicalValueText(threshold, unit)}`;
-        return { key, label, rule, value: missing ? null : technicalValueText(value, unit), status, countedAsFlag } as const;
+        return { key, label, rule: riskRule(check), value: missing ? null : technicalValueText(value, unit), status, countedAsFlag } as const;
     });
     const missingCount = checks.filter(check => check.status === 'missing').length;
     const flagCount = checks.filter(check => check.countedAsFlag).length;

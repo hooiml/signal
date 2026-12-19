@@ -31,7 +31,7 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
                     const columns = await list.evaluate(root => {
                         const header = [...root.querySelector('[data-scan-header]').children];
                         const row = root.querySelector('li[data-group], li[data-stage]');
-                        const cells = [...row.querySelector('button').children];
+                        const cells = [...row.querySelector('[data-scan-row]').children];
                         return cells.map((cell, index) => {
                             const h = header[index].getBoundingClientRect(), c = cell.getBoundingClientRect();
                             return { index, headerLeft: h.left, headerRight: h.right, cellLeft: c.left, cellRight: c.right };
@@ -44,10 +44,17 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
                     await page.screenshot({ path: `${output}/clarity-row-${tab.replaceAll(' ', '-')}-${width}-${theme}.png` });
                 }
                 const help = page.getByRole('button', { name: 'Trading risk checks definition' }).filter({ visible: true }).first();
+                const refresh = page.getByRole('button', { name: 'Check for a newer scan' });
+                assert.equal(await refresh.innerText(), '');
+                assert.equal(await refresh.getAttribute('title'), 'Check for a newer scan');
+                await refresh.locator('svg[aria-hidden="true"]').waitFor();
                 await help.click();
                 const panel = page.locator('[data-glossary-panel="discover-risk"]:visible').first();
                 await panel.waitFor();
                 assert.match(await panel.innerText(), /volume|volatility/i);
+                assert.equal(await panel.getByRole('listitem').count(), 5);
+                assert.equal(await panel.getByRole('button').count(), 0);
+                assert.match(await panel.innerText(), /below \$20M.*above 18%.*above 4×.*above 25%.*above 70%/is);
                 if (width === 1280) await page.screenshot({ path: `${output}/clarity-help-${tab.replaceAll(' ', '-')}-${width}-${theme}.png` });
                 await page.keyboard.press('Escape');
                 assert.equal(await panel.isVisible(), false, 'Escape closes the explanation');
@@ -61,6 +68,52 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
                     await help.hover();
                     await panel.waitFor();
                     await page.mouse.move(0, 0);
+                    await panel.waitFor({ state: 'hidden' });
+                    if (tab === 'Trending') {
+                        const profile = list.getByRole('button', { name: 'Stock profile definition' });
+                        const profileTip = list.locator('[data-glossary-panel="discover-profile"]');
+                        await profile.hover();
+                        await profileTip.waitFor();
+                        assert.equal(await profileTip.getByRole('button').count(), 0);
+                        await page.mouse.move(0, 0);
+                        await profileTip.waitFor({ state: 'hidden' });
+                        await list.locator('[data-glossary="discover-profile-AAPL"]').hover();
+                        const stockTip = list.locator('[data-glossary-panel="discover-profile-AAPL"]');
+                        await stockTip.waitFor();
+                        assert.match(await stockTip.innerText(), /AAPL.*Quality scored at least 75/is);
+                        assert.equal(await stockTip.getByRole('button').count(), 0);
+                        await page.mouse.move(0, 0);
+                        await stockTip.waitFor({ state: 'hidden' });
+                    }
+                }
+                const warning = list.getByRole('button', { name: /LLY · 1 warning/ });
+                const tip = list.locator('[data-glossary-panel="discover-risk-LLY"]');
+                await warning.hover();
+                await tip.waitFor();
+                assert.match(await tip.innerText(), /peak volume.*5×, above 4×.*Missing data.*one-day move/is);
+                assert.equal(await tip.getByRole('button').count(), 0);
+                assert.equal(await warning.locator('xpath=ancestor::button').count(), 0);
+                await assertNoOverflow(page, 'warning-' + tab);
+                await page.screenshot({ path: `${output}/warning-${id}-${width}-${theme}.png` });
+                await page.mouse.move(0, 0);
+                await tip.waitFor({ state: 'hidden' });
+                await page.keyboard.press('Tab');
+                await warning.focus();
+                await tip.waitFor();
+                await page.keyboard.press('Escape');
+                await tip.waitFor({ state: 'hidden' });
+                if (tab === 'Trending') {
+                    await list.getByRole('button', { name: /CAT · 2 warnings/ }).hover();
+                    const multiple = list.locator('[data-glossary-panel="discover-risk-CAT"]');
+                    await multiple.waitFor();
+                    assert.equal(await multiple.getByRole('listitem').count(), 2);
+                    assert.match(await multiple.innerText(), /5×, above 4×.*27%, above 25%/is);
+                    await list.getByRole('button', { name: /NVDA · Checks unavailable/ }).hover();
+                    const unavailable = list.locator('[data-glossary-panel="discover-risk-NVDA"]');
+                    await unavailable.waitFor();
+                    assert.doesNotMatch(await unavailable.innerText(), /5×|above 4×/);
+                    await page.mouse.move(0, 0);
+                    await unavailable.waitFor({ state: 'hidden' });
                 }
                 await page.getByRole('button', { name: 'Score definition' }).filter({ visible: true }).first().click();
                 await assertNoOverflow(page, `clarity-help-${tab}-${width}-${theme}`);
@@ -191,7 +244,7 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
         await ctx.context.close();
     }
 
-    const sectors = await trackedContext({ width: 375, theme: 'light', hasTouch: true });
+    const sectors = await trackedContext({ width: 375, theme: 'light', hasTouch: true, screenCases: true });
     await sectors.context.addInitScript(key => localStorage.setItem(key, JSON.stringify([
         { name: 'Available', sector: 'Technology', hideSaved: false, lowRiskOnly: false },
         { name: 'Stale', sector: 'Unavailable sector', hideSaved: false, lowRiskOnly: false },
@@ -202,6 +255,13 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
         await page.getByRole('button', { name: 'Trading risk checks definition' }).filter({ visible: true }).first().tap();
         await page.locator('[data-glossary-panel="discover-risk"]:visible').first().waitFor();
         await page.keyboard.press('Escape');
+        const warning = page.getByRole('button', { name: /LLY · 1 warning/ });
+        await warning.tap();
+        const tip = page.locator('[data-glossary-panel="discover-risk-LLY"]');
+        await tip.waitFor();
+        await warning.tap();
+        await tip.waitFor({ state: 'hidden' });
+        assert.equal(new URL(page.url()).searchParams.get('discover'), 'trending');
         await page.getByRole('button', { name: 'Saved filters', exact: true }).tap();
         assert.equal(await page.getByRole('button', { name: 'Apply Stale' }).isDisabled(), true);
         assert.match(await page.getByText(/Sector unavailable in this scan/).innerText(), /unavailable/i);

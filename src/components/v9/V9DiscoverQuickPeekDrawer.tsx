@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { useContext, useEffect, useId, useRef } from 'react';
 import Link from 'next/link';
 import { V9Navigation } from './v9-navigation';
@@ -94,15 +95,7 @@ export function V9DiscoverQuickPeekDrawer({
                             <p className={styles.quickPeekSub}>{row.name}</p>
                             <p className={styles.quickPeekMeta}>{row.sector} · {stockProfiles[row.category][0]}</p>
                         </div>
-                        <button
-                            autoFocus
-                            type="button"
-                            className={styles.quickPeekClose}
-                            aria-label="Close quick peek"
-                            onClick={onClose}
-                        >
-                            ✕
-                        </button>
+                        <ActionIconButton icon="close" label="Close quick peek" autoFocus className={styles.quickPeekClose} onClick={onClose} />
                     </div>
 
                     <div className={`${styles.quickPeekPriceCard} ${discover.drawerPrice}`}>

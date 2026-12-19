@@ -3,7 +3,7 @@
 import { useCallback, useContext, useId, useMemo, useState } from 'react';
 import { V9DiscoverQuickPeekDrawer } from '@/components/v9/V9DiscoverQuickPeekDrawer';
 import { DiscoveryScanFilters } from '@/components/v9/DiscoveryScanFilters';
-import { DiscoveryScanHeader } from '@/components/v9/DiscoveryScanHelp';
+import { DiscoveryScanHeader, ScanProfileHelp, ScanRiskHelp } from '@/components/v9/DiscoveryScanHelp';
 import { QualityCoverage } from '@/components/v9/DiscoveryQualityCoverage';
 import { DiscoveryCandidateComparison } from '@/components/v9/DiscoveryCandidateComparison';
 import { stockProfiles, tradingRiskSummary, discoveryEarningsUnavailable, hasDiscoveryTrend, holderFilingsText, nextCatalystText, signedPercent, valuationScreenText } from '@/components/v9/discovery-evidence-text';
@@ -186,16 +186,17 @@ export function ResearchTrendingV8({
                 const description = [isV9 && stockProfiles[row.category][0], ...badges.map(badge => badge.label), `${isV9 ? 'Trading risk checks' : 'Technical screen'} · ${riskSummary}`, valuationSummary,
                     ownership, earnings].filter(Boolean).join('. ');
                 const descriptionId = `${listId}-${rank}`;
-                const rowButton = (
-                    <button type="button" onClick={() => onSelect(row.symbol)} aria-label={`Read ${row.symbol}, ${row.name}, rank ${rank}`} aria-describedby={descriptionId}>
+                const cells = (
+                    <div data-scan-row="" className={styles.scanRow}>
                         <span className={styles.rank}>{rank}</span>
                         <span className={styles.name}>
                             <span id={descriptionId} hidden>{description}</span>
-                            <span className={styles.titleLine}>
+                            <button type="button" className={styles.titleLine} onClick={() => onSelect(row.symbol)}
+                                aria-label={`Read ${row.symbol}, ${row.name}, rank ${rank}`} aria-describedby={descriptionId}>
                                 <b>{row.symbol}</b>
                                 {isV9 && isSaved && <span className={styles.savedBadge} data-testid="discover-saved-badge">Saved</span>}
                                 {badges.map(({ label, tone, title }) => <span key={title} className={styles.deltaBadge} data-tone={tone} data-testid="discover-rank-delta" title={title}>{label}</span>)}
-                            </span>
+                            </button>
                             <small>{row.name} · ${row.price.toFixed(2)}</small>
                             {isV9 && <small className={styles.screenSummary}>{valuationSummary}</small>}
                         </span>
@@ -208,23 +209,24 @@ export function ResearchTrendingV8({
                         <span className={styles.move} data-direction={direction(row.momentum3MonthPercent)}><small>3M </small>{isV9 && !hasDiscoveryTrend(row.momentum3MonthPercent, row.momentum3MonthAvailable) ? <span aria-label="3M trend unavailable" title="Trend unavailable">—</span> : signedPercent(row.momentum3MonthPercent)}</span>
                         <span className={styles.move} data-direction={direction(row.momentum6MonthPercent)}><small>6M </small>{isV9 && !hasDiscoveryTrend(row.momentum6MonthPercent, row.momentum6MonthAvailable) ? <span aria-label="6M trend unavailable" title="Trend unavailable">—</span> : signedPercent(row.momentum6MonthPercent)}</span>
                         <span className={styles.risk} data-risk={row.risk}>
-                            <small>{isV9 ? 'Trading risk checks' : 'Technical screen'}</small>{riskSummary}
+                            <small>{isV9 ? 'Trading risk checks' : 'Technical screen'}</small>
+                            {isV9 ? <ScanRiskHelp symbol={row.symbol} evidence={evidence} summary={riskSummary} /> : riskSummary}
                         </span>
-                        <span className={styles.category}>{isV9 ? stockProfiles[row.category][0] : row.category}
+                        <span className={styles.category}>{isV9 ? <ScanProfileHelp symbol={row.symbol} category={row.category} /> : row.category}
                             {'contenderReason' in row && <small>Contender · {row.contenderReason}</small>}
                             {isV9 ? <small className={styles.holders}>{earnings}</small> : !('contenderReason' in row) && row.catalyst && <small>{earnings}</small>}
                             <small className={styles.holders} data-activity={enrichmentPending ? 'pending' : row.ownership?.activity ?? 'unavailable'} title={row.ownership?.reportPeriod ? `Latest listed holder report ${row.ownership.reportPeriod}` : undefined}>{ownership}</small>
                         </span>
-                    </button>
+                    </div>
                 );
 
                 if (!isV9) {
-                    return <li key={row.symbol} data-group={group}>{rowButton}</li>;
+                    return <li key={row.symbol} data-group={group}>{cells}</li>;
                 }
 
                 return (
                     <li key={row.symbol} data-group={group} className={styles.rowWrap}>
-                        {rowButton}
+                        {cells}
                         <button
                             type="button"
                             className={styles.peekBtn}

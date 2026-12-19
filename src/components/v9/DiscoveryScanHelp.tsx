@@ -1,5 +1,9 @@
 import { MetricGlossary } from '@/components/v8/MetricGlossary';
+import { tradingRiskRules, type discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
+import { stockProfiles } from './discovery-evidence-text';
 import styles from '@/components/v8/research-discover-v8.module.css';
+
+const inlineRule = (rule: string) => rule.charAt(0).toLowerCase() + rule.slice(1);
 
 const definitions = {
     rank: ['Scan rank', 'Position before filters. Trending sorts by score. Early trends puts Early uptrend first, then sorts each stage by score. A stock can move when other stocks change.'],
@@ -9,9 +13,46 @@ const definitions = {
     quality: ['Quality score', 'The US Securities and Exchange Commission (SEC) publishes company filings. Seven inputs cover revenue growth, two profit margins, free cash flow, cash, debt and share count changes. Cash and debt are compared together. Missing inputs earn no points.'],
     short: ['Three-month price change', 'Percentage change from the price about three months ago. A dash means the earlier price was unavailable.'],
     long: ['Six-month price change', 'Percentage change from the price about six months ago. A dash means the earlier price was unavailable.'],
-    risk: ['Trading risk checks', 'Five checks look for thin trading, large daily moves, volume spikes, a price far above its 50-day average and high volatility. Counts cover available evidence. Missing data can still affect the score. Zero warnings does not mean a stock is safe.'],
+    risk: ['Trading risk checks', <>
+        A warning appears when a value crosses its threshold.
+        <span role="list" className={styles.riskRules}>
+            {tradingRiskRules.map(check => <span role="listitem" key={check.key}>{check.label} <strong>{inlineRule(check.rule)}</strong></span>)}
+        </span>
+        Only completed checks count. Missing data can still affect the score.
+    </>],
     profile: ['Stock profile', 'A description of the current mix of price trend and financial results. Open Peek for the rule behind this stock’s profile and the financial data that was available.'],
 } as const;
+
+export function ScanProfileHelp({ symbol, category }: { symbol: string; category: keyof typeof stockProfiles }) {
+    const [profile, definition] = stockProfiles[category];
+    return <MetricGlossary explanation={{ id: 'discover-profile-' + symbol, label: `${symbol} · ${profile}`, definition }}
+        buttonProps={{ className: styles.cellHelp, 'aria-label': `${symbol} · ${profile}` }}>{profile}</MetricGlossary>;
+}
+
+export function ScanRiskHelp({ symbol, evidence, summary }: {
+    symbol: string;
+    evidence: ReturnType<typeof discoveryTechnicalRiskEvidence>;
+    summary: string;
+}) {
+    const warnings = evidence.checks.filter(check => check.status === 'flagged');
+    const missing = evidence.checks.filter(check => check.status === 'missing');
+    if (!warnings.length && !missing.length) return <>{summary}</>;
+    const definition = <>
+        {warnings.length > 0 && <span role="list" className={styles.riskRules}>
+            {warnings.map(check => <span role="listitem" key={check.key}>
+                {check.label} <strong>{check.value}</strong>, {inlineRule(check.rule)}.
+            </span>)}
+        </span>}
+        {missing.length > 0 && <>Missing data
+            <span role="list" className={styles.riskRules}>{missing.map(check => <span role="listitem" key={check.key}>
+                {check.label}{check.countedAsFlag && ' (included in the risk score)'}
+            </span>)}</span>
+        </>}
+        {!evidence.coverageRecorded && 'Check coverage is estimated for this scan.'}
+    </>;
+    return <MetricGlossary explanation={{ id: 'discover-risk-' + symbol, label: `${symbol} · Trading risk checks`, definition }}
+        buttonProps={{ className: styles.cellHelp, 'aria-label': `${symbol} · ${summary}` }}>{summary}</MetricGlossary>;
+}
 
 export function ScanHelp({ term, children }: { term: keyof typeof definitions; children: string }) {
     const [label, definition] = definitions[term];

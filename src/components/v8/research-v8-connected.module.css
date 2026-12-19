@@ -386,7 +386,7 @@
 .homeList button span:not([aria-hidden]) { grid-area: name; overflow: hidden; font-size: var(--text-sm); white-space: nowrap; text-overflow: ellipsis; }
 .homeList button small { grid-area: meta; color: var(--muted); font-size: var(--text-xs); }
 .homeList button span[aria-hidden] { grid-area: arrow; align-self: center; color: var(--link); }
-.homeControls { display: grid; grid-template-columns: minmax(160px, 1fr) 90px minmax(200px, 1fr) auto; gap: 12px; align-items: end; }
+.homeControls { display: grid; grid-template-columns: minmax(160px, 1fr) 90px minmax(200px, 1fr) 44px; gap: 12px; align-items: end; }
 .homeControls label { display: grid; gap: 6px; min-width: 0; color: var(--muted); font-size: var(--text-sm); }
 .homeControls input, .homeControls select { width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; box-shadow: var(--control-shadow); }
 .homeControls > button { min-height: 44px; }
@@ -437,12 +437,6 @@
 .homeList[data-workspace=v9] .homeReview[data-review-status=today] b { color: var(--caution); }
 .homeList[data-workspace=v9] .homeReview time { text-align: start; }
 .homeList[data-workspace=v9] .homeReview a { min-height: 44px; }
-@container (max-width: 650px) {
-    .homeControls[data-workspace=v9] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container (max-width: 380px) {
-    .homeControls[data-workspace=v9] { grid-template-columns: minmax(0, 1fr); }
-}
 .homeList[data-quotes] .homeQuote { background: var(--surface-subtle); padding-block: 12px; }
 .homeList[data-quotes] .homeQuote strong { font-size: 16px; letter-spacing: -.025em; }
 .homeList[data-quotes] .homeQuote [data-tone] {
@@ -463,11 +457,17 @@
 .homeReview time { font-variant-numeric: tabular-nums; text-align: right; }
 .homeReview a { display: inline-flex; align-items: center; min-height: 36px; color: var(--link); font-weight: 650; }
 .homeControls :focus-visible, .homeViews :focus-visible, .homeList :focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-@media (max-width: 900px) { .homeControls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@container (max-width: 650px) {
+    .homeControls[data-workspace=v9] { grid-template-columns: minmax(0, 1fr) 44px; }
+    .homeControls[data-workspace=v9] label:nth-child(-n+2) { grid-column: 1 / -1; }
+}
+@media (max-width: 650px) {
+    .homeControls { grid-template-columns: minmax(0, 1fr) 44px; }
+    .homeControls label:nth-child(-n+2) { grid-column: 1 / -1; }
+}
 @media (max-width: 600px) {
     .homeTabs.homeTabs button { flex: 1; justify-content: center; padding: 0 10px; }
     .homeList { grid-template-columns: minmax(0, 1fr); }
-    .homeControls { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Quote band: the price and Save beside the price context, one card divided by a rule. */
