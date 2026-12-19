@@ -3032,7 +3032,7 @@ a.ghostBtn { color: var(--link); }
     .focusRow > div { width: 100%; }
     .focusRow > .textLink { min-height: 24px; }
 
-    .marketToolbar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .marketToolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) 44px; gap: 6px; }
     .v9ScoreCard { gap: 8px; }
     .v9HeroInstrument { flex-direction: row; justify-content: space-between; }
     .v9HeroInstrument .v9RadialGauge { width: min(154px, 55%); }

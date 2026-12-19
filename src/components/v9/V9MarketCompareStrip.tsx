@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { getIndicatorDisplayName } from '@/lib/indicator-registry';
@@ -195,9 +196,7 @@ export function V9MarketCompareStrip({
                         ]}
                     />
                 </div>
-                <button type="button" className={styles.ghostBtn} onClick={onClose}>
-                    Close compare
-                </button>
+                <ActionIconButton icon="close" label="Close compare" className={styles.ghostBtn} onClick={onClose} />
             </div>
 
             {tab === 'markets' && other.error && online && <button type="button" className={styles.ghostBtn} onClick={() => setRevision(value => value + 1)}>Retry comparison</button>}

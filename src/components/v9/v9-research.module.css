@@ -81,8 +81,7 @@
 .securityActions a { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; }
 .securityActions a span { color: var(--muted); }
 .snapshotRefresh {
-    min-width: 112px;
-    min-height: 36px;
+    border-radius: 8px;
     border: 0;
     padding: 0;
     background: none;
@@ -92,7 +91,7 @@
     font-weight: 650;
     cursor: pointer;
 }
-.snapshotRefresh:hover:enabled { text-decoration: underline; }
+.snapshotRefresh:hover:enabled { background: var(--surface-muted); }
 .snapshotRefresh:disabled { color: var(--muted); cursor: default; }
 .refreshNotice {
     grid-column: 1 / -1;

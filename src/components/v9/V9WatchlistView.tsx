@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -229,7 +230,7 @@ export function V9WatchlistView({
         {health ? <>
             {status}
             {records ? <V9WatchlistInsights active={health} records={records} owner={owner} theme={theme} onOpenStock={onOpenStock} onStageEvidence={onStageEvidence} />
-                : error ? <div><button type="button" className={styles.ghostBtn} onClick={onReload}>Reload watchlist</button></div>
+                : error ? <div><ActionIconButton icon="refresh" label="Reload watchlist" className={styles.ghostBtn} onClick={onReload} /></div>
                     : <V9WatchlistLoading message="Loading your watchlist…" />}
         </> : <>
         {owner && session && complete && <section className={`${styles.card} ${watchlist.recap}`} aria-labelledby="weekly-recap-title">

@@ -104,7 +104,7 @@ try {
                     assert.equal(await sort.isDisabled(), true);
                     assert.ok((await symbols()).includes('AAPL') && !(await symbols()).includes('1295'));
                     await panel.getByRole('button', { name: 'Reload watchlist' }).click();
-                    await page.waitForFunction(() => !document.querySelector('#home-panel-watchlist button:disabled')?.textContent?.includes('Reload'));
+                    await panel.getByRole('button', { name: 'Reload watchlist', disabled: false }).waitFor();
                     assert.equal(await sort.isDisabled(), true);
                     await panel.getByRole('button', { name: 'All saved' }).click();
                 } else {

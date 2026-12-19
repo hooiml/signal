@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { reviewUtcDate, savedDecisionTimelines, type SavedDecisionTimeline } from '@/lib/research/outcome-analytics';
 import type { ResearchRecord, ResearchReviewSnapshot } from '@/lib/types/research';
@@ -78,7 +79,7 @@ function DecisionReplay({ choices, initial, records, onClose }: {
     return <dialog ref={dialog} className={styles.dialog} aria-labelledby="decision-replay-title"
         onCancel={event => { event.preventDefault(); onClose(); }}>
         <div className={styles.header}><h2 id="decision-replay-title">Decision replay</h2>
-            <button className={styles.action} type="button" onClick={onClose}>Close replay</button></div>
+            <ActionIconButton icon="close" label="Close replay" className={styles.action} onClick={onClose} /></div>
         <label>Replay decision<select value={selected ? options.indexOf(selected) : ''}
             onChange={event => setKey(options[Number(event.target.value)].key)}>
             {!selected && <option value="" disabled>Choose a decision</option>}

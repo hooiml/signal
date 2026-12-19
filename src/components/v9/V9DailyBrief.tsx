@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { useEffect, useRef, useState } from 'react';
 import { buildMarketBrief } from '@/lib/market-brief';
 import type { SignalConfig, MarketRegion } from '@/lib/signal-config';
@@ -139,9 +140,7 @@ export function V9DailyBrief({ market, onChange, config, ready, online, pulse, o
                 <div className={styles.heading}>
                     <div><small>{visit.day && dateLabel.format(new Date(visit.day + 'T12:00:00+08:00'))} · MYT</small>
                         <h2 id="daily-brief-title">Daily market brief</h2></div>
-                    <button type="button" aria-label="Close daily market brief" onClick={() => dialog.current?.close()}>
-                        <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>
-                    </button>
+                    <ActionIconButton icon="close" label="Close daily market brief" onClick={() => dialog.current?.close()} />
                 </div>
                 <div role="group" aria-label="Brief market" className={styles.switcher}>
                     {(['US', 'MY'] as const).map(value => <button key={value} type="button" aria-pressed={market === value}

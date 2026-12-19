@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { useState } from 'react';
 import { simulateMarketScore } from '@/lib/market-sensitivity';
 import type { MarketSignal } from '@/lib/types/signal-v2';
@@ -17,7 +18,7 @@ export function IndicatorInspector({ indicator, signal, previous, date, onClose,
     const delta = part && before ? part.score * part.weight - before.score * before.weight : null;
     const status = unavailable ? 'Unavailable' : stance(indicator, signal);
     return <>
-        <div className={styles.railHeading}><span className={styles.eyebrow}>Indicator detail</span><button onClick={onClose} aria-label="Close indicator detail" className={styles.closeButton}>×</button></div>
+        <div className={styles.railHeading}><span className={styles.eyebrow}>Indicator detail</span><ActionIconButton icon="close" label="Close indicator detail" className={styles.closeButton} onClick={onClose} /></div>
         <h2><MetricGlossary metric={metricForIndicator(indicator.key)}>{indicator.name}</MetricGlossary></h2>
         <div className={styles.tagLine}><span className={styles.tag}>{indicator.context ? 'Context only' : 'Scored input'}</span><span className={status === 'Conflict' ? styles.conflict : styles.support}>{status}</span></div>
         <div className={styles.rawValue}>{unavailable || indicator.value === null ? '—' : indicator.value.toFixed(indicator.key === 'put_call' ? 3 : 2)} <small>{indicator.units}</small></div>

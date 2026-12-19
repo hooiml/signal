@@ -36,7 +36,7 @@ Risk is a pattern warning, not a determination of manipulation:
 
 Scores below 15 are `low`, scores from 15 through 39 are `moderate`, and scores of 40 or more are `high`.
 
-V9 **Trading risk checks** counts warnings among completed checks and shows missing inputs separately. **No risk warnings** uses the low risk tier. Quick Peek and comparison show the five values, thresholds and gaps. Older scans without coverage metadata show estimated counts.
+V9 **Trading risk checks** counts warnings among completed checks and shows missing inputs separately. Hover, focus or tap the heading for all five thresholds. On Trending and Early trends, the underlined warning count shows which checks triggered, the observed values and any missing inputs. The stock profile in Trending explains its matching rule. Move away, press Escape or tap outside to dismiss the explanation. Selecting the ticker still opens Research. **No risk warnings** uses the low risk tier. Quick Peek and comparison list all five values, thresholds and gaps. Older scans without coverage metadata show estimated counts.
 
 ## Business Quality
 

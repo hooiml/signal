@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { useState } from 'react';
 import type { MarketInternalsPayload } from '@/app/api/signals/internals/route';
 import { buildDisplayedMarketBrief, type DisplayedMarketSnapshot } from '@/lib/market-brief-markdown';
@@ -25,9 +26,8 @@ export function V9CopyMarketBrief({ config, snapshot, internals }: {
 
     return (
         <div className={styles.v9BriefCopy}>
-            <button type="button" className={styles.textLink} disabled={snapshot.kind === 'archive' && snapshot.loading} onClick={copy}>
-                Copy Market Brief (Markdown)
-            </button>
+            <ActionIconButton icon="copy" label="Copy Market Brief (Markdown)" className={styles.textLink}
+                disabled={snapshot.kind === 'archive' && snapshot.loading} onClick={copy} />
             <span role="status">{feedback}</span>
         </div>
     );

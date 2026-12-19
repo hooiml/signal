@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { useMemo, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { getIndicatorBaseWeights, INDICATOR_REGISTRY } from '@/lib/indicator-registry';
 import { simulateMarketScore } from '@/lib/market-sensitivity';
@@ -201,7 +202,8 @@ function IndicatorHistory({ groups, state, onRetry, unit }: { groups: readonly (
     return <section className={styles.indicatorHistory} aria-label="Indicator history">
         <h3>Archived readings</h3>
         <p role="status" aria-live="polite">{message}{state.failed > 0 ? ` ${state.failed} archive date${state.failed === 1 ? '' : 's'} failed.` : ''}{state.unavailable > 0 ? ` ${state.unavailable} date${state.unavailable === 1 ? ' has' : 's have'} a stored score only.` : ''}</p>
-        <button className={styles.secondaryButton} aria-disabled={state.loading} onClick={() => { if (!state.loading) onRetry(); }}>{state.loading ? 'Loading history…' : state.error ? 'Retry history' : hasPoints ? 'Reload history' : 'Check history again'}</button>
+        <ActionIconButton icon="refresh" label={state.loading ? 'Loading history…' : state.error ? 'Retry history' : hasPoints ? 'Reload history' : 'Check history again'}
+            className={styles.secondaryButton} aria-disabled={state.loading} busy={state.loading} onClick={() => { if (!state.loading) onRetry(); }} />
         {hasPoints && <RawHistoryChart groups={groups} unit={unit} />}
         {!state.loading && !state.error && !hasPoints && state.total > 0 && <p className={styles.muted}>The indicator or its comparable unit may be absent from these snapshots. A score alone cannot supply a raw reading.</p>}
     </section>;
@@ -245,7 +247,7 @@ export function ConnectedIndicator({ signal, indicatorKey, onClose, history, his
 
     if (!indicator) {
         return <>
-            <div className={styles.railHeading}><span className={styles.eyebrow}>Indicator detail</span><button onClick={onClose} aria-label="Close indicator detail" className={styles.closeButton}>×</button></div>
+            <div className={styles.railHeading}><span className={styles.eyebrow}>Indicator detail</span><ActionIconButton icon="close" label="Close indicator detail" className={styles.closeButton} onClick={onClose} /></div>
             <h2><MetricGlossary metric={metricForIndicator(indicatorKey)}>{registry?.displayName ?? indicatorKey}</MetricGlossary></h2>
             <Unavailable title={(indicatorKey === 'social' || indicatorKey === 'news') && !sourceEnabled ? 'Input switched off' : 'Current value unavailable'} detail={missingInputExplanation(indicatorKey, sourceEnabled, sourceAvailability)} />
             <dl className={styles.keyValues}><div><dt>Configured model weight</dt><dd>{finiteNumber(configuredWeight) && configuredWeight > 0 ? `${(configuredWeight * 100).toFixed(1)}% · held as neutral reserve` : 'No configured scoring weight'}</dd></div></dl>
@@ -257,7 +259,7 @@ export function ConnectedIndicator({ signal, indicatorKey, onClose, history, his
     }
 
     return <>
-        <div className={styles.railHeading}><span className={styles.eyebrow}>Indicator detail</span><button onClick={onClose} aria-label="Close indicator detail" className={styles.closeButton}>×</button></div>
+        <div className={styles.railHeading}><span className={styles.eyebrow}>Indicator detail</span><ActionIconButton icon="close" label="Close indicator detail" className={styles.closeButton} onClick={onClose} /></div>
         <h2><MetricGlossary metric={metricForIndicator(indicatorKey)}>{indicator?.display_name ?? driver?.name ?? registry?.displayName ?? indicatorKey}</MetricGlossary></h2>
         <div className={styles.tagLine}>{status !== 'Observation time unknown' && <span className={styles.tag}>{status}</span>}<span className={styles.muted}>{registry?.category ?? 'Unclassified'}</span></div>
         <div className={styles.rawValue}>{rawValue(indicator, driver, signal.metadata.market)} <small>{indicator ? '' : 'raw value'}</small></div>

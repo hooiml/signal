@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useState } from 'react';
+import { ActionIconButton } from '@/components/ActionIconButton';
 import {
     sourceHealthStatuses,
     summarizeSourceHealth,
@@ -88,11 +89,12 @@ export const SourceHealthDashboardV6 = ({ theme, inSettings = false }: { readonl
                     <Heading id={title} className={'mt-1 text-xl font-bold ' + styles.textPrimary}>Source health and coverage</Heading>
                     <p className={'mt-1 max-w-3xl text-sm leading-6 ' + styles.textMuted}>A successful probe confirms the source responded at the check time. Market data observation dates are reported separately by each feature.</p>
                 </div>
-                <button type="button" disabled={loading} onClick={() => {
+                <ActionIconButton icon="refresh" label={loading ? 'Checking…' : 'Check again'}
+                    title={loading ? 'Checking source health…' : 'Check source health again'} disabled={loading} busy={loading} onClick={() => {
                     setLoading(true);
                     setRequestKey((current) => current + 1);
                     if (!inSettings) trackProductAnalyticsEvent({ name: 'source_health_refreshed', surface: 'research', workspace: 'health' });
-                }} className={'min-h-10 rounded border px-4 text-xs font-bold disabled:opacity-50 ' + styles.row}>{loading ? 'Checking…' : 'Check again'}</button>
+                }} className={'rounded border px-3 disabled:opacity-50 ' + styles.row} />
             </div>
 
             {report && <dl className="mt-5 grid gap-3 grid-cols-2 xl:grid-cols-4">

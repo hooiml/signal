@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { useCallback, useEffect, useId, useRef } from 'react';
 import { useCharacterShortcuts } from './V9ShortcutPreference';
 import type { V9View } from './v9-navigation';
@@ -89,7 +90,7 @@ export function V9KeyboardShortcuts({ navigate }: { navigate: (view: V9View | 'w
         }}>
             <div className={modal.heading}>
                 <h2 id={title}>Keyboard shortcuts</h2>
-                <button type="button" onClick={() => dialog.current?.close()}>Close</button>
+                <ActionIconButton icon="close" label="Close" title="Close keyboard shortcuts" onClick={() => dialog.current?.close()} />
             </div>
             <p>{enabled ? 'Press the keys in order to open a module.' : 'Character shortcuts are turned off in Settings.'}</p>
             <dl className={styles.shortcutList}>

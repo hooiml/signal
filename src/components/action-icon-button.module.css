@@ -1,0 +1,25 @@
+.button.button {
+    display: inline-grid;
+    place-items: center;
+    justify-content: center;
+    inline-size: 44px;
+    padding-inline: 0;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+}
+
+.icon.icon {
+    display: block;
+    width: 18px;
+    height: 18px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .button[aria-busy="true"] .icon {
+        animation: spin 1.2s linear infinite;
+    }
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}

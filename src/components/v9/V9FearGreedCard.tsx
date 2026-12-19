@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { MarketUnscored } from '@/components/v8/V8Primitives';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -335,9 +336,7 @@ export function V9FearGreedCard({ showDivergence = false }: { readonly showDiver
                                 <h2 id="v9-fng-modal-title">CNN Fear &amp; Greed · 1-year record</h2>
                                 <p className={styles.v9FngSub}>US sentiment context · External history</p>
                             </div>
-                            <button type="button" className={styles.v9FngModalClose} onClick={closeModal} aria-label="Close Fear & Greed chart">
-                                ×
-                            </button>
+                            <ActionIconButton icon="close" label="Close Fear & Greed chart" className={styles.v9FngModalClose} onClick={closeModal} />
                         </div>
 
                         <FearGreedHistoryChart history={history} interactive />

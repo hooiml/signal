@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MarketSignal } from '@/lib/types/signal-v2';
@@ -76,6 +77,7 @@ export const StartGuideV6 = () => {
     const styles = getThemeV6(theme);
     const [signalState, setSignalState] = useState<LoadState<MarketSignal>>(loadingState);
     const [discoveryState, setDiscoveryState] = useState<LoadState<DiscoveryResponse>>(loadingState);
+    const loading = signalState.status === 'loading' || discoveryState.status === 'loading';
     const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
     const [today, setToday] = useState<Date | null>(null);
     const activeRequest = useRef<AbortController | null>(null);
@@ -169,9 +171,9 @@ export const StartGuideV6 = () => {
                             <h1 className={'mt-3 max-w-3xl text-3xl font-bold leading-tight sm:text-4xl ' + styles.textPrimary}>Go from today&apos;s market score to one research action.</h1>
                             <p className={'mt-3 max-w-3xl text-base leading-7 ' + styles.textSecondary}>Follow the current US evidence in order: understand the market, choose one scan candidate, read only headlines dated today, then continue into the full research workflow.</p>
                         </div>
-                        <button type="button" onClick={() => void load()} disabled={signalState.status === 'loading' || discoveryState.status === 'loading'} className={'min-h-10 rounded-md border px-4 text-sm font-bold disabled:opacity-50 ' + styles.row}>
-                            {signalState.status === 'loading' || discoveryState.status === 'loading' ? 'Loading current data…' : 'Refresh today'}
-                        </button>
+                        <ActionIconButton icon="refresh" label={loading ? 'Loading current data…' : 'Refresh today'}
+                            onClick={() => void load()} disabled={loading} busy={loading}
+                            className={'rounded-md border px-3 disabled:opacity-50 ' + styles.row} />
                     </header>
 
                     <ol className="mt-6 grid gap-2 sm:grid-cols-4" aria-label="Getting started steps">

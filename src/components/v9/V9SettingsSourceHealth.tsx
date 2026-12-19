@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import dynamic from 'next/dynamic';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
@@ -35,7 +36,7 @@ export function V9SettingsSourceHealth({ theme }: { readonly theme: ResearchThem
         <div id={id} ref={panel} hidden={!open} role="region" aria-label="Source health report" tabIndex={-1}>
             {open && <>
                 <SourceHealth theme={theme} inSettings />
-                <button type="button" onClick={close}>Close source health</button>
+                <ActionIconButton icon="close" label="Close source health" onClick={close} />
             </>}
         </div>
     </section>;

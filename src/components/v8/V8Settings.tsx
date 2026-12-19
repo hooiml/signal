@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import type { ResearchRecord } from '@/lib/types/research';
@@ -124,7 +125,7 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
                 event.preventDefault();
                 if (!busy && !restoring && !importing) close();
             }}>
-            <div className={styles.heading}><h2 id={title}>Settings</h2><button type="button" aria-label="Close settings" disabled={busy || restoring || importing} onClick={close}>Close</button></div>
+            <div className={styles.heading}><h2 id={title}>Settings</h2><ActionIconButton icon="close" label="Close settings" disabled={busy || restoring || importing} onClick={close} /></div>
             <section className={styles.section} aria-label="Appearance">
                 <h3>Appearance</h3><p>Auto follows your device.</p>
                 <V8ThemeControl />

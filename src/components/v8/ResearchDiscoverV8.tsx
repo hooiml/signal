@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { DISCOVERY_NDJSON_TYPE, type DiscoveryResponse, type QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { ResearchAlertsV8 } from './ResearchAlertsV8';
@@ -160,7 +161,8 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
                     {!!completed.scanCoverage?.partialSymbols?.length && <small>Partial financial data · {completed.scanCoverage.partialSymbols.length} stocks</small>}
                 </div>
                 {embedded && (view === 'trending' || view === 'early') && <DiscoveryScanSummary data={completed} early={view === 'early'} />}
-                <button className={styles.secondary} disabled={status === 'checking'} onClick={retry} aria-label="Check for a newer scan">Check<span> for a newer scan</span></button>
+                <ActionIconButton icon="refresh" label="Check for a newer scan" className={styles.secondary}
+                    disabled={status === 'checking'} busy={status === 'checking'} onClick={retry} />
             </div>}
             {scanEnabled && completed && ranked && (view === 'trending' || view === 'early') && <RankedRefreshPreview scan={ranked} view={view} />}
             {scanEnabled && !completed && !error && (view === 'trending' || view === 'early') && (

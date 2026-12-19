@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { ActionIconButton } from '@/components/ActionIconButton';
 import {
     buildDividendDiscoveryPath,
     calculateIllustrativeGrossDividend,
@@ -556,7 +557,8 @@ export const DividendCashFlowCalendarV6 = ({
                         <h3 id="provider-discoveries-title" className={'text-sm font-bold ' + styles.textPrimary}>Official provider discoveries</h3>
                         <p className={'mt-1 text-xs leading-5 ' + styles.textMuted}>Only exact matched US tickers are sent to the existing Nasdaq provider boundary. No account, quantity, currency filter, balance, note, or calculated income leaves the browser.</p>
                     </div>
-                    <button type="button" onClick={() => setProviderRefresh((value) => value + 1)} className={'min-h-10 rounded border px-3 text-xs font-semibold ' + styles.row}>Refresh metadata</button>
+                    <ActionIconButton icon="refresh" label="Refresh metadata" onClick={() => setProviderRefresh((value) => value + 1)}
+                        className={'rounded border px-3 ' + styles.row} />
                 </div>
                 {providerHoldings.length === 0 ? <p className={'mt-3 text-sm ' + styles.textMuted}>No exact matched US holding is available for provider discovery in this account and currency.</p> : (
                     <div className="mt-3 space-y-3">

@@ -1,3 +1,4 @@
+import { ActionIconButton } from '@/components/ActionIconButton';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ResearchEarningsTicket } from '@/components/v8/ResearchEarningsTicket';
@@ -87,9 +88,8 @@ export function V9SecurityHeading({
         <div className={researchStyles.securityActions}>
             {(snapshot || cold) && <Link className={styles.textLink} href={sourcesHref}>Sources &amp; coverage <span aria-hidden="true">↗</span></Link>}
             <Link className={styles.textLink} href={watchlistHref}>Full watchlist <span aria-hidden="true">↗</span></Link>
-            {onRefresh && <button type="button" className={researchStyles.snapshotRefresh} disabled={loading || !snapshot} onClick={onRefresh}>
-                {loading && snapshot ? 'Refreshing…' : 'Refresh snapshot'}
-            </button>}
+            {onRefresh && <ActionIconButton icon="refresh" label={loading && snapshot ? 'Refreshing…' : 'Refresh snapshot'}
+                className={researchStyles.snapshotRefresh} disabled={loading || !snapshot} busy={loading && !!snapshot} onClick={onRefresh} />}
             {tourSave}
         </div>
         {loading && snapshot && <ResearchLoadingStatus>Refreshing research. The previous snapshot is still shown.</ResearchLoadingStatus>}

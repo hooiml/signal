@@ -1,5 +1,6 @@
 'use client';
 
+import { ActionIconButton } from '@/components/ActionIconButton';
 import { useEffect, useRef, useState } from 'react';
 import { trackProductAnalyticsEvent } from '@/lib/product-analytics-client';
 import { buildGuestDecisionPacket, buildResearchDecisionPacket, changedDecisionPacketSections, type DecisionPacket } from '@/lib/research/decision-packet';
@@ -90,7 +91,7 @@ export function V9DecisionPacketExport({ record, snapshot, history, guest, hasGu
                     {changed && <p role="alert">Saved research changed after this packet was frozen. Export again to include your changes.</p>}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <button type="button" className={styles.ghostBtn} onClick={() => void copy()}>Copy Markdown</button>
+                    <ActionIconButton icon="copy" label="Copy Markdown" className={styles.ghostBtn} onClick={() => void copy()} />
                     <button type="button" className={styles.primaryBtn} onClick={() => exportPacket('markdown')}>Download Markdown</button>
                     <button type="button" className={styles.ghostBtn} onClick={() => exportPacket('print')}>Open print / PDF view</button>
                 </div>

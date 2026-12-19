@@ -46,7 +46,7 @@ async function go(query = '') {
     const dismiss = page.getByRole('button', { name: 'Dismiss notice', exact: true });
     if (await dismiss.isVisible()) await dismiss.click();
 }
-async function settled() { await page.getByRole('button', { name: 'Refresh provider data', exact: true }).waitFor(); await page.waitForFunction(() => ![...document.querySelectorAll('button')].find(el => el.textContent === 'Refresh provider data')?.disabled); }
+async function settled() { await page.getByRole('button', { name: 'Refresh provider data', exact: true, disabled: false }).waitFor(); }
 async function choose(symbol) {
     const picker = page.getByRole('combobox', { name: 'Selected watchlist stock' });
     if (await picker.isVisible()) await picker.selectOption(symbol);
@@ -159,7 +159,7 @@ try {
     await visible(page.getByRole('button', { name: 'Retry provider data' }), 'Provider failure has retry');
     await visible(page.getByText(apple.whyInterested, { exact: true }), 'Provider failure preserves saved research');
     snapshotMode = 'mismatch'; await page.getByRole('button', { name: 'Retry provider data' }).click();
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(el => el.textContent === 'Retry provider data' && !el.disabled));
+    await page.getByRole('button', { name: 'Retry provider data', disabled: false }).waitFor();
     check('Wrong security response rejected', await page.getByTestId('research-price').innerText() === 'Unavailable');
     snapshotMode = 'ready'; await page.getByRole('button', { name: 'Retry provider data' }).click(); await settled();
     phase = 'controlled'; check('Provider retry recovers', await page.getByTestId('research-price').innerText() === 'USD 201.5');
