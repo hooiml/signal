@@ -1,7 +1,7 @@
 import { marketClockTime, parseMarketReportDate } from '../market-observation-date';
 import type { ResearchSnapshot, SecShareProvenance } from '../types/research-snapshot';
 import { coversSplitPeriod } from './chart-provenance';
-import { isSecShareCount } from './metric-provenance';
+import { inlineShareCount, isSecShareCount } from './metric-provenance';
 import type { YahooResearchResult } from './yahoo-research';
 
 export type ValuationSnapshot = {
@@ -42,7 +42,8 @@ export function selectSecValuationShares(
 ): SecValuationShares {
     const provenance = fundamentals.metricProvenance?.shares.secShare;
     const count = fundamentals.shares;
-    if (provenance?.basis !== 'outstanding' || !isSecShareCount(count)
+    if (!provenance || !isSecShareCount(count)
+        || (provenance.inline !== undefined ? inlineShareCount(provenance) !== count : provenance.basis !== 'outstanding')
         || !parseMarketReportDate(provenance.filedDate) || !parseMarketReportDate(provenance.reportingDate, provenance.filedDate))
         return { count: null, provenance: null, gap: 'unverified' };
     const observed = marketClockTime(quote?.observedAt);

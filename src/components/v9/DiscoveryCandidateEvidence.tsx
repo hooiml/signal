@@ -1,6 +1,7 @@
 import { discoveryValuationEvidence } from '@/lib/research/discovery-opportunity';
 import { discoveryScoreBreakdown, discoveryScoreWeights, discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import type { DiscoveryRankedList, QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import { secShareLabel } from '@/lib/types/research-snapshot';
 import { discoveryTrendText, rankMovement, tradingRiskSummary, valuationGapText } from './discovery-evidence-text';
 import styles from '@/components/v8/research-discover-v8.module.css';
 
@@ -78,8 +79,10 @@ export function TechnicalRiskEvidence({ row }: { row: QualityDiscoveryResult }) 
 
 export function ValuationEvidence({ valuation }: { valuation: QualityDiscoveryResult['valuation'] }) {
     const { summary, metrics } = discoveryValuationEvidence(valuation);
+    const share = valuation.secShare;
     return <div>
         <strong>{summary}</strong>
+        {share?.inline && <small>{secShareLabel(share)} reported {share.reportingDate} · {share.namespace}:{share.concept}</small>}
         {(valuation.gap || valuation.guardrail === 'unavailable') && <small>{valuationGapText(valuation)}</small>}
         {valuation.guardrail === 'unavailable' && <small>Check the latest filing, share count and split history against the quote date before comparing ratios.</small>}
         {metrics.map(metric => <small key={metric.key}>

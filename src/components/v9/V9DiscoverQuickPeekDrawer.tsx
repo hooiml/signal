@@ -157,7 +157,7 @@ export function V9DiscoverQuickPeekDrawer({
                         <h3>Valuation screen</h3>
                         <div className={styles.quickPeekEvidence}><ValuationEvidence valuation={row.valuation} /></div>
                         <small>{valuationScreenScope}</small>
-                        {row.valuation.secShare && <p>SEC outstanding shares reported {row.valuation.secShare.reportingDate} · {row.valuation.secShare.namespace}:{row.valuation.secShare.concept}</p>}
+                        {row.valuation.secShare && !row.valuation.secShare.inline && <p>SEC outstanding shares reported {row.valuation.secShare.reportingDate} · {row.valuation.secShare.namespace}:{row.valuation.secShare.concept}</p>}
                         {row.valuation.guardrail === 'unavailable' && <a href={`https://www.sec.gov/edgar/search/#/q=${encodeURIComponent(row.symbol)}`} target="_blank" rel="noreferrer">Search SEC filings for {row.symbol}</a>}
                     </section>
 

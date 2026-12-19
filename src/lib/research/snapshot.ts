@@ -1,5 +1,5 @@
 import type { ResearchMarket } from '../types/research';
-import type { ResearchSnapshot } from '../types/research-snapshot';
+import { secShareLabel, type ResearchSnapshot } from '../types/research-snapshot';
 import { buildResearchBenchmark, notApplicableResearchBenchmark } from './benchmark';
 import { fetchSecFundamentals } from './sec-edgar';
 import { fetchYahooResearch } from './yahoo-research';
@@ -105,7 +105,8 @@ export const getResearchSnapshot = async (
     if (secShares?.gap === 'quote-before-share') warnings.push('The latest quote predates the SEC filing that reports the share count. Share-based valuation measures are unavailable.');
     if (secShares?.gap === 'quote-date-unavailable') warnings.push('The quote observation date is unavailable. Share-based valuation measures require a dated quote.');
     if (secShares?.gap === 'split-coverage-unavailable') warnings.push('Yahoo split coverage does not span the SEC share reporting date through the current quote. Share-based valuation measures are unavailable.');
-    if (secShares?.gap === 'unverified' && fundamentals.source === 'SEC EDGAR') warnings.push('SEC Company Facts did not supply an unambiguous outstanding share count with filing provenance.');
+    if (secShares?.gap === 'unverified' && fundamentals.source === 'SEC EDGAR') warnings.push('SEC EDGAR did not supply an unambiguous share count with filing provenance.');
+    if (secShares?.provenance?.basis === 'as-converted') warnings.push('Valuation estimates use Visa’s rounded Class A equivalents, including convertible preferred stock.');
     const annualCurrencyAligned = market === 'US' ? yahooData?.currency === 'USD' : yahooData?.currency === 'MYR';
     if (market === 'US' && yahooData && !annualCurrencyAligned) warnings.push('Valuation ratios for USD annual SEC amounts require a USD quote.');
     const benchmarkData = symbol === 'VOO'
@@ -148,7 +149,7 @@ export const getResearchSnapshot = async (
             shareSource: valuationShareSource,
             shareBasis: market === 'MY'
                 ? ordinaryShares ? 'Yahoo dated ordinary shares' : yahooData?.sharesOutstanding ? 'Yahoo quote outstanding shares' : null
-                : valuationShares === null ? null : 'SEC outstanding shares',
+                : secShares?.provenance ? secShareLabel(secShares.provenance) : null,
             reportingPeriod: fundamentals.reportingPeriod,
             source: yahooData && fundamentals.source
                 ? fundamentals.source === 'SEC EDGAR' ? 'Yahoo Finance + SEC EDGAR' : 'Yahoo Finance'

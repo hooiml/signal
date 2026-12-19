@@ -118,7 +118,23 @@ export const secShareConcepts = [
     { namespace: 'us-gaap', concept: 'CommonStockSharesOutstanding', basis: 'outstanding' },
 ] as const;
 
-export type SecShareProvenance = typeof secShareConcepts[number] & {
+// Reviewed economic rights are issuer-specific. Never infer equivalence from class names.
+export const secClassIssuers = { MA: '0001141391', UPS: '0001090727', V: '0001403161' } as const;
+export type SecClassSymbol = keyof typeof secClassIssuers;
+
+export type SecShareProvenance = (typeof secShareConcepts[number] | {
+    readonly namespace: 'v';
+    readonly concept: 'SharesOutstandingAsConvertedBasis';
+    readonly basis: 'as-converted';
+}) & {
+    readonly inline?: {
+        readonly symbol: 'MA' | 'UPS';
+        readonly classA: number;
+        readonly classB: number;
+    } | {
+        readonly symbol: 'V';
+        readonly millions: number;
+    };
     readonly source: 'SEC EDGAR';
     readonly sourceUrl?: string;
     readonly unit: 'shares';
@@ -128,6 +144,10 @@ export type SecShareProvenance = typeof secShareConcepts[number] & {
     readonly form: string;
     readonly accession: string;
 };
+
+export const secShareLabel = (share: SecShareProvenance) => share.basis === 'as-converted'
+    ? 'SEC Class A equivalents (rounded, includes preferred)'
+    : share.inline ? 'SEC Class A + B outstanding shares' : 'SEC outstanding shares';
 
 export type ResearchFundamentalPeriod = {
     readonly reportingPeriod: string;

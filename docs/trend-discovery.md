@@ -143,6 +143,15 @@ The candidate screens show which threshold matched, where available metrics conf
 
 The valuation details explain when missing filings, shares or split evidence prevent a ratio.
 
+### Filing-level share counts
+
+Discovery and Research share the six-hour SEC fundamentals cache. When Company Facts lacks a positive outstanding count or its reporting date is more than 150 days old, three reviewed US listings can use the most recent Inline XBRL 10-Q or 10-K. This window allows for the annual filing delay. The report period must also be within 150 days. The fallback changes only current shares and their provenance. Annual trends, financial selection and Yahoo split evidence remain separate.
+
+- [Mastercard](https://www.sec.gov/Archives/edgar/data/1141391/000114139123000020/exb429-12312022.htm) and [UPS](https://www.sec.gov/Archives/edgar/data/1090727/000109072725000041/ups2024ars.pdf#page=208) have equal per-share dividend rights across A and B despite different voting rights. Require exactly one positive DEI count per class on the same date. Preserve both amounts and use their sum at the listed price.
+- [Visa Note 15](https://www.sec.gov/Archives/edgar/data/1403161/000140316126000134/v-20260930.htm) reports Class A equivalents including preferred stock. Use only the undimensioned, rounded as-converted total in millions. Verify the common and preferred rows for that period and allow for rounding. Label the resulting estimate separately and exclude it from saved ordinary-share P/E comparisons.
+
+The server checks ticker and CIK, filing identity, unit, contexts, dimensions and numeric format using the existing SAX XML parser. The recovery path spaces SEC requests at least 510 ms apart per process, shares pending reads and requires `SEC_USER_AGENT`. It adds at most one submissions read (512,000 bytes) and one primary document (5,000,000 bytes) under one five-second deadline. Unsupported, amended, ambiguous or unavailable evidence leaves current shares unavailable. The quote must still be dated on or after filing and have complete split coverage. Run `node scripts/harness/sec-class-shares-regression.mjs` for offline checks.
+
 ## Earnings coverage
 
 Discover checks the UTC scan day through day 20 inclusive. Quick Peek links an estimate to Calendar. Research uses 30 days, Calendar uses 30 or 90 days and Alerts checks 90 days. A legitimate empty response means the provider supplied no date in that window.

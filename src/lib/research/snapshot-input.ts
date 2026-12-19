@@ -1,9 +1,9 @@
 import { researchBenchmarkReturnBases, researchBenchmarkStatuses, type ResearchSnapshot } from '../types/research-snapshot';
-import { researchBalanceConcepts, secShareConcepts, type ResearchBalanceFact, type ResearchBalanceInputs, type SecShareProvenance } from '../types/research-snapshot';
+import { researchBalanceConcepts, secShareConcepts, secShareLabel, type ResearchBalanceFact, type ResearchBalanceInputs, type SecShareProvenance } from '../types/research-snapshot';
 import type { ResearchQuoteBatchResult } from '../types/research-quote';
 import { resolveSecBalanceSheet } from './balance-sheet';
 import { readResearchChartProvenance } from './chart-provenance';
-import { isAnnualFactDuration, isAnnualShareSpan, isSecAnnualShareFilingForm, isSecShareCount, isSecShareFilingForm } from './metric-provenance';
+import { inlineShareCount, isAnnualFactDuration, isAnnualShareSpan, isSecAnnualShareFilingForm, isSecShareCount, isSecShareFilingForm } from './metric-provenance';
 
 export class ResearchSnapshotInputError extends Error {
     constructor(message: string) {
@@ -27,10 +27,12 @@ const isReportingDate = (value: unknown): value is string => typeof value === 's
 export function isSecShareProvenance(value: unknown): value is SecShareProvenance {
     return isRecord(value) && value.source === 'SEC EDGAR' && value.unit === 'shares'
         && (value.sourceUrl === undefined || typeof value.sourceUrl === 'string')
-        && secShareConcepts.some(({ namespace, concept, basis }) => value.namespace === namespace && value.concept === concept && value.basis === basis)
+        && (value.inline !== undefined ? inlineShareCount(value) !== null
+            : !value.sourceUrl?.startsWith('https://www.sec.gov/Archives/')
+            && secShareConcepts.some(({ namespace, concept, basis }) => value.namespace === namespace && value.concept === concept && value.basis === basis))
         && isReportingDate(value.reportingDate) && isReportingDate(value.filedDate) && value.reportingDate <= value.filedDate
         && isSecShareFilingForm(value.form) && typeof value.accession === 'string' && /^\d{10}-\d{2}-\d{6}$/.test(value.accession)
-        && (value.basis === 'outstanding' ? value.periodStart === undefined
+        && (value.basis !== 'diluted average' ? value.periodStart === undefined
             : isReportingDate(value.periodStart) && isAnnualShareSpan(value.periodStart, value.reportingDate));
 }
 
@@ -38,17 +40,22 @@ function hasValidSecValuationShare(
     valuation: Record<string, unknown>,
     fundamentals: Record<string, unknown>,
     market: unknown,
+    symbol: string,
 ): boolean {
     const metrics = fundamentals.metricProvenance;
     const selected = isRecord(metrics) && isRecord(metrics.shares) ? metrics.shares.secShare : undefined;
     const used = valuation.secShare;
     if (selected === undefined && used === undefined) return true; // Earlier snapshots have no SEC filing provenance.
     if (market !== 'US' || fundamentals.source !== 'SEC EDGAR' || !isSecShareCount(fundamentals.shares)
-        || !isSecShareProvenance(selected) || selected.basis !== 'outstanding') return false;
+        || !isSecShareProvenance(selected) || selected.basis === 'diluted average'
+        || (selected.inline && (selected.inline.symbol !== symbol || inlineShareCount(selected) !== fundamentals.shares))) return false;
     const ratiosUnavailable = ['marketCap', 'priceSales', 'priceEarnings', 'freeCashFlowYieldPercent'].every(key => valuation[key] === null);
     if (used === undefined) return valuation.shareCount == null && ratiosUnavailable;
     if (valuation.shareCount === 0 && !ratiosUnavailable) return false;
-    return isSecShareProvenance(used) && used.basis === 'outstanding'
+    if (!isSecShareProvenance(used) || used.basis !== selected.basis) return false;
+    const components = used.inline;
+    return (!selected.inline || (valuation.shareBasis === secShareLabel(selected) && components?.symbol === symbol
+            && Object.entries(selected.inline).every(([key, value]) => Reflect.get(components, key) === value)))
         && used.namespace === selected.namespace && used.concept === selected.concept && used.accession === selected.accession
         && used.reportingDate === selected.reportingDate && used.filedDate === selected.filedDate && used.form === selected.form
         && used.sourceUrl === selected.sourceUrl && valuation.shareCount === fundamentals.shares
@@ -62,7 +69,7 @@ const isMetricProvenance = (value: unknown) => isRecord(value)
             && metric.reportingPeriods.every(isReportingDate)
             && new Set(metric.reportingPeriods).size === metric.reportingPeriods.length
             && (metric.secShare === undefined || (key === 'shares' && isSecShareProvenance(metric.secShare)
-                && metric.secShare.basis === 'outstanding' && metric.currency === null
+                && metric.secShare.basis !== 'diluted average' && metric.currency === null
                 && metric.reportingPeriods.length === 1 && metric.reportingPeriods[0] === metric.secShare.reportingDate))
             && (metric.currency === null || (typeof metric.currency === 'string' && /^[A-Za-z]{3}$/.test(metric.currency)));
     });
@@ -225,7 +232,7 @@ const isResearchSnapshot = (value: unknown): value is ResearchSnapshot => {
             'debt', 'cash', 'shares', 'annualRevenue', 'annualNetIncome', 'shareChangePercent',
         ])
         && (value.fundamentals.metricProvenance === undefined || isMetricProvenance(value.fundamentals.metricProvenance))
-        && hasValidSecValuationShare(value.valuation, value.fundamentals, value.market)
+        && hasValidSecValuationShare(value.valuation, value.fundamentals, value.market, value.symbol)
         && hasValidBalanceSheet(value.fundamentals)
         && isNullableString(value.fundamentals.reportingPeriod)
         && (value.fundamentals.source === null || value.fundamentals.source === 'SEC EDGAR' || value.fundamentals.source === 'Yahoo Finance')
