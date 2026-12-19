@@ -57,8 +57,7 @@ const trending = {
     scoreChange1Week: 4, scoreChange1Month: null, rankChange1Week: 4,
     firstSeenAt: now.toISOString(), earlyTrendStage: 'confirmed',
     valuation: { guardrail: 'fair', priceEarnings: 31, priceSales: 10, freeCashFlowYieldPercent: 2.8 }, ownership: null,
-    catalyst: { date: day(4), type: 'earnings', timing: 'after-hours', fiscalQuarterEnding: null,
-        epsForecast: null, source: 'Nasdaq earnings calendar' },
+    catalyst: null,
 };
 const early = { ...trending, symbol: 'EARLY', name: 'Early fixture', earlyTrendStage: 'emerging', catalyst: null };
 const recovery = { ...trending, symbol: 'RECOVERY', name: 'Recovery fixture', catalyst: null };
@@ -119,7 +118,11 @@ async function exercise(width, owner) {
         if (url.pathname === '/api/research/calendar') {
             const range = Number(url.searchParams.get('range'));
             const discovery = url.searchParams.get('discoverySymbols')?.split(',') ?? [];
-            if (range === 90) { rangeRequested(); await pendingRange; }
+            if (discovery.length) {
+                assert.equal(range, 90);
+                assert.deepEqual(request.postDataJSON(), [], 'Saved listings never enter the shared Discovery read');
+                assert.deepEqual(discovery, ['DUAL', 'EARLY', 'RECOVERY', 'TREND']);
+            } else if (range === 90) { rangeRequested(); await pendingRange; }
             if (!url.searchParams.has('type')) {
                 assert.deepEqual(request.postDataJSON(), []);
                 const release = { id: 'gdp', market: 'US', category: 'growth', title: 'Fixture GDP', date: day(2), timeLabel: '08:30 ET',
@@ -159,6 +162,7 @@ async function exercise(width, owner) {
         await grid.getByRole('button', { name: /TREND Discovery earnings/ }).waitFor();
         await grid.getByRole('button', { name: /EARLY Discovery earnings/ }).waitFor();
         assert.equal(await grid.getByRole('button', { name: /RECOVERY Discovery earnings/ }).count(), 0, 'Later Discovery earnings stay outside the 30-day window.');
+        await page.getByText(/1 Discovery estimate falls after day 30/).waitFor();
         assert.ok(await grid.locator('[data-kind="dividend"]').count() > 0, 'Opted-in local dividend appears in the grid');
         if (owner && (width === 1280 || width === 375)) {
             const geometry = await button.evaluate(node => {
@@ -246,7 +250,7 @@ async function exercise(width, owner) {
         await page.getByText('Calendar download scope').click();
         await page.getByText(/0 of 50 checked saved listings/).waitFor();
         await scope.getByRole('button', { name: 'All saved' }).click();
-        const response90 = page.waitForResponse(response => new URL(response.url()).pathname === '/api/research/calendar' && new URL(response.url()).searchParams.get('range') === '90');
+        const response90 = page.waitForResponse(response => new URL(response.url()).pathname === '/api/research/calendar' && new URL(response.url()).searchParams.get('range') === '90' && response.request().postDataJSON().length);
         await page.getByRole('button', { name: '90 days', exact: true }).click();
         await requestedRange;
         const pending = await download(page);
@@ -255,6 +259,8 @@ async function exercise(width, owner) {
         assert.match(pending.text, /Earnings check in progress/);
         releaseRange();
         await response90;
+        await page.getByText(/4 events to download/).waitFor();
+        assert.equal(requests.filter(r => r.discovery).length, 1, 'Range changes reuse the public 90-day check');
         await grid.getByRole('button', { name: /TREND Discovery earnings/ }).waitFor();
         const extended = await download(page);
         assert.equal(extended.events.length, 4, '90-day export includes later weeks');
@@ -296,14 +302,19 @@ async function exercise(width, owner) {
             assert.match(await count.innerText(), /Dates unavailable/);
             stallEarnings = false;
             partial = true;
-            await retry.click();
+            const publicRetry = page.getByRole('button', { name: 'Retry Discovery earnings' });
+            await publicRetry.click();
             await grid.getByRole('button', { name: /TREND Discovery earnings/ }).waitFor();
             assert.match(await count.innerText(), /3 events on 3 dates.*Partial coverage/);
+            await kinds.getByRole('button', { name: 'All', exact: true }).click();
+            await retry.click();
+            await page.getByText(/3 events to download/).waitFor();
             const partialFile = await download(page);
             assert.equal(partialFile.events.length, 3);
             assert.match(partialFile.text, /earnings coverage is partial/);
             partial = false;
             await retry.click();
+            await publicRetry.click();
             await page.getByTestId('calendar-count').filter({ hasNotText: 'Partial coverage' }).waitFor();
             assert.equal(macroCalls(), beforeRetry, 'Earnings retry must not refetch macro dates');
             releaseEarnings();

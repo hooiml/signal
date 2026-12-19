@@ -7,6 +7,7 @@ import { sectorForSymbol, sectorRelativeStrength } from './discovery-sectors';
 import { listDiscoverySnapshots, saveDiscoverySnapshot } from './discovery-store';
 import { classifyDiscoveryTrend, classifyEarlyTrend, classifyValuation } from './discovery-opportunity';
 import { describeContender, rankDiscoveryTiers } from './discovery-ranking';
+import { nearTermCatalyst } from './discovery-screen';
 import { calculateValuation, selectSecValuationShares } from './valuation';
 import { alignedBalanceSheet } from './balance-sheet';
 import { earningsCoverageWarning, fetchUpcomingCatalysts } from './catalysts';
@@ -386,7 +387,7 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
     });
     const readCatalysts = withinBudget(ownershipBudgetMs, async () => {
         try {
-            const result = await fetchUpcomingCatalysts(catalystSymbols);
+            const result = await fetchUpcomingCatalysts(catalystSymbols, 90, new Date(generatedAt));
             return { catalysts: result.catalysts, warning: earningsCoverageWarning(result.coverage) };
         } catch (error) {
             if (!(error instanceof Error)) throw error;
@@ -398,7 +399,8 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
     const ownershipUnavailableCount = catalystSymbols.filter((symbol) => !ownershipResults.get(symbol)).length;
     const withEnrichment = <T extends QualityDiscoveryResult>(candidate: T): T => ({
         ...candidate,
-        catalyst: catalysts.get(candidate.symbol) ?? null,
+        catalyst: nearTermCatalyst(catalysts.get(candidate.symbol) ?? null, generatedAt),
+        nextEarnings: catalysts.get(candidate.symbol) ?? null,
         ownership: ownershipResults.get(candidate.symbol) ?? null,
     });
     const historySaved = await withinBudget(historyWriteBudgetMs, (signal) =>

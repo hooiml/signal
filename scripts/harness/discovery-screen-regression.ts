@@ -33,6 +33,7 @@ export function checkDiscoveryScreens(row: (changes: Partial<QualityDiscoveryRes
     assert.equal(matchRules(dated, { earningsDays: 0 }, start), 'outside-filters');
     assert.equal(matchRules(dated, { earningsDays: 1 }, start), 'matches');
     assert.equal(matchRules(dated, { earningsDays: 0 }, end), 'matches');
+    assert.equal(matchRules(row({ nextEarnings: { ...catalyst, date: '2027-01-20' } }), { earningsDays: 20 }, start), 'unknown');
     assert.equal(matchRules(dated, { earningsDays: 7 }, '2026-12-03'), 'unknown');
     assert.equal(matchRules(row({ catalyst: { ...catalyst, date: '2026-02-30' } }), { earningsDays: 20 }, '2026-02-25'), 'unknown');
     const gaps = candidateSummary(row({ momentum3MonthAvailable: false, qualityScore: null }));

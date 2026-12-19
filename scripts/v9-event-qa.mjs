@@ -13,14 +13,20 @@ export async function runEventQA({ setupContext, runCheck, assertNoOverflow, bas
     const fixture = structuredClone(discoveryFixture);
     const scan = fixture.data;
     scan.generatedAt = now.toISOString();
-    for (const row of [...scan.candidates, ...scan.emergingCandidates]) if (row.catalyst) row.catalyst.date = day(4);
+    scan.warnings = ['Upcoming earnings coverage is partial. Some dates could not be checked.'];
+    for (const row of [...scan.candidates, ...scan.contenders, ...scan.emergingCandidates]) row.catalyst = row.nextEarnings = null;
+    const estimates = ['AAPL', 'LLY', 'TXN'].map(symbol => ({
+        id: symbol, symbol, market: 'US', type: 'earnings', title: 'Earnings announcement', detail: 'After market close',
+        displayDate: day(44), sourceDate: day(44), earningsTiming: 'after-hours', source: 'Fizland earnings calendar',
+        timezone: 'UTC', freshness: 'scheduled', urgency: 'upcoming', targetHref: `/research?ticker=${symbol}&market=US&tab=events`,
+    }));
     scan.recoveryCandidates = [{ ...scan.candidates[0], symbol: 'TXN', name: 'Texas Instruments', momentum6MonthPercent: -6 }];
     scan.scannedCount = 7;
     scan.universeSize = 8;
     for (const width of [1280, 768, 375]) for (const theme of ['light', 'dark']) {
         const label = `events-${width}-${theme}`;
         await runCheck(label, async () => {
-            const { context, page } = await setupContext({ width, theme, seedGuest: false,
+            const { context, page, requests } = await setupContext({ width, theme, seedGuest: false,
                 discoveryHandler: route => route.fulfill({ json: fixture }) });
             page.setDefaultTimeout(7000);
             try {
@@ -31,6 +37,15 @@ export async function runEventQA({ setupContext, runCheck, assertNoOverflow, bas
                     const req = route.request();
                     const url = new URL(req.url());
                     reads.push({ symbols: url.searchParams.get('discoverySymbols'), body: req.postData(), range: url.searchParams.get('range') });
+                    if (url.searchParams.has('discoverySymbols')) {
+                        assert.deepEqual(reads.at(-1), { symbols: 'AAPL,CAT,COST,LLY,NVDA,TXN', body: '[]', range: '90' });
+                        assert.equal(url.searchParams.get('type'), 'earnings');
+                        const failed = reads.filter(r => r.symbols).length === 2;
+                        return route.fulfill({ json: { success: true, data: {
+                            generatedAt: now.toISOString(), rangeDays: 90, timezone: 'UTC', events: [], macroEvents: [],
+                            discoveryEarnings: failed ? [] : estimates, warnings: failed ? ['Upcoming earnings coverage is temporarily unavailable.'] : [],
+                        } } });
+                    }
                     return route.fulfill({ json: malformed ? { success: false } : { success: true, data: {
                         generatedAt: now.toISOString(), rangeDays: Number(url.searchParams.get('range')), timezone: 'UTC',
                         events: [], discoveryEarnings: [], macroEvents, warnings: ['Partial date coverage'],
@@ -93,18 +108,36 @@ export async function runEventQA({ setupContext, runCheck, assertNoOverflow, bas
                 await page.getByTestId('research-calendar-grid').waitFor();
                 assert.ok(reads.some(r => r.range === '90' && r.symbols?.split(',').includes('TXN')));
                 await page.getByRole('tab', { name: 'Trending', exact: true }).click();
+                const dated = `Earnings ${day(44)} · Estimated · Fizland · after close`;
+                const earnings = page.getByTestId('discovery-earnings');
+                const list = page.getByTestId('research-trending');
+                await list.getByText(dated, { exact: true }).first().waitFor();
+                await page.getByRole('note', { name: 'Visible list coverage' }).getByText(/No earnings date supplied within 90 days/).waitFor();
+                assert.equal(reads.filter(r => r.symbols).length, 1);
+                await earnings.getByRole('button', { name: 'Refresh earnings' }).click();
+                await earnings.getByText(/temporarily unavailable/).waitFor();
+                assert.ok((await list.innerText()).includes(dated), 'A failed refresh keeps the latest estimate');
+                await earnings.getByRole('button', { name: 'Retry Discovery earnings' }).click();
+                await earnings.getByText(/3 of 6 stocks with estimates/).waitFor();
                 await page.getByText(/Partial scan · 1 missing/).waitFor();
                 await page.locator('summary').filter({ hasText: /^Recovery · 1 stock$/ }).click();
                 await page.getByRole('button', { name: /TXN.*Texas Instruments/ }).waitFor();
                 await assertNoOverflow(page, label + '-recovery');
                 await page.getByRole('button', { name: /TXN.*Texas Instruments/ }).locator('..').screenshot({ path: `${output}/${label}-recovery.png` });
                 await page.getByRole('tab', { name: 'Early trends' }).click();
-                await page.getByTestId('research-early-trends').locator('small').filter({ hasText: /Earnings .*Estimated/ }).first().waitFor();
+                await page.getByTestId('research-early-trends').getByText(dated, { exact: true }).first().waitFor();
                 await assertNoOverflow(page, label + '-early');
+                await page.getByRole('tab', { name: 'Stock Picker' }).click();
+                await page.getByRole('region', { name: 'Picker shortlist' }).getByText(dated, { exact: true }).first().waitFor();
+                await assertNoOverflow(page, label + '-picker');
                 await page.getByRole('tab', { name: 'Trending', exact: true }).click();
                 await page.getByTestId('discover-peek-AAPL').click();
                 await page.getByRole('link', { name: /View in Calendar/ }).click();
                 await page.waitForURL(url => url.searchParams.get('ticker') === 'AAPL' && url.searchParams.has('calendarDate'));
+                await page.getByRole('region', { name: 'Selected day' }).getByText(/after close · Date unconfirmed · Fizland/).waitFor();
+                assert.equal(reads.filter(r => r.symbols).length, 3, 'One recovery, one failed refresh and one retry');
+                assert.equal(reads.filter(r => r.body !== '[]').length, 0, 'Peek reuses the same public estimate');
+                assert.equal(requests.filter(r => r.path === '/api/research/discovery').length, 1, 'No rescan across earnings refresh and tab changes');
             } finally { await context.close(); }
         });
     }

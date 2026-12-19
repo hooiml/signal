@@ -362,9 +362,9 @@ const allRows = (scan) => [...scan.candidates, ...scan.contenders, ...scan.emerg
 const withoutEnrichment = (scan) => ({
     ...scan,
     warnings: [],
-    candidates: scan.candidates.map((row) => ({ ...row, ownership: null, catalyst: null })),
-    contenders: scan.contenders.map((row) => ({ ...row, ownership: null, catalyst: null })),
-    emergingCandidates: scan.emergingCandidates.map((row) => ({ ...row, ownership: null, catalyst: null })),
+    candidates: scan.candidates.map((row) => ({ ...row, ownership: null, catalyst: null, nextEarnings: null })),
+    contenders: scan.contenders.map((row) => ({ ...row, ownership: null, catalyst: null, nextEarnings: null })),
+    emergingCandidates: scan.emergingCandidates.map((row) => ({ ...row, ownership: null, catalyst: null, nextEarnings: null })),
 });
 
 qualityFixtures = undefined;
@@ -383,7 +383,7 @@ ownershipFixture = async (symbol) => {
 let catalystReads = 0;
 catalystFixture = async () => {
     catalystReads += 1;
-    return [['AAPL', catalyst]];
+    return [['AAPL', catalyst], ['MSFT', { ...catalyst, date: '2027-03-01' }]];
 };
 
 const priorWrites = snapshotWrites;
@@ -414,6 +414,8 @@ assert.equal(complete.phase, 'complete');
 assert.deepEqual(withoutEnrichment(complete.data), withoutEnrichment(ranked.data), 'lead, contender and Early rows preserve all ranking, history and identity fields');
 assert.deepEqual(candidate(complete.data, 'AAPL').ownership, ownership);
 assert.deepEqual(candidate(complete.data, 'AAPL').catalyst, catalyst);
+assert.equal(candidate(parse(complete.data), 'MSFT').nextEarnings.date, '2027-03-01');
+assert.equal(candidate(complete.data, 'MSFT').catalyst, null, 'Long estimates never add legacy catalyst points');
 assert.deepEqual(candidate(parse(complete.data), 'AAPL').catalyst, catalyst, 'Discover accepts and retains the fallback source.');
 assert.equal(candidate(complete.data, 'MSFT').ownership, null);
 assert.ok(complete.data.warnings.includes('1 candidates have no current institutional-ownership coverage.'));

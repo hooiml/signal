@@ -37,6 +37,10 @@ Check **Next up** under sentiment before scrolling at 375px. Verify one anonymou
 read, simultaneous releases, MYT countdown and expiry, pending times, past data, retry,
 Full calendar, Recovery and Quick Peek at 1280, 768 and 375 pixels in both themes.
 Rewind and confirm the schedule disappears. Return to latest without a second calendar read.
+In the same events suite, check recovery from a partial scan, a day-44 Fizland estimate across
+Trending, Early trends, Picker and Quick Peek, and the linked Calendar date. A failed earnings
+refresh should retain the date. Only explicit refresh and retry should repeat the public read.
+Verify no extra ranking request and no saved symbols in the anonymous request body.
 Run `node scripts/v9-calendar-download-qa.mjs`
 for saved versus Discovery events, overlapping listings and personal download scope.
 Check the same-day GDP and PCE agenda, MYT and ET labels, filters, and the 30-to-90-day switch.

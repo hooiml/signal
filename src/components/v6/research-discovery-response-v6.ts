@@ -93,6 +93,7 @@ const isCandidate = (value: unknown): value is QualityDiscoveryResult => {
         && isNullableNumber(value.valuation.priceEarnings) && isNullableNumber(value.valuation.priceSales)
         && isNullableNumber(value.valuation.freeCashFlowYieldPercent)
         && (value.catalyst === null || isCatalyst(value.catalyst))
+        && (value.nextEarnings == null || isCatalyst(value.nextEarnings))
         && (value.ownership === null || isOwnership(value.ownership))
         && Array.isArray(value.reasons) && value.reasons.every((reason) => typeof reason === 'string')
         && Array.isArray(value.qualityReasons) && value.qualityReasons.every((reason) => typeof reason === 'string')

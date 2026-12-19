@@ -39,6 +39,7 @@ function load(file) {
 const { buildResearchCalendar, getResearchCalendar } = load('src/lib/research/calendar.ts');
 const { parseResearchCalendarInputs, parseResearchCalendarQuery } = load('src/lib/research/calendar-input.ts');
 const { parseResearchCalendarResponse } = load('src/lib/research/calendar-response.ts');
+const { applyDiscoveryEarnings, calendarEarnings, scanEarnings } = load('src/lib/research/discovery-earnings.ts');
 const { buildResearchCalendarRequest } = load('src/lib/research/calendar-request.ts');
 const { calendarDownloadEvents, serializeResearchCalendar } = load('src/lib/research/calendar-export.ts');
 const { createResearchRecord } = load('src/lib/research/records.ts');
@@ -253,6 +254,50 @@ try {
         ['MSFT', day(2), 'pre-market'], ['AAPL', day(30), 'after-hours'], ['NVDA', day(90), 'time-not-supplied'],
     ]);
     assert.equal(weekCalls.length, 14, 'Shared public weeks serve both ranges, including day 90.');
+    const unavailable = 'Upcoming earnings coverage is temporarily unavailable.';
+    const scan = {
+        generatedAt: now.toISOString(), warnings: ['Ownership unavailable', unavailable],
+        candidates: [{ symbol: 'AAPL', discoveryScore: 84, nextEarnings: null }],
+        contenders: [{ symbol: 'MSFT' }], emergingCandidates: [{ symbol: 'AAPL' }, { symbol: 'NVDA' }],
+        recoveryCandidates: [{ symbol: 'LATE' }],
+    };
+    const failed = scanEarnings(scan, day(0));
+    assert.equal(failed.pending, true);
+    assert.deepEqual(failed.symbols, ['AAPL', 'LATE', 'MSFT', 'NVDA']);
+    const publicRead = { ...extended, events: [] };
+    const restored = calendarEarnings(failed, publicRead);
+    const { data, events } = applyDiscoveryEarnings(restored);
+    assert.deepEqual(data.warnings, ['Ownership unavailable']);
+    assert.equal(data.candidates[0].discoveryScore, 84);
+    assert.equal(data.candidates[0].catalyst, null);
+    assert.equal(data.candidates[0].nextEarnings.date, day(30));
+    assert.deepEqual(data.candidates[0].nextEarnings, data.emergingCandidates[0].nextEarnings);
+    assert.equal(data.contenders[0].catalyst.timing, 'pre-market');
+    assert.equal(data.emergingCandidates[1].nextEarnings.date, day(90));
+    assert.equal(data.recoveryCandidates[0].nextEarnings, null);
+    assert.deepEqual(events.map(e => [e.symbol, e.displayDate, e.source, e.earningsTiming]),
+        extended.discoveryEarnings.map(e => [e.symbol, e.displayDate, e.source, e.earningsTiming]));
+    assert.equal(scanEarnings(data, day(0)).pending, false, 'A complete scan needs no second calendar call.');
+    assert.equal(scanEarnings(data, day(1)).pending, true, 'A new UTC day needs a fresh window.');
+    assert.equal(scanEarnings({ ...scan, warnings: [] }, day(0)).pending, true, 'Legacy scans need a longer window.');
+    assert.equal(scan.candidates[0].nextEarnings, null, 'The cached ranking stays unchanged.');
+    const retry = scanEarnings({ ...scan, generatedAt: '2026-10-28T13:00:00Z', contenders: [] }, day(0), restored);
+    assert.deepEqual([...retry.dates.keys()], ['AAPL', 'NVDA'], 'A newer failed scan retains only overlapping dates.');
+    const latest = { ...publicRead, generatedAt: '2026-10-28T13:01:00Z', discoveryEarnings: [] };
+    const gaps = calendarEarnings(retry, { ...latest, warnings: [EARNINGS_COVERAGE_PARTIAL_WARNING] });
+    assert.deepEqual(gaps.dates, retry.dates);
+    assert.equal(gaps.warning, EARNINGS_COVERAGE_PARTIAL_WARNING);
+    assert.throws(() => calendarEarnings(gaps, publicRead), 'An older read cannot replace newer estimates.');
+    assert.equal(calendarEarnings(gaps, latest).dates.size, 0);
+    for (const bad of [extended, { ...publicRead, warnings: [unavailable] }, { ...publicRead, rangeDays: 30 },
+        { ...publicRead, discoveryEarnings: undefined }, { ...publicRead, generatedAt: day(-1) },
+        ...[{ symbol: 'PRIVATE' }, { market: 'MY' }, { displayDate: day(5) }, { sourceDate: day(91), displayDate: day(91) }]
+            .map(fields => ({ ...publicRead, discoveryEarnings: [{ ...ticket, ...fields }] }))]) {
+        assert.throws(() => calendarEarnings(restored, bad));
+    }
+    const farTicket = { ...publicRead, events: [events[2]] };
+    assert.throws(() => nextEarningsEvent(farTicket, 'NVDA', 'US', day(0)), /selected security/);
+    assert.equal(nextEarningsEvent(farTicket, 'NVDA', 'US', day(0), 90).displayDate, day(90));
     for (const { url, start, options } of weekCalls) {
         assert.equal(url, `https://fizland.com/api/report-calendar?start=${start}`);
         assert.equal(options.cache, 'no-store');
@@ -264,8 +309,8 @@ try {
     assert.match(exported, /URL:https:\/\/fizland.com\/digests\//);
     assert.match(exported, /STATUS:TENTATIVE/);
     assert.doesNotMatch(exported, /MSFT|NVDA|Nasdaq/);
-    const discovery = await fetchUpcomingCatalysts(['MSFT', 'AAPL', 'AMD'], 20, now);
-    assert.deepEqual([...discovery.catalysts.keys()], ['MSFT']);
+    const discovery = await fetchUpcomingCatalysts(['MSFT', 'AAPL', 'AMD'], 90, now);
+    assert.deepEqual([...discovery.catalysts.keys()].sort(), ['AAPL', 'AMD', 'MSFT']);
     assert.equal(discovery.catalysts.get('MSFT').date, day(2));
     assert.equal(weekCalls.length, 14);
     for (const source of ['Research journal', 'Unknown provider']) {
@@ -461,6 +506,11 @@ try {
         return json({ data: { rows: symbols.map(symbol => row(symbol)) } });
     };
     const requestedDiscovery = 'discoverySymbols=aapl,leader,early,recovery,aapl';
+    const anonymous = await postCalendar([], `range=90&type=earnings&${requestedDiscovery}`);
+    const publicDates = parseResearchCalendarResponse(await anonymous.json());
+    assert.deepEqual(publicDates.events, []);
+    assert.deepEqual(publicDates.macroEvents, []);
+    assert.deepEqual(publicDates.discoveryEarnings.map(e => e.symbol), ['AAPL', 'LEADER', 'EARLY', 'RECOVERY']);
     for (const range of [30, 90]) for (const earningsOnly of [false, true]) {
         providerHosts.length = 0;
         const response = await postCalendar(savedInputs, `range=${range}&${requestedDiscovery}${earningsOnly ? '&type=earnings' : ''}`);
