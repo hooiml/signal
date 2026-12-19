@@ -59,7 +59,7 @@ export const getResearchSnapshot = async (
         try { return await operation(); }
         finally { onTiming?.(stage, performance.now() - started); }
     };
-    const yahooPromise = measured('quote', () => fetchYahooResearch(symbol, market));
+    const yahooPromise = measured('quote', () => fetchYahooResearch(symbol, market, undefined, market === 'US' ? '5y' : '1y'));
     const fundamentalsPromise = measured('fundamentals', async () => market === 'US'
         ? { fundamentals: await fetchSecFundamentals(symbol), ordinaryShares: null as DatedOrdinaryShares | null, historyError: null as string | null }
         : fetchYahooFundamentalHistory(symbol, market).then(({ history, annualCurrencyMismatches, ordinaryShares, historyError }) => ({

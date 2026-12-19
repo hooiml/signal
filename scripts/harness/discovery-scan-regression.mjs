@@ -39,9 +39,11 @@ function chart(symbol, series, { timestamp = timestamps, currency = 'USD', volum
     if (missingBaseline) close[close.length - 64] = null;
     const volumes = timestamp.map(() => volume);
     if (missingVolume) volumes[volumes.length - 1] = null;
+    const split = symbol === 'AAPL' ? timestamp[1] : symbol === 'MSFT' ? timestamp.at(-1) : null;
     return Response.json({ chart: { result: [{
         timestamp,
-        meta: { symbol, currency, regularMarketTime: timestamp.at(-1), regularMarketPrice: close.at(-1) },
+        meta: { symbol, currency, range: '5y', dataGranularity: '1d', regularMarketTime: timestamp.at(-1), regularMarketPrice: close.at(-1) },
+        ...(split && { events: { splits: { [split]: { date: split, numerator: 2, denominator: 1 } } } }),
         indicators: { quote: [{ open: close, high: close, low: close, close, volume: volumes }] },
     }] } });
 }
@@ -66,6 +68,12 @@ const modules = {
     './sec-edgar': {
         fetchSecFundamentals: async (symbol) => {
             if (symbol === 'MCD') throw new Error('SEC fixture unavailable');
+            if (['AAPL', 'MSFT', 'NVDA'].includes(symbol)) {
+                const reportingDate = new Date(timestamps[150] * 1000).toISOString().slice(0, 10);
+                return { ...fundamentals, shares: 100, annualNetIncome: 1000, annualRevenue: 2000,
+                    metricProvenance: { ...fundamentals.metricProvenance, shares: { reportingPeriods: [reportingDate],
+                        secShare: { basis: 'outstanding', reportingDate, filedDate: reportingDate } } } };
+            }
             return fundamentals;
         },
     },
@@ -83,6 +91,7 @@ const confirmed = ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'AVGO', 'TSL
 const load = loadFixture(modules, async (url) => {
     const parsed = new URL(url);
     assert.equal(parsed.host, 'query1.finance.yahoo.com');
+    assert.equal(parsed.search, '?interval=1d&range=5y&events=splits');
     const symbol = parsed.pathname.split('/').at(-1);
     calls.set(symbol, (calls.get(symbol) ?? 0) + 1);
     active++;
@@ -123,6 +132,12 @@ assert.equal(result.scannedCount + result.scanCoverage.missingSymbols.length, re
 assert.equal(result.scanCoverage.checkedSymbols.length + result.scanCoverage.partialSymbols.length, result.scannedCount);
 assert.equal(result.scanCoverage.checkedSymbols.includes('LOW'), true, 'Measured but ineligible charts still establish coverage');
 const trending = [...result.candidates, ...result.contenders];
+const bySymbol = symbol => trending.find(row => row.symbol === symbol);
+assert.ok(bySymbol('AAPL').valuation.priceEarnings > 0);
+assert.equal(bySymbol('MSFT').valuation.gap, 'split');
+assert.equal(bySymbol('NVDA').valuation.gap, 'split-coverage-unavailable');
+assert.equal(bySymbol('AAPL').discoveryScore, bySymbol('NVDA').discoveryScore);
+assert.equal([...calls.values()].reduce((a, b) => a + b), discoveryUniverse.length + 1, 'Only the transient failure adds a request.');
 assert.ok(trending.length > 10);
 assert.ok(trending.every((row) => row.aboveMa50 && row.aboveMa200 && row.momentum3MonthPercent > 0 && row.momentum6MonthPercent > 0));
 assert.deepEqual(result.recoveryCandidates.map(({ symbol }) => symbol), ['SBUX']);

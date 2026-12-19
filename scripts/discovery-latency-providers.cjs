@@ -11,7 +11,7 @@ const delays = {
 
 function providerFor({ origin, pathname, searchParams }) {
     if (origin === 'https://query1.finance.yahoo.com' && /^\/v8\/finance\/chart\/[^/]+$/.test(pathname)
-        && searchParams.get('interval') === '1d' && searchParams.get('range') === '1y' && searchParams.get('events') === 'splits') return 'yahoo-chart';
+        && searchParams.get('interval') === '1d' && searchParams.get('range') === '5y' && searchParams.get('events') === 'splits') return 'yahoo-chart';
     if (origin === 'https://www.sec.gov' && pathname === '/files/company_tickers.json') return 'sec-tickers';
     if (origin === 'https://data.sec.gov' && /^\/api\/xbrl\/companyfacts\/CIK\d{10}\.json$/.test(pathname)) return 'sec-companyfacts';
     if (origin === 'https://api.nasdaq.com') {
@@ -44,7 +44,8 @@ function yahooChart(symbol) {
     const growth = index < 0 ? 0 : 0.0045 - index * 0.00004;
     const close = timestamp.map((_, session) => Number((70 * (1 + growth) ** session).toFixed(2)));
     return { chart: { result: [{
-        meta: { symbol, longName: `${symbol} fixture`, currency: 'USD', instrumentType: 'EQUITY', regularMarketPrice: close.at(-1), regularMarketTime: timestamp.at(-1) },
+        meta: { symbol, range: '5y', dataGranularity: '1d', longName: `${symbol} fixture`, currency: 'USD', instrumentType: 'EQUITY', regularMarketPrice: close.at(-1), regularMarketTime: timestamp.at(-1) },
+        ...(index >= 0 && index % 2 === 0 && { events: { splits: {} } }),
         timestamp,
         indicators: {
             quote: [{ open: close, high: close.map(value => value + 0.5), low: close.map(value => value - 0.5), close, volume: timestamp.map(() => 4_000_000) }],

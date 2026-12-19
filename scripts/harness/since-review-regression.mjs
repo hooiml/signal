@@ -71,6 +71,8 @@ assert.equal(quote({ price: 100 }).conditions[0].result, 'Unmet at both dates');
 assert.equal(compare({}, {}, now + 6 * 86400000).conditions[0].result, 'Fresh quote unavailable');
 assert.match(compare({}, {}, now + 6 * 86400000).price.reason, /Stale quote/);
 for (const splits of [{ dates: [], coverage: null }, { dates: [], coverage: { ...coverage, startDate: '2026-03-02' } },
+    { dates: ['2026-02-30'], coverage }, { dates: ['2026-01-01'], coverage },
+    { dates: [], coverage: { ...coverage, endDate: '2026-04-31' } },
     { dates: [], coverage: { ...coverage, endDate: '2026-04-07' } },
     ...['2026-03-01', '2026-03-15', coverage.endDate].map(date => ({ dates: [date], coverage }))]) {
     const check = compare({}, { chart: { ...snapshot.chart, provenance: { ...snapshot.chart.provenance, splits } } });

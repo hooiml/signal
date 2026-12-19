@@ -5,7 +5,7 @@ import { researchSnapshotFixture } from './research-read-fixture.mjs';
 const { load } = isolatedSnapshot();
 const { parseSecCompanyFacts } = load('src/lib/research/sec-edgar.ts');
 const { parseYahooFundamentalTimeseries } = load('src/lib/research/yahoo-fundamentals.ts');
-const { businessQuality } = load('src/lib/research/business-quality.ts');
+const { businessQuality, splitGap } = load('src/lib/research/business-quality.ts');
 const { freezeReviewFinancials } = load('src/lib/research/review-financials.ts');
 const { financialChanges } = load('src/lib/research/financial-changes.ts');
 const { parseResearchUpdateInput, parseResearchRecord } = load('src/lib/research/input.ts');
@@ -99,11 +99,18 @@ for (const patch of [{ currency: 'MYR' }, { observedAt: before.fetchedAt }]) {
     assert.equal(metrics(data)['P/E'], null);
     assert.equal(metrics(data).Cash, 10);
 }
-for (const patch of [{ dates: ['2026-04-01'] }, { coverage: null }]) {
+for (const [start, end] of [['2026-02-30', '2026-03-01'], ['2026-04-01', '2026-03-01']])
+    assert.equal(splitGap(after.chart, 'USD', start, end), 'Split coverage incomplete');
+for (const patch of [{ dates: ['2026-04-01'] }, { coverage: null }, { dates: ['2019-01-01'] },
+    { dates: ['2024-02-30'] }, { coverage: { startDate: '2020-01-01', endDate: '2026-06-31' } }]) {
     const data = structuredClone(after);
     Object.assign(data.chart.provenance.splits, patch);
     assert.equal(metrics(data)['P/E'], null);
-    if (patch.coverage === null) assert.equal(metrics(data)['Share change'], null);
+    if (patch.dates?.[0] !== '2026-04-01') {
+        assert.equal(metrics(data)['Share change'], null);
+        assert.equal(freezeReviewFinancials(data, now).valuation, null);
+        assert.equal(metrics(data).Cash, 10);
+    }
 }
 for (const patch of [{ reportingPeriod: '2023-12-31' }, { reportingPeriod: '2024-02-30' }, { currency: 'MYR' }, { source: 'Yahoo Finance' }]) {
     const data = structuredClone(after);

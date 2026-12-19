@@ -50,8 +50,7 @@ const providerTimestamp = (value: unknown): string | null => {
     return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 };
 
-const chartPoints = (result: Record<string, unknown>, quote: Record<string, unknown>): readonly ResearchChartPoint[] => {
-    const timestamps = rawArray(result.timestamp);
+const chartPoints = (timestamps: readonly unknown[], quote: Record<string, unknown>): readonly ResearchChartPoint[] => {
     const opens = rawArray(quote.open);
     const highs = rawArray(quote.high);
     const lows = rawArray(quote.low);
@@ -90,61 +89,107 @@ export const toYahooSymbol = (symbol: string, market: ResearchMarket) => {
     return malaysiaYahooAliases[symbol.toUpperCase()] ?? (symbol.toUpperCase().endsWith('.KL') ? symbol.toUpperCase() : `${symbol}.KL`);
 };
 
-export const parseYahooResearchChart = (payload: unknown, splitEventsRequested = false): YahooResearchResult => {
+// A longer split request must not feed older prices into charts, technicals or rankings.
+function trailingYearOffset(timestamps: readonly unknown[]) {
+    const last = parseMarketReportDate(providerTimestamp(timestamps.at(-1))?.slice(0, 10));
+    if (!last) return timestamps.length;
+    const boundary = String(Number(last.slice(0, 4)) - 1) + last.slice(4);
+    return timestamps.findIndex(time => (providerTimestamp(time)?.slice(0, 10) ?? '') > boundary);
+}
+
+function yahooSplits(events: unknown, timestamps: readonly unknown[], closes: readonly unknown[], requested: boolean) {
+    const map = objectValue(objectValue(events)?.splits);
+    const entries = Object.entries(map ?? {});
+    let complete = requested && !!map && entries.length <= 100 && timestamps.length === closes.length;
+    const dates = entries.flatMap(([key, value]) => {
+        const event = objectValue(value);
+        const date = parseMarketReportDate(providerTimestamp(event?.date)?.slice(0, 10));
+        const numerator = numberValue(event?.numerator), denominator = numberValue(event?.denominator);
+        if (!date || !Number.isSafeInteger(event?.date) || key !== String(event?.date)
+            || !numerator || numerator <= 0 || !denominator || denominator <= 0
+            || (event?.splitRatio !== undefined && event.splitRatio !== `${numerator}:${denominator}`)) complete = false;
+        // Retain a known split as a veto even if another entry is corrupt.
+        return date ? [date] : [];
+    }).sort();
+    const unknown = { dates, coverage: undefined };
+    if (!complete) return unknown;
+
+    // Bound the evidence by positive closes. Do not bridge internal holes or
+    // more than a week between daily bars, even with an explicit empty map.
+    const days = timestamps.map(time => Number.isSafeInteger(time) ? providerTimestamp(time)?.slice(0, 10) : undefined);
+    const positive = (value: unknown) => (numberValue(value) ?? 0) > 0;
+    const first = closes.findIndex(positive);
+    const last = closes.reduce<number>((index, value, i) => positive(value) ? i : index, -1);
+    for (let i = 0; i < days.length; i++) {
+        const date = days[i], previous = days[i - 1];
+        if (!date || !parseMarketReportDate(date) || (i > first && i < last && !positive(closes[i]))
+            || (previous && (date <= previous || Date.parse(date) - Date.parse(previous) > 7 * 86_400_000))) return unknown;
+    }
+    const startDate = days[first], endDate = days[last];
+    if (!startDate || !endDate || dates.some(date => date < startDate || date > endDate)) return unknown;
+    return { dates, coverage: { startDate, endDate } };
+}
+
+export const parseYahooResearchChart = (
+    payload: unknown, splitEventsRequested = false, extended?: { symbol: string; trailingYear: boolean },
+): YahooResearchResult => {
     const root = objectValue(payload);
     const chart = objectValue(root?.chart);
     const results = chart?.result;
-    const result = Array.isArray(results) ? objectValue(results[0]) : null;
-    const meta = objectValue(result?.meta);
-    const indicators = objectValue(result?.indicators);
+    const raw = Array.isArray(results) ? objectValue(results[0]) : null;
+    const meta = objectValue(raw?.meta);
+    const indicators = objectValue(raw?.indicators);
     const quoteEntries = indicators?.quote;
-    const quote = Array.isArray(quoteEntries) ? objectValue(quoteEntries[0]) : null;
+    const rawQuote = Array.isArray(quoteEntries) ? objectValue(quoteEntries[0]) : null;
     const adjustedCloseEntries = indicators?.adjclose;
-    const adjustedClose = Array.isArray(adjustedCloseEntries) ? objectValue(adjustedCloseEntries[0]) : null;
-    if (!result || !meta || !quote) throw new Error('Yahoo Finance returned an invalid chart response.');
+    const rawAdjusted = Array.isArray(adjustedCloseEntries) ? objectValue(adjustedCloseEntries[0]) : null;
+    if (!raw || !meta || !rawQuote) throw new Error('Yahoo Finance returned an invalid chart response.');
+    const allTimestamps = rawArray(raw.timestamp);
+    const verified = !extended || (meta.symbol === extended.symbol && meta.range === '5y' && meta.dataGranularity === '1d');
+    const splits = yahooSplits(raw.events, allTimestamps, rawArray(rawQuote.close),
+        splitEventsRequested && verified && chart?.error == null && Array.isArray(results) && results.length === 1
+        && Array.isArray(quoteEntries) && quoteEntries.length === 1);
+    const offset = extended?.trailingYear ? trailingYearOffset(allTimestamps) : 0;
+    const timestamps = allTimestamps.slice(offset);
+    const quote = {
+        open: rawArray(rawQuote.open).slice(offset), high: rawArray(rawQuote.high).slice(offset),
+        low: rawArray(rawQuote.low).slice(offset), close: rawArray(rawQuote.close).slice(offset),
+        volume: rawArray(rawQuote.volume).slice(offset),
+    };
+    const adjustedClose = rawArray(rawAdjusted?.adjclose).slice(offset);
 
     const closes = numericArray(quote.close);
-    const adjustedCloses = numericArray(adjustedClose?.adjclose);
-    const points = chartPoints(result, quote);
+    const adjustedCloses = numericArray(adjustedClose);
+    const points = chartPoints(timestamps, quote);
     const regularPrice = numberValue(meta.regularMarketPrice);
     const price = regularPrice ?? closes.at(-1) ?? null;
     // The metadata clock belongs to regularMarketPrice only. A last-close fallback must
     // retain that close's original timestamp index, including gaps in the raw arrays.
-    const fallbackCloseIndex = rawArray(quote.close).reduce<number>((last, value, index) => numberValue(value) === null ? last : index, -1);
+    const fallbackCloseIndex = quote.close.reduce<number>((last, value, index) => numberValue(value) === null ? last : index, -1);
     const observedSeconds = regularPrice !== null
         ? numberValue(meta.regularMarketTime)
-        : fallbackCloseIndex < 0 ? null : numberValue(rawArray(result.timestamp)[fallbackCloseIndex]);
+        : fallbackCloseIndex < 0 ? null : numberValue(timestamps[fallbackCloseIndex]);
     const observedAt = observedSeconds !== null && Number.isFinite(new Date(observedSeconds * 1_000).getTime())
         ? new Date(observedSeconds * 1_000).toISOString()
         : null;
     const previousClose = closes.at(-2) ?? null;
     const calculated = calculateTechnicals(closes, numericArray(quote.volume));
     const latest = points.at(-1);
-    const events = objectValue(result.events);
-    const splits = objectValue(events?.splits);
-    const splitEntries = Object.values(splits ?? {});
-    const splitDates = splitEntries.flatMap((event) => {
-        const date = parseMarketReportDate(providerTimestamp(objectValue(event)?.date)?.slice(0, 10));
-        return date === null ? [] : [date];
-    }).sort();
-    const observations = rawArray(result.timestamp).flatMap((timestamp, index) => {
+    const observations = timestamps.flatMap((timestamp, index) => {
         const seconds = numberValue(timestamp);
         if (seconds === null || !Number.isFinite(new Date(seconds * 1000).getTime())) return [];
-        return [{ date: new Date(seconds * 1000).toISOString().slice(0, 10), close: numberValue(rawArray(quote.close)[index]), adjustedClose: numberValue(rawArray(adjustedClose?.adjclose)[index]) }];
+        return [{ date: new Date(seconds * 1000).toISOString().slice(0, 10), close: numberValue(quote.close[index]), adjustedClose: numberValue(adjustedClose[index]) }];
     });
-    // The requested range can exceed the dates returned, including for recent listings.
-    // Only an explicit map with a usable date for every entry establishes split coverage.
-    const coveredDates = splitEventsRequested && splits !== null && splitDates.length === splitEntries.length
-        ? observations.filter(({ close }) => close !== null && close > 0).map(({ date }) => date).sort()
-        : [];
-    const startDate = coveredDates[0];
-    const endDate = coveredDates.at(-1);
-    const splitCoverage = startDate && endDate ? { startDate, endDate } : undefined;
+    // Keep current SEC counts within the original quote window. Annual comparisons
+    // can use the entire verified event interval, independent of plotted prices.
+    const startDate = observations.find(row => (row.close ?? 0) > 0)?.date;
+    const splitCoverage = splits.coverage && startDate ? { startDate, endDate: splits.coverage.endDate } : undefined;
+    const splitDates = splitCoverage ? splits.dates.filter(date => date >= splitCoverage.startDate) : splits.dates;
     const regular = objectValue(objectValue(meta.currentTradingPeriod)?.regular);
     const startsAt = providerTimestamp(regular?.start);
     // For daily bars Yahoo publishes the opening timestamp. Match the actual bar
     // before using the reported session end and the dated regular-market clock.
-    const regularSession = startsAt && startsAt === providerTimestamp(rawArray(result.timestamp).at(-1))
+    const regularSession = startsAt && startsAt === providerTimestamp(timestamps.at(-1))
         ? { date: startsAt.slice(0, 10), startsAt, endsAt: providerTimestamp(regular?.end),
             confirmedAt: regularPrice !== null && regularPrice > 0 ? providerTimestamp(meta.regularMarketTime) : null }
         : null;
@@ -153,7 +198,7 @@ export const parseYahooResearchChart = (payload: unknown, splitEventsRequested =
         currency: meta.currency,
         exchangeTimezone: meta.exchangeTimezoneName,
         regularSession,
-        splits: { dates: splitDates, coverage: splitCoverage },
+        splits,
     }, points);
     const raw52High = numberValue(meta.fiftyTwoWeekHigh);
     const fiftyTwoWeekHigh = raw52High !== null && raw52High > 0 ? raw52High : null;
@@ -205,15 +250,19 @@ export const fetchYahooChartPayload = async (
 const fetchYahooChart = async (providerSymbol: string, range: '5d' | '1y' | '5y' | '10y') =>
     fetchYahooChartPayload(providerSymbol, range);
 
-export const fetchYahooResearch = async (symbol: string, market: ResearchMarket, signal?: AbortSignal): Promise<YahooResearchResult> => {
+export const fetchYahooResearch = async (
+    symbol: string, market: ResearchMarket, signal?: AbortSignal, splitHistory: '1y' | '5y' = '1y',
+): Promise<YahooResearchResult> => {
     const providerSymbol = toYahooSymbol(symbol, market);
-    return parseYahooResearchChart(await fetchYahooChartPayload(providerSymbol, '1y', true, signal), true);
+    return parseYahooResearchChart(await fetchYahooChartPayload(providerSymbol, splitHistory, true, signal), true,
+        splitHistory === '5y' ? { symbol: providerSymbol, trailingYear: true } : undefined);
 };
 
 export const fetchYahooResearchChart = async (symbol: string, market: ResearchMarket, range: '1y' | '5y' | '10y') => {
     const providerSymbol = toYahooSymbol(symbol, market);
     const splitEventsRequested = range === '5y';
-    return parseYahooResearchChart(await fetchYahooChartPayload(providerSymbol, range, splitEventsRequested), splitEventsRequested).chart;
+    return parseYahooResearchChart(await fetchYahooChartPayload(providerSymbol, range, splitEventsRequested), splitEventsRequested,
+        splitEventsRequested ? { symbol: providerSymbol, trailingYear: false } : undefined).chart;
 };
 
 export const fetchYahooQuote = async (symbol: string, market: ResearchMarket): Promise<YahooQuoteResult> => {

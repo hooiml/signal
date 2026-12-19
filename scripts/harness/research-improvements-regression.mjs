@@ -36,12 +36,12 @@ export async function chartProvenanceFixture(symbol, throughClient = false) {
     const knownSplit = symbol === 'AAPL';
     const unknownSplits = symbol === 'MSFT';
     const meta = symbol === 'EMPTY' ? {} : {
-        currency: unknownSplits ? null : 'USD', exchangeTimezoneName: 'America/New_York',
+        symbol, range: '5y', dataGranularity: '1d', currency: unknownSplits ? null : 'USD', exchangeTimezoneName: 'America/New_York',
         regularMarketPrice: close.at(-1),
         regularMarketTime: unknownSplits ? ends - 1 : ends,
         currentTradingPeriod: { regular: { start: timestamp.at(-1), end: ends } },
     };
-    const split = { [timestamp[1]]: { date: timestamp[1], splitRatio: '3:1' } };
+    const split = { [timestamp[1]]: { date: timestamp[1], numerator: 3, denominator: 1, splitRatio: '3:1' } };
     const events = knownSplit ? { splits: split }
         : unknownSplits ? { splits: { ...split, incomplete: { date: 'unknown' } } }
         : symbol === 'NVDA' ? { splits: {} }

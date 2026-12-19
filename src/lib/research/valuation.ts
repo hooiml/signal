@@ -1,5 +1,6 @@
 import { marketClockTime, parseMarketReportDate } from '../market-observation-date';
 import type { ResearchSnapshot, SecShareProvenance } from '../types/research-snapshot';
+import { coversSplitPeriod } from './chart-provenance';
 import { isSecShareCount } from './metric-provenance';
 import type { YahooResearchResult } from './yahoo-research';
 
@@ -41,7 +42,8 @@ export function selectSecValuationShares(
 ): SecValuationShares {
     const provenance = fundamentals.metricProvenance?.shares.secShare;
     const count = fundamentals.shares;
-    if (provenance?.basis !== 'outstanding' || !isSecShareCount(count))
+    if (provenance?.basis !== 'outstanding' || !isSecShareCount(count)
+        || !parseMarketReportDate(provenance.filedDate) || !parseMarketReportDate(provenance.reportingDate, provenance.filedDate))
         return { count: null, provenance: null, gap: 'unverified' };
     const observed = marketClockTime(quote?.observedAt);
     if (!Number.isFinite(observed))
@@ -50,11 +52,9 @@ export function selectSecValuationShares(
     if (quoteDate < provenance.filedDate)
         return { count: null, provenance: null, gap: 'quote-before-share' };
     const splitDates = quote?.splitDates;
-    if (splitDates?.some(date => parseMarketReportDate(date) && date > provenance.reportingDate && date <= quoteDate))
+    if (Array.isArray(splitDates) && splitDates.some(date => parseMarketReportDate(date) && date > provenance.reportingDate && date <= quoteDate))
         return { count: null, provenance: null, gap: 'split' };
-    const coverage = quote?.splitCoverage;
-    if (!coverage || !splitDates || !parseMarketReportDate(coverage.startDate) || !parseMarketReportDate(coverage.endDate)
-        || provenance.reportingDate < coverage.startDate || coverage.endDate < quoteDate)
+    if (!coversSplitPeriod(splitDates, quote?.splitCoverage, provenance.reportingDate, quoteDate))
         return { count: null, provenance: null, gap: 'split-coverage-unavailable' };
     return { count, provenance, gap: null };
 }

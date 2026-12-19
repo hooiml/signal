@@ -152,14 +152,14 @@ function missingTechnicalRiskChecks(candidate: DiscoveryCandidate, data: YahooRe
 
 async function readScanQuote(symbol: string, signal: AbortSignal): Promise<YahooResearchResult> {
     try {
-        return await fetchYahooResearch(symbol, discoveryScanScope.market, signal);
+        return await fetchYahooResearch(symbol, discoveryScanScope.market, signal, '5y');
     } catch (error) {
         const retryable = error instanceof YahooChartRequestError ? error.status >= 500 && error.status <= 599
             : error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError');
         if (signal.aborted || !retryable) throw error;
         await new Promise((resolve) => setTimeout(resolve, 300));
         signal.throwIfAborted();
-        return fetchYahooResearch(symbol, discoveryScanScope.market, signal);
+        return fetchYahooResearch(symbol, discoveryScanScope.market, signal, '5y');
     }
 }
 

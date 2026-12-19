@@ -18,6 +18,16 @@ function chartExchangeTimezone(value: unknown): string | null {
 const calendarDate = (value: unknown): value is string => typeof value === 'string'
     && isResearchCalendarDate(value);
 
+export function coversSplitPeriod(
+    dates: readonly string[] | undefined, coverage: ResearchChartProvenance['splits']['coverage'] | undefined,
+    start: string, end: string,
+) {
+    return !!coverage && Array.isArray(dates) && calendarDate(start) && calendarDate(end)
+        && calendarDate(coverage.startDate) && calendarDate(coverage.endDate)
+        && coverage.startDate <= start && start <= end && end <= coverage.endDate
+        && dates.every(date => calendarDate(date) && coverage.startDate <= date && date <= coverage.endDate);
+}
+
 const isoTimestamp = (value: unknown): value is string => typeof value === 'string'
     && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
 
@@ -37,7 +47,7 @@ function readSplits(value: unknown): ResearchChartProvenance['splits'] {
     const dates = inputDates?.filter(calendarDate) ?? [];
     const { startDate, endDate } = record(splits?.coverage) ?? {};
     const coverage = inputDates?.length === dates.length && calendarDate(startDate) && calendarDate(endDate)
-        && startDate <= endDate ? { startDate, endDate } : null;
+        && coversSplitPeriod(dates, { startDate, endDate }, startDate, endDate) ? { startDate, endDate } : null;
     return { dates: [...new Set(dates)].sort(), coverage };
 }
 

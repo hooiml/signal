@@ -1,6 +1,7 @@
 import { marketClockTime, parseMarketReportDate } from '../market-observation-date';
 import type { ResearchEvidence, ResearchFactorAssumptionSet, ResearchRecord, ResearchReviewSnapshot } from '../types/research';
 import type { ResearchSnapshot } from '../types/research-snapshot';
+import { coversSplitPeriod } from './chart-provenance';
 import { isAnnualShareSpan } from './metric-provenance';
 import { financialChanges } from './financial-changes';
 import { researchPriceCurrency } from './price-format';
@@ -27,9 +28,9 @@ function comparePrice(review: ResearchReviewSnapshot, snapshot: ResearchSnapshot
     if (observed <= reviewed) return unavailable('No quote observed after the review.');
     const start = day(reviewed), end = day(observed);
     const splits = chart.provenance?.splits;
-    const split = splits?.dates.find(date => date >= start && date <= end);
+    const split = Array.isArray(splits?.dates) && splits.dates.find(date => parseMarketReportDate(date) && date >= start && date <= end);
     if (split) return unavailable(`Split reported ${split}. Prices may use different share counts.`);
-    if (!splits?.coverage || splits.coverage.startDate > start || splits.coverage.endDate < end)
+    if (!coversSplitPeriod(splits?.dates, splits?.coverage, start, end))
         return unavailable('Split coverage incomplete.');
     if (chart.provenance?.currency !== currency) return unavailable('Chart currency differs or is unknown.');
     const change = (quote.price / observedPrice - 1) * 100;

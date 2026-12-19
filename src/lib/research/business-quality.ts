@@ -1,16 +1,16 @@
 import { marketClockTime, parseMarketReportDate } from '../market-observation-date';
 import type { ResearchChart, ResearchFundamentalPeriod as Period, ResearchSnapshot } from '../types/research-snapshot';
 import { resolveSecBalanceSheet } from './balance-sheet';
+import { coversSplitPeriod } from './chart-provenance';
 import { isAnnualShareSpan } from './metric-provenance';
 
 export function splitGap(chart: ResearchChart, currency: string, start: string, end: string) {
     const provenance = chart.provenance;
     const splits = provenance?.splits;
-    if (!splits || provenance.currency !== currency) return 'Split coverage unavailable';
-    const split = splits.dates.find(date => date >= start && date <= end);
+    if (!Array.isArray(splits?.dates) || provenance?.currency !== currency) return 'Split coverage unavailable';
+    const split = splits.dates.find(date => parseMarketReportDate(date) && date >= start && date <= end);
     if (split) return `Split reported ${split}`;
-    const coverage = splits.coverage;
-    return coverage && coverage.startDate <= start && coverage.endDate >= end ? null : 'Split coverage incomplete';
+    return coversSplitPeriod(splits.dates, splits.coverage, start, end) ? null : 'Split coverage incomplete';
 }
 
 function annualBalance(row: Period, fetchedAt: string) {
