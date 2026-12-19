@@ -1,6 +1,6 @@
 import { unstable_cache } from 'next/cache';
 import { parseMarketReportDate } from '../market-observation-date';
-import { researchBalanceConcepts, secShareConcepts } from '../types/research-snapshot';
+import { researchBalanceConcepts, secClassIssuers, secShareConcepts, type SecClassSymbol } from '../types/research-snapshot';
 import type { ResearchBalanceFact, ResearchBalanceSheet, SecShareProvenance } from '../types/research-snapshot';
 import { resolveSecBalanceSheet } from './balance-sheet';
 import { capexConcepts, isEntityWide, netIncomeConcepts, noncontrollingConcepts, operatingCashConcepts, revenueConcepts, shareholderIncome } from './sec-financial-facts';
@@ -73,7 +73,7 @@ type ShareFact = {
     readonly value: number;
     readonly priority: number;
     readonly fiscalPeriod: string;
-    readonly provenance: SecShareProvenance;
+    readonly provenance: SecShareProvenance & typeof secShareConcepts[number];
 };
 
 const readShareFacts = (facts: Record<string, unknown>, sourceUrl?: string): ShareFact[] =>
@@ -431,27 +431,46 @@ export const parseSecTickerMapping = (payload: unknown, symbol: string): { reado
 
 const companyFactsUrl = (cik: string) => `https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`;
 
+const classSymbol = (symbol: string): symbol is SecClassSymbol => Object.hasOwn(secClassIssuers, symbol);
+
+// Pace the entire class-recovery path, including its ticker and Company Facts reads.
+let nextRequest = 0;
+async function pacedSecFetch(url: string, options: RequestInit): Promise<Response> {
+    while (performance.now() < nextRequest) {
+        await new Promise(resolve => setTimeout(resolve, nextRequest - performance.now()));
+        options.signal?.throwIfAborted();
+    }
+    nextRequest = performance.now() + 510;
+    return fetch(url, options);
+}
+
 export const fetchSecCompanyFactsDocument = async (symbol: string): Promise<{
     readonly cik: string;
     readonly title: string;
     readonly payload: unknown;
 }> => {
     const headers = getConfiguredSecHeaders();
-    const tickersResponse = await fetch('https://www.sec.gov/files/company_tickers.json', { headers, next: { revalidate: 86400 }, redirect: 'error', signal: AbortSignal.timeout(8_000) });
+    const request = classSymbol(symbol) ? pacedSecFetch : fetch;
+    const tickersResponse = await request('https://www.sec.gov/files/company_tickers.json', { headers, next: { revalidate: 86400 }, redirect: 'error', signal: AbortSignal.timeout(8_000) });
     if (!tickersResponse.ok) throw new Error(`SEC ticker lookup failed (${tickersResponse.status}).`);
     const { cik, title } = parseSecTickerMapping(await tickersResponse.json(), symbol);
-    const factsResponse = await fetch(companyFactsUrl(cik), { headers, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8_000) });
+    const factsResponse = await request(companyFactsUrl(cik), { headers, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8_000) });
     if (!factsResponse.ok) throw new Error(`SEC company facts request failed (${factsResponse.status}).`);
     return { cik, title, payload: await factsResponse.json() };
 };
 
 const fetchAndNormalizeSecFundamentals = async (symbol: string): Promise<SecFundamentals> => {
     const document = await fetchSecCompanyFactsDocument(symbol);
-    return parseSecCompanyFacts(document.payload, companyFactsUrl(document.cik));
+    const facts = parseSecCompanyFacts(document.payload, companyFactsUrl(document.cik));
+    if (!classSymbol(symbol)) return facts;
+    if (document.cik !== secClassIssuers[symbol] || objectValue(document.payload)?.cik !== Number(document.cik))
+        throw new Error('SEC issuer identity does not match the reviewed share classes.');
+    const { recoverClassShares } = await import('./sec-class-shares');
+    return recoverClassShares(symbol, facts, pacedSecFetch);
 };
 
 export const fetchSecFundamentals = unstable_cache(
     fetchAndNormalizeSecFundamentals,
-    ['sec-fundamentals-v7-annual-facts'],
+    ['sec-fundamentals-v8-annual-and-class-shares'],
     { revalidate: 21600 },
 );

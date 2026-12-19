@@ -31,6 +31,9 @@ try {
     node scripts/harness/research-depth-regression.mjs
     if ($LASTEXITCODE -ne 0) { throw "Research depth regression failed with exit code $LASTEXITCODE" }
 
+    node scripts/harness/sec-class-shares-regression.mjs
+    if ($LASTEXITCODE -ne 0) { throw "SEC class share regression failed with exit code $LASTEXITCODE" }
+
     node scripts/research-memory-phase9-check.mjs
     if ($LASTEXITCODE -ne 0) { throw "Valuation scenario regression failed with exit code $LASTEXITCODE" }
 

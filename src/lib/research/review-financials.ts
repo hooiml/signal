@@ -1,5 +1,5 @@
 import { marketClockTime, parseMarketReportDate } from '../market-observation-date';
-import type { ResearchSnapshot } from '../types/research-snapshot';
+import { secShareLabel, type ResearchSnapshot } from '../types/research-snapshot';
 import { businessQuality, splitGap } from './business-quality';
 import { verifiedResearchInstrument } from './instrument-classification';
 import { isAnnualShareSpan } from './metric-provenance';
@@ -15,8 +15,8 @@ function valuationEvidence(snapshot: ResearchSnapshot, currency: string, period:
         || !v.shareCount || v.reportingPeriod !== period || period > observedAt.slice(0, 10)
         || splitGap(chart, currency, shareDate, observedAt.slice(0, 10))) return null;
     if (snapshot.fundamentals.source === 'SEC EDGAR') {
-        if (basis !== 'SEC outstanding shares' || v.shareSource !== 'SEC EDGAR' || v.source !== 'Yahoo Finance + SEC EDGAR'
-            || v.secShare?.basis !== 'outstanding' || v.secShare.reportingDate !== shareDate
+        if (v.secShare?.basis !== 'outstanding' || basis !== secShareLabel(v.secShare)
+            || v.shareSource !== 'SEC EDGAR' || v.source !== 'Yahoo Finance + SEC EDGAR' || v.secShare.reportingDate !== shareDate
             || !parseMarketReportDate(v.secShare.filedDate, observedAt)) return null;
     } else if (v.shareSource !== 'Yahoo Finance' || v.source !== 'Yahoo Finance'
         || basis !== 'Yahoo dated ordinary shares') return null;
@@ -83,7 +83,8 @@ export function validReviewFinancials(value: unknown): value is ReviewFinancials
     return valuation === null || (object(valuation) && Object.keys(valuation).length === 5
         && typeof value.income === 'number' && value.income > 0
         && typeof valuation.pe === 'number' && Number.isFinite(valuation.pe) && valuation.pe > 0
-        && (sec ? valuation.basis === 'SEC outstanding shares' && filing(valuation.filing)
+        && (sec ? (valuation.basis === 'SEC outstanding shares' || (valuation.basis === 'SEC Class A + B outstanding shares'
+            && (value.symbol === 'MA' || value.symbol === 'UPS'))) && filing(valuation.filing)
             : valuation.basis === 'Yahoo dated ordinary shares' && valuation.filing === null)
         && clock(valuation.observedAt) && marketClockTime(valuation.observedAt) <= marketClockTime(retrieved)
         && period <= valuation.observedAt.slice(0, 10) && !!parseMarketReportDate(valuation.shareDate, valuation.observedAt));

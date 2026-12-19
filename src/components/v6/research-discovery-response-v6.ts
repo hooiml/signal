@@ -86,7 +86,9 @@ const isCandidate = (value: unknown): value is QualityDiscoveryResult => {
         && typeof value.firstSeenAt === 'string' && isListedValue(value.earlyTrendStage, earlyTrendStages)
         && isRecord(value.valuation) && isListedValue(value.valuation.guardrail, valuationGuardrails)
         && (value.valuation.gap === undefined || isListedValue(value.valuation.gap, Object.keys(discoveryValuationGaps)))
-        && (value.valuation.secShare === undefined || (isSecShareProvenance(value.valuation.secShare) && value.valuation.secShare.basis === 'outstanding'))
+        && (value.valuation.secShare === undefined || (isSecShareProvenance(value.valuation.secShare)
+            && value.valuation.secShare.basis !== 'diluted average'
+            && (!value.valuation.secShare.inline || value.valuation.secShare.inline.symbol === value.symbol)))
         && isNullableNumber(value.valuation.priceEarnings) && isNullableNumber(value.valuation.priceSales)
         && isNullableNumber(value.valuation.freeCashFlowYieldPercent)
         && (value.catalyst === null || isCatalyst(value.catalyst))
