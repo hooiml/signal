@@ -359,6 +359,7 @@ assert.match(formatResearchTimestamp(payload.data.quote.observedAt), /20 Oct 202
     const stubbedPaths = Object.keys(providerOverrides).map(name => path.resolve('src/lib/research', name));
     stubbedPaths.forEach((providerPath, index) => moduleOverrides.set(providerPath, Object.values(providerOverrides)[index]));
     const originalFetch = globalThis.fetch;
+    const originalNow = Date.now;
     let longerHistory;
     let longerReads = 0;
     try {
@@ -605,8 +606,120 @@ assert.match(formatResearchTimestamp(payload.data.quote.observedAt), /20 Oct 202
         assert.deepEqual(ratios(zero), [null, null, null, null], 'A reported zero remains visible and cannot supply a positive share denominator.');
         availableFacts = parseShares({ EntityCommonStockSharesOutstanding: shares({ ...amendment, val: 120.5 }) });
         assert.equal((await read()).valuation.marketCap, 1205, 'Retain precision for a decimal SEC share value.');
+
+        // Calendar recovery requires two verified Yahoo omissions and matching public windows.
+        let now = Date.parse('2026-08-04T01:00:00Z'); // Still Monday in New York.
+        Date.now = () => now;
+        extended.meta.firstTradeDate++;
+        providerPayload = { chart: { result: [extended], error: null } };
+        availableFacts = financials;
+        const calendar = [];
+        for (let time = seconds('2026-04-24'); time <= seconds('2026-08-04'); time += 86400) {
+            const day = new Date(time * 1000);
+            if (day.getUTCDay() % 6 === 0) continue;
+            const date = day.toISOString().slice(0, 10);
+            const executionDate = `${day.getUTCMonth() + 1}/${date.slice(8)}/2026`;
+            const symbol = date === '2026-05-04' ? 'EARLY' : date === '2026-07-31' ? 'LATE' : date === '2026-08-04' ? 'SHAR' : 'OTHER';
+            calendar.push({ date, row: { symbol, name: 'Company', executionDate, ratio: ['EARLY', 'LATE'].includes(symbol) ? '2 : 1' : '1:10' } });
+        }
+        const requests = [];
+        let change = () => {};
+        let wrongControl = false;
+        const yahooFetch = globalThis.fetch;
+        longerHistory = () => {
+            const result = longPayload();
+            delete result.chart.result[0].events;
+            return Response.json(result);
+        };
+        globalThis.fetch = async (url, options) => {
+            const { hostname, searchParams, pathname } = new URL(url);
+            if (hostname === 'api.nasdaq.com') {
+                const start = searchParams.get('date');
+                requests.push(start);
+                const payload = { message: null, status: { rCode: 200, bCodeMessage: null, developerMessage: null },
+                    data: { asOf: 'Mon, Aug 3, 2026', headers: { symbol: 'SYMBOL', ratio: 'RATIO', executionDate: 'EFFECTIVE DATE' },
+                        rows: calendar.filter(item => item.date >= start).map(item => ({ ...item.row })).reverse() } };
+                change(payload, start);
+                return Response.json(payload);
+            }
+            if (searchParams.get('range') === '1y') {
+                const symbol = pathname.split('/').at(-1);
+                requests.push(symbol);
+                const date = calendar.find(item => item.row.symbol === symbol).date;
+                const row = structuredClone(extended);
+                Object.assign(row.meta, { symbol, range: '1y' });
+                const eventDate = wrongControl ? '2026-07-30' : date;
+                row.events = { splits: splitOn(eventDate) };
+                row.events.splits[seconds(eventDate)].splitRatio = '2:1';
+                return Response.json({ chart: { error: null, result: [row] } });
+            }
+            return yahooFetch(url, options);
+        };
+        const [recent, recentChart] = await Promise.all([read(), fetchYahooResearchChart('SHAR', 'US', '5y')]);
+        assert.deepEqual(requests.sort(), ['2026-04-24', '2026-05-01', 'EARLY', 'LATE']);
+        assert.deepEqual(recent.chart.provenance.splits, { dates: [], source: 'Nasdaq split calendar',
+            coverage: { startDate: '2026-05-01', endDate: '2026-08-03' } });
+        assert.deepEqual(recentChart.provenance.splits, recent.chart.provenance.splits);
+        const inflated = structuredClone(recent);
+        inflated.chart.provenance.splits.coverage.startDate = '2021-08-03';
+        assert.equal(parseResearchSnapshotResponse({ success: true, data: inflated }).chart.provenance.splits.coverage, null);
+        assert.equal(recent.chart.provenance.source, 'Yahoo Finance');
+        assert.ok(recent.sources.includes('Nasdaq split calendar'));
+        const { ChartProvenance } = load('src/components/ResearchChartProvenance.tsx');
+        assert.match(renderToStaticMarkup(React.createElement(ChartProvenance, { provenance: recent.chart.provenance })),
+            /Nasdaq split calendar.*2026-05-01.*2026-08-03/);
+        assert.deepEqual(recent.chart.points, restored.chart.points);
+        assert.deepEqual(recent.technicals, restored.technicals);
+        assert.deepEqual(ratios(recent), [1200, 10, 1, 10]);
+        assert.equal(annualShareSeries(financials, recent.chart).cumulativeChangePercent, null);
+        assert.equal(priceChange(recent), null);
+        availableFacts = parseShares({ EntityCommonStockSharesOutstanding: shares({ ...amendment, end: '2026-04-30' }) }, gaap);
+        const outside = await read();
+        assert.equal(outside.valuation.marketCap, null);
+        assert.match(outside.warnings.join(' '), /Nasdaq split coverage/);
+        availableFacts = financials;
+        extended.events = { splits: { ...split, bad: {} } };
+        assert.equal((await read()).valuation.marketCap, null, 'A cached calendar never replaces a known Yahoo veto.');
+        delete extended.events;
+        for (const corrupt of [
+            p => { p.data.rows = []; },
+            p => { p.data.rows.splice(-15); },
+            p => { p.data.rows.splice(0, 12); },
+            p => { p.data.rows.splice(20, 12); },
+            p => { p.data.rows.push(p.data.rows[3]); },
+            p => { p.data.asOf = 'Tue, Aug 4, 2026'; },
+            p => { p.data.hasMore = true; },
+            p => { p.status.rCode = 206; },
+            p => { p.data.rows[0].executionDate = '6/31/2026'; },
+            p => { p.data.rows[0].ratio = '1:0'; },
+            p => { p.data.rows[0].symbol = ''; },
+            (p, start) => { if (start === '2026-05-01') p.data.rows[5].ratio = '1:15'; },
+            (p, start) => { if (start === '2026-05-01') p.data.rows.splice(23, 1); },
+            () => { wrongControl = true; },
+        ]) {
+            now += 301_000;
+            change = corrupt;
+            const rejected = await read();
+            assert.equal(rejected.chart.provenance.splits.coverage, null, String(corrupt));
+            assert.equal(rejected.valuation.marketCap, null);
+            assert.equal(rejected.quote.price, 10);
+        }
+        wrongControl = false;
+        now += 301_000;
+        change = p => { Object.assign(p.data.rows[1], { symbol: 'SHAR', ratio: '5%' }); };
+        const distribution = await read();
+        assert.deepEqual(distribution.chart.provenance.splits.dates, ['2026-08-03']);
+        assert.equal(distribution.valuation.marketCap, null);
+        assert.match(distribution.warnings.join(' '), /Nasdaq reported a split/);
+        now += 301_000;
+        const cancellation = new AbortController();
+        change = () => cancellation.abort();
+        const cancelled = await fetchYahooResearch('SHAR', 'US', cancellation.signal, '5y');
+        assert.equal(cancelled.splitCoverage, undefined);
+        assert.equal(cancelled.price, 10);
     } finally {
         globalThis.fetch = originalFetch;
+        Date.now = originalNow;
         stubbedPaths.forEach(providerPath => moduleOverrides.delete(providerPath));
         modules.delete(path.resolve('src/lib/research/snapshot.ts'));
     }

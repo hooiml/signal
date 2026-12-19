@@ -86,6 +86,7 @@ const isCandidate = (value: unknown): value is QualityDiscoveryResult => {
         && typeof value.firstSeenAt === 'string' && isListedValue(value.earlyTrendStage, earlyTrendStages)
         && isRecord(value.valuation) && isListedValue(value.valuation.guardrail, valuationGuardrails)
         && (value.valuation.gap === undefined || isListedValue(value.valuation.gap, Object.keys(discoveryValuationGaps)))
+        && (value.valuation.splitSource === undefined || value.valuation.splitSource === 'Nasdaq split calendar')
         && (value.valuation.secShare === undefined || (isSecShareProvenance(value.valuation.secShare)
             && value.valuation.secShare.basis !== 'diluted average'
             && (!value.valuation.secShare.inline || value.valuation.secShare.inline.symbol === value.symbol)))

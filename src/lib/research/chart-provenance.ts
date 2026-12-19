@@ -18,6 +18,12 @@ function chartExchangeTimezone(value: unknown): string | null {
 const calendarDate = (value: unknown): value is string => typeof value === 'string'
     && isResearchCalendarDate(value);
 
+export function splitCalendarStart(endDate: string) {
+    const month = new Date(endDate);
+    month.setUTCMonth(month.getUTCMonth() - 3, 1);
+    return month.toISOString().slice(0, 10);
+}
+
 export function coversSplitPeriod(
     dates: readonly string[] | undefined, coverage: ResearchChartProvenance['splits']['coverage'] | undefined,
     start: string, end: string,
@@ -46,9 +52,11 @@ function readSplits(value: unknown): ResearchChartProvenance['splits'] {
     const inputDates: unknown[] | null = Array.isArray(splits?.dates) ? splits.dates : null;
     const dates = inputDates?.filter(calendarDate) ?? [];
     const { startDate, endDate } = record(splits?.coverage) ?? {};
+    const source = splits?.source;
     const coverage = inputDates?.length === dates.length && calendarDate(startDate) && calendarDate(endDate)
+        && (source === undefined || (source === 'Nasdaq split calendar' && startDate >= splitCalendarStart(endDate)))
         && coversSplitPeriod(dates, { startDate, endDate }, startDate, endDate) ? { startDate, endDate } : null;
-    return { dates: [...new Set(dates)].sort(), coverage };
+    return { dates: [...new Set(dates)].sort(), coverage, ...(source === 'Nasdaq split calendar' && { source }) };
 }
 
 /** Invalid optional metadata should never discard otherwise valid daily prices. */

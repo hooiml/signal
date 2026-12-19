@@ -83,6 +83,7 @@ export function ValuationEvidence({ valuation }: { valuation: QualityDiscoveryRe
     return <div>
         <strong>{summary}</strong>
         {share?.inline && <small>{secShareLabel(share)} reported {share.reportingDate} · {share.namespace}:{share.concept}</small>}
+        {valuation.splitSource && <small>Split check · {valuation.splitSource}</small>}
         {(valuation.gap || valuation.guardrail === 'unavailable') && <small>{valuationGapText(valuation)}</small>}
         {valuation.guardrail === 'unavailable' && <small>Check the latest filing, share count and split history against the quote date before comparing ratios.</small>}
         {metrics.map(metric => <small key={metric.key}>

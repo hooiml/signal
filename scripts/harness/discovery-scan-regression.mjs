@@ -64,6 +64,12 @@ const fundamentals = {
     metricProvenance: Object.fromEntries(['cash', 'debt', 'shareChange', 'shares'].map((key) => [key, { currency: 'USD', reportingPeriods: ['2024-12-31'] }])),
 };
 const modules = {
+    './nasdaq-splits': {
+        recentNasdaqSplits: async (symbol, days) => {
+            assert.equal(symbol, 'AMZN');
+            return { source: 'Nasdaq split calendar', dates: [], coverage: { startDate: days[120], endDate: days.at(-1) } };
+        },
+    },
     './discovery-store': {
         listDiscoverySnapshots: async () => [],
         saveDiscoverySnapshot: async (...args) => writes.push(args),
@@ -72,7 +78,7 @@ const modules = {
         fetchSecFundamentals: async (symbol) => {
             secReads.push(symbol);
             if (symbol === 'MCD') throw new Error('SEC fixture unavailable');
-            if (['AAPL', 'MSFT', 'NVDA', 'MA'].includes(symbol)) {
+            if (['AAPL', 'MSFT', 'NVDA', 'MA', 'AMZN'].includes(symbol)) {
                 const reportingDate = new Date(timestamps[150] * 1000).toISOString().slice(0, 10);
                 return { ...fundamentals, shares: 100, annualNetIncome: 1000, annualRevenue: 2000,
                     metricProvenance: { ...fundamentals.metricProvenance, shares: { reportingPeriods: [reportingDate],
@@ -98,7 +104,7 @@ const load = loadFixture(modules, async (url) => {
     const symbol = parsed.pathname.split('/').at(-1);
     if (parsed.searchParams.has('period1')) {
         historyReads.push(symbol);
-        if (symbol !== 'MA') return new Response(null, { status: 429 });
+        if (!['MA', 'AMZN'].includes(symbol)) return new Response(null, { status: 429 });
         const payload = await chart(symbol, prices.confirmed).json();
         payload.chart.error = null;
         const row = payload.chart.result[0];
@@ -106,7 +112,7 @@ const load = loadFixture(modules, async (url) => {
         const event = row.meta.firstTradeDate;
         row.timestamp.unshift(event);
         row.indicators.quote[0].close.unshift(40);
-        row.events = { splits: { [event]: { date: event, numerator: 10, denominator: 1 } } };
+        if (symbol === 'MA') row.events = { splits: { [event]: { date: event, numerator: 10, denominator: 1 } } };
         return Response.json(payload);
     }
     assert.equal(parsed.search, '?interval=1d&range=5y&events=splits');
@@ -154,6 +160,9 @@ assert.ok(bySymbol('AAPL').valuation.priceEarnings > 0);
 assert.equal(bySymbol('MSFT').valuation.gap, 'split');
 assert.equal(bySymbol('NVDA').valuation.gap, 'split-coverage-unavailable');
 assert.ok(bySymbol('MA').valuation.priceEarnings > 0);
+assert.equal(bySymbol('AMZN').valuation.splitSource, 'Nasdaq split calendar');
+assert.equal(bySymbol('AMZN').valuation.priceEarnings, bySymbol('MA').valuation.priceEarnings);
+assert.equal(bySymbol('AMZN').discoveryScore, bySymbol('NVDA').discoveryScore);
 assert.equal(bySymbol('MA').discoveryScore, bySymbol('NVDA').discoveryScore);
 assert.deepEqual(historyReads.sort(), secReads.filter(symbol => !['AAPL', 'MSFT'].includes(symbol)).sort(),
     'Only the unique shortlist without five-year evidence receives the optional request.');
