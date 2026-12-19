@@ -752,13 +752,40 @@ try {
         await page.getByRole('button', { name: 'Retry earnings' }).waitFor();
         await page.getByTestId('v9-research-evidence').getByText(/Earnings dates unavailable/).waitFor();
         setAllow503(false);
+        const msftCalendar = '**/api/research/calendar?*ticker=MSFT';
+        await page.route(msftCalendar, route => route.fulfill({ json: { success: true, data: {
+            generatedAt: new Date().toISOString(), rangeDays: 30, timezone: 'UTC', events: [], macroEvents: [],
+            warnings: ['Upcoming earnings coverage is partial. Some dates could not be checked.'],
+        } } }), { times: 1 });
+        await page.getByRole('button', { name: 'Retry earnings' }).click();
+        const ticket = page.getByTestId('earnings-ticket');
+        await ticket.filter({ hasText: 'Partial coverage' }).waitFor();
+        await page.getByTestId('v9-research-evidence').getByText(/Partial earnings coverage/).waitFor();
+        const hold = route => {
+            const url = new URL(route.request().url());
+            assert.equal(url.searchParams.get('type'), 'earnings');
+            assert.equal(url.searchParams.get('market'), 'US');
+            assert.deepEqual(route.request().postDataJSON(), [{ symbol: 'MSFT', market: 'US',
+                nextReviewAt: null, lastReviewedAt: null, reviewAgeDays: null, earningsWithinDays: 30 }]);
+            // Leave this request pending until the browser deadline or navigation cancels it.
+        };
+        await page.route(msftCalendar, hold, { times: 1 });
+        await page.getByRole('button', { name: 'Retry earnings' }).click();
+        await ticket.filter({ hasText: 'Checking dates' }).waitFor();
+        await ticket.filter({ hasText: 'Request timed out' }).waitFor({ timeout: 19000 });
         await page.getByRole('button', { name: 'Retry earnings' }).click();
         await page.getByTestId('earnings-ticket').getByText(/after close/i).waitFor();
 
+        await page.route(msftCalendar, hold, { times: 1 });
+        const heldRequest = page.waitForRequest(msftCalendar);
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await heldRequest;
+        await ticket.filter({ hasText: 'Checking dates' }).waitFor();
         const postsBeforeMy = stats.calendarPosts.length;
         await page.goto(`${base}/v9?view=research&ticker=5347&market=MY`, { waitUntil: 'domcontentloaded' });
         await page.getByTestId('v9-earnings-coverage-note').waitFor();
         await page.getByTestId('v9-research-evidence').getByText(/Earnings dates unavailable for Malaysia/).waitFor();
+        assert.equal(await ticket.count(), 0);
         assert.equal(stats.calendarPosts.length, postsBeforeMy, 'MY listing must not POST /api/research/calendar');
 
         await page.goto(`${base}/v9?view=research&ticker=NVDA&market=US`, { waitUntil: 'domcontentloaded' });

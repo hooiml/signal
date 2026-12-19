@@ -52,6 +52,25 @@ assert.equal(result.conditions[0].result, 'Newly met');
 assert.equal(result.assumptions[0].status, 'Assumption edited');
 assert.equal(result.facts[0].change, -8);
 assert.equal(result.facts[0].current, 0);
+for (const lead of [1_000, 600_000]) {
+    const skewed = compare({}, { fetchedAt: new Date(now + lead).toISOString() });
+    assert.equal(skewed.price.change, 25);
+    assert.equal(skewed.facts[0].change, -8);
+}
+for (const fetchedAt of [new Date(now + 600_001).toISOString(), 'invalid', '2026-02-30T00:00:00Z', '2026-04-08T20:00:00']) {
+    const invalid = compare({}, { fetchedAt });
+    assert.equal(invalid.price.change, null);
+    assert.equal(invalid.facts[0].change, null);
+}
+assert.equal(compare({}, { fetchedAt: '2026-04-08T19:59:59Z' }).price.change, null);
+assert.equal(compare({}, { fetchedAt: '2026-04-08T22:01:00Z',
+    quote: { ...snapshot.quote, observedAt: '2026-04-08T22:00:01Z' } }).price.change, null);
+const tomorrow = '2026-04-09';
+const crossingMidnight = compare({ acceptedEvidence: [{ ...finding, sources: [{ ...frozen, reportingPeriod: '2025-04-09' }] }] },
+    { fetchedAt: `${tomorrow}T00:00:01Z`, fundamentals: { ...snapshot.fundamentals, reportingPeriod: tomorrow } },
+    Date.parse('2026-04-08T23:59:59Z'));
+assert.equal(crossingMidnight.facts[0].change, null, 'Clock tolerance must not admit a future annual report.');
+assert.equal(crossingMidnight.price.change, 25);
 assert.deepEqual({ record, snapshot }, original);
 assert.match(sinceReview(bookmark, snapshot, now, true).gap, /No completed review/);
 assert.equal(sinceReview({ ...record, market: 'MY' }, snapshot, now, true), null);

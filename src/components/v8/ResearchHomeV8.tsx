@@ -99,7 +99,7 @@ export function ResearchWatchlistV8({
             <div className={styles.homeControls} data-workspace={workspace}>
                 <label>Find in watchlist<input type="search" value={query} onChange={event => onQuery(event.target.value)} placeholder="Company or ticker" /></label>
                 <label>Market<select value={market} onChange={event => onMarket(event.target.value)}><option>All</option><option>US</option><option>MY</option></select></label>
-                <label>Sort watchlist<select value={effectiveSort} disabled={queue} onChange={event => onSort(event.target.value as WatchlistSort)} aria-describedby="watchlist-sort-note">
+                <label>Sort watchlist<select value={effectiveSort} disabled={queue} onChange={event => onSort(event.target.value as WatchlistSort)} aria-describedby={records?.length ? 'watchlist-sort-note' : undefined}>
                     <option value="saved">Saved order</option><option value="symbol">Symbol A–Z</option>
                     {owner && <option value="review">Review due · oldest first</option>}
                     <option value="high" disabled={!hasHighQuotes}>{hasHighQuotes ? 'Closest to 52-week high' : liveQuotes && quoteStatus === 'loading' ? 'Closest to 52-week high · loading…' : 'Closest to 52-week high · unavailable'}</option>
@@ -107,7 +107,7 @@ export function ResearchWatchlistV8({
                 </select></label>
                 <ActionIconButton icon="refresh" label="Reload watchlist" className={actionClassName} disabled={loading} busy={loading} onClick={onReload} />
             </div>
-            <p id="watchlist-sort-note" className={styles.homeNote}>{!records && workspace === 'v9' ? 'Price sorting needs loaded quotes.' : sortNote}</p>
+            {!!records?.length && <p id="watchlist-sort-note" className={styles.homeNote}>{sortNote}</p>}
             {owner ? <>
                 <V8SegmentedControl kind="pressed" label="Watchlist view" legendClassName={styles.homeLegend} className={styles.homeViews} value={view} onChange={onView} options={[
                     { value: 'all', label: 'All saved' },
@@ -117,7 +117,7 @@ export function ResearchWatchlistV8({
             </> : records !== null && <p className={styles.homeNote}>Guest bookmarks have no review schedule or review history.</p>}
             {records && records.length === 0 && <div className={styles.homeEmpty}>
                 <b>Your watchlist is empty.</b>
-                <p>Search for a company above and choose Save stock, or find ideas in Discover.</p>
+                <p>Search for a company above and choose {workspace === 'v9' ? 'Save to watchlist' : 'Save stock'}, or find ideas in Discover.</p>
                 <button type="button" className={actionClassName} onClick={onOpenDiscover}>Open Discover</button>
             </div>}
             {!!records?.length && <>

@@ -17,6 +17,12 @@ Set `SIGNAL_QA_URL` to the isolated production preview and run
 Check the Market Pulse countdown, past data, retry, Recovery and Quick Peek calendar links
 at 1280, 768 and 375 pixels in both themes. Run `node scripts/v9-calendar-download-qa.mjs`
 for saved versus Discovery events, overlapping listings and personal download scope.
+Check the same-day GDP and PCE agenda, MYT and ET labels, filters, and the 30-to-90-day switch.
+During the delayed earnings read, verify that macro events and saved reviews remain available
+and that retry leaves the macro request count unchanged. Run `node scripts/v9-pr2-overview-qa.mjs`
+for MSFT timeout, retry and navigation to MY. Run `node scripts/v9-pr7-qa.mjs watchlist-guest`
+for the empty watchlist. The earnings, research-depth and since-review regression scripts
+cover stalled response bodies, clock skew and evidence cutoffs.
 
 For V9.9, run `node scripts/harness/v9-9-portfolio-regression.mjs` or the full harness.
 Set `SIGNAL_QA_URL=http://127.0.0.1:3199` for the production preview, then run

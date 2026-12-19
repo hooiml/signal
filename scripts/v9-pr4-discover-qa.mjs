@@ -396,12 +396,12 @@ const alertsFixture = {
 
 const dualRecords = [
     { ...aaplRecord, symbol: 'DUAL', companyName: 'Dual US', monitoringRules: { ...aaplRecord.monitoringRules, earningsWithinDays: 11 } },
-    { ...maybankRecord, symbol: 'DUAL', companyName: 'Dual MY', monitoringRules: { ...maybankRecord.monitoringRules, earningsWithinDays: 18 } },
+    { ...maybankRecord, symbol: 'DUAL', companyName: 'Dual MY', monitoringRules: { ...maybankRecord.monitoringRules, earningsWithinDays: 18 },
+        decisionJournal: { ...maybankRecord.decisionJournal, nextReviewAt: dayOffset(2) } },
 ];
 const dualCalendar = structuredClone(calendarFixture);
 dualCalendar.data.events = [
     { ...calendarFixture.data.events[0], id: 'dual-us', symbol: 'DUAL', title: 'Dual US earnings', targetHref: '/research?ticker=DUAL&market=US&tab=events' },
-    { ...calendarFixture.data.events[1], id: 'dual-my', symbol: 'DUAL', title: 'Dual MY review', sourceDate: dayOffset(2), displayDate: dayOffset(2), targetHref: '/research?ticker=DUAL&market=MY&tab=overview&review=edit' },
 ];
 dualCalendar.data.macroEvents = [];
 const dualAlerts = structuredClone(alertsFixture);
@@ -2009,17 +2009,17 @@ try {
             assert.ok(Array.isArray(entries), `Unexpected ${path} body: ${request.body}`);
             const us = entries.find(item => item.symbol === 'DUAL' && item.market === 'US');
             const my = entries.find(item => item.symbol === 'DUAL' && item.market === 'MY');
-            assert.ok(us && my, `${path} must contain both listings`);
             if (path.endsWith('/calendar')) {
-                assert.equal(us.earningsWithinDays, 11);
-                assert.equal(my.earningsWithinDays, 18);
+                assert.deepEqual(entries, [{ symbol: 'DUAL', market: 'US', earningsWithinDays: 30,
+                    lastReviewedAt: null, reviewAgeDays: null, nextReviewAt: null }]);
             } else {
+                assert.ok(us && my, `${path} must contain both listings`);
                 assert.equal(us.monitoringRules.structuredTriggers.rules[0].id, 'aapl-pe');
                 assert.equal(my.monitoringRules.structuredTriggers.rules[0].id, '1155-rsi');
             }
         };
         await page.goto(`${base}/v9?view=discover`, { waitUntil: 'networkidle' });
-        const calendarRequest = page.waitForRequest(req => new URL(req.url()).pathname === '/api/research/calendar' && req.method() === 'POST');
+        const calendarRequest = page.waitForRequest(req => new URL(req.url()).pathname === '/api/research/calendar' && req.postDataJSON().length > 0);
         await page.getByRole('tab', { name: 'Calendar', exact: true }).click();
         await calendarRequest;
         await page.getByTestId('research-calendar-grid').waitFor();
@@ -2028,7 +2028,7 @@ try {
             await page.locator(`button:has(time[datetime="${dayOffset(2)}"])`).click();
             const agenda = page.getByRole('region', { name: 'Selected day' });
             await agenda.getByText('Dual US earnings').waitFor();
-            await agenda.getByText('Dual MY review').waitFor();
+            await agenda.getByText('Scheduled research review').waitFor();
             await agenda.getByRole('button', { name: `DUAL · ${market}` }).click();
             await page.waitForURL(u => u.searchParams.get('view') === 'research' && u.searchParams.get('ticker') === 'DUAL' && u.searchParams.get('market') === market);
             await page.getByRole('navigation').getByRole('link', { name: 'Monitoring rules', exact: true }).click();

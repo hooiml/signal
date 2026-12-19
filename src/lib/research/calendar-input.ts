@@ -80,8 +80,8 @@ export const parseResearchCalendarQuery = (params: URLSearchParams): ResearchCal
     if (ticker !== 'ALL' && !isResearchCalendarSymbol(ticker)) throw new ResearchCalendarInputError('Invalid calendar ticker.');
     const type = eventTypeValue(params.get('type'));
     const discoverySymbolsValue = params.get('discoverySymbols');
-    if (discoverySymbolsValue !== null && (type !== 'ALL' || ticker !== 'ALL' || market !== 'ALL')) {
-        throw new ResearchCalendarInputError('Discovery symbols are available only in the full calendar.');
+    if (discoverySymbolsValue !== null && ((type !== 'ALL' && type !== 'earnings') || ticker !== 'ALL' || market !== 'ALL')) {
+        throw new ResearchCalendarInputError('Discovery symbols require an unfiltered calendar or earnings request.');
     }
     const discoverySymbols = discoverySymbolsValue?.split(',').map(normalizeResearchListingSymbol);
     if (discoverySymbols && (discoverySymbols.length > discoverySymbolLimit || discoverySymbols.some((symbol) => !isResearchCalendarSymbol(symbol)))) {

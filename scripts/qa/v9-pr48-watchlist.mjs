@@ -19,6 +19,14 @@ const holdings = JSON.stringify({
 });
 
 export async function checkWatchlistCompare({ page, base, context, records, owner, requests, output, width }) {
+    if (!owner) {
+        await page.goto(`${base}/v9?view=research&tab=watchlist`);
+        const empty = page.getByRole('region', { name: 'Watchlist', exact: true });
+        await empty.getByText('Your watchlist is empty.').waitFor();
+        assert.match(await empty.innerText(), /Save to watchlist/);
+        assert.equal(await empty.locator('#watchlist-sort-note').count(), 0);
+        assert.equal(requests.filter(({ path }) => path === '/api/research/quotes').length, 0);
+    }
     const listingInputs = [
         { market: 'US', symbol: 'DUAL', companyName: 'Dual US' },
         { market: 'MY', symbol: 'DUAL', companyName: 'Dual MY' },

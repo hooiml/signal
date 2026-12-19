@@ -5,6 +5,7 @@ import { coversSplitPeriod } from './chart-provenance';
 import { isAnnualShareSpan } from './metric-provenance';
 import { financialChanges } from './financial-changes';
 import { researchPriceCurrency } from './price-format';
+import { researchEvidenceCutoff } from './retrieval-time';
 import { resolveReviewChartAnchor } from './review-chart-anchor';
 import { evaluateResearchStructuredTriggers, structuredTriggerDefinition } from './structured-triggers';
 import { toYahooSymbol } from './yahoo-research';
@@ -22,9 +23,9 @@ function comparePrice(review: ResearchReviewSnapshot, snapshot: ResearchSnapshot
     if (!currency || !researchPriceCurrency(quote.currency)) return unavailable('Currency unavailable.');
     if (currency !== quote.currency) return unavailable('Different currencies.');
     const observed = marketClockTime(quote.observedAt);
-    const fetched = marketClockTime(snapshot.fetchedAt);
+    const cutoff = researchEvidenceCutoff(snapshot.fetchedAt, now);
     const reviewed = marketClockTime(review.reviewedAt);
-    if (!(observed <= fetched && fetched <= now)) return unavailable('Quote or retrieval time unverified.');
+    if (!cutoff || !(observed <= Date.parse(cutoff))) return unavailable('Quote or retrieval time unverified.');
     if (observed <= reviewed) return unavailable('No quote observed after the review.');
     const start = day(reviewed), end = day(observed);
     const splits = chart.provenance?.splits;
@@ -56,8 +57,9 @@ function compareFact(fact: ResearchEvidence, acceptedAt: string, snapshot: Resea
     if (fact.source !== fundamentals.source || fact.sourceUrl !== url || fact.label !== (growth ? 'Annual revenue growth' : 'Operating margin'))
         return unavailable('Source or metric differs.');
     const before = parseMarketReportDate(fact.reportingPeriod, acceptedAt);
-    const after = parseMarketReportDate(fundamentals.reportingPeriod, snapshot.fetchedAt);
-    if (!before || !after || !(marketClockTime(snapshot.fetchedAt) <= now))
+    const cutoff = researchEvidenceCutoff(snapshot.fetchedAt, now);
+    const after = cutoff && parseMarketReportDate(fundamentals.reportingPeriod, cutoff);
+    if (!before || !after)
         return unavailable('Reporting or retrieval date unverified.');
     if (before !== after && !isAnnualShareSpan(before, after)) return unavailable('Fiscal periods are not comparable.');
     const value = growth ? fundamentals.revenueGrowthPercent : fundamentals.operatingMarginPercent;

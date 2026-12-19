@@ -10,66 +10,9 @@ import type {
 import { earningsCoverageWarning, fetchUpcomingCatalysts, type UpcomingCatalysts } from './catalysts';
 import { researchListingKey } from './listing-identity';
 import { fetchResearchMacroCalendar } from './macro-calendar';
-
-const utcDate = (date: Date): string => date.toISOString().slice(0, 10);
-
-const addUtcDays = (date: string, days: number): string => {
-    const value = new Date(`${date}T00:00:00.000Z`);
-    value.setUTCDate(value.getUTCDate() + days);
-    return utcDate(value);
-};
-
-const inRange = (date: string, start: string, end: string): boolean => date >= start && date <= end;
+import { addUtcDays, calendarReviewEvents, inRange, listingHref, utcDate } from './calendar-reviews';
 
 type CalendarListing = Pick<ResearchCalendarInput, 'symbol' | 'market'>;
-
-const listingHref = ({ symbol, market }: CalendarListing) => `/research?ticker=${encodeURIComponent(symbol)}&market=${market}`;
-
-const scheduledReviewEvent = (input: ResearchCalendarInput, start: string, end: string): ResearchCalendarEvent | null => {
-    const sourceDate = input.nextReviewAt;
-    if (sourceDate === null) return null;
-    const overdue = sourceDate < start;
-    const displayDate = overdue ? start : sourceDate;
-    if (!inRange(displayDate, start, end)) return null;
-    return {
-        id: `${researchListingKey(input.market, input.symbol)}:review:${sourceDate}`,
-        symbol: input.symbol,
-        market: input.market,
-        type: 'review',
-        title: overdue ? 'Scheduled review overdue' : 'Scheduled research review',
-        detail: overdue ? `The review scheduled for ${sourceDate} still needs attention.` : 'Review the thesis, valuation, invalidation, and saved decision.',
-        source: 'Research journal',
-        sourceDate,
-        displayDate,
-        timezone: 'UTC',
-        freshness: overdue ? 'overdue' : 'scheduled',
-        urgency: overdue ? 'action' : 'upcoming',
-        targetHref: `${listingHref(input)}&tab=overview&review=edit`,
-    };
-};
-
-const staleReviewEvent = (input: ResearchCalendarInput, start: string, end: string): ResearchCalendarEvent | null => {
-    if (input.reviewAgeDays === null || input.lastReviewedAt === null) return null;
-    const sourceDate = addUtcDays(input.lastReviewedAt, input.reviewAgeDays);
-    if (sourceDate >= start) return null;
-    const displayDate = start;
-    if (!inRange(displayDate, start, end)) return null;
-    return {
-        id: `${researchListingKey(input.market, input.symbol)}:stale:${sourceDate}`,
-        symbol: input.symbol,
-        market: input.market,
-        type: 'stale',
-        title: 'Research review is stale',
-        detail: `The ${input.reviewAgeDays}-day review deadline passed on ${sourceDate}.`,
-        source: 'Research journal',
-        sourceDate,
-        displayDate,
-        timezone: 'UTC',
-        freshness: 'overdue',
-        urgency: 'action',
-        targetHref: `${listingHref(input)}&tab=overview&review=edit`,
-    };
-};
 
 const earningsEvent = (input: CalendarListing, catalyst: ResearchCalendarCatalyst, start: string, end: string): ResearchCalendarEvent | null => {
     if (!inRange(catalyst.date, start, end)) return null;
@@ -118,13 +61,7 @@ export const buildResearchCalendar = ({ inputs, catalysts, macroEvents, now, ran
     const start = utcDate(now);
     const end = addUtcDays(start, rangeDays);
     const usInputBySymbol = new Map(inputs.filter((input) => input.market === 'US').map((input) => [input.symbol, input]));
-    const events: ResearchCalendarEvent[] = [];
-    for (const input of inputs) {
-        const review = scheduledReviewEvent(input, start, end);
-        if (review) events.push(review);
-        const stale = staleReviewEvent(input, start, end);
-        if (stale) events.push(stale);
-    }
+    const events = calendarReviewEvents(inputs, start, end);
     for (const catalyst of catalysts) {
         const input = usInputBySymbol.get(catalyst.symbol);
         if (!input) continue;
@@ -156,7 +93,7 @@ export const getResearchCalendar = async (
     const savedSymbols = (query.type === 'ALL' || earningsOnly ? selectedInputs : [])
         .filter((input) => input.market === 'US' && input.earningsWithinDays !== null)
         .map((input) => input.symbol);
-    const discoverySymbols = query.type === 'ALL' && query.market === 'ALL' && query.ticker === 'ALL' ? query.discoverySymbols : undefined;
+    const discoverySymbols = (query.type === 'ALL' || earningsOnly) && query.market === 'ALL' && query.ticker === 'ALL' ? query.discoverySymbols : undefined;
     const usSymbols = [...new Set([...savedSymbols, ...(discoverySymbols ?? [])])];
     const emptyCatalysts: UpcomingCatalysts = { catalysts: new Map(), coverage: 'complete' };
     const [catalystResult, macroResult] = await Promise.allSettled([

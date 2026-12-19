@@ -84,9 +84,9 @@ const checks = [], errors = [], ownerWrites = [];
 page.on('pageerror', error => errors.push(error.message));
 page.on('console', message => { if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) errors.push(message.text()); });
 await context.route('**/api/**', async route => {
-    if (await fulfillEarningsCalendarRead(route)) return;
     const request = route.request();
     const url = new URL(request.url());
+    if (url.searchParams.has('ticker') && await fulfillEarningsCalendarRead(route)) return;
     const path = url.pathname;
     if (path.startsWith('/api/research/watchlist') || path.startsWith('/api/owner/') && request.method() !== 'GET') { ownerWrites.push(`${request.method()} ${path}`); return route.abort(); }
     if (path === '/api/owner/session') return route.fulfill({ json: { success: true, data: { configured: true, unlocked: false } } });
@@ -104,7 +104,14 @@ await context.route('**/api/**', async route => {
     if (path === '/api/research/search') { const symbol = url.searchParams.get('q'); const [sector, industry] = classification[symbol] ?? [null, null]; return route.fulfill({ json: { success: true, source: 'Yahoo Finance', data: [{ symbol, name: symbol, market: 'US', exchange: 'NMS', instrumentType: 'EQUITY', sector, industry }] } }); }
     if (path.startsWith('/api/research/filings/')) return filingsMode.value === 'ready' ? route.fulfill({ json: filings })
         : route.fulfill({ status: 503, json: { success: false, degraded: true, reason: 'configuration', error: 'Official SEC discovery is unavailable until the operator configures a compliant SEC contact.' } });
-    if (path === '/api/research/calendar') return route.fulfill({ json: calendar });
+    if (path === '/api/research/calendar') {
+        const data = structuredClone(calendar.data);
+        if (url.searchParams.get('discoverySymbols')?.split(',').includes(third.symbol)) {
+            data.discoveryEarnings = [{ ...data.events[0], id: 'third', symbol: third.symbol, sourceDate: inDays(5),
+                displayDate: inDays(5), targetHref: `/research?ticker=${third.symbol}&tab=events` }];
+        }
+        return route.fulfill({ json: { success: true, data } });
+    }
     if (path === '/api/research/alerts') return route.fulfill({ json: alerts });
     if (path === '/api/signals/v2') return route.fulfill({ json: signal });
     return route.continue();

@@ -23,9 +23,10 @@ export function V9CalendarDownload({ events, generatedAt, warnings, today, end, 
     const eligible = scopedRecords.filter(record => record.market === 'US' && record.monitoringRules.earningsWithinDays !== null).length;
     const scope = target ? `${target.symbol} (${target.market}).`
         : `${scopeLabel} · ${scopedRecords.length} of ${checkedCount} checked saved listings in scope.`;
-    const earningsCoverage = warnings.filter(warning => /earnings|nasdaq/i.test(warning));
+    const earningsCoverage = target || eligible ? warnings.filter(warning => /earnings|nasdaq/i.test(warning)) : [];
     const supplied = target ? (earnings.size ? 'Nasdaq supplied an estimated earnings date.' : earningsCoverage.length ? '' : 'Nasdaq supplied no upcoming earnings date.')
-        : `Earnings dates supplied for ${earnings.size} of ${eligible} US listings with earnings monitoring enabled.`;
+        : eligible && (!earningsCoverage.length || earnings.size)
+            ? `Earnings dates supplied for ${earnings.size} of ${eligible} US listings with earnings monitoring enabled.` : '';
     const omitted = savedCount - checkedCount;
     const coverage = [
         scope,
@@ -48,8 +49,12 @@ export function V9CalendarDownload({ events, generatedAt, warnings, today, end, 
         window.setTimeout(() => URL.revokeObjectURL(url), 0);
     }
 
+    if (!dates.length) return <details className={styles.meta}>
+        <summary>Calendar download scope</summary>
+        <p>Downloads include {contents}. {coverage}</p>
+    </details>;
     return <div className={styles.calendarDownload}>
-        <p className={styles.meta}>{dates.length} {dates.length === 1 ? 'date' : 'dates'} to download for {contents}. {coverage}</p>
-        <button type="button" className={styles.secondary} disabled={!dates.length} onClick={download}>Download calendar (.ics)</button>
+        <p className={styles.meta}>{dates.length} {dates.length === 1 ? 'event' : 'events'} to download for {contents}. {coverage}</p>
+        <button type="button" className={styles.secondary} onClick={download}>Download calendar (.ics)</button>
     </div>;
 }

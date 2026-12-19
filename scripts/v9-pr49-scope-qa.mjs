@@ -40,7 +40,8 @@ const rule = { id: 'fixture-rsi', enabled: true, purpose: 'opportunity-review', 
 const saved = listings.map(listing => {
     const record = createResearchRecord({ ...listing, companyName: `${listing.symbol} ${listing.market}`, saveOnly: true });
     const { monitoringRules } = record;
-    return { ...record, monitoringRules: { ...monitoringRules, structuredTriggers: { ...monitoringRules.structuredTriggers, rules: [rule] } } };
+    return { ...record, decisionJournal: { ...record.decisionJournal, nextReviewAt: boundary.includes(listing) ? date : null },
+        monitoringRules: { ...monitoringRules, structuredTriggers: { ...monitoringRules.structuredTriggers, rules: [rule] } } };
 });
 const holding = (accountLabel, listing) => ({
     ...listing, accountLabel, quantity: 2, averageCost: 5, currency: listing.market === 'US' ? 'USD' : 'MYR',
@@ -127,6 +128,13 @@ async function exercise(width, theme, partial = false) {
         const assertCoverage = () => assertVisible(panel.getByText(/first 50 distinct saved listings.*Portfolio-only listings and saved listings beyond that limit/));
         const assertRequests = pathname => {
             const matching = requests.filter(request => request.pathname === pathname);
+            if (pathname.endsWith('/calendar')) {
+                assert.equal(matching.length, 2);
+                assert.deepEqual(matching[0].body, []);
+                assert.deepEqual(matching[1].body.map(({ market, symbol }) => ({ market, symbol })), listings.slice(0, 49));
+                assert.ok(matching[1].body.every(item => item.nextReviewAt === null));
+                return;
+            }
             assert.equal(matching.length, 1);
             assert.equal(matching[0].method, 'POST');
             assert.deepEqual(matching[0].body.map(({ market, symbol }) => ({ market, symbol })), listings.slice(0, 50));
@@ -148,21 +156,27 @@ async function exercise(width, theme, partial = false) {
             await assertCoverage();
             await page.getByTestId('research-calendar-grid').locator(`button:has(time[datetime="${date}"])`).click();
             const agenda = page.getByRole('region', { name: 'Selected day' });
-            await assertPair(agenda, 'scheduled review');
+            const dualUs = agenda.getByRole('button', { name: 'DUAL · US' });
+            const dualMy = agenda.getByRole('button', { name: 'DUAL · MY' });
+            await assertVisible(dualUs);
+            await assertVisible(dualMy);
+            assert.equal(await agenda.getByText('Scheduled research review').count(), 2);
+            await assertHidden(agenda.getByRole('button', { name: /LAST|FREE/ }));
             await assertVisible(agenda.getByText('Fixture rate decision'));
             const calendarRequestsBefore = requestCount();
             await held.press('Space');
             assert.equal(await held.getAttribute('aria-pressed'), 'true');
-            await assertHidden(agenda.getByText('DUAL US scheduled review'));
-            await assertVisible(agenda.getByText('DUAL MY scheduled review'));
+            await assertHidden(dualUs);
+            await assertVisible(dualMy);
             await assertVisible(agenda.getByText('Fixture rate decision'));
             await panel.getByRole('button', { name: 'Reviews', exact: true }).click();
             await assertHidden(agenda.getByText('Fixture rate decision'));
             await watchlist.click();
-            await assertVisible(agenda.getByText('DUAL US scheduled review'));
-            await assertHidden(agenda.getByText('DUAL MY scheduled review'));
+            await assertVisible(dualUs);
+            await assertHidden(dualMy);
             await all.click();
-            await assertPair(agenda, 'scheduled review');
+            await assertVisible(dualUs);
+            await assertVisible(dualMy);
             await assertOverflow();
             assert.equal(requestCount(), calendarRequestsBefore, 'Calendar filters must not make requests');
             assertRequests('/api/research/calendar');

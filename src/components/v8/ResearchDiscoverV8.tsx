@@ -174,6 +174,7 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
             {view === 'early' && <ResearchEarlyTrendsV8 key={listKey} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'picker' && <ResearchPickerV8 scan={scan} savedSymbols={records === null ? undefined : savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'calendar' && <ResearchCalendarV8 key={calendarTarget ? `${calendarTarget.market}:${calendarTarget.symbol}:${calendarTarget.date}` : 'watchlist'} target={calendarTarget} records={records} trending={ranked ?? completed}
+                watchlistUnavailable={watchlistUnavailable}
                 trendingPending={progressive && scanEnabled && !completed && !scan.error} portfolioHoldings={portfolioHoldings} onSelect={select} />}
             {view === 'alerts' && <ResearchAlertsV8 records={records} portfolioHoldings={portfolioHoldings} workspace={workspace} onSelect={select} />}
         </div>

@@ -83,5 +83,6 @@ export function releaseClock(event: ResearchMacroEvent, now: number) {
     const minutes = Math.ceil((at - now) / 60_000);
     const countdown = minutes >= 1440 ? Math.floor(minutes / 1440) + 'd'
         : minutes >= 60 ? Math.floor(minutes / 60) + 'h ' + minutes % 60 + 'm' : minutes + 'm';
-    return { label: myTime.format(at) + ' MYT · ' + (minutes > 0 ? 'in ' + countdown : 'scheduled time passed'), elapsed: at <= now, at };
+    const localTime = myTime.format(at) + ' MYT';
+    return { localTime, label: localTime + ' · ' + (minutes > 0 ? 'in ' + countdown : 'scheduled time passed'), elapsed: at <= now, at };
 }

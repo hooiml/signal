@@ -1,4 +1,5 @@
 import type { DiscoveryCatalyst } from '../types/research-discovery';
+import { researchClockSkewMs } from './retrieval-time';
 import type {
     AcceptedResearchEvidence,
     ResearchMarket,
@@ -178,7 +179,6 @@ export type ResearchStructuredTriggerContext = {
 const DAY_MS = 86_400_000;
 const snapshotFreshnessDays = 4;
 const annualFundamentalFreshnessDays = 550;
-const clockSkewToleranceMs = 10 * 60_000;
 
 const utcDay = (value: string): number | null => {
     const timestamp = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00.000Z` : value);
@@ -198,7 +198,7 @@ const datedInputIssue = (value: string | null | undefined, now: Date, maximumAge
     if (!value) return `the ${label} date is unavailable`;
     const timestamp = Date.parse(value);
     if (!Number.isFinite(timestamp) || !Number.isFinite(now.getTime())
-        || timestamp > now.getTime() + clockSkewToleranceMs
+        || timestamp > now.getTime() + researchClockSkewMs
         || !isResearchCalendarDate(value.slice(0, 10))) {
         return `the ${label} date is invalid or in the future`;
     }

@@ -79,7 +79,17 @@ export const fetchUpcomingCatalysts = async (
     const catalysts = new Map<string, DiscoveryCatalyst>();
     if (requested.size === 0) return { catalysts, coverage: 'complete' };
     const deadline = AbortSignal.timeout(8_000);
-    const scanDate = (date: string) => fetchCalendarDate(date, requested, AbortSignal.any([deadline, AbortSignal.timeout(2_000)]));
+    // Some cached fetch implementations finish headers but leave the body pending after abort.
+    const scanDate = (date: string) => {
+        const signal = AbortSignal.any([deadline, AbortSignal.timeout(2_000)]);
+        return new Promise<ReadonlyMap<string, DiscoveryCatalyst>>((resolve, reject) => {
+            signal.throwIfAborted();
+            const abort = () => reject(signal.reason);
+            signal.addEventListener('abort', abort, { once: true });
+            fetchCalendarDate(date, requested, signal).then(resolve, reject)
+                .finally(() => signal.removeEventListener('abort', abort));
+        });
+    };
     const gaps = new Set<string>();
     const retryDates: string[] = [];
     let successfulDays = 0;

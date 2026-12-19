@@ -112,6 +112,7 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
     const limitations = assessment.limitations.filter(item => item.topic !== 'scope' && item.topic !== 'provider-notices');
     const { secFilings } = researchPanelCoverage(snapshot.market);
     const earningsLabel = !earnings.current ? 'Checking earnings dates…'
+        : earnings.current.partial ? (earnings.current.event ? 'Earnings date unconfirmed · Partial coverage' : 'Partial earnings coverage · Retry in header')
         : earnings.current.failed ? 'Earnings dates unavailable · Retry in header'
             : earnings.current.event ? 'Earnings date unconfirmed' : 'No earnings date supplied for the next 30 days';
     const valuation = overviewValuationCoverage(snapshot);

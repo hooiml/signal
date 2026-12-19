@@ -225,6 +225,11 @@ try {
     assert.equal(timeouts[0], 8_000, 'The upstream scan has a bounded eight-second wait.');
     assert.deepEqual(new Set(timeouts.slice(1)), new Set([2_000]), 'Each provider request also has its own bounded timeout.');
     assert.equal(calls.length, 7, 'A timed-out provider does not start another batch.');
+    providerFetch(date => date === '2026-10-28' ? json({ data: { rows: [row('MSFT')] } })
+        : { ok: true, json: () => new Promise(resolve => setTimeout(() => resolve({ data: { rows: [] } }), 100)) });
+    const stalled = await fetchUpcomingCatalysts(['MSFT'], 30, now);
+    assert.equal(stalled.coverage, 'partial', 'A stalled body cannot hold a completed batch open past its deadline.');
+    assert.equal(stalled.catalysts.get('MSFT').date, '2026-10-28');
     AbortSignal.timeout = originalTimeout;
 
     providerFetch(date => date === '2026-10-29' ? { ok: false, status: 429 }
@@ -317,12 +322,18 @@ try {
         return json({ data: { rows: symbols.map(symbol => row(symbol)) } });
     };
     const requestedDiscovery = 'discoverySymbols=aapl,leader,early,recovery,aapl';
-    for (const range of [30, 90]) {
-        const response = await postCalendar(savedInputs, `range=${range}&${requestedDiscovery}`);
+    for (const range of [30, 90]) for (const earningsOnly of [false, true]) {
+        providerHosts.length = 0;
+        const response = await postCalendar(savedInputs, `range=${range}&${requestedDiscovery}${earningsOnly ? '&type=earnings' : ''}`);
         assert.equal(response.status, 200);
         const calendar = parseResearchCalendarResponse(await response.json());
         const expected = range === 90 ? ['AAPL', 'LEADER', 'EARLY', 'RECOVERY'] : ['AAPL', 'LEADER', 'EARLY'];
         assert.deepEqual(calendar.discoveryEarnings.map(event => event.symbol), expected);
+        if (earningsOnly) {
+            assert.deepEqual(providerHosts, [], 'The earnings-only query must skip all macro providers.');
+            assert.deepEqual(calendar.macroEvents, []);
+            assert.deepEqual(calendar.events.map(event => event.type), ['earnings']);
+        }
         assert.deepEqual(calendar.events.filter(event => event.type === 'earnings').map(event => event.symbol), ['AAPL'], 'Discovery events stay outside saved listings and their export.');
         assert.ok(calendar.warnings.includes(EARNINGS_COVERAGE_PARTIAL_WARNING));
     }

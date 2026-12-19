@@ -26,7 +26,12 @@ const listings = [
     ...Array.from({ length: 48 }, (_, index) => ({ market: 'US', symbol: `A${String(index).padStart(2, '0')}` })),
     { market: 'US', symbol: 'DUAL' }, { market: 'MY', symbol: 'DUAL' }, { market: 'US', symbol: 'LAST' },
 ];
-const saved = listings.map(listing => createResearchRecord({ ...listing, companyName: `${listing.symbol} ${listing.market}`, saveOnly: true }));
+const saved = listings.map(listing => {
+    const record = createResearchRecord({ ...listing, companyName: `${listing.symbol} ${listing.market}`, saveOnly: true });
+    const offset = listing.symbol === 'DUAL' ? listing.market === 'MY' ? 2 : -3
+        : listing.symbol === 'A01' ? 65 : listing.symbol === 'LAST' ? 2 : null;
+    return { ...record, decisionJournal: { ...record.decisionJournal, nextReviewAt: offset === null ? null : day(offset) } };
+});
 const holdings = { version: 1, updatedAt: now.toISOString(), cashBalances: [], holdings: [
     { market: 'MY', symbol: 'DUAL', accountLabel: 'Core', quantity: 2, averageCost: 5, currency: 'MYR', importedAt: now.toISOString(), provenanceLabel: 'Fixture holdings' },
 ] };
@@ -39,14 +44,7 @@ const event = (market, symbol, type, offset, options = {}) => ({
     targetHref: `/research?ticker=${symbol}&market=${market}&tab=${type === 'earnings' ? 'events' : 'overview&review=edit'}`,
     ...(type === 'earnings' ? { earningsTiming: 'after-hours' } : {}),
 });
-const allEvents = [
-    event('US', 'DUAL', 'review', -3, { displayDate: day(0) }),
-    event('MY', 'DUAL', 'review', 2),
-    event('US', 'DUAL', 'earnings', 10, { detail: 'After market close · unconfirmed' }),
-    event('US', 'DUAL', 'review', 65),
-    event('US', 'A00', 'stale', -5, { displayDate: day(0) }),
-    event('US', 'LAST', 'review', 2),
-];
+const dualEarnings = event('US', 'DUAL', 'earnings', 10, { detail: 'After market close' });
 const success = data => ({ success: true, data });
 const trending = {
     symbol: 'TREND', name: 'Trending fixture', price: 100,
@@ -64,7 +62,7 @@ const trending = {
 };
 const early = { ...trending, symbol: 'EARLY', name: 'Early fixture', earlyTrendStage: 'emerging', catalyst: null };
 const recovery = { ...trending, symbol: 'RECOVERY', name: 'Recovery fixture', catalyst: null };
-const discoveryEvents = [allEvents[2], event('US', 'TREND', 'earnings', 4), event('US', 'EARLY', 'earnings', 28), event('US', 'RECOVERY', 'earnings', 68)];
+const discoveryEvents = [dualEarnings, event('US', 'TREND', 'earnings', 4), event('US', 'EARLY', 'earnings', 28), event('US', 'RECOVERY', 'earnings', 68)];
 const dividend = { version: 1, revision: 1, updatedAt: now.toISOString(), history: [], events: [{
     id: '00000000-0000-4000-8000-000000000001', revision: 1, accountLabel: 'Primary', currency: 'USD',
     notes: 'Fixture dividend', createdAt: now.toISOString(), updatedAt: now.toISOString(), kind: 'dividend',
@@ -98,6 +96,10 @@ async function exercise(width, owner) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block', acceptDownloads: true });
     const requests = [];
     let providerDown = false;
+    let partial = false;
+    let stallEarnings = false;
+    let releaseEarnings;
+    const delayed = new Promise(resolve => { releaseEarnings = resolve; });
     let releaseRange;
     const pendingRange = new Promise(resolve => { releaseRange = resolve; });
     let rangeRequested;
@@ -110,7 +112,7 @@ async function exercise(width, owner) {
     await context.route('**/api/**', async route => {
         const request = route.request();
         const url = new URL(request.url());
-        requests.push({ path: url.pathname, method: request.method(), body: request.postDataJSON(), discovery: url.searchParams.get('discoverySymbols') });
+        requests.push({ path: url.pathname, method: request.method(), body: request.postDataJSON(), discovery: url.searchParams.get('discoverySymbols'), type: url.searchParams.get('type') });
         if (url.pathname === '/api/owner/session') return route.fulfill({ json: success({ configured: true, unlocked: owner }) });
         if (url.pathname === '/api/research/watchlist') return route.fulfill({ json: { ...success(saved), archivedSymbols: [] } });
         if (url.pathname === '/api/research/discovery') return route.fulfill({ json: success({ generatedAt: now.toISOString(), universeSize: 4, scannedCount: 4, candidates: [trending, { ...trending, symbol: 'DUAL' }], contenders: [], emergingCandidates: [early], recoveryCandidates: [recovery], performance: [], historySnapshotCount: 0, warnings: [] }) });
@@ -118,10 +120,23 @@ async function exercise(width, owner) {
             const range = Number(url.searchParams.get('range'));
             const discovery = url.searchParams.get('discoverySymbols')?.split(',') ?? [];
             if (range === 90) { rangeRequested(); await pendingRange; }
+            if (!url.searchParams.has('type')) {
+                assert.deepEqual(request.postDataJSON(), []);
+                const release = { id: 'gdp', market: 'US', category: 'growth', title: 'Fixture GDP', date: day(2), timeLabel: '08:30 ET',
+                    source: 'U.S. Bureau of Economic Analysis', sourceUrl: 'https://www.bea.gov/news/schedule', detail: 'Fixture release', trackedSymbols: [] };
+                return route.fulfill({ json: success({ generatedAt: now.toISOString(), rangeDays: range, timezone: 'UTC', events: [], warnings: [],
+                    macroEvents: [release, { ...release, id: 'pce', title: 'Fixture PCE', category: 'inflation' }] }) });
+            }
+            assert.equal(url.searchParams.get('type'), 'earnings');
+            for (const item of request.postDataJSON()) assert.deepEqual(item, { symbol: item.symbol, market: 'US', nextReviewAt: null,
+                lastReviewedAt: null, reviewAgeDays: null, earningsWithinDays: 30 });
+            if (stallEarnings) await delayed;
             return route.fulfill({ json: success({ generatedAt: now.toISOString(), rangeDays: range, timezone: 'UTC',
-                events: (url.searchParams.has('ticker') ? [allEvents[2]] : owner ? allEvents.filter(item => !providerDown || item.type !== 'earnings') : [event('US', 'GUEST', 'earnings', 10)]).filter(item => item.sourceDate <= day(range)), macroEvents: url.searchParams.has('ticker') ? [] : [{ id: 'macro', market: 'US', category: 'monetary-policy', title: 'Fixture macro', date: day(2), timeLabel: null, source: 'Federal Reserve', sourceUrl: 'https://www.federalreserve.gov/', detail: 'Fixture release', trackedSymbols: [] }],
+                events: url.searchParams.has('ticker') ? [dualEarnings] : providerDown || !request.postDataJSON().length ? [] : owner ? [dualEarnings] : [event('US', 'GUEST', 'earnings', 10)],
+                macroEvents: [],
                 ...(discovery.length ? { discoveryEarnings: providerDown ? [] : discoveryEvents.filter(item => discovery.includes(item.symbol) && item.sourceDate <= day(range)) } : {}),
-                warnings: providerDown && !url.searchParams.has('ticker') ? ['Upcoming earnings coverage is temporarily unavailable.'] : [],
+                warnings: providerDown && !url.searchParams.has('ticker') ? ['Upcoming earnings coverage is temporarily unavailable.']
+                    : partial ? ['Upcoming earnings coverage is partial. Some dates could not be checked.'] : [],
             }) });
         }
         return route.fulfill({ json: success({}) });
@@ -170,7 +185,8 @@ async function exercise(width, owner) {
             assert.equal(requests.filter(item => item.path === '/api/research/watchlist').length, 0, 'Guest does not read owner watchlist');
             const calls = requests.filter(item => item.path === '/api/research/calendar');
             assert.ok(calls.some(call => call.discovery === 'DUAL,EARLY,RECOVERY,TREND'));
-            for (const call of calls) assert.deepEqual(call.body.map(({ market, symbol }) => ({ market, symbol })), [{ market: 'US', symbol: 'GUEST' }]);
+            assert.equal(calls.filter(call => !call.type).length, 1, 'Loading the scan must not restart the macro read');
+            for (const call of calls.filter(call => call.body.length)) assert.deepEqual(call.body.map(({ market, symbol }) => ({ market, symbol })), [{ market: 'US', symbol: 'GUEST' }]);
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
             console.log(`PASS calendar download guest ${width}px`);
             return;
@@ -182,7 +198,7 @@ async function exercise(width, owner) {
         assert.doesNotMatch(first.text, /Upcoming earnings coverage is temporarily unavailable/i);
         assert.ok(first.events.some(item => item.includes(`DTSTART;VALUE=DATE:${day(-3).replaceAll('-', '')}`)), 'Overdue date remains source date');
         assert.ok(first.events.some(item => /STATUS:TENTATIVE/.test(item) && /Nasdaq/.test(item) && /unconfirmed/i.test(item) && /After market close/i.test(item)));
-        assert.ok(!/Fixture macro|LAST US|stale|TREND|EARLY|RECOVERY|DIV \(US\)/i.test(first.text));
+        assert.ok(!/Fixture GDP|Fixture PCE|LAST \(US\)|stale|TREND|EARLY|RECOVERY|DIV \(US\)/i.test(first.text));
         const ids = first.events.map(item => item.match(/^UID:(.+)$/m)?.[1]);
         assert.equal(new Set(ids).size, 3);
         const repeat = await download(page);
@@ -191,6 +207,17 @@ async function exercise(width, owner) {
         assert.equal((await download(page)).events.length, 3, 'Grid filters do not change export');
         const scope = page.getByRole('group', { name: 'Saved listing scope' });
         const kinds = page.getByTestId('calendar-kind-filters');
+        await kinds.getByRole('button', { name: 'Macro', exact: true }).click();
+        const count = page.getByTestId('calendar-count');
+        assert.match(await count.innerText(), /2 events on 1 date\b/);
+        const agenda = page.getByRole('region', { name: 'Selected day' });
+        assert.match(await agenda.innerText(), /Fixture GDP[\s\S]*2[01]:30 MYT · 08:30 ET[\s\S]*Fixture PCE/);
+        await kinds.getByRole('button', { name: 'Dividends', exact: true }).click();
+        assert.match(await count.innerText(), /2 events on 2 dates/);
+        await kinds.getByRole('button', { name: 'Earnings', exact: true }).click();
+        assert.match(await count.innerText(), /1 event on 1 date\b/);
+        assert.match(await agenda.innerText(), /After market close · Date unconfirmed/);
+        assert.doesNotMatch(await agenda.innerText(), /MYT|\d\d:\d\d ET/);
         await kinds.getByRole('button', { name: 'All', exact: true }).click();
         const dualDiscovery = grid.getByRole('button', { name: /DUAL.*Discovery earnings/ });
         assert.equal(await dualDiscovery.count(), 0, 'The visible saved event replaces its Discovery copy');
@@ -215,15 +242,20 @@ async function exercise(width, owner) {
             window.dispatchEvent(new Event('signal:portfolio-holdings-change'));
         });
         await page.getByText('No saved listings in this scope.').waitFor();
-        assert.ok(await button.isDisabled(), 'An empty scope cannot download stale events');
+        assert.equal(await button.count(), 0, 'An empty scope cannot download stale events');
+        await page.getByText('Calendar download scope').click();
+        await page.getByText(/0 of 50 checked saved listings/).waitFor();
         await scope.getByRole('button', { name: 'All saved' }).click();
         const response90 = page.waitForResponse(response => new URL(response.url()).pathname === '/api/research/calendar' && new URL(response.url()).searchParams.get('range') === '90');
         await page.getByRole('button', { name: '90 days', exact: true }).click();
         await requestedRange;
-        assert.equal(await button.count(), 0, 'Previous results cannot be downloaded while the new range loads');
+        const pending = await download(page);
+        assert.equal(pending.events.length, 3, 'Only local reviews for the new range are ready');
+        assert.doesNotMatch(pending.text, /STATUS:TENTATIVE/);
+        assert.match(pending.text, /Earnings check in progress/);
         releaseRange();
         await response90;
-        await page.getByTestId('research-calendar-grid').waitFor();
+        await grid.getByRole('button', { name: /TREND Discovery earnings/ }).waitFor();
         const extended = await download(page);
         assert.equal(extended.events.length, 4, '90-day export includes later weeks');
         assert.ok(extended.events.some(item => item.includes(`DTSTART;VALUE=DATE:${day(65).replaceAll('-', '')}`)));
@@ -248,6 +280,34 @@ async function exercise(width, owner) {
             assert.doesNotMatch(reviews.text, /STATUS:TENTATIVE/);
             assert.match(reviews.text, /Upcoming earnings coverage is temporarily unavailable/i);
             assert.equal(await grid.getByRole('button', { name: /TREND Discovery earnings/ }).count(), 0, 'The current Calendar request owns coverage.');
+            const macroCalls = () => requests.filter(item => item.path === '/api/research/calendar' && !item.type).length;
+            const beforeRetry = macroCalls();
+            providerDown = false;
+            stallEarnings = true;
+            const retry = page.getByRole('button', { name: 'Retry earnings', exact: true });
+            await retry.click();
+            await page.getByText('Checking earnings…', { exact: true }).waitFor();
+            assert.match(await count.innerText(), /4 events on 2 dates.*Partial coverage/);
+            assert.equal((await download(page)).events.length, 2);
+            await page.getByText(/Earnings timed out/).waitFor({ timeout: 19000 });
+            await grid.getByRole('button', { name: /Fixture GDP.*Fixture PCE/ }).click();
+            assert.match(await agenda.innerText(), /Fixture GDP[\s\S]*Fixture PCE/);
+            await kinds.getByRole('button', { name: 'Discovery earnings', exact: true }).click();
+            assert.match(await count.innerText(), /Dates unavailable/);
+            stallEarnings = false;
+            partial = true;
+            await retry.click();
+            await grid.getByRole('button', { name: /TREND Discovery earnings/ }).waitFor();
+            assert.match(await count.innerText(), /3 events on 3 dates.*Partial coverage/);
+            const partialFile = await download(page);
+            assert.equal(partialFile.events.length, 3);
+            assert.match(partialFile.text, /earnings coverage is partial/);
+            partial = false;
+            await retry.click();
+            await page.getByTestId('calendar-count').filter({ hasNotText: 'Partial coverage' }).waitFor();
+            assert.equal(macroCalls(), beforeRetry, 'Earnings retry must not refetch macro dates');
+            releaseEarnings();
+            assert.equal((await download(page)).events.length, 3);
             await page.goto(new URL(`/v9?view=discover&discover=calendar&ticker=DUAL&market=US&calendarDate=${day(10)}`, base).href, { waitUntil: 'networkidle' });
             await button.waitFor({ state: 'visible' });
             const target = await download(page);
@@ -259,6 +319,7 @@ async function exercise(width, owner) {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}px has no horizontal overflow`);
         console.log(`PASS calendar download ${owner ? 'owner' : 'guest'} ${width}px`);
     } finally {
+        releaseEarnings();
         releaseRange();
         await context.close();
         const readPaths = ['/api/research/calendar', '/api/research/quotes'];

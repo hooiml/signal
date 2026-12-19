@@ -1,6 +1,7 @@
 import type { ResearchSnapshot } from '../types/research-snapshot';
 import { annualAmountComparison, financialPercentage, type AnnualAmount } from './financial-display';
 import { verifiedResearchInstrument } from './instrument-classification';
+import { researchClockSkewMs } from './retrieval-time';
 
 export type ResearchAssessmentMetric = 'revenueGrowthPercent' | 'annualNetIncome' | 'freeCashFlow';
 
@@ -32,8 +33,6 @@ export type CurrentResearchAssessment = {
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const DAY = 86_400_000;
-/** Server timestamps can lead the browser clock; allow small skew before treating a reading as future-dated. */
-const CLOCK_SKEW_TOLERANCE = 10 * 60_000;
 
 function annualTrend(fundamentals: ResearchSnapshot['fundamentals'], field: AnnualAmount, label: string) {
     const comparison = annualAmountComparison(fundamentals, field);
@@ -59,7 +58,7 @@ export function assessCurrentResearch(snapshot: ResearchSnapshot | null, now: nu
     const coverage = sourced ? [growthComparable ? f?.revenueGrowthPercent : null, f?.annualNetIncome, f?.freeCashFlow].filter(finite).length : 0;
     const oldPeriod = validPeriod && now - period > 548 * DAY;
     const retrieved = snapshot ? Date.parse(snapshot.fetchedAt) : NaN;
-    const oldSnapshot = !!snapshot && (!Number.isFinite(retrieved) || retrieved > now + CLOCK_SKEW_TOLERANCE || now - retrieved > 2 * DAY);
+    const oldSnapshot = !!snapshot && (!Number.isFinite(retrieved) || retrieved > now + researchClockSkewMs || now - retrieved > 2 * DAY);
 
     if (!sourced) limitations.push({ topic: 'financial-source', text: 'Financial source or reporting period is unavailable. Company performance cannot be assessed from the price alone.' });
     else {

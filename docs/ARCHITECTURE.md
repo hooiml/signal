@@ -105,6 +105,17 @@ view reads the single public identity without requiring a saved stock or trend s
 Dates remain UTC calendar dates; before-open/after-close are provider labels, not
 converted clock times. Neither ticket nor handoff saves or changes research.
 
+Discover Calendar builds review deadlines locally from checked saved listings. It requests macro dates
+with an empty body and checks monitored US listings and Discovery symbols together with `type=earnings`.
+The optional `discoverySymbols` list requires an unrestricted market and ticker. Discovery results stay
+separate from saved earnings. Each read has its own retry and a 15-second deadline through body parsing.
+Range changes and navigation cancel obsolete reads. The agenda starts on the next event day and shows
+MYT alongside known source times. Date-only estimates stay on their supplied date.
+
+Business Quality and Since Review allow a server retrieval clock up to ten minutes ahead. Quotes,
+reporting periods and filing dates remain bounded by both retrieval and the current time. Saved
+review and evidence timestamps retain their original chronology and freshness checks.
+
 In V9 Discover Calendar, **Download calendar (.ics)** saves scheduled personal reviews and upcoming
 Nasdaq earnings from the loaded 30- or 90-day window. The file follows the selected saved-listing
 scope across the whole window, including weeks beyond the visible grid. The single-listing earnings

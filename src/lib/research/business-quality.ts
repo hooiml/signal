@@ -1,4 +1,5 @@
-import { marketClockTime, parseMarketReportDate } from '../market-observation-date';
+import { parseMarketReportDate } from '../market-observation-date';
+import { researchEvidenceCutoff } from './retrieval-time';
 import type { ResearchChart, ResearchFundamentalPeriod as Period, ResearchSnapshot } from '../types/research-snapshot';
 import { resolveSecBalanceSheet } from './balance-sheet';
 import { coversSplitPeriod } from './chart-provenance';
@@ -55,12 +56,14 @@ function sharePair(row: Period, previous: Period | undefined, fetchedAt: string)
 // Anchor on the declared latest annual row. Never bridge a missing year or fall back to
 // current balance-sheet amounts, which can be from a different (quarterly) filing.
 export function businessQuality(snapshot: ResearchSnapshot, now: number) {
-    const { fundamentals: f, fetchedAt } = snapshot;
+    const { fundamentals: f } = snapshot;
+    const fetchedAt = researchEvidenceCutoff(snapshot.fetchedAt, now);
+    if (!fetchedAt) return { rows: [], interrupted: f.history.length > 0 };
     const history = [...f.history].sort((a, b) => b.reportingPeriod.localeCompare(a.reportingPeriod));
     const periods: Period[] = [];
     for (const row of history.slice(0, 5)) {
         const newer = periods.at(-1);
-        if (!(marketClockTime(fetchedAt) <= now) || !parseMarketReportDate(row.reportingPeriod, fetchedAt)
+        if (!parseMarketReportDate(row.reportingPeriod, fetchedAt)
             || row.source !== f.source || row.source !== (snapshot.market === 'MY' ? 'Yahoo Finance' : 'SEC EDGAR')
             || row.currency !== (snapshot.market === 'MY' ? 'MYR' : 'USD')
             || history.filter(item => item.reportingPeriod === row.reportingPeriod).length !== 1

@@ -67,6 +67,14 @@ const compare = (current = after, baseline = frozen) => financialChanges({ ...re
 const metrics = (data, baseline) => Object.fromEntries(compare(data, baseline).metrics.map(m => [m.label, m.delta]));
 const quality = data => businessQuality(data, now).rows;
 assert.equal(quality(after).length, 5);
+for (const lead of [1_000, 600_000, 600_001]) {
+    const fetchedAt = new Date(now + lead).toISOString();
+    assert.equal(quality({ ...after, symbol: 'MSFT', fetchedAt }).length, lead <= 600_000 ? 5 : 0);
+}
+for (const fetchedAt of ['invalid', '2026-02-30T01:00:00Z', '2026-05-02', '2026-05-02T10:00:00'])
+    assert.equal(quality({ ...after, fetchedAt }).length, 0);
+assert.equal(businessQuality(after, Infinity).rows.length, 0);
+assert.equal(businessQuality(snapshot(2025, '2025-12-31T00:00:01Z', 50), Date.parse('2025-12-30T23:59:59Z')).rows.length, 0);
 assert.equal(quality(after)[0].netDebt, 0);
 assert.equal(quality(after)[0].row.operatingMarginPercent, 20);
 assert.equal(quality(after)[4].shares, null);
