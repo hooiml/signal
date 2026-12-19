@@ -1060,7 +1060,7 @@ try {
                 await page.getByText(/Stocks with unconfirmed quality can still rank/).waitFor();
                 await page.getByRole('tab', { name: 'Early trends' }).click();
                 await page.getByText('How early trends are found', { exact: true }).click();
-                await page.getByText(/up to 6% above the 50-day average/).waitFor();
+                await page.getByText(/^Both stages require .*up to 6% above the 50-day average/).waitFor();
                 await page.getByRole('tab', { name: 'Stock Picker' }).click();
                 await page.getByText(/of \d+ ranked Trending candidates selected/).waitFor();
                 await page.getByRole('tab', { name: 'Calendar' }).click();
@@ -1272,7 +1272,11 @@ try {
                         await cutoff.click();
                         assert.deepEqual(await cutoff.locator('..').locator('dd').allTextContents(), ['Passed', 'Passed', 'Missing input', 'Failed', 'Not evaluated', 'Not evaluated', 'Not evaluated']);
                         assert.equal(requests.filter(request => request.path === '/api/research/discovery' && request.method === 'GET').length, 1);
-                        assert.deepEqual(requests.filter(request => request.method !== 'GET'), []);
+                        // The desktop sidebar reads its saved AAPL quote independently of the Picker.
+                        const posts = requests.filter(request => request.method !== 'GET');
+                        assert.deepEqual(posts.map(({ method, path }) => [method, path]),
+                            width >= 861 ? [['POST', '/api/research/quotes']] : []);
+                        if (posts.length) assert.deepEqual(JSON.parse(posts[0].body), [{ symbol: 'AAPL', market: 'US' }]);
                     } finally { await context.close(); }
                 });
             }
@@ -2186,6 +2190,7 @@ try {
                     const peek = list.getByTestId(`discover-peek-${symbol}`);
                     const row = peek.locator('xpath=ancestor::li[1]');
                     assert.match(await row.innerText(), new RegExp(`Financial inputs ${count}/7`), `${tab} ${symbol} list coverage`);
+                    if (symbol === 'CAT') await row.getByText('Cash and debt cannot be compared', { exact: true }).waitFor();
                     assert.match(await row.innerText(), new RegExp(`\\b${total}\\b`), `${tab} ${symbol} discovery score`);
                     assert.match(await row.innerText(), new RegExp(`Quality\\s*${score ?? '—'}`), `${tab} ${symbol} quality score`);
                     await peek.click();

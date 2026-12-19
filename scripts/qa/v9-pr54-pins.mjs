@@ -108,5 +108,13 @@ export async function checkPins({ page, base, context, requests, output, width, 
     await region.getByRole('status').getByText(/browser storage could not be read/).waitFor();
     assert.ok(await pin.isDisabled());
     await verifyPair('AAPL (US)', 'AAPL (MY)');
-    assert.deepEqual(requests.filter(({ method, path }) => method !== 'GET' && path.startsWith('/api/research/')), []);
+    const expectedQuotes = owner ? ['MY:1155', 'US:AAPL', 'US:MSFT', 'US:NVDA'] : ['US:MSFT'];
+    for (const { method, path, body } of requests) {
+        if (method === 'GET' || !path.startsWith('/api/research/')) continue;
+        assert.equal(method, 'POST');
+        assert.equal(path, '/api/research/quotes', 'Pinning must not write research data');
+        const quotes = JSON.parse(body);
+        assert.deepEqual(quotes.map(({ market, symbol }) => market + ':' + symbol).sort(), expectedQuotes);
+        assert.deepEqual(quotes, quotes.map(({ market, symbol }) => ({ market, symbol })));
+    }
 }

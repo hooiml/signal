@@ -106,7 +106,7 @@ async function importScenario(browser, width) {
         const add = dialog.getByRole('button', { name: 'Add missing listings' });
         await add.click();
         await page.getByText(/Add unconfirmed/i).first().waitFor();
-        assert.ok(requests.some(r => r.method === 'POST'), 'Bulk import attempted');
+        assert.ok(requests.some(r => r.method === 'POST' && r.path === '/api/research/watchlist'), 'Bulk import attempted');
         const added = page.waitForResponse(response => response.url().endsWith('/api/research/watchlist') && response.request().method() === 'POST' && response.ok());
         await add.click();
         await added;
@@ -168,7 +168,13 @@ async function peerGuestClear(browser) {
         await peerDialog.getByTestId('device-storage-guest-research').getByRole('button', { name: 'Clear guest research' }).click();
         await peerDialog.getByText(/cleared from this browser/i).waitFor();
         await group.waitFor({ state: 'detached' });
-        assert.equal(requests.filter(r => r.method === 'PATCH' || r.method === 'POST').length, 0);
+        for (const { method, path, body } of requests) {
+            if (method === 'GET') continue;
+            assert.equal(method, 'POST');
+            assert.ok(['/api/research/quotes', '/api/research/calendar'].includes(path), 'Unexpected request during guest clear: ' + path);
+            if (path === '/api/research/quotes') assert.deepEqual(body, body.map(({ symbol, market }) => ({ symbol, market })));
+            else assert.deepEqual(body, []);
+        }
         console.log('PASS peer-tab guest clear invalidates private preview');
     } finally { await context.close(); }
 }
@@ -297,7 +303,8 @@ async function accessLoss(browser) {
         await dialog.getByRole('link', { name: /Open owner workspace/ }).waitFor();
         assert.equal(await dialog.getByRole('button', { name: 'Preview guest notes' }).count(), 0, 'Owner controls removed on access loss');
         assert.equal(await dialog.getByText('PRIVATE_OWNER_NOTE').count(), 0, 'Private preview removed on access loss');
-        assert.equal(requests.filter(r => r.method === 'POST').length, 1, 'Denied import stops queue');
+        assert.deepEqual(requests.filter(r => r.method !== 'GET' && r.path.startsWith('/api/research/watchlist'))
+            .map(({ method, path }) => [method, path]), [['POST', '/api/research/watchlist']], 'Denied import stops queue');
         assert.equal((await snapshot(page))[guestKey], before[guestKey]);
         assert.equal((await snapshot(page))[draftKey], before[draftKey]);
         console.log('PASS owner access loss stops queue and preserves guest data');

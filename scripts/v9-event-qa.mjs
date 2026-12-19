@@ -94,7 +94,7 @@ export async function runEventQA({ setupContext, runCheck, assertNoOverflow, bas
                 assert.ok(reads.some(r => r.range === '90' && r.symbols?.split(',').includes('TXN')));
                 await page.getByRole('tab', { name: 'Trending', exact: true }).click();
                 await page.getByText(/Partial scan · 1 missing/).waitFor();
-                await page.getByText(/Recovery · 1/).click();
+                await page.locator('summary').filter({ hasText: /^Recovery · 1 stock$/ }).click();
                 await page.getByRole('button', { name: /TXN.*Texas Instruments/ }).waitFor();
                 await assertNoOverflow(page, label + '-recovery');
                 await page.getByRole('button', { name: /TXN.*Texas Instruments/ }).locator('..').screenshot({ path: `${output}/${label}-recovery.png` });

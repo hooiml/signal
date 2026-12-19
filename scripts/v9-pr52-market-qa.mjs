@@ -161,7 +161,8 @@ async function checkContextOrder(page, width) {
         const brief = document.querySelector('[aria-label="Market brief"]');
         const outcomes = document.querySelector('[aria-label="Historical outcomes"]');
         const headlines = document.querySelector('aside[aria-label="Market headlines"]');
-        const ordered = [indicators, checks, cnn, investigation, ...(outcomes ? [outcomes] : []), headlines];
+        const context = document.querySelector('[aria-label="Market context"]');
+        const ordered = [indicators, context, headlines, checks, cnn, investigation, ...(outcomes ? [outcomes] : [])];
         const orderMatches = ordered.every((item, index) => item && (index === 0
             || Boolean(ordered[index - 1].compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING)));
         const first = checks?.getBoundingClientRect();
@@ -170,7 +171,7 @@ async function checkContextOrder(page, width) {
             stacked: first && second && second.top >= first.bottom && Math.abs(first.left - second.left) < 2 };
     });
     assert.equal(layout.hasBrief, false, 'Market Pulse does not repeat the daily brief inline');
-    assert.ok(layout.orderMatches, 'Context follows indicators and precedes investigation, outcomes and headlines');
+    assert.ok(layout.orderMatches, 'Indicators precede context and headlines, then external checks, investigation and outcomes');
     assert.ok(width > 680 ? layout.sameRow : layout.stacked, 'External context follows the desktop row and phone stack');
 }
 
@@ -268,7 +269,7 @@ try {
         const us = await setup(width, { mode: 'contrarian', dark, holdSignal: cold });
         try {
             const loading = us.page.getByTestId('v9-pulse-loading');
-            await loading.getByRole('status').waitFor();
+            await loading.getByRole('status').filter({ hasText: 'Loading current scores' }).waitFor();
             assert.equal(await loading.getByRole('slider').count(), 0);
             assert.equal(await us.page.getByTestId('connected-score').count(), 0);
             const waitingIndicators = us.page.getByRole('region', { name: 'Explore indicators' });

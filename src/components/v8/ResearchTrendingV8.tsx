@@ -6,7 +6,7 @@ import { DiscoveryScanFilters } from '@/components/v9/DiscoveryScanFilters';
 import { DiscoveryScanHeader, ScanProfileHelp, ScanRiskHelp } from '@/components/v9/DiscoveryScanHelp';
 import { QualityCoverage } from '@/components/v9/DiscoveryQualityCoverage';
 import { DiscoveryCandidateComparison } from '@/components/v9/DiscoveryCandidateComparison';
-import { stockProfiles, tradingRiskSummary, discoveryEarningsUnavailable, financialInputsText, hasDiscoveryTrend, holderFilingsText, nextCatalystText, sharedScanGaps, signedPercent, unknownFinancialCoverage, valuationScreenText } from '@/components/v9/discovery-evidence-text';
+import { balanceComparisonWarning, stockProfiles, tradingRiskSummary, discoveryEarningsUnavailable, financialInputsText, hasDiscoveryTrend, holderFilingsText, nextCatalystText, sharedScanGaps, signedPercent, unknownFinancialCoverage, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { V9Navigation } from '@/components/v9/v9-navigation';
@@ -203,6 +203,7 @@ export function ResearchTrendingV8({
                             </button>
                             <small>{row.name}{!isV9 && ` · $${row.price.toFixed(2)}`}</small>
                             {isV9 && !gaps.has(valuationSummary) && <small className={styles.screenSummary}>{valuationSummary}</small>}
+                            {isV9 && row.qualityCoverage?.balanceComparisonGap && <small className={styles.screenSummary}>{balanceComparisonWarning}</small>}
                         </span>
                         <span className={styles.score}>
                             <b>{row.discoveryScore}</b>
@@ -251,7 +252,7 @@ export function ResearchTrendingV8({
         </ol>}
         {(contenderCount > 0 || showContenders) && <button className={styles.more} aria-expanded={showContenders} onClick={toggleContenders}>{showContenders ? 'Hide contenders' : revealLabel}</button>}
         {isV9 && data.recoveryCandidates && <details className={styles.method}>
-            <summary>Recovery · {matchingRecovery.length} {filtersActive ? 'matching' : 'stocks'}</summary>
+            <summary>Recovery · {matchingRecovery.length} {filtersActive ? 'matching' : matchingRecovery.length === 1 ? 'stock' : 'stocks'}</summary>
             <p>Up over three months and above the 50-day average. These stocks still have a flat or negative six-month return or sit at or below the 200-day average. They stay out of Trending and Stock Picker.</p>
             {!matchingRecovery.length && <p>{filtersActive ? 'No recoveries match these filters.' : 'No recoveries this scan.'}</p>}
             <ul className={styles.recovery}>

@@ -78,7 +78,7 @@ async function checkPopover(page, id) {
     assert.equal(href.pathname, '/v9'); assert.equal(href.searchParams.get('view'), 'learn');
     assert.equal(href.searchParams.get('term'), id);
     const [destination] = await Promise.all([page.context().waitForEvent('page'), link.click()]);
-    await destination.waitForLoadState('domcontentloaded');
+    await destination.waitForURL(href.href, { waitUntil: 'domcontentloaded' });
     assert.equal(new URL(destination.url()).searchParams.get('term'), id);
     await destination.getByRole('heading', { name: await panel.locator('[id$="-title"]').innerText(), exact: true }).waitFor();
     const view = id.startsWith('internal-') ? 'market' : 'research';

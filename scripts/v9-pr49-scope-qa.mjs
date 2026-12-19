@@ -96,6 +96,7 @@ async function exercise(width, theme, partial = false) {
             requests.push({ pathname, method: request.method(), body });
             if (pathname === '/api/owner/session') return route.fulfill({ json: success({ configured: true, unlocked: true }) });
             if (pathname === '/api/research/watchlist') return route.fulfill({ json: { ...success(saved), archivedSymbols: [] } });
+            if (pathname === '/api/research/quotes') return route.fulfill({ json: success({ fetchedAt: now, items: [] }) });
             if (pathname === '/api/research/discovery') return route.fulfill({ json: success({
                 generatedAt: now, universeSize: 0, scannedCount: 0, candidates: [], contenders: [], emergingCandidates: [],
                 performance: [], historySnapshotCount: 0, warnings: [],
@@ -228,8 +229,17 @@ async function exercise(width, theme, partial = false) {
         await assertOverflow();
         assert.equal(requestCount(), alertRequestsBefore, 'Alerts filters must not make requests');
         assertRequests('/api/research/alerts');
-        assert.ok(requests.filter(({ method }) => method !== 'GET').every(({ method, pathname }) =>
-            method === 'POST' && ['/api/research/calendar', '/api/research/alerts'].includes(pathname)), 'Filters must not write saved records');
+        for (const { method, pathname, body } of requests) {
+            if (method === 'GET') continue;
+            assert.equal(method, 'POST');
+            assert.ok(['/api/research/calendar', '/api/research/alerts', '/api/research/quotes'].includes(pathname),
+                'Filters must not write saved records: ' + pathname);
+            if (pathname === '/api/research/quotes') {
+                assert.ok(body.length > 0);
+                for (const { symbol, market } of body) assert.ok(listings.some(item => item.symbol === symbol && item.market === market));
+                assert.deepEqual(body, body.map(({ market, symbol }) => ({ market, symbol })));
+            }
+        }
         console.log(`PASS ${partial ? 'partial Alerts coverage' : 'Calendar and Alerts scopes'} at ${width}px ${theme}`);
     } finally {
         await context.close();

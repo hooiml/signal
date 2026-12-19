@@ -43,11 +43,16 @@ export function valuationScreenText(valuation: QualityDiscoveryResult['valuation
 }
 
 export const unknownFinancialCoverage = 'Financial input coverage unknown';
+export const balanceComparisonWarning = 'Cash and debt cannot be compared';
+
+export function financialInputsCount(coverage: QualityDiscoveryResult['qualityCoverage']) {
+    if (!coverage) return unknownFinancialCoverage;
+    return `Financial inputs ${coverage.availableCount}/${discoveryQualityKeys.length}`;
+}
 
 export function financialInputsText(coverage: QualityDiscoveryResult['qualityCoverage']) {
-    if (!coverage) return unknownFinancialCoverage;
-    const count = `Financial inputs ${coverage.availableCount}/${discoveryQualityKeys.length}`;
-    return coverage.balanceComparisonGap ? `${count} · Cash and debt cannot be compared` : count;
+    const count = financialInputsCount(coverage);
+    return coverage?.balanceComparisonGap ? `${count} · ${balanceComparisonWarning}` : count;
 }
 
 // Group only identical limitations, never measured values or trading warnings.

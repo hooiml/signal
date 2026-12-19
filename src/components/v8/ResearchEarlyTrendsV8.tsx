@@ -6,7 +6,7 @@ import { DiscoveryScanFilters } from '@/components/v9/DiscoveryScanFilters';
 import { DiscoveryScanHeader, ScanRiskHelp } from '@/components/v9/DiscoveryScanHelp';
 import { QualityCoverage } from '@/components/v9/DiscoveryQualityCoverage';
 import { DiscoveryCandidateComparison } from '@/components/v9/DiscoveryCandidateComparison';
-import { tradingRiskSummary, discoveryEarningsUnavailable, financialInputsText, hasDiscoveryTrend, nextCatalystText, sharedScanGaps, unknownFinancialCoverage, valuationScreenText } from '@/components/v9/discovery-evidence-text';
+import { balanceComparisonWarning, tradingRiskSummary, discoveryEarningsUnavailable, financialInputsText, hasDiscoveryTrend, nextCatalystText, sharedScanGaps, unknownFinancialCoverage, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { V9Navigation } from '@/components/v9/v9-navigation';
@@ -139,6 +139,7 @@ export function ResearchEarlyTrendsV8({
                             </button>
                             <small>{row.name}{!isV9 && ` · $${row.price.toFixed(2)}`}</small>
                             {isV9 && !gaps.has(valuationSummary) && <small className={styles.screenSummary}>{valuationSummary}</small>}
+                            {isV9 && row.qualityCoverage?.balanceComparisonGap && <small className={styles.screenSummary}>{balanceComparisonWarning}</small>}
                             {isV9 && !enrichmentPending && !gaps.has(earnings) && <small className={styles.screenSummary}>{earnings}</small>}
                         </span>
                         <span className={styles.stage} data-stage={row.earlyTrendStage}>{stage}
