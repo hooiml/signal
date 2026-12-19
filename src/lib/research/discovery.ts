@@ -296,7 +296,7 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
     const pending = [...pool].flatMap(({ symbol }) => quotes.get(symbol)?.splitRequest ?? []);
     const [fundamentals, recovered] = await Promise.all([
         collectObservations([...pool], 3, secBudgetMs, candidate => fetchSecFundamentals(candidate.symbol).catch(() => null)),
-        collectObservations(pending, 4, 3_500, recoverYahooSplits),
+        collectObservations(pending, 4, 6_500, recoverYahooSplits),
     ]);
     const enriched = new Map([...pool].map(candidate => {
         const facts = fundamentals.get(candidate);

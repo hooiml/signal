@@ -96,12 +96,15 @@ export async function recentNasdaqSplits(
     // Share one bounded calendar and its controls across the entire Discover shortlist.
     const key = today + endDate;
     if (!cache || cache.key !== key || cache.expires <= now) {
-        const timeout = AbortSignal.timeout(1_200);
+        const timeout = AbortSignal.timeout(4_000);
         const pending = verifiedCalendar(endDate, now, confirm, signal ? AbortSignal.any([signal, timeout]) : timeout)
             .catch(() => null);
         cache = { key, expires: now + 300_000, pending };
         void pending.then(events => {
-            if (!events && cache?.pending === pending) cache.expires = signal?.aborted ? 0 : now + 30_000;
+            if (!events && cache?.pending === pending) {
+                cache.expires = signal?.aborted ? 0 : now + 30_000;
+                if (!signal?.aborted) console.warn('Split calendar verification failed', timeout.aborted ? 'timeout' : 'unverified');
+            }
         });
     }
     const events = await cache.pending;
