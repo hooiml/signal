@@ -29,6 +29,6 @@ export function ResearchEarningsTicketView({ symbol, market, earnings }: {
         : `/research-v8?${new URLSearchParams({ ticker: symbol, market, discover: 'calendar', calendarDate: event.displayDate })}#discover`;
     return <a className={styles.ticket} data-testid="earnings-ticket" href={href} target="_blank" rel="noopener noreferrer" aria-label={`${symbol} earnings · ${label} · ${earningsTimingLabel(event.earningsTiming)} · date unconfirmed. Open Calendar in a new tab.`}>
         <span>Earnings · <time dateTime={event.displayDate}>{label}</time> · {earningsTimingLabel(event.earningsTiming)}</span>
-        <small>Date unconfirmed · {current.partial && 'Partial coverage · '}Calendar (new tab) ↗</small>
+        <small>Date unconfirmed · {event.source} · {current.partial && 'Partial coverage · '}Calendar (new tab) ↗</small>
     </a>;
 }

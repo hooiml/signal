@@ -374,7 +374,7 @@ const ownership = {
     activity: 'mixed', institutionalOwnershipPercent: 20, increasedShares: null, decreasedShares: null, reportPeriod: null,
     buyers: [], source: 'Nasdaq institutional holdings', sourceUrl: 'https://www.nasdaq.com/market-activity/stocks/aapl/institutional-holdings',
 };
-const catalyst = { type: 'earnings', date: '2027-01-10', timing: 'pre-market', fiscalQuarterEnding: null, epsForecast: null, source: 'Nasdaq earnings calendar' };
+const catalyst = { type: 'earnings', date: '2027-01-10', timing: 'pre-market', fiscalQuarterEnding: null, epsForecast: null, source: 'Fizland earnings calendar' };
 ownershipFixture = async (symbol) => {
     await ownershipGate.promise;
     if (symbol === 'MSFT') throw new Error('Fixture ownership outage');
@@ -414,6 +414,7 @@ assert.equal(complete.phase, 'complete');
 assert.deepEqual(withoutEnrichment(complete.data), withoutEnrichment(ranked.data), 'lead, contender and Early rows preserve all ranking, history and identity fields');
 assert.deepEqual(candidate(complete.data, 'AAPL').ownership, ownership);
 assert.deepEqual(candidate(complete.data, 'AAPL').catalyst, catalyst);
+assert.deepEqual(candidate(parse(complete.data), 'AAPL').catalyst, catalyst, 'Discover accepts and retains the fallback source.');
 assert.equal(candidate(complete.data, 'MSFT').ownership, null);
 assert.ok(complete.data.warnings.includes('1 candidates have no current institutional-ownership coverage.'));
 assert.deepEqual(await nextEvent(lateReader), complete);

@@ -606,7 +606,7 @@ moduleOverrides.set(path.resolve('src/lib/research/catalysts.ts'), {
         catalystRequests.push(symbols);
         const catalysts = symbols.includes('DUAL') ? new Map([['DUAL', {
             date: dualEarningsDate, type: 'earnings', timing: 'after-hours', fiscalQuarterEnding: null,
-            epsForecast: null, source: 'Nasdaq earnings calendar',
+            epsForecast: null, source: 'Fizland earnings calendar',
         }]]) : new Map();
         return { coverage: catalystCoverage, catalysts };
     },
@@ -705,6 +705,8 @@ try {
     const partialMatch = (await (await alertsRoute.POST(post('alerts', wideEarningsRule))).json()).data;
     assert.equal(partialMatch.triggerCoverage[1].status, 'matched', 'A supplied date can still match a wider rule within partial coverage.');
     assert.equal(partialMatch.triggerCoverage[1].observed.observedAt, dualEarningsDate);
+    assert.equal(partialMatch.triggerCoverage[1].observed.source, 'Fizland earnings calendar');
+    assert.match(partialMatch.triggerCoverage[1].observed.freshness, /estimated/);
     assert.equal(partialMatch.triggerCoverage[3].status, 'unavailable', 'MY rules remain outside US provider coverage.');
     catalystCoverage = 'complete';
 
@@ -736,10 +738,12 @@ try {
     assert.equal((await inbox.json()).data.items.some(entry => entry.kind === 'stale'), false, 'No legacy or structured stale-review item is fabricated for the bookmark.');
     const dualInbox = await inboxRoute.POST(post('inbox', [{ ...dualBody[0], targetBuyZone: '20 - 30' }, dualBody[1]], true));
     assert.equal(dualInbox.status, 200);
-    const inboxEntries = (await dualInbox.json()).data.items;
+    const { parseResearchInboxResponse } = load('src/lib/research/inbox-input.ts');
+    const inboxEntries = parseResearchInboxResponse(await dualInbox.json()).items;
     assert.deepEqual(inboxEntries.map(entry => entry.title), ['Inside buy zone', 'Opportunity review', 'Earnings approaching']);
     assert.match(inboxEntries[0].detail, /Price 24\.00/);
     assert.equal(inboxEntries[2].eventDate, dualEarningsDate);
+    assert.equal(inboxEntries[2].source, 'Fizland earnings calendar');
     for (const invalidDate of ['2026-02-30', undefined]) {
         const invalid = [{ ...alertBody[0], lastReviewedAt: invalidDate }];
         assert.equal((await alertsRoute.POST(post('alerts', invalid))).status, 400);

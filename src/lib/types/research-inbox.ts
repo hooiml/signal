@@ -1,4 +1,5 @@
 import type { AlertTickerInput } from './research-alert';
+import type { EarningsSource } from './research-discovery';
 
 export type ResearchInboxInput = AlertTickerInput;
 
@@ -14,7 +15,7 @@ export type ResearchInboxItem = {
     readonly title: string;
     readonly detail: string;
     readonly proximity: string;
-    readonly source: 'Yahoo Finance' | 'Nasdaq earnings calendar' | 'Research journal' | 'Structured trigger' | 'Expectation journal' | 'Valuation plan' | 'Decision review';
+    readonly source: 'Yahoo Finance' | EarningsSource | 'Research journal' | 'Structured trigger' | 'Expectation journal' | 'Valuation plan' | 'Decision review';
     readonly eventDate: string | null;
     readonly structuredTriggerRuleId: string | null;
 };

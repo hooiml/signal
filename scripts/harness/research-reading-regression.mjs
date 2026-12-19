@@ -11,7 +11,7 @@ assert.deepEqual(researchPanelCoverage('US'), { secFilings: true, earningsDates:
 assert.deepEqual(researchPanelCoverage('MY'), { secFilings: false, earningsDates: false, filingAlignedValuation: false });
 assert.equal(researchCoverageNote('US'), null);
 assert.match(researchCoverageNote('MY'), /filing discovery and filing-aligned valuation use US SEC reports/);
-assert.match(researchCoverageNote('MY'), /earnings dates use the US Nasdaq calendar/);
+assert.match(researchCoverageNote('MY'), /earnings dates cover US listings only/);
 assert.match(researchCoverageNote('MY'), /Current financials and prices use the data returned/);
 const p=(time,close)=>({time,close});
 const pair=(a,b)=>[p('2026-10-01',a),p('2026-10-16',b)];

@@ -55,7 +55,7 @@ const marketItems = (input: ResearchInboxInput, state: AlertMarketState | null):
 
 const catalystItem = (input: ResearchInboxInput, catalyst: DiscoveryCatalyst, now: Date): ResearchInboxItem => ({
     id: `${input.symbol}-earnings-${catalyst.date}`, symbol: input.symbol, kind: 'catalyst', urgency: 'upcoming', title: 'Earnings approaching',
-    detail: `Scheduled ${catalyst.timing === 'time-not-supplied' ? 'time not supplied' : catalyst.timing}${catalyst.fiscalQuarterEnding ? ` · quarter ending ${catalyst.fiscalQuarterEnding}` : ''}.`,
+    detail: `Estimated date · ${catalyst.timing === 'time-not-supplied' ? 'time not supplied' : catalyst.timing}${catalyst.fiscalQuarterEnding ? ` · quarter ending ${catalyst.fiscalQuarterEnding}` : ''}.`,
     proximity: `${daysUntil(catalyst.date, now)} days away`, source: catalyst.source, eventDate: catalyst.date, structuredTriggerRuleId: null,
 });
 

@@ -1,6 +1,6 @@
 import { parseDiscoveryRankCoverage, recentDiscoveryRankHistory } from '@/lib/research/discovery-history';
 import { isSecShareProvenance } from '@/lib/research/snapshot-input';
-import { discoveryQualityKeys, discoveryTechnicalRiskKeys, discoveryValuationGaps, type DiscoveryQualityCoverage } from '@/lib/types/research-discovery';
+import { discoveryQualityKeys, discoveryTechnicalRiskKeys, discoveryValuationGaps, isEarningsSource, type DiscoveryQualityCoverage } from '@/lib/types/research-discovery';
 import type {
     DiscoveryCategory,
     DiscoveryCatalyst,
@@ -30,7 +30,7 @@ const isCatalyst = (value: unknown): value is DiscoveryCatalyst => {
         && (value.timing === 'pre-market' || value.timing === 'after-hours' || value.timing === 'time-not-supplied')
         && (value.fiscalQuarterEnding === null || typeof value.fiscalQuarterEnding === 'string')
         && (value.epsForecast === null || typeof value.epsForecast === 'string')
-        && value.source === 'Nasdaq earnings calendar';
+        && isEarningsSource(value.source);
 };
 
 const isBuyer = (value: unknown): value is InstitutionalOwnershipBuyer => {

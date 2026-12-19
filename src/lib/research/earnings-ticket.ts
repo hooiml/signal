@@ -1,6 +1,6 @@
 import type { ResearchMarket } from '../types/research';
 import type { ResearchCalendarInput, ResearchCalendarResponse } from '../types/research-calendar';
-import { EARNINGS_COVERAGE_PARTIAL_WARNING } from '../types/research-discovery';
+import { EARNINGS_COVERAGE_PARTIAL_WARNING, isEarningsSource } from '../types/research-discovery';
 import { isResearchCalendarDate } from './calendar-input';
 
 export type EarningsCalendarTarget = { symbol: string; market: ResearchMarket; date: string };
@@ -15,7 +15,7 @@ export function earningsCalendarInput(symbol: string, market: ResearchMarket): R
 }
 
 export function nextEarningsEvent(data: ResearchCalendarResponse, symbol: string, market: ResearchMarket, today: string) {
-    if (data.rangeDays !== 30 || data.events.some(event => event.symbol !== symbol || event.market !== market || event.type !== 'earnings' || event.source !== 'Nasdaq earnings calendar' || event.sourceDate !== event.displayDate)) throw new Error('Earnings response did not match the selected security.');
+    if (data.rangeDays !== 30 || data.events.some(event => event.symbol !== symbol || event.market !== market || event.type !== 'earnings' || !isEarningsSource(event.source) || event.sourceDate !== event.displayDate)) throw new Error('Earnings response did not match the selected security.');
     const end = new Date(`${data.generatedAt.slice(0, 10)}T00:00:00Z`);
     end.setUTCDate(end.getUTCDate() + data.rangeDays);
     const event = data.events.filter(event => event.displayDate >= today && event.displayDate <= end.toISOString().slice(0, 10))

@@ -38,13 +38,18 @@ export type DiscoveryQualityCoverage = {
     readonly balanceComparisonGap?: ResearchBalanceGap;
 };
 
+export const earningsSources = ['Nasdaq earnings calendar', 'Fizland earnings calendar'] as const;
+export type EarningsSource = typeof earningsSources[number];
+export const isEarningsSource = (value: unknown): value is EarningsSource => earningsSources.some(source => source === value);
+export const fizlandCalendarUrl = 'https://fizland.com/digests/upcoming-us-earnings-and-macro-calendar';
+
 export type DiscoveryCatalyst = {
     readonly date: string;
     readonly type: 'earnings';
     readonly timing: 'pre-market' | 'after-hours' | 'time-not-supplied';
     readonly fiscalQuarterEnding: string | null;
     readonly epsForecast: string | null;
-    readonly source: 'Nasdaq earnings calendar';
+    readonly source: EarningsSource;
 };
 
 export type InstitutionalOwnershipBuyer = {

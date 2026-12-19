@@ -27,6 +27,10 @@ and `node scripts/harness/discovery-scan-regression.mjs`. They simulate cold set
 transient failures, a lost save acknowledgement, timed-out reads and writes,
 and a shared refresh across JSON and streaming readers without a live database.
 Use `node scripts/harness/us-macro-schedule-regression.mjs --live` to check public feeds.
+Run `node scripts/harness/earnings-ticket-regression.mjs` for earnings provider failures,
+date and source validation, caching and download scope. Add `--live` to simulate a stalled
+Nasdaq batch and check public Fizland weeks with fixed US tickers and no saved data.
+Check elapsed time, coverage and returned estimates. Provider dates and availability can change.
 Set `SIGNAL_QA_URL` to the isolated production preview and run
 `node scripts/v9-pr4-discover-qa.mjs --events-only` or the full Discover suite.
 Check **Next up** under sentiment before scrolling at 375px. Verify one anonymous 90-day

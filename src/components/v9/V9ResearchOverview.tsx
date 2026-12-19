@@ -66,7 +66,7 @@ export function V9SecurityHeading({
                 </p>}
                 {earnings && (earnings.supported
                     ? <ResearchEarningsTicketView symbol={snapshot.symbol} market={snapshot.market} earnings={earnings} />
-                    : <p data-testid="v9-earnings-coverage-note">Earnings · Unavailable for Malaysia listings (US Nasdaq calendar only)</p>)}
+                    : <p data-testid="v9-earnings-coverage-note">Earnings · Unavailable for Malaysia listings (US calendar only)</p>)}
             </div>}
         </div>
         {snapshot ? <div className={researchStyles.quote}>
