@@ -2194,7 +2194,7 @@ try {
                     const peek = list.getByTestId(`discover-peek-${symbol}`);
                     const row = peek.locator('xpath=ancestor::li[1]');
                     assert.match(await row.innerText(), new RegExp(`Financial inputs ${count}/7`), `${tab} ${symbol} list coverage`);
-                    if (symbol === 'CAT') await row.getByText('Cash and debt cannot be compared', { exact: true }).waitFor();
+                    if (symbol === 'CAT') await row.getByText('Cash EUR vs debt USD · comparison excluded', { exact: true }).waitFor();
                     assert.match(await row.innerText(), new RegExp(`\\b${total}\\b`), `${tab} ${symbol} discovery score`);
                     assert.match(await row.innerText(), new RegExp(`Quality\\s*${score ?? '—'}`), `${tab} ${symbol} quality score`);
                     await peek.click();
@@ -2205,12 +2205,14 @@ try {
                     assert.match(await breakdown.innerText(), /Trend 80 × 65% = 52 pts/);
                     assert.match(await breakdown.innerText(), score === null ? /Quality unavailable/ : new RegExp(`Quality ${score} × 35% =`));
                     assert.match(await breakdown.innerText(), new RegExp(`→ ${total} rounded`));
-                    await drawer.getByText(`${count}/7 SEC inputs available`, { exact: true }).click();
-                    const details = drawer.locator('details').filter({ hasText: `${count}/7 SEC inputs available` });
+                    const usable = symbol === 'CAT' ? 5 : symbol === 'COST' ? 6 : count;
+                    const label = `${count}/7 SEC inputs reported · ${usable}/6 checks usable`;
+                    await drawer.getByText(label, { exact: true }).click();
+                    const details = drawer.locator('details').filter({ hasText: label });
                     assert.match(await details.innerText(), count === 0 ? /revenueGrowthPercent unavailable in fixture/ : /2025-12-31/);
                     if (symbol === 'LLY') assert.match(await details.innerText(), /operatingMarginPercent unavailable in fixture/);
                     if (symbol === 'NVDA') assert.match(await details.innerText(), /0/);
-                    if (symbol === 'CAT') assert.match(await details.innerText(), /Cash and debt use different currencies/);
+                    if (symbol === 'CAT') assert.match(await details.innerText(), /Cash EUR vs debt USD · comparison excluded/);
                     if (symbol === 'COST') assert.match(await details.innerText(), /EUR 50.*EUR 100/s);
                     await assertNoOverflow(page, `quality-peek-${tab}-${symbol}-${width}`);
                     if (symbol === 'NVDA') await page.screenshot({ path: `${output}/quality-peek-${tab}-${width}.png` });
@@ -2230,11 +2232,11 @@ try {
                     assert.match(await table.getByRole('row', { name: /^Discovery score/ }).getByRole('cell').first().innerText(), new RegExp(`^${total}\\b`));
                     if (symbol === 'AAPL') assert.match(await cell.innerText(), /Unavailable/i);
                     if (symbol === 'NVDA') assert.match(await cell.innerText(), /\b0\b/);
-                    await cell.getByText(`${count}/7 SEC inputs available`, { exact: true }).click();
+                    await cell.getByText(`${count}/7 SEC inputs reported`).click();
                     assert.match(await cell.innerText(), count === 0 ? /revenueGrowthPercent unavailable in fixture/ : /2025-12-31/);
                     if (symbol === 'LLY') assert.match(await cell.innerText(), /operatingMarginPercent unavailable in fixture/);
                     if (symbol === 'NVDA') assert.match(await cell.innerText(), /0/);
-                    if (symbol === 'CAT') assert.match(await cell.innerText(), /Cash and debt use different currencies/);
+                    if (symbol === 'CAT') assert.match(await cell.innerText(), /5\/6 checks usable.*Cash EUR vs debt USD/s);
                     if (symbol === 'COST') assert.match(await cell.innerText(), /EUR 50.*EUR 100/s);
                     const coverageFits = await quality.locator('summary').evaluateAll(labels =>
                         labels.length === 2 && labels.every(label => label.scrollWidth <= label.clientWidth + 1));

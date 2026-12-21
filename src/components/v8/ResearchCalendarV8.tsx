@@ -4,6 +4,7 @@ import { useContext, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import { V9CalendarDownload } from '@/components/v9/V9CalendarDownload';
+import { earningsDateStatus } from '@/components/v9/discovery-evidence-text';
 import { fizlandCalendarUrl, isEarningsSource } from '@/lib/types/research-discovery';
 import { getHomeSessionContext } from '@/lib/home-schedule';
 import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
@@ -132,9 +133,10 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
     const watchlistEvents = target ? (selectedEvent ? [selectedEvent] : [])
         : [...calendarReviewEvents(inputs, today, end), ...savedEarnings];
     const scopedEvents = showScope ? watchlistEvents.filter(event => listingScope.listingKeys.has(researchListingKey(event.market, event.symbol))) : watchlistEvents;
+    const dateStatus = isV9 ? earningsDateStatus : 'Date unconfirmed';
     for (const event of scopedEvents) {
         const detail = event.type === 'earnings'
-            ? `${target ? earningsTimingLabel(event.earningsTiming) : event.detail} · Date unconfirmed` : event.detail;
+            ? `${target ? earningsTimingLabel(event.earningsTiming) : event.detail} · ${dateStatus}` : event.detail;
         allItems.push({ id: event.id, date: event.displayDate, kind: event.type, symbol: event.symbol, market: event.market,
             title: event.title, detail, source: event.freshness === 'overdue' ? `${event.source} · due ${event.sourceDate}` : event.source,
             action: event.urgency === 'action' });
@@ -148,7 +150,10 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
         const name = discoveryListings.get(event.symbol);
         const listing = researchListingKey('US', event.symbol);
         if (name === undefined || event.displayDate < today || event.displayDate > end || scheduledEarnings.has(listing)) continue;
-        allItems.push({ id: `trending:${event.id}`, date: event.displayDate, kind: 'trending', symbol: event.symbol, market: 'US', title: `${name || event.symbol} earnings`, detail: `${earningsTimingLabel(event.earningsTiming)} · Date unconfirmed`, source: event.source });
+        const retained = discoveryEarnings?.retainedAt.get(event.symbol);
+        const detail = `${earningsTimingLabel(event.earningsTiming)} · ${dateStatus}`
+            + (retained ? ` · May be stale · Last checked ${retrievedAt(retained)}` : '');
+        allItems.push({ id: `trending:${event.id}`, date: event.displayDate, kind: 'trending', symbol: event.symbol, market: 'US', title: `${name || event.symbol} earnings`, detail, source: event.source });
         scheduledEarnings.add(listing);
     }
     for (const event of macro.data?.macroEvents ?? []) {
@@ -371,7 +376,7 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
         </div>
         </>}
         {showsMacro && macro.data && <p className={styles.meta}>Macro dates retrieved {retrievedAt(macro.data.generatedAt)}.</p>}
-        {showsEarnings && earnings.data && <p className={styles.meta}>Earnings dates retrieved {retrievedAt(earnings.data.generatedAt)}.</p>}
+        {showsEarnings && (earnings.data || linkedEvent) && <p className={styles.meta}>Earnings dates retrieved {retrievedAt(linkedEvent ? discoveryEarnings?.checkedAt : earnings.data?.generatedAt)}.</p>}
         {items.some(item => item.source === 'Fizland earnings calendar') && <a className={styles.meta} href={fizlandCalendarUrl} target="_blank" rel="noopener noreferrer">Fizland earnings calendar ↗</a>}
     </div>;
 }

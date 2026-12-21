@@ -108,7 +108,7 @@ export async function runEventQA({ setupContext, runCheck, assertNoOverflow, bas
                 await page.getByTestId('research-calendar-grid').waitFor();
                 assert.ok(reads.some(r => r.range === '90' && r.symbols?.split(',').includes('TXN')));
                 await page.getByRole('tab', { name: 'Trending', exact: true }).click();
-                const dated = `Earnings ${day(44)} · Estimated · Fizland · after close`;
+                const dated = `Earnings ${day(44)} · Estimated (unconfirmed) · Fizland · after close`;
                 const earnings = page.getByTestId('discovery-earnings');
                 const list = page.getByTestId('research-trending');
                 await list.getByText(dated, { exact: true }).first().waitFor();
@@ -116,11 +116,14 @@ export async function runEventQA({ setupContext, runCheck, assertNoOverflow, bas
                 assert.equal(reads.filter(r => r.symbols).length, 1);
                 await earnings.getByRole('button', { name: 'Refresh earnings' }).click();
                 await earnings.getByText(/temporarily unavailable/).waitFor();
+                assert.match(await earnings.innerText(), /3 of 6 stocks with estimates/);
                 await earnings.getByText(/earlier estimates may be stale/).click();
                 await earnings.getByText(/AAPL · Last checked/).waitFor();
-                assert.ok((await list.innerText()).includes(dated), 'A failed refresh keeps the latest estimate');
+                assert.ok((await list.innerText()).includes(`${dated} · May be stale`), 'A failed refresh labels the retained estimate');
                 await earnings.getByRole('button', { name: 'Retry Discovery earnings' }).click();
+                await earnings.getByRole('button', { name: 'Refresh earnings' }).waitFor();
                 await earnings.getByText(/3 of 6 stocks with estimates/).waitFor();
+                assert.doesNotMatch(await list.innerText(), /May be stale/);
                 await page.getByText(/Partial scan · 1 missing/).waitFor();
                 await page.locator('summary').filter({ hasText: /^Recovery · 1 stock$/ }).click();
                 await page.getByRole('button', { name: /TXN.*Texas Instruments/ }).waitFor();
@@ -136,7 +139,7 @@ export async function runEventQA({ setupContext, runCheck, assertNoOverflow, bas
                 await page.getByTestId('discover-peek-AAPL').click();
                 await page.getByRole('link', { name: /View in Calendar/ }).click();
                 await page.waitForURL(url => url.searchParams.get('ticker') === 'AAPL' && url.searchParams.has('calendarDate'));
-                await page.getByRole('region', { name: 'Selected day' }).getByText(/after close · Date unconfirmed · Fizland/).waitFor();
+                await page.getByRole('region', { name: 'Selected day' }).getByText(/after close · Estimated \(unconfirmed\) · Fizland/).waitFor();
                 assert.equal(reads.filter(r => r.symbols).length, 3, 'One recovery, one failed refresh and one retry');
                 assert.equal(reads.filter(r => r.body !== '[]').length, 0, 'Peek reuses the same public estimate');
                 assert.equal(requests.filter(r => r.path === '/api/research/discovery').length, 1, 'No rescan across earnings refresh and tab changes');

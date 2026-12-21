@@ -21,6 +21,10 @@ export async function runReadabilityQA({ setupContext, runCheck, assertNoOverflo
             })) },
         });
     }
+    const balance = data.candidates[1].qualityCoverage;
+    balance.balanceComparisonGap = 'date';
+    balance.checks.find(check => check.key === 'cash').reportingPeriods = ['2026-10-31'];
+    balance.checks.find(check => check.key === 'debt').reportingPeriods = ['2023-07-31'];
     Object.assign(data.candidates[2], { distanceFromMa50Percent: 27.6, flags: ['Far above 50-day average'], riskMissingChecks: [] });
     data.emergingCandidates = [
         { ...data.candidates[1], distanceFromMa50Percent: 6, earlyTrendStage: 'emerging' },
@@ -36,6 +40,8 @@ export async function runReadabilityQA({ setupContext, runCheck, assertNoOverflo
                 const list = page.getByTestId('research-trending');
                 await list.waitFor();
                 assert.match(await summary.innerText(), /Price checks\s*74 of 74.*5 ranked.*4 leaders · 1 contender.*Recovery · 1 separate/s);
+                assert.match(await summary.innerText(), /Full financial checks 0\/5 · 1 unknown.*Holder filings 1\/5/s);
+                assert.match(await list.innerText(), /Cash Oct 2026 vs debt Jul 2023 · comparison excluded/);
                 assert.doesNotMatch(await summary.innerText(), /\d+ up|\d+ down/);
                 assert.match(await note.innerText(), /4 stocks shown.*AAPL, LLY, NVDA · Valuation unavailable.*Split history.*Earnings coverage incomplete.*Holder filings unavailable/s);
                 assert.doesNotMatch(await list.innerText(), /Split history|Holder filings unavailable|Earnings coverage incomplete/);
@@ -54,7 +60,7 @@ export async function runReadabilityQA({ setupContext, runCheck, assertNoOverflo
                 await drawer.waitFor();
                 assert.match(await drawer.innerText(), /Split history.*Earnings coverage incomplete.*Holder filings unavailable/s);
                 assert.equal(await drawer.locator('time').first().getAttribute('datetime'), data.generatedAt);
-                await drawer.getByText('6/7 SEC inputs available').click();
+                await drawer.getByText('6/7 SEC inputs reported · 5/6 checks usable').click();
                 await drawer.getByText('Prior share count unavailable').waitFor();
                 await page.keyboard.press('Escape');
                 await page.getByRole('button', { name: /^Show 1 contender/ }).click();
@@ -68,6 +74,8 @@ export async function runReadabilityQA({ setupContext, runCheck, assertNoOverflo
                 const early = page.getByTestId('research-early-trends');
                 await early.waitFor();
                 assert.match(await summary.innerText(), /2 ranked.*1 Early uptrend · 1 Uptrend/s);
+                assert.match(await summary.innerText(), /Full financial checks 0\/2 · 1 unknown.*Holder filings 1\/2/s);
+                assert.match(await early.innerText(), /Cash Oct 2026 vs debt Jul 2023 · comparison excluded/);
                 const stages = early.locator('li[data-stage]');
                 assert.match(await stages.first().innerText(), /New to this list.*\+6\.0% vs 50-day avg.*Trending #2/s);
                 assert.match(await stages.last().innerText(), /\+12\.0% vs 50-day avg.*Trending #5/s);
