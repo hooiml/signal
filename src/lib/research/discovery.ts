@@ -5,8 +5,8 @@ import { discoveryScoreBreakdown, scoreDiscoveryCandidate } from './discovery-sc
 import { calculateCohortPerformance, calculateHistorySignals, DISCOVERY_RANKING_VERSION, selectDiscoveryRankHistory, selectDiscoveryScanComparison, snapshotForPeriod, type DiscoveryScanMetadata } from './discovery-history';
 import { sectorForSymbol, sectorRelativeStrength } from './discovery-sectors';
 import { listDiscoverySnapshots, saveDiscoverySnapshot } from './discovery-store';
-import { classifyDiscoveryTrend, classifyEarlyTrend, classifyValuation } from './discovery-opportunity';
-import { describeContender, rankDiscoveryTiers } from './discovery-ranking';
+import { assessDiscoveryTrend, classifyEarlyTrend, classifyValuation } from './discovery-opportunity';
+import { describeContender, describeRankCutoff, rankDiscoveryTiers } from './discovery-ranking';
 import { nearTermCatalyst } from './discovery-screen';
 import { calculateValuation, selectSecValuationShares } from './valuation';
 import { alignedBalanceSheet } from './balance-sheet';
@@ -121,11 +121,12 @@ const toCandidate = (symbol: string, data: YahooResearchResult, today: number): 
 type DiscoveryObservation<T> = {
     readonly candidate: T;
     readonly coversRanking: boolean;
+    readonly exclusionReason?: string;
 };
 
 type ScanQuote = Pick<YahooResearchResult, 'observedAt' | 'currency' | 'splitDates' | 'splitCoverage' | 'splitRequest'>
     & Pick<QualityDiscoveryResult['valuation'], 'splitSource'>;
-type ScanObservation = { readonly candidate: DiscoveryResult; readonly quote: ScanQuote };
+type ScanObservation = { readonly candidate: DiscoveryResult; readonly quote: ScanQuote; readonly averages: Pick<YahooResearchResult['technicals'], 'ma50' | 'ma200'> };
 
 function missingTechnicalRiskChecks(candidate: DiscoveryCandidate, data: YahooResearchResult): readonly DiscoveryTechnicalRiskKey[] {
     const missing: DiscoveryTechnicalRiskKey[] = [];
@@ -176,6 +177,7 @@ async function scanSymbol(symbol: string, today: number, signal: AbortSignal): P
         if (riskMissingChecks.length !== 0) return null;
         return {
             candidate: { ...scoreDiscoveryCandidate(candidate), riskMissingChecks },
+            averages: { ma50: data.technicals.ma50, ma200: data.technicals.ma200 },
             quote: { currency: data.currency, observedAt: data.observedAt, splitDates: data.splitDates,
                 splitCoverage: data.splitCoverage, splitRequest: data.splitRequest },
         };
@@ -245,6 +247,7 @@ const enrichCandidate = (candidate: ContextualCandidate, fundamentals: Awaited<R
                 },
             },
             coversRanking: balance !== null && quality.coverage.availableCount === quality.coverage.checks.length,
+            exclusionReason: quality.exclusionReason,
         };
     } catch (error) {
         if (!(error instanceof Error)) throw error;
@@ -275,9 +278,9 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
     const timedOut = missingSymbols.filter(symbol => attempted.has(symbol) && !results.has(symbol));
     const skipped = missingSymbols.filter(symbol => !attempted.has(symbol));
     const quotes = new Map(observations.map(({ candidate, quote }) => [candidate.symbol, quote]));
-    const assessed = scanned.map((candidate) => ({
+    const assessed = observations.map(({ candidate, averages }) => ({
         candidate: withTrendContext(candidate, scanned),
-        trend: classifyDiscoveryTrend(candidate),
+        ...assessDiscoveryTrend(candidate, averages),
     })).sort((left, right) => right.candidate.trendScore - left.candidate.trendScore);
     const trending = assessed.filter(({ trend }) => trend === 'trending').map(({ candidate }) => candidate);
     const shortlist = trending.slice(0, 25);
@@ -326,6 +329,20 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
         ...rankedRow(candidate, candidates.length + index),
         contenderReason: describeContender(candidate),
     }));
+    const unrankedReasons: Record<string, string> = {};
+    const displayed = [...ranked.leaders, ...ranked.contenders];
+    const lastDisplayed = displayed.at(-1);
+    const lastShortlisted = shortlist.at(-1);
+    for (const { candidate, reason } of assessed) {
+        const review = enriched.get(candidate);
+        if (reason) unrankedReasons[candidate.symbol] = reason;
+        else if (lastShortlisted && !shortlist.includes(candidate)) {
+            unrankedReasons[candidate.symbol] = describeRankCutoff('trend', candidate.trendScore, lastShortlisted.trendScore, shortlist.length);
+        } else if (review?.exclusionReason) unrankedReasons[candidate.symbol] = review.exclusionReason;
+        else if (review && lastDisplayed && !displayed.includes(review.candidate)) {
+            unrankedReasons[candidate.symbol] = describeRankCutoff('combined', review.candidate.discoveryScore, lastDisplayed.discoveryScore, displayed.length);
+        }
+    }
     const eligibleScoreOrder = (list: readonly ContextualCandidate[]) => enrichedCandidates(list)
         .filter((candidate) => candidate.category !== 'fundamentally unsupported')
         .sort((left, right) => right.discoveryScore - left.discoveryScore);
@@ -363,7 +380,7 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
         rankingVersion: discoveryScanScope.rankingVersion,
         universeSize: discoveryUniverse.length,
         scannedCount: scanned.length,
-        scanCoverage: { universe: scan.scope.universe, checkedSymbols: scan.coveredSymbols, missingSymbols, partialSymbols: [...incompleteEnrichment] },
+        scanCoverage: { universe: scan.scope.universe, checkedSymbols: scan.coveredSymbols, missingSymbols, partialSymbols: [...incompleteEnrichment], unrankedReasons },
         candidates,
         contenders,
         emergingCandidates,

@@ -109,12 +109,14 @@ const isSymbolList = (value: unknown): value is string[] =>
     Array.isArray(value) && value.every(symbol => typeof symbol === 'string' && symbol.trim().length > 0)
     && new Set(value).size === value.length;
 
-function parseScanCoverage(value: unknown, universeSize: number, scannedCount: number, ranked: readonly QualityDiscoveryResult[]): DiscoveryResponse['scanCoverage'] {
+function parseScanCoverage(value: unknown, universeSize: number, scannedCount: number,
+    trending: readonly QualityDiscoveryResult[], other: readonly QualityDiscoveryResult[]): DiscoveryResponse['scanCoverage'] {
     if (!isRecord(value) || !isSymbolList(value.universe) || !isSymbolList(value.checkedSymbols)
         || value.universe.length !== universeSize || !Number.isInteger(scannedCount)
         || scannedCount > universeSize) return undefined;
     const universe = new Set(value.universe);
-    const observed = new Set([...value.checkedSymbols, ...ranked.map(row => row.symbol)]);
+    const displayed = new Set(trending.map(row => row.symbol));
+    const observed = new Set([...value.checkedSymbols, ...displayed, ...other.map(row => row.symbol)]);
     if (!value.universe.every(symbol => symbol === symbol.trim().toUpperCase())
         || observed.size > scannedCount || ![...observed].every(symbol => universe.has(symbol))) return undefined;
     const missing = value.missingSymbols;
@@ -122,11 +124,20 @@ function parseScanCoverage(value: unknown, universeSize: number, scannedCount: n
     const checked = new Set(value.checkedSymbols);
     const validMissing = isSymbolList(missing) && missing.length === universeSize - scannedCount
         && missing.every(symbol => universe.has(symbol) && !observed.has(symbol));
+    const validPartial = isSymbolList(partial) && partial.every(symbol => universe.has(symbol) && !checked.has(symbol)
+        && !(validMissing && missing.includes(symbol)));
+    const reasons = value.unrankedReasons;
+    const unrankedReasons = isRecord(reasons) ? Object.fromEntries(Object.entries(reasons).filter(
+        (entry): entry is [string, string] => {
+            const [symbol, reason] = entry;
+            return !displayed.has(symbol) && (checked.has(symbol) || (validPartial && partial.includes(symbol)))
+                && typeof reason === 'string' && reason.length <= 800 && !!reason.trim();
+        })) : undefined;
     return {
         universe: value.universe, checkedSymbols: value.checkedSymbols,
         ...(validMissing && { missingSymbols: missing }),
-        ...(isSymbolList(partial) && partial.every(symbol => universe.has(symbol) && !checked.has(symbol)
-            && !(validMissing && missing.includes(symbol))) && { partialSymbols: partial }),
+        ...(validPartial && { partialSymbols: partial }),
+        ...(unrankedReasons && { unrankedReasons }),
     };
 }
 
@@ -197,7 +208,7 @@ export const parseDiscoveryResponseV6 = (payload: unknown): DiscoveryResponse =>
         universeSize: data.universeSize,
         scannedCount: data.scannedCount,
         scanCoverage: parseScanCoverage(data.scanCoverage, data.universeSize, data.scannedCount,
-            [...data.candidates, ...data.contenders, ...data.emergingCandidates, ...(data.recoveryCandidates ?? [])]),
+            [...data.candidates, ...data.contenders], [...data.emergingCandidates, ...(data.recoveryCandidates ?? [])]),
         ...(data.recoveryCandidates && { recoveryCandidates: data.recoveryCandidates }),
         candidates: data.candidates,
         contenders: data.contenders,

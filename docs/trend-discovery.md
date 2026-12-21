@@ -13,6 +13,8 @@ Trend Discovery ranks price trends and available SEC business-quality evidence a
 
 The Yahoo scan uses up to eight requests at once and allows one retry for a timeout, network failure or 5xx response within its 14-second phase. Symbols with missing price or trading inputs are excluded and listed under scan coverage. A complete price-provider outage produces a scan error so an empty ranking cannot replace the last usable scan. Partial results show both missing chart symbols and shortlisted symbols with incomplete SEC evidence.
 
+In V9 Trending, open **Scan universe and coverage** and enter a ticker. The current scan explains missed thresholds, the 25-stock trend shortlist, unsupported financial profiles or the 20-place display cutoff. Older scans without `scanCoverage.unrankedReasons` retain their coverage status. Equal rounded scores keep trend order, then universe order. Early trends applies that order within each stage and shows overlap before filters and the gap to the stage’s 50-day distance limit in percentage points.
+
 ## Trend Score
 
 The 0-100 trend score combines:

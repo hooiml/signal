@@ -192,6 +192,8 @@ export type DiscoveryResponse = {
         readonly missingSymbols?: readonly string[];
         /** Chart-eligible symbols with incomplete SEC ranking evidence. */
         readonly partialSymbols?: readonly string[];
+        /** Current scan only. Why a measured symbol did not rank in Trending. */
+        readonly unrankedReasons?: Readonly<Record<string, string>>;
     };
     readonly candidates: readonly QualityDiscoveryResult[];
     readonly contenders: readonly DiscoveryContender[];
