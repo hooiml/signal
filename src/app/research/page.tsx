@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
-import { ResearchIntegratedPageV7 } from '@/components/v7/ResearchIntegratedPageV7';
+import { Suspense } from 'react';
+import { AdvancedResearchDashboard } from '@/components/v6/ResearchDashboardV6';
+import { ResearchLoadingV6 } from '@/components/v6/ThemeProviderV6';
 
 export const metadata: Metadata = {
     title: 'Research | Signal',
@@ -9,5 +11,5 @@ export const metadata: Metadata = {
 export default function ResearchPage() {
     // The shared route boundary sends ordinary reading to V8 before rendering.
     // Advanced jobs remain owned by this controller until their explicit migration.
-    return <ResearchIntegratedPageV7 />;
+    return <Suspense fallback={<ResearchLoadingV6 />}><AdvancedResearchDashboard /></Suspense>;
 }

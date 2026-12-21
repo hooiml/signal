@@ -202,6 +202,31 @@ try {
                 check(`${width}px backup Research alias retains ordinary query and fragment`, true);
                 await assertNoUiFaults(page, `${width}px V8 Research`);
 
+                // A failed saved-list read must leave the independent calendar usable.
+                await page.route('**/api/research/watchlist', route => route.fulfill({ json: { success: false } }), { times: 1 });
+                await page.goto(url('/research-v7?workspace=calendar&unknown=keep#schedule'), { waitUntil: 'domcontentloaded' });
+                await waitForRoute(page, '/research', { workspace: 'calendar', unknown: 'keep' }, '#schedule');
+                const calendar = page.locator('#research-workspace-calendar');
+                const retry = calendar.getByRole('button', { name: 'Retry saved research' });
+                await retry.waitFor({ state: 'visible' });
+                const schedule = calendar.locator('section[aria-labelledby="research-calendar-title"]');
+                await schedule.waitFor({ state: 'visible' });
+                const bounds = await schedule.evaluate(node => {
+                    const workspace = node.closest('main');
+                    const alert = workspace.querySelector(':scope > [role="alert"]');
+                    const rect = node.getBoundingClientRect();
+                    return { width: rect.width, available: workspace.clientWidth, top: rect.top, alertBottom: alert.getBoundingClientRect().bottom };
+                });
+                check(`${width}px Research schedule spans the workspace below the error`, bounds.top >= bounds.alertBottom && bounds.width >= bounds.available - 40, JSON.stringify(bounds));
+                await schedule.getByRole('button', { name: '90 days' }).click();
+                await Promise.all([
+                    page.waitForResponse(response => response.url().endsWith('/api/research/calendar?range=90')
+                        && response.ok() && response.request().postDataJSON().some(item => item.symbol === 'AAPL')),
+                    retry.click(),
+                ]);
+                await retry.waitFor({ state: 'hidden' });
+                check(`${width}px saved-list retry preserves the calendar range`, await schedule.getByRole('button', { name: '90 days' }).getAttribute('aria-pressed') === 'true');
+
                 // Known hashes intentionally go to the retained advanced engine, rather than stale alias rendering.
                 const knownHash = toolHashes[0];
                 await page.goto(url(`/main-v8?market=MY&mode=contrarian&enableSocial=false&unknown=safe#${knownHash}`), { waitUntil: 'domcontentloaded' });

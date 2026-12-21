@@ -177,7 +177,7 @@ export const GuidedDemoV6 = () => {
                         <div className="flex flex-wrap gap-2">
                             <button type="button" onClick={restart} className={'min-h-10 rounded border px-4 text-xs font-bold ' + styles.row}>Restart demo</button>
                             <Link href="/research?setup=1" prefetch={false} className={'inline-flex min-h-10 items-center rounded border px-4 text-xs font-bold ' + styles.selectedRow}>Exit to setup</Link>
-                            <Link href="/research" prefetch={false} className={'inline-flex min-h-10 items-center rounded border px-4 text-xs font-bold ' + styles.row}>Exit to Research</Link>
+                            <Link href="/research-v8" prefetch={false} className={'inline-flex min-h-10 items-center rounded border px-4 text-xs font-bold ' + styles.row}>Exit to Research</Link>
                         </div>
                     </div>
                 </section>

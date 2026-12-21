@@ -1,14 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useThemeV6 } from '@/components/v6/ThemeProviderV6';
 import { CommandPaletteV6, type AppCommandV6, type AppLocalSearchV6 } from '@/components/v6/CommandPaletteV6';
 import styles from './v7-foundation.module.css';
 
-export type V7Workspace = 'market' | 'research' | 'learn';
-export type V7SurfaceTier = 'primary' | 'secondary' | 'utility' | 'action' | 'risk';
-export type V7RowTone = 'neutral' | 'support' | 'caution' | 'risk';
+type V7Workspace = 'market' | 'research';
 
 type V7ShellProps = {
     readonly active: V7Workspace;
@@ -29,19 +27,18 @@ const ThemeGlyph = ({ theme }: { readonly theme: 'light' | 'dark' }) => theme ==
 const V7PrimaryNavigation = ({ active, mobile = false }: { readonly active: V7Workspace; readonly mobile?: boolean }) => (
     <nav className={mobile ? styles.mobileNav : styles.primaryNav} aria-label={mobile ? 'Primary mobile' : 'Primary'}>
         <Link href="/" prefetch={false} aria-current={active === 'market' ? 'page' : undefined}>Market</Link>
-        <Link href="/research" prefetch={false} aria-current={active === 'research' ? 'page' : undefined}>Research</Link>
-        {active === 'learn' ? <Link href="/learn" prefetch={false} aria-current="page">Learn</Link> : null}
+        <Link href="/research-v8" prefetch={false} aria-current={active === 'research' ? 'page' : undefined}>Research</Link>
     </nav>
 );
 
 export const V7Shell = ({ active, controls, children, footer, testId, commands = [], localSearch }: V7ShellProps) => {
     const { theme, toggleTheme } = useThemeV6();
     const [paletteOpen, setPaletteOpen] = useState(false);
-    const workspaceName = active === 'market' ? 'Market' : active === 'research' ? 'Research' : 'Learn';
+    const workspaceName = active === 'market' ? 'Market' : 'Research';
     const allCommands = useMemo<readonly AppCommandV6[]>(() => [
         { id: 'route-start', label: 'Go to Start', group: 'Route', keywords: ['guide onboarding today'], run: () => window.location.assign('/start') },
         { id: 'route-market', label: 'Go to Market', group: 'Route', keywords: ['home'], run: () => window.location.assign('/') },
-        { id: 'route-research', label: 'Go to Research', group: 'Route', keywords: ['watchlist'], run: () => window.location.assign('/research') },
+        { id: 'route-research', label: 'Go to Research', group: 'Route', keywords: ['watchlist'], run: () => window.location.assign('/research-v8') },
         { id: 'route-learn', label: 'Go to Learn', group: 'Route', keywords: ['education valuation pe replay'], run: () => window.location.assign('/learn') },
         { id: 'theme-toggle', label: `Use ${theme === 'light' ? 'dark' : 'light'} theme`, group: 'Appearance', keywords: ['theme mode'], run: toggleTheme },
         ...commands,
@@ -80,51 +77,3 @@ export const V7Shell = ({ active, controls, children, footer, testId, commands =
         </div>
     );
 };
-
-export const V7ControlGroup = ({ label, children }: { readonly label: ReactNode; readonly children: ReactNode }) => (
-    <div className={styles.controlGroup}>
-        <span>{label}</span>
-        {children}
-    </div>
-);
-
-export const V7StateChip = ({ children, strong = false }: { readonly children: ReactNode; readonly strong?: boolean }) => (
-    <span className={styles.stateChip} data-emphasis={strong ? 'strong' : 'default'}>{children}</span>
-);
-
-type V7ButtonProps = ComponentPropsWithoutRef<'button'> & {
-    readonly compactOnMobile?: boolean;
-};
-
-export const V7Button = ({ className, compactOnMobile = false, ...props }: V7ButtonProps) => (
-    <button
-        {...props}
-        className={[styles.button, className].filter(Boolean).join(' ')}
-        data-compact-mobile={compactOnMobile ? 'true' : undefined}
-    />
-);
-
-type V7SurfaceProps = ComponentPropsWithoutRef<'section'> & {
-    readonly tier?: V7SurfaceTier;
-};
-
-export const V7Surface = ({ className, tier = 'primary', ...props }: V7SurfaceProps) => (
-    <section {...props} className={[styles.surface, className].filter(Boolean).join(' ')} data-tier={tier} />
-);
-
-export const V7FlatList = ({ className, ...props }: ComponentPropsWithoutRef<'div'>) => (
-    <div {...props} className={[styles.flatList, className].filter(Boolean).join(' ')} role={props.role ?? 'list'} />
-);
-
-type V7FlatRowProps = ComponentPropsWithoutRef<'div'> & {
-    readonly tone?: V7RowTone;
-};
-
-export const V7FlatRow = ({ className, tone = 'neutral', ...props }: V7FlatRowProps) => (
-    <div
-        {...props}
-        className={[styles.flatRow, className].filter(Boolean).join(' ')}
-        data-tone={tone}
-        role={props.role ?? 'listitem'}
-    />
-);
