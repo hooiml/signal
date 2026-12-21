@@ -9,7 +9,7 @@ import { MarketToResearchLinkV6 } from '@/components/v6/MarketResearchHandoffV6'
 import { ScoreHistoryV6 } from '@/components/v6/ScoreHistoryV6';
 import { getDecisionPostureV6, getRankedDriversV6, getScenariosV6 } from '@/components/v6/market-v6';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
-import styles from './v7-prototype.module.css';
+import styles from './market-briefing.module.css';
 import liveStyles from './v7-live.module.css';
 
 type MarketBriefingV7Props = {

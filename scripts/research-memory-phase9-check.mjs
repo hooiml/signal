@@ -74,13 +74,13 @@ const edge = researchValuationSensitivity(evaluateResearchValuationPlan(edgePlan
 assert.deepEqual(edge.rows[0].values, [null, null, null]);
 assert.deepEqual(edge.rows[1].values, [61.25, 62.5, null]);
 
-const [store, route, panel, panelStyles, reviewTools, wrapper] = await Promise.all([
+const [store, route, panel, panelStyles, reviewTools, page] = await Promise.all([
     readFile('src/lib/research/research-valuation-plan-store.ts', 'utf8'),
     readFile('src/app/api/research/valuation-plan/[ticker]/route.ts', 'utf8'),
     readFile('src/components/v9/ResearchValuationReasoningV9.tsx', 'utf8'),
     readFile('src/components/v9/research-valuation-v9.module.css', 'utf8'),
     readFile('src/components/v12/ResearchReviewToolsV12.tsx', 'utf8'),
-    readFile('src/components/v7/ResearchIntegratedPageV7.tsx', 'utf8'),
+    readFile('src/app/research/page.tsx', 'utf8'),
 ]);
 assert.match(store, /INSERT INTO research_listing_valuation_plans/);
 assert.match(route, /export const GET/);
@@ -94,5 +94,5 @@ assert.match(panel, /try \{/);
 assert.match(reviewTools, /id: 'valuation'/);
 assert.match(reviewTools, /snapshot=\{snapshot\}/);
 assert.doesNotMatch(panel, /\/api\/research\/watchlist|\/api\/research\/symbol\//);
-assert.doesNotMatch(wrapper, /ResearchValuationDockV9/);
+assert.doesNotMatch(page, /ResearchValuationDockV9/);
 console.log('research-memory phase9 valuation reasoning: ok');

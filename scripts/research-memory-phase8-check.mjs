@@ -35,12 +35,12 @@ const mixed = compareResearchExpectationEvent({
 assert.equal(mixed.primaryOutcome, 'mixed');
 assert.equal(mixed.reactionDivergence, 'unknown');
 
-const [store, route, panel, reviewTools, wrapper] = await Promise.all([
+const [store, route, panel, reviewTools, page] = await Promise.all([
     readFile('src/lib/research/research-expectation-store.ts', 'utf8'),
     readFile('src/app/api/research/expectations/[ticker]/route.ts', 'utf8'),
     readFile('src/components/v8/ResearchExpectationRealityV8.tsx', 'utf8'),
     readFile('src/components/v12/ResearchReviewToolsV12.tsx', 'utf8'),
-    readFile('src/components/v7/ResearchIntegratedPageV7.tsx', 'utf8'),
+    readFile('src/app/research/page.tsx', 'utf8'),
 ]);
 assert.match(store, /CREATE TABLE IF NOT EXISTS research_expectation_events/);
 assert.match(store, /OFFSET \$\{MAX_EVENTS_PER_TICKER\}/);
@@ -55,5 +55,5 @@ assert.match(panel, /min-h-11/);
 assert.match(reviewTools, /id: 'expectations'/);
 assert.match(reviewTools, /<ResearchExpectationRealityV8/);
 assert.doesNotMatch(reviewTools, /createPortal|document\.querySelector|document\.createElement|MutationObserver/);
-assert.doesNotMatch(wrapper, /ResearchExpectationDockV8/);
+assert.doesNotMatch(page, /ResearchExpectationDockV8/);
 console.log('research-memory phase8 expectation-vs-reality: ok');

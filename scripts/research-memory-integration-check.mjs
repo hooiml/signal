@@ -5,9 +5,8 @@ import { buildResearchMemoryStateFromRecord } from '../src/lib/research/research
 
 const read = (path) => readFile(path, 'utf8');
 
-const [page, wrapper, dashboard, dock, reviewTools, detail, adapter, today, controls, marketDashboard, marketCalibration] = await Promise.all([
+const [page, dashboard, dock, reviewTools, detail, adapter, today, controls, marketDashboard, marketCalibration] = await Promise.all([
     read('src/app/research/page.tsx'),
-    read('src/components/v7/ResearchIntegratedPageV7.tsx'),
     read('src/components/v6/ResearchDashboardV6.tsx'),
     read('src/components/v7/ResearchMemoryDockV7.tsx'),
     read('src/components/v12/ResearchReviewToolsV12.tsx'),
@@ -19,15 +18,14 @@ const [page, wrapper, dashboard, dock, reviewTools, detail, adapter, today, cont
     read('src/components/v6/MarketCalibrationV6.tsx'),
 ]);
 
-assert.match(page, /ResearchIntegratedPageV7/, 'Research route must mount the integrated V7 page');
-assert.match(wrapper, /ResearchDashboardV7/, 'Integrated page must preserve the existing Research dashboard');
-assert.doesNotMatch(wrapper, /ResearchMemoryDockV7/, 'Decision memory must not mount beside the Research dashboard');
-assert.doesNotMatch(wrapper, /ResearchExpectationDockV8|ResearchValuationDockV9|ResearchDecisionCalibrationDockV10/, 'Integrated page must not mount external review docks');
+assert.match(page, /<Suspense fallback=\{<ResearchLoadingV6 \/>\}><AdvancedResearchDashboard \/><\/Suspense>/, 'Advanced Research retains the loading boundary and dashboard');
+assert.doesNotMatch(page, /ResearchMemoryDockV7/, 'Decision memory must not mount beside the Research dashboard');
+assert.doesNotMatch(page, /ResearchExpectationDockV8|ResearchValuationDockV9|ResearchDecisionCalibrationDockV10/, 'Integrated page must not mount external review docks');
 assert.match(dashboard, /<ResearchReviewToolsV12/, 'Research dashboard must own review tools in source order');
 assert.ok(dashboard.indexOf('<SinceLastVisitBriefingV6') < dashboard.indexOf('<main id='), 'Since last visit must precede the selected-security workspace');
 assert.ok(dashboard.indexOf('<main id=') < dashboard.indexOf('<ResearchReviewToolsV12'), 'Selected-security research must precede secondary review tools in DOM order');
-assert.match(dashboard, /presentation === 'v6' \? <h1 className="sr-only">Research workspace<\/h1> : null/, 'Legacy V6 keeps its page heading without duplicating the V7 heading');
-assert.match(dashboard, /<h1 className=\{liveStyles\.researchIdentityTitle\}>Selected security<\/h1>/, 'V7 selected-security state must expose one page heading');
+assert.equal(dashboard.match(/<h1\b/g)?.length, 1, 'The controller owns only the selected-security heading, leaving other headings to their workspaces');
+assert.match(dashboard, /<h1 className=\{liveStyles\.researchIdentityTitle\}>Selected security<\/h1>/, 'The selected-security state must expose one page heading');
 assert.match(dashboard, /ticker=\{selected\.symbol\}/, 'Dashboard must pass the selected ticker directly');
 assert.match(dashboard, /record=\{savedSelectedRecord\}/, 'Dashboard must pass the selected saved record directly');
 assert.match(dashboard, /selectedKey = selected \? researchListingKey\(selected\.market, selected\.symbol\)/, 'Snapshot selection includes the market');
@@ -115,4 +113,4 @@ const legacyMemory = buildResearchMemoryStateFromRecord(await savedRecord(legacy
 assert.equal(legacyMemory.decisions[0]?.decision, 'watch', 'Legacy explicit Watch decisions retain their existing import behavior.');
 assert.equal(fixture.calls.filter((query) => /^(CREATE|ALTER|INSERT|UPDATE|DELETE) /.test(query)).length, 0);
 
-console.log('research-memory V7 integration: ok; saved-record bookmark/history authorship, evidence preservation and explicit decisions passed');
+console.log('research-memory advanced integration: ok; saved-record bookmark/history authorship, evidence preservation and explicit decisions passed');
