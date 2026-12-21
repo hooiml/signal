@@ -1110,6 +1110,26 @@ const renderEvidence = (snapshot, current = null) => renderToStaticMarkup(React.
 }));
 const originalEvidence = structuredClone(divergent);
 const assessmentHtml = renderEvidence(parseResearchSnapshotResponse({ success: true, data: divergent }));
+const conditions = html => {
+    const detail = html.match(/<summary>What could change this assessment\?<\/summary>(.*?)<\/details>/);
+    assert.ok(detail, 'Expected assessment disclosure');
+    return detail[1];
+};
+assert.match(conditions(assessmentHtml), /Revenue growth \(17\.8%\) becomes a concern below 0%.*Annual net income \(USD 13,134\).*at zero or below.*Free cash flow \(USD 9,354\)/);
+const estimate = { type: 'earnings', market: 'US', symbol: divergent.symbol, displayDate: '2026-08-10',
+    sourceDate: '2026-08-10', source: 'Nasdaq earnings calendar' };
+assert.match(conditions(renderEvidence(divergent, { event: estimate })), /2026-08-10 \(unconfirmed, Nasdaq earnings calendar\)/);
+for (const event of [{ ...estimate, symbol: 'OTHER' }, { ...estimate, source: 'unknown' },
+    { ...estimate, displayDate: '2026-08-01', sourceDate: '2026-08-01' }]) {
+    assert.doesNotMatch(conditions(renderEvidence(divergent, { event })), /Earnings estimate/);
+}
+const zero = { ...divergent.fundamentals, revenueGrowthPercent: 0, annualNetIncome: 0, freeCashFlow: null };
+assert.match(conditions(renderEvidence({ ...divergent, fundamentals: zero })), /growth \(0%\) becomes a concern below 0%.*net income .*becomes support above zero.*Free cash flow is unavailable/);
+assert.match(conditions(renderEvidence({ ...divergent, fundamentals: { ...zero, revenueGrowthPercent: -0.001 } })),
+    /growth \(-0.001%\) becomes support at 0% or above/);
+const nonComparable = structuredClone(divergent);
+nonComparable.fundamentals.history[0].comparableAnnual = false;
+assert.doesNotMatch(conditions(renderEvidence(nonComparable)), /17\.8%/);
 assert.match(assessmentHtml, /3 accounting checks available.*Year ended 2026-06-30/);
 assert.match(assessmentHtml, /Net income rose 31\.34%\. Free cash flow stayed positive and fell 6\.46% year over year/);
 assert.match(assessmentHtml, /None flagged by the current-period checks/);
@@ -1123,12 +1143,15 @@ assert.match(renderEvidence(divergent, { event: null }), /No earnings date suppl
 assert.match(renderEvidence(divergent, { event: {} }), /Earnings date unconfirmed/);
 const priceOnly = renderEvidence({ ...divergent, fundamentals: researchSnapshotFixture.data.fundamentals, warnings: [] });
 assert.match(priceOnly, /No accounting checks available.*cannot be assessed from the price alone/);
+assert.doesNotMatch(conditions(priceOnly), /becomes/);
 assert.doesNotMatch(priceOnly, /Cash-flow bridge|stayed positive/);
 const partialValuation = { ...divergent, valuation: { ...divergent.valuation, marketCap: 500, priceSales: 4, freeCashFlowYieldPercent: 0 }, warnings: [] };
 assert.match(renderEvidence(partialValuation), /3 accounting checks available.*Partial valuation.*Not supplied: P\/E\./);
 assert.match(renderEvidence({ ...partialValuation, valuation: { ...partialValuation.valuation, priceEarnings: 5 } }), /Valuation measures available/);
 const stale = renderEvidence({ ...divergent, fetchedAt: '2026-07-20T00:00:00Z' });
 assert.match(stale, /older data.*refresh the available data/i);
+assert.match(conditions(stale), /older than two days/);
+assert.doesNotMatch(conditions(stale), /becomes/);
 assert.doesNotMatch(stale, /Cash-flow bridge/);
 const conflicting = structuredClone(divergent);
 conflicting.fundamentals.history[0].sourceUrl = 'https://data.sec.gov/api/xbrl/companyfacts/CIK0000000001.json';
@@ -1171,13 +1194,36 @@ for (const row of malaysia.fundamentals.history) {
 }
 malaysia.fundamentals.annualNetIncome = malaysia.fundamentals.history[0].annualNetIncome = 12000;
 assert.match(renderEvidence(malaysia), /Net income rose 20%.*Bursa report.*Earnings dates unavailable for Malaysia/);
-assert.doesNotMatch(renderEvidence(malaysia), /href="\/filings"|Cash-flow bridge/);
+assert.doesNotMatch(renderEvidence(malaysia), /href="\/filings"|Cash-flow bridge|What could change this assessment/);
 for (const quote of [fundQuote, { ...fundQuote, classification: null },
     { ...divergent.quote, classification: { ...classification, sector: 'Financial Services', industry: 'Banks' } },
     { ...divergent.quote, classification: { ...classification, sector: 'Real Estate', industry: 'REIT - Retail' } }]) {
     const html = renderEvidence({ ...divergent, quote });
     assert.match(html, /data-status="unsupported"/);
-    assert.doesNotMatch(html, /accounting checks available|Net income rose|Cash-flow bridge/);
+    assert.doesNotMatch(html, /accounting checks available|Net income rose|Cash-flow bridge|What could change this assessment/);
 }
+
+const { V9DiscoverQuickPeekDrawer } = load('src/components/v9/V9DiscoverQuickPeekDrawer.tsx');
+const { scoreDiscoveryCandidate } = load('src/lib/research/discovery-score.ts');
+const scanRow = {
+    symbol: 'EXAMPLE', price: 50, averageDollarVolume: 20_000_000, volumeSpikeRatio: 2, maxDailyMovePercent: 18,
+    annualizedVolatilityPercent: 45, aboveMa50: true, aboveMa200: true, distanceFromMa50Percent: 3,
+    momentum3MonthPercent: 10, momentum6MonthPercent: 0.001, momentum3MonthAvailable: true, momentum6MonthAvailable: true,
+    earlyTrendStage: 'emerging', riskMissingChecks: [], category: 'unconfirmed', qualityScore: null, qualityReasons: [],
+    valuation: { guardrail: 'unavailable', priceEarnings: null, priceSales: null, freeCashFlowYieldPercent: null },
+};
+const peek = (changes, props) => conditions(renderToStaticMarkup(React.createElement(V9DiscoverQuickPeekDrawer, {
+    list: 'candidates', generatedAt: new Date().toISOString(), history: [], ...props,
+    row: scoreDiscoveryCandidate({ ...scanRow, ...changes }),
+})));
+assert.match(peek({}), /Discovery screens.*0\.001%.*Recovery instead of Trending.*\$20,000,000.*Below \$20M.*Quality is unscored/);
+assert.match(peek({}, { list: 'earlyCandidates' }), /Recovery instead of Early trends/);
+assert.match(peek({ aboveMa200: false, momentum6MonthPercent: 0 }), /at or below the 200-day average.*positive 6M return/);
+assert.match(peek({ maxDailyMovePercent: 18.001 }), /just above 18%.*Above 18%.*clears this flag/);
+assert.match(peek({ distanceFromMa50Percent: 27.6123483391 }), /was 27\.61%.*Above 25%/);
+assert.match(peek({ momentum6MonthAvailable: false }), /Both 3M and 6M returns are needed/);
+assert.doesNotMatch(peek({ riskMissingChecks: ['averageDollarVolume'] }), /\$20,000,000|qualify for Recovery/);
+assert.match(peek({}, { generatedAt: '2020-01-01T00:00:00Z' }), /over an hour old/);
+assert.match(peek({}, { generatedAt: undefined }), /Scan time unavailable/);
 
 console.log('Research provenance regression passed: Overview accounting trends, coverage, metric gaps, balance periods, quote provenance, authored reviews, nullable route boundaries, and cross-market Alerts and Inbox evaluation.');

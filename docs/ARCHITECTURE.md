@@ -353,6 +353,11 @@ explicit limited assessment. These are display freshness conventions, not predic
 Sources, reporting dates, provider errors and limitations remain accessible in basic view.
 The function is read-only and never writes research records or marks them reviewed.
 
+V9 Quick Peek explains how the next scan could change trend eligibility or trading flags.
+For supported US stocks, the Research Overview disclosure uses the annual assessment findings
+and shows coverage limits when evidence is missing or old. Both views reuse available earnings
+estimates as unconfirmed checkpoints. Opening the disclosure makes no request.
+
 Market retains its existing score calculation, data configuration and chart. Advanced reveals
 Momentum/Contrarian and source controls, historical calibration/replay and scenarios. Returning
 to basic leaves the current model/source configuration visible and unchanged, exits replay, and

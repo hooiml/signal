@@ -727,6 +727,14 @@ try {
             }
             await evidence.getByRole('link', { name: 'Earnings date unconfirmed' }).waitFor();
             assert.equal(stats.calendarPosts.filter(post => post.ticker === 'FLOW').length, 1);
+            const conditions = evidence.getByText('What could change this assessment?', { exact: true });
+            await conditions.press('Enter');
+            const section = conditions.locator('..');
+            assert.match(await section.innerText(), /Revenue growth \(10%\) becomes a concern below 0%/);
+            assert.match(await section.innerText(), /Free cash flow .*becomes a concern at zero or below/);
+            assert.ok(await section.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            await section.screenshot({ path: `${output}/assessment-${width}-${theme}.png` });
+            await conditions.press('Enter');
             await evidence.getByRole('link', { name: 'Cash-flow bridge' }).press('Enter');
             const table = page.getByRole('table', { name: 'Profit and free cash flow' });
             await table.waitFor();

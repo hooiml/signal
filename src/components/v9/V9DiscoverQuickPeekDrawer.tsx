@@ -1,7 +1,7 @@
 'use client';
 
 import { ActionIconButton } from '@/components/ActionIconButton';
-import { useContext, useEffect, useId, useRef } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { V9Navigation } from './v9-navigation';
 import { retrievedAt } from '../v8/research-v8-connected-data';
@@ -11,6 +11,7 @@ import { DiscoveryRankHistory } from './DiscoveryRankHistory';
 import { RankingEvidence, ScoreContributions, TechnicalRiskEvidence, ValuationEvidence, valuationScreenScope } from './DiscoveryCandidateEvidence';
 import { ScanHelp } from './DiscoveryScanHelp';
 import { QualityCoverage } from './DiscoveryQualityCoverage';
+import { discoveryConditions, earningsCheckpoint } from './assessment-conditions';
 import { candidateSummary, discoveryTrendText, earningsTimingText, hasDiscoveryTrend, holderFilingsText, signedPercent, stockProfiles } from './discovery-evidence-text';
 import styles from './v9-workspace.module.css';
 import discover from './v9-discover.module.css';
@@ -18,6 +19,24 @@ import discover from './v9-discover.module.css';
 function TrendStat({ label, value, available }: { label: string; value: number; available?: boolean }) {
     const direction = hasDiscoveryTrend(value, available) && value !== 0 ? (value < 0 ? 'down' : 'up') : undefined;
     return <div><small>{label}</small><strong data-direction={direction}>{discoveryTrendText(value, available)}</strong></div>;
+}
+
+function ScreenChanges({ row, list, generatedAt, showEarnings }: {
+    row: QualityDiscoveryResult;
+    list: DiscoveryRankedList;
+    generatedAt?: string;
+    showEarnings: boolean;
+}) {
+    const [openedAt] = useState(() => Date.now());
+    const checkpoint = showEarnings && earningsCheckpoint(row.nextEarnings?.date, row.nextEarnings?.source, openedAt, 90);
+    return <details className={discover.qualityDetail}>
+        <summary>What could change this assessment?</summary>
+        <p>Discovery screens for trends. Research checks the company’s annual figures separately.</p>
+        <ul className={styles.quickPeekReasons}>
+            {discoveryConditions(row, list, generatedAt, openedAt).map(line => <li key={line}>{line}</li>)}
+        </ul>
+        <p>Recheck on the next completed scan. {checkpoint}</p>
+    </details>;
 }
 
 export function V9DiscoverQuickPeekDrawer({
@@ -124,6 +143,8 @@ export function V9DiscoverQuickPeekDrawer({
                         <p>{summary.standout}</p>
                         <h3>What to investigate</h3>
                         <p>{summary.investigate}</p>
+                        <ScreenChanges key={row.symbol} row={row} list={list} generatedAt={generatedAt}
+                            showEarnings={!enrichmentPending && !earningsPending && !earningsUnavailable} />
                     </section>
                     <section className={styles.quickPeekSection} aria-label="Why it ranked">
                         <h3>Why it ranked</h3>
