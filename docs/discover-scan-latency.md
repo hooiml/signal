@@ -60,7 +60,7 @@ The target was V9 Discover → Trending on the PR-38 implementation at `80f82eaa
 
 The route awaits one completed result from its one-hour cache. On a miss, the service fetches the 40 Yahoo charts in batches of six, chooses the shortlists, reads SEC fundamentals in batches of three and ranks Trending by the existing combined scores and eligibility rules. It assigns `generatedAt` at that point. After reading history, it awaits the ownership batch, then earnings, constructs the ranked rows and Early trends list, computes history and comparison fields, and awaits the snapshot save. Only then can the route send its JSON and the client validate and render a new scan. The internal Trending order is a measurement boundary. It has no independently deliverable payload in this version.
 
-The browser's explicit check can keep an already displayed row visible throughout the request. A clean document must fetch the completed response even when the server has it cached. Elapsed service time, resource timing and scan identity are recorded independently. [Service](../src/lib/research/discovery.ts) · [Route cache](../src/app/api/research/discovery/route.ts) · [Browser refresh](../src/components/v8/ResearchDiscoverV8.tsx)
+The browser's explicit check can keep an already displayed row visible throughout the request. A clean document must fetch the completed response even when the server has it cached. Elapsed service time, resource timing and scan identity are recorded independently. [Service](../src/lib/research/discovery.ts) · [Route cache](../src/app/api/research/discovery/route.ts) · [Browser refresh](../src/components/shared/ResearchDiscover.tsx)
 
 ## Reproduce
 

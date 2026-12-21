@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
-import { readResearchSnapshot } from '@/components/v8/read-research-snapshot';
+import { readResearchSnapshot } from '@/components/shared/read-research-snapshot';
 import { reviewWeekEnd, watchlistReview } from '@/lib/research/watchlist-review';
 import { useReviewDay } from '@/lib/research/use-review-day';
 import type { ResearchRecord } from '@/lib/types/research';

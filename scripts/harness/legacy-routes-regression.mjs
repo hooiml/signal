@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import ts from 'typescript';
 
@@ -52,6 +53,38 @@ assert.equal(destination('/research', 'context=focus'), null, 'canonical context
 assert.equal(destination('/market/tools', 'market=MY'), null, 'current Market tools route stays current');
 assert.equal(destination('/main-v3'), null, 'unshipped V3 is not claimed as a legacy alias');
 assert.equal(destination('/unknown'), null, 'unknown routes are not intercepted');
+
+// Exercise the actual proxy as well as its pure pathname selector. A skipped
+// matcher or a rebuilt query can otherwise break old bookmarks independently.
+const next = createRequire(import.meta.url)('next/server');
+const proxyModule = { exports: {} };
+const proxySource = ts.transpileModule(readFileSync('src/proxy.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+new Function('require', 'module', 'exports', proxySource)(id => {
+    if (id === 'next/server') return next;
+    if (id === './lib/legacy-routes') return compiled.exports;
+    throw new Error(`unexpected proxy import ${id}`);
+}, proxyModule, proxyModule.exports);
+const { proxy, config } = proxyModule.exports;
+assert.deepEqual(new Set(config.matcher), new Set(['/', '/research', ...marketAliases, ...researchAliases]));
+const origin = 'https://signal.invalid';
+for (const [entry, target] of [
+    ...marketAliases.map(alias => [alias + '?demo=1&market=MY&market=US', '/main-v8']),
+    ...researchAliases.map(alias => [alias + '?demo=1', '/research-v8']),
+    ...researchAliases.map(alias => [alias + '?workspace=calendar&workspace=queue&query=A%2BB&unknown=', '/research']),
+    ['/research?ticker=1155.KL&market=MY&discover=calendar&calendarDate=2026-12-01', '/research-v8'],
+]) {
+    const response = proxy(new next.NextRequest(origin + entry));
+    assert.equal(response.status, 307);
+    assert.equal(response.headers.get('location'), origin + target + entry.slice(entry.indexOf('?')));
+}
+for (const entry of ['/research?tab=fundamentals', '/research?review=edit', '/research?workspace=portfolio',
+    '/research?contextPanel=', '/research?queueTask=invalid', '/main-v8?demo=1', '/research-v8?tab=chart',
+    '/market/tools', '/demo', '/start', '/learn', '/v9']) {
+    const response = proxy(new next.NextRequest(origin + entry));
+    assert.equal(response.headers.get('x-middleware-next'), '1', entry + ' remains with its existing owner');
+}
 
 assert.deepEqual(marketRouteConfig(new URLSearchParams('market=MY&market=US&mode=contrarian&enableSocial=false')), {
     market: 'MY', mode: 'contrarian', enableSocial: false,

@@ -2,7 +2,7 @@
 
 ## Route contract
 
-The version aliases are retired; their advanced engines are not all migrated to V8.
+The older aliases redirect to active reading or advanced views. The default workspace is V9.
 `src/proxy.ts` applies the pure `src/lib/legacy-routes.ts` contract before rendering.
 Redirects are temporary HTTP 307 responses with fixed local destinations.
 
@@ -36,6 +36,40 @@ It preserves URL context, including fragments in rendered links, and transfers t
 Market configuration. The retained Market controls update that URL when the user changes
 configuration. No old version picker or build-time version-picker flag remains active.
 
+## What can retire at the V9 boundary
+
+The only live callers of the two dashboards were the advanced Research entry and
+Market tools. Both already selected the same V7 presentation on every visit.
+The pages now mount `AdvancedResearchDashboard` and `MarketToolsDashboard`
+directly inside their loading boundaries. The alternate V6 page branches, old
+Research header, pass-through page, unmounted V7 static examples and example-only
+styles have no remaining callers. The V7 shell still owns commands and theme,
+`MarketBriefingV7` still handles evidence history, and `ResearchReviewToolsV12`
+still mounts the decision-memory dock. Stored keys and route selectors are unchanged.
+
+The advanced Research heading now includes the return link and omits the extra
+instructions row. Only the watchlist needs a desktop row for its empty state.
+Other workspaces stack the saved-list error above their content so that a failed
+watchlist read cannot take the available width from the Calendar schedule.
+
+### Why the V8 entries still resolve
+
+These are source comparisons against the V9 workspace at `b87bba1`. Each row
+describes a contract a replacement must cover before changing a destination.
+
+| Entry or handoff | Coverage and remaining difference |
+| --- | --- |
+| `/main-v8?demo=1`, `/research-v8?demo=1` | Both pages independently select illustrative fixtures. The V9 page opens connected views. The guided `/demo` is a separate session-only flow. |
+| `/main-v8?market=MY&mode=contrarian&enableSocial=false#drivers-title` | V9 shares configuration parsing and embeds Market investigations. The standalone `MarketV8Connected` entry forwards all eight known hashes to `/market/tools` with the original query. `EmbeddedMarketView` skips this entry step. The reading/tools switch must also clear a tool-only hash on explicit return. |
+| `/research-v8` and `/research-v8?ticker=ABC` | `ResearchV8Connected` offers lookup and a saved-list home without a ticker. With no explicit market it checks the saved listing, recognizes Malaysia-specific symbols and can ask the user to resolve ambiguity. `V9Workspace` uses the configured market and can select a default stock. A blind redirect can select a different listing. |
+| `/research-v8?ticker=AAPL&market=US&tab=chart` or `tab=thesis&advanced=1` | V9 shares chart and financial panels but calls its technical view `technicals`. The V8 owner Thesis tab and Detailed view do not map directly to V9's Review tab. The V8 owner dialog also links to all 22 advanced workspaces. Keep `/research?tab=...` on its distinct advanced tab parser. |
+| `/research-v8?discover=calendar&market=US&ticker=AAPL&calendarDate=2026-12-01` | Both use `parseEarningsCalendarTarget`. The V9 calendar requires `view=discover`. Copying the query alone selects Research when a ticker exists and Market otherwise. |
+
+The 12 shipped aliases still point at their existing owners. Learn, the unlock
+guest link and the reading/tools switch also reach V8 directly. The Start and demo
+headers and demo exit link now go straight to the same ordinary Research destination.
+Setup, watchlist management, review and task links retain their explicit context.
+
 ## Jobs retained and migration still outstanding
 
 | Job | V8 coverage | Preserved owner |
@@ -60,10 +94,13 @@ schema. The same return action remains available when Market data is unavailable
 
 ## Verification and rollback
 
-`npm run harness` includes the table-driven route contract. `npm run qa:legacy-routes`
+`npm run harness` includes the table-driven route contract and exercises the
+actual proxy with Next requests, including the matcher, encoded values, duplicates,
+demo links and advanced tasks. `npm run qa:legacy-routes`
 uses a built local server and intercepted API fixtures to check raw HTTP redirects,
 browser URLs, repeated/unknown values, fragments, history, explicit markets, the actual
-Today router chain, and advanced portfolio/Queue actions. The previous
+Today router chain, advanced portfolio/Queue actions, and the calendar's width
+and selected range through a failed saved-list read and retry. The previous
 `scripts/v8-version-navigation-qa.mjs` command forwards to this suite. Existing Market,
 Settings, header, provenance and V7 interaction checks target the retained owners or the
 new redirects. See [TESTING.md](TESTING.md) for the full required gate.

@@ -4,7 +4,7 @@ import "./globals.css";
 import { ThemeProviderV6 } from "@/components/v6/ThemeProviderV6";
 import { PwaLifecycle } from "@/components/pwa/PwaLifecycle";
 import { WorkspaceNavigation } from "@/components/navigation/WorkspaceNavigation";
-import { v8ThemeBootScript } from "@/components/v8/v8-theme";
+import { v8ThemeBootScript } from "@/components/shared/theme";
 
 const inter = localFont({
   src: "./fonts/Inter-Variable.woff2",

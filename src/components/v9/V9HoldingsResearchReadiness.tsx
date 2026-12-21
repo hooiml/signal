@@ -1,7 +1,7 @@
 import { portfolioResearchReadiness } from '@/lib/portfolio/research-readiness';
 import type { PortfolioReconciledHolding } from '@/lib/portfolio/holdings';
 import type { V9QuoteBatchStatus } from './useV9QuoteBatch';
-import styles from '../v8/research-holdings-v8.module.css';
+import styles from '../shared/research-holdings.module.css';
 import { V9PortfolioLoading } from './V9PortfolioLoading';
 
 export type HoldingsResearchReadinessContext = {

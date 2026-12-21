@@ -72,7 +72,7 @@ export function marketRequestFixture({ allowSchema = false, signalSource, provid
         if (query.startsWith('INSERT INTO signal_snapshots')) return snapshotWriteRows ?? [{ snapshot_date: fixedTime.slice(0, 10) }];
         throw new Error(`Unexpected SQL: ${query}`);
     };
-    const safeModules = new Set(['signal', 'signal-cache', 'sentiment-calculator', 'sentiment-calculator-v2', 'market-score-thresholds', 'market-score-history', 'market-score-v220', 'market-evidence-coverage', 'market-observation-date', 'social-sentiment', 'indicator-registry', 'signal-change', 'source-indicator', 'market-calibration', 'market-indicators', 'aura-cache', 'MarketV8ConnectedData', 'route-auth']);
+    const safeModules = new Set(['signal', 'signal-cache', 'sentiment-calculator', 'sentiment-calculator-v2', 'market-score-thresholds', 'market-score-history', 'market-score-v220', 'market-evidence-coverage', 'market-observation-date', 'social-sentiment', 'indicator-registry', 'signal-change', 'source-indicator', 'market-calibration', 'market-indicators', 'aura-cache', 'MarketConnectedData', 'route-auth']);
     function load(file) {
         const absolute = path.resolve(file);
         if (modules.has(absolute)) return modules.get(absolute).exports;
@@ -127,7 +127,7 @@ export function marketRequestFixture({ allowSchema = false, signalSource, provid
     }
     return {
         route: load('src/app/api/signals/v2/route.ts'), signal: load('src/lib/signal.ts'), calls, events, providerTimeouts,
-        parseSignal: load('src/components/v8/MarketV8ConnectedData.ts').parseConnectedSignal,
+        parseSignal: load('src/components/shared/MarketConnectedData.ts').parseConnectedSignal,
         debugRoute: () => load('src/app/api/signals/debug/route.ts'),
         refreshRoute: () => load('src/app/api/signals/refresh/route.ts'),
         setFailure(value) { failure = value; },

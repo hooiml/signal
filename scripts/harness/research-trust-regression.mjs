@@ -41,7 +41,7 @@ fx={currentPrice:0,vol20d:0,change:0};const fallback=await signal.getSmartSignal
 assert.deepEqual(fallback.v2.metadata.snapshot_persistence,{status:'persisted',snapshot_date:snapshotDate});
 fx={currentPrice:4,vol20d:.0001,change:0};assert.equal((await signal.fetchRawMarketData('MY',false,false)).fearGauge.value,10);
 fx={currentPrice:4,vol20d:.1,change:0};assert.equal((await signal.fetchRawMarketData('MY',false,false)).fearGauge.value,80);
-const {archivedSeries,indicatorStatus}=load('src/components/v8/MarketV8ConnectedData.ts');
+const {archivedSeries,indicatorStatus}=load('src/components/shared/MarketConnectedData.ts');
 assert.equal(indicatorStatus(my.v2,'vix','2026-10-03'),'Observation date unavailable');
 assert.deepEqual(archivedSeries('vix',[{date:'2026-10-01'},{date:'2026-10-02'}],{'2026-10-01':{components:[{key:'vix',rawValue:20,displayName:'USD/MYR Volatility'}]},'2026-10-02':{components:[{key:'vix',rawValue:12,displayName:indicator.display_name}]}},indicator.display_name),[[{date:'2026-10-02',value:12}]]);
 const {assessCurrentResearch,compareResearchEvidence}=load('src/lib/research/current-assessment.ts');

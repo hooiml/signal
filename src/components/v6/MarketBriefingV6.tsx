@@ -552,7 +552,7 @@ const DriverCardV6 = ({ driver, signal, comparison, maxContribution, tooltipPlac
                 <div className={'h-full rounded-full ' + driverBarToneV6(driver)} style={{ width: Math.max(6, (Math.abs(driver.contribution) / maxContribution) * 100) + '%' }} />
             </div>
             {driver.conflict ? (
-                <div className="mt-2 flex items-center gap-2">
+                <div className="relative mt-2 flex items-center gap-2 [&>details]:static">
                     <span className={'text-xs font-semibold ' + t.risk}>Conflicts with the majority read</span>
                     <ConflictInfoV6 driver={driver} signal={signal} placement={tooltipPlacement} theme={theme} />
                 </div>

@@ -4,7 +4,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import { marketRequestFixture } from './market-request-fixture.mjs';
 
-const sourcePath = path.resolve('src/components/v8/MarketV8ConnectedData.ts');
+const sourcePath = path.resolve('src/components/shared/MarketConnectedData.ts');
 const source = readFileSync(sourcePath, 'utf8');
 const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -25,7 +25,7 @@ assert.match(marketSourceToggleStatus('MY', true, { components: { news: {} } }, 
 assert.match(marketSourceToggleStatus('MY', true, null, false, 'request failed'), /source availability is unknown/,
     'A failed first read does not report sources as unavailable.');
 
-const component = readFileSync('src/components/v8/MarketV8Connected.tsx', 'utf8');
+const component = readFileSync('src/components/shared/MarketView.tsx', 'utf8');
 assert.match(component, /const query = `market=\$\{market\}&mode=\$\{mode\}&enableSocial=\$\{social\}`/,
     'The selected toggle value is sent as enableSocial for the score and replay requests.');
 assert.match(component, /checked=\{social\} onChange=\{event => \{ setSocial\(event\.target\.checked\); resetView\(\); \}\}/,

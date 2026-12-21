@@ -1,6 +1,6 @@
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import styles from './research-price-context.module.css';
-import { MetricGlossary } from './MetricGlossary';
+import { MetricGlossary } from '../shared/MetricGlossary';
 
 const finite = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value);
 const price = (value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

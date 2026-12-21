@@ -4,14 +4,14 @@ import { useCallback, useContext, useId, useMemo, useRef, useState, type ReactNo
 import Link from 'next/link';
 import { watchlistReview } from '@/lib/research/watchlist-review';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
-import { V8CommandPalette } from '@/components/v8/V8CommandPalette';
-import { setV8ThemeChoice } from '@/components/v8/V8ThemeControl';
+import { V8CommandPalette } from '@/components/shared/CommandPalette';
+import { setV8ThemeChoice } from '@/components/shared/ThemeControl';
 import { V9AttentionPopover } from './V9AttentionPopover';
 import { V9KeyboardShortcuts } from './V9KeyboardShortcuts';
 import type { V9AlertsScanState } from './useV9AlertsScan';
 import type { V9QuoteBatchState } from './useV9QuoteBatch';
 import { V9FindStock, V9Navigation, type V9View } from './v9-navigation';
-import base from '@/components/v8/market-v8.module.css';
+import base from '@/components/shared/market.module.css';
 import styles from './v9-workspace.module.css';
 
 const navIcons: Record<Exclude<V9View, 'learn' | 'home'>, ReactNode> = {

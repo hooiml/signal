@@ -1,15 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { MarketV8Timeline } from './MarketV8Timeline';
+import { MarketV8Timeline } from '../shared/MarketTimeline';
 import { tierForMarketScore } from '@/lib/market-sensitivity';
 import { getCalibrationZone, MARKET_SCORE_MODEL_VERSION } from '@/lib/market-calibration';
 import { getIndicatorBaseWeights, INDICATOR_REGISTRY } from '@/lib/indicator-registry';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { calibrationRows, calibrationZones, contextReadings, outcomeStats, rowsInZone, type CalibrationZone, type Outcome } from './market-v8-restored-fixtures';
-import { dateLabel, signed, stance, type ExplorerIndicator, type Market, type Mode } from './market-v8-fixtures';
-import styles from './market-v8.module.css';
-import { MetricGlossary } from './MetricGlossary';
+import { dateLabel, stance, type ExplorerIndicator } from './market-v8-fixtures';
+import { signed, type Market, type Mode } from '../shared/market-display';
+import styles from '../shared/market.module.css';
+import { MetricGlossary } from '../shared/MetricGlossary';
 import { metricForIndicator } from '@/lib/learn/metric-links';
 
 export function HistoricalCalibration({ market, mode, score, partial, historical, socialEnabled }: { market: Market; mode: Mode; score: number; partial: boolean; historical: boolean; socialEnabled: boolean }) {

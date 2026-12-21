@@ -1,11 +1,11 @@
 'use client';
 
-import { MarketUnscored } from '@/components/v8/V8Primitives';
+import { MarketUnscored } from '@/components/shared/Primitives';
 
 import { useState } from 'react';
 import type { InternalPoint, MarketInternalItem, MarketInternalsPayload } from '@/app/api/signals/internals/route';
-import { fullDate } from '@/components/v8/MarketV8ConnectedData';
-import { MetricGlossary } from '@/components/v8/MetricGlossary';
+import { fullDate } from '@/components/shared/MarketConnectedData';
+import { MetricGlossary } from '@/components/shared/MetricGlossary';
 import type { GlossaryTermId } from '@/lib/learn/glossary';
 import { smoothSplinePath } from './V9Primitives';
 import styles from './v9-workspace.module.css';

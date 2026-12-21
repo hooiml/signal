@@ -27,7 +27,7 @@ const { computeScoreAnatomy } = loadTs('src/lib/market-score-anatomy.ts');
 const { getIndicatorReleaseSchedule } = loadTs('src/lib/indicator-registry.ts');
 const { marketIndicatorClock } = loadTs('src/lib/market-indicator-clock.ts');
 const { marketEvidenceCoverage } = loadTs('src/lib/market-evidence-coverage.ts');
-const { indicatorStatus } = loadTs('src/components/v8/MarketV8ConnectedData.ts');
+const { indicatorStatus } = loadTs('src/components/shared/MarketConnectedData.ts');
 
 const fixture = marketRequestFixture({
     providerReadings: {

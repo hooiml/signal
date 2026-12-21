@@ -15,12 +15,12 @@ assert.equal(summary.strong, 2);
 assert.equal(summary.weak, 1);
 assert.equal(summary.verdict, 'adjust');
 
-const [store, route, panel, reviewTools, wrapper] = await Promise.all([
+const [store, route, panel, reviewTools, page] = await Promise.all([
     readFile('src/lib/research/research-decision-calibration-store.ts', 'utf8'),
     readFile('src/app/api/research/calibration/[ticker]/route.ts', 'utf8'),
     readFile('src/components/v10/ResearchDecisionCalibrationV10.tsx', 'utf8'),
     readFile('src/components/v12/ResearchReviewToolsV12.tsx', 'utf8'),
-    readFile('src/components/v7/ResearchIntegratedPageV7.tsx', 'utf8'),
+    readFile('src/app/research/page.tsx', 'utf8'),
 ]);
 assert.match(store, /research_decision_calibrations/);
 assert.match(route, /export const GET/);
@@ -33,5 +33,5 @@ assert.match(reviewTools, /id: 'decision-review'/);
 assert.match(reviewTools, /record=\{record\}/);
 assert.match(reviewTools, /snapshot=\{snapshot\}/);
 assert.doesNotMatch(panel, /\/api\/research\/watchlist|\/api\/research\/symbol\//);
-assert.doesNotMatch(wrapper, /ResearchDecisionCalibrationDockV10/);
+assert.doesNotMatch(page, /ResearchDecisionCalibrationDockV10/);
 console.log('research-memory phase10 decision calibration: ok');

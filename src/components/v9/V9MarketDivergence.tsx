@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useState } from 'react';
 import type { FearGreedHistoryPoint } from '@/app/api/signals/fear-greed/route';
-import { readData, readPolicies } from '@/components/v8/read-data';
+import { readData, readPolicies } from '@/components/shared/read-data';
 import { compareMarketDivergence, MARKET_DIVERGENCE_THRESHOLD, US_MOMENTUM_ARCHIVE } from '@/lib/market-divergence';
 import { parseMarketReplayIndex, type MarketReplayIndex } from '@/lib/types/market-replay';
 import styles from './v9-workspace.module.css';

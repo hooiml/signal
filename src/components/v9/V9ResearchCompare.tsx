@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { ResearchSecurityLookup } from '@/components/v8/ResearchSecurityLookup';
-import { readResearchSnapshot } from '@/components/v8/read-research-snapshot';
+import { ResearchSecurityLookup } from '@/components/shared/ResearchSecurityLookup';
+import { readResearchSnapshot } from '@/components/shared/read-research-snapshot';
 import { comparisonListingKey as providerListingKey } from '@/lib/research/comparison-pins';
 import { annualMarginChangeAt, balanceGapDetail, balanceSheetCushion, compactFinancialAmount, financialPercentage } from '@/lib/research/financial-display';
 import { companyResearchScope, verifiedResearchInstrument, type ResearchInstrument } from '@/lib/research/instrument-classification';

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { readData, readPolicies } from '@/components/v8/read-data';
+import { readData, readPolicies } from '@/components/shared/read-data';
 import { parseResearchSnapshotResponse } from '@/lib/research/snapshot-input';
 import type { ResearchBenchmark, ResearchSnapshot } from '@/lib/types/research-snapshot';
 

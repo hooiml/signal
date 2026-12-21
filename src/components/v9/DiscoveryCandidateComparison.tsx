@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { retrievedAt } from '@/components/v8/research-v8-connected-data';
+import { retrievedAt } from '@/components/shared/research-connected-data';
 import { discoveryCandidateRankHistory, type DiscoveryFilterState } from '@/lib/research/discover-v9';
 import { RankingEvidence, ScoreContributions, TechnicalRiskEvidence, ValuationEvidence, valuationScreenScope } from './DiscoveryCandidateEvidence';
 import { ScanHelp } from './DiscoveryScanHelp';

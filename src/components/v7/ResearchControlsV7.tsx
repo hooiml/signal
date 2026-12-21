@@ -1,7 +1,11 @@
 'use client';
 
-import type { ResearchActionFilterV6, ResearchMarketFilterV6 } from '@/components/v6/ResearchHeaderV6';
+import type { ResearchMarket } from '@/lib/types/research';
+import type { ResearchActionV6 } from '@/components/v6/research-v6';
 import styles from './v7-live.module.css';
+
+export type ResearchMarketFilterV6 = 'ALL' | ResearchMarket;
+export type ResearchActionFilterV6 = 'ALL' | ResearchActionV6;
 
 const actionOptions: ReadonlyArray<{ readonly value: ResearchActionFilterV6; readonly label: string }> = [
     { value: 'ALL', label: 'All checklist statuses' },
@@ -12,19 +16,16 @@ const actionOptions: ReadonlyArray<{ readonly value: ResearchActionFilterV6; rea
     { value: 'Avoid', label: 'Avoid' },
 ];
 
-export const ResearchControlsV7 = ({ query, market, action, reviewedLabel, resultCount, showResearchControls, onQueryChange, onMarketChange, onActionChange }: {
+export const ResearchControlsV7 = ({ query, market, action, reviewedLabel, resultCount, onQueryChange, onMarketChange, onActionChange }: {
     readonly query: string;
     readonly market: ResearchMarketFilterV6;
     readonly action: ResearchActionFilterV6;
     readonly reviewedLabel: string | null;
     readonly resultCount: number;
-    readonly showResearchControls: boolean;
     readonly onQueryChange: (query: string) => void;
     readonly onMarketChange: (market: ResearchMarketFilterV6) => void;
     readonly onActionChange: (action: ResearchActionFilterV6) => void;
 }) => {
-    if (!showResearchControls) return <p className={styles.workspaceControlNote}>Review the evidence, outstanding work, and next action in this workspace.</p>;
-
     return (
         <div className={styles.researchControls}>
             <label className={styles.researchSearch}>

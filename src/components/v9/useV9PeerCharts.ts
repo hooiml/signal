@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { readResearchChart } from '@/components/v8/read-research-chart';
+import { readResearchChart } from '@/components/shared/read-research-chart';
 import type { ResearchMarket } from '@/lib/types/research';
 import type { ResearchChartPoint } from '@/lib/types/research-snapshot';
 

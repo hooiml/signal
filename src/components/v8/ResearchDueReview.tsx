@@ -4,9 +4,9 @@ import { useState } from 'react';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { dueReviewReasons, reviewHighDistance, savedReviewContext } from '@/lib/research/due-review';
-import { V8Card, V8FreshnessLine } from './V8Primitives';
-import { date, price, researchHref, retrievedAt } from './research-v8-connected-data';
-import base from './market-v8.module.css';
+import { V8Card, V8FreshnessLine } from '../shared/Primitives';
+import { date, price, researchHref, retrievedAt } from '../shared/research-connected-data';
+import base from '../shared/market.module.css';
 import styles from './research-due-review.module.css';
 
 /** Owner-only saved records enter here. Dismissal lives only in the mounted stock visit. */

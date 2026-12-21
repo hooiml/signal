@@ -74,7 +74,7 @@
     padding-block: 10px;
     font-size: .8125rem;
 }
-.page [role="tabpanel"] > details:is(:has(~ [data-testid="discover-filter-bar"]), [data-testid="discovery-scan-changes"]) > summary {
+.page [role="tabpanel"] > details:is(:has(~ [data-testid="discover-filter-bar"]), [data-testid="discovery-daily-changes"], [data-testid="discovery-scan-changes"]) > summary {
     display: block;
     position: relative;
     list-style: none;
@@ -82,8 +82,8 @@
     align-content: center;
     cursor: pointer;
 }
-.page [role="tabpanel"] > details:is(:has(~ [data-testid="discover-filter-bar"]), [data-testid="discovery-scan-changes"]) > summary::-webkit-details-marker { display: none; }
-.page [role="tabpanel"] > details:is(:has(~ [data-testid="discover-filter-bar"]), [data-testid="discovery-scan-changes"]) > summary::before {
+.page [role="tabpanel"] > details:is(:has(~ [data-testid="discover-filter-bar"]), [data-testid="discovery-daily-changes"], [data-testid="discovery-scan-changes"]) > summary::-webkit-details-marker { display: none; }
+.page [role="tabpanel"] > details:is(:has(~ [data-testid="discover-filter-bar"]), [data-testid="discovery-daily-changes"], [data-testid="discovery-scan-changes"]) > summary::before {
     content: "";
     position: absolute;
     left: 2px;
@@ -125,6 +125,11 @@
 .page [data-testid="calendar-dividend-toggle"] {
     min-height: 40px;
     border-radius: 8px;
+}
+.page [data-testid="discover-filter-bar"] > button[aria-expanded=true] {
+    background: var(--brand-soft);
+    border-color: var(--brand);
+    color: var(--brand);
 }
 
 .presets:not([hidden]) {
@@ -245,7 +250,6 @@
 .page ol[data-v9-peek] > li > button:focus-visible,
 .page [aria-label="Picker shortlist"] > ol > li > button:focus-visible { outline-offset: -2px; }
 .page [role="tabpanel"] [data-direction="up"]:not(:has([aria-label$="trend unavailable"])) { color: var(--up); }
-.page [data-testid="discovery-scan-changes"] { border-block: 1px solid var(--line); }
 
 .page [aria-label="Picker shortlist"], .page [aria-label="Paper baskets"] {
     padding-top: 12px;
@@ -420,8 +424,14 @@
 .page .quality[data-coverage="limited"], .qualityDetail[data-coverage="limited"] summary { color: var(--caution); font-weight: 650; }
 .page .quality[data-coverage="complete"], .qualityDetail[data-coverage="complete"] summary { color: var(--up); }
 .quality::before { display: inline-block; content: ''; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: currentColor; vertical-align: .12em; }
-.page [data-testid="discovery-scan-changes"] { border-radius: 10px; border: 1px solid var(--line); background: var(--surface-subtle); padding-inline: 12px; }
-.page [data-testid="discovery-scan-changes"][open] { border-color: var(--scan-border); }
+.page :is([data-testid="discovery-daily-changes"], [data-testid="discovery-scan-changes"]) {
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--surface-subtle);
+    padding-inline: 12px;
+    overflow-wrap: anywhere;
+}
+.page :is([data-testid="discovery-daily-changes"], [data-testid="discovery-scan-changes"])[open] { border-color: var(--scan-border); }
 .page [data-testid="discovery-scan-changes"] [data-coverage="partial"] { color: var(--caution); white-space: nowrap; }
 .page [data-picker-controls], .page [data-scan-view="calendar"] [aria-label="Filter calendar event kinds"] {
     margin-block: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-subtle);

@@ -1,12 +1,12 @@
 'use client';
 
 import { ActionIconButton } from '@/components/ActionIconButton';
-import { MarketUnscored } from '@/components/v8/V8Primitives';
+import { MarketUnscored } from '@/components/shared/Primitives';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FearGreedHistoryPoint, FearGreedPayload } from '@/app/api/signals/fear-greed/route';
 import { marketTimestampLabel } from '@/lib/market-display';
-import { fullDate } from '../v8/MarketV8ConnectedData';
+import { fullDate } from '../shared/MarketConnectedData';
 import { V9MarketDivergence } from './V9MarketDivergence';
 import { smoothSplinePath } from './V9Primitives';
 import styles from './v9-workspace.module.css';

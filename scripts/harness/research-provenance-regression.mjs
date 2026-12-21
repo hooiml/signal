@@ -883,7 +883,7 @@ try {
     };
     const us = dualRecord('US', 30, '2026-07-01');
     const my = dualRecord('MY', 10, '2026-07-02');
-    const { parseWatchlist } = load('src/components/v8/research-v8-connected-data.ts');
+    const { parseWatchlist } = load('src/components/shared/research-connected-data.ts');
     const savedListings = parseWatchlist({ success: true, data: [us, my] });
     assert.deepEqual(savedListings.map(({ market, symbol }) => [market, symbol]), [['US', 'DUAL'], ['MY', 'DUAL']]);
     assert.throws(() => parseWatchlist({ success: true, data: [us, my, us] }), /Duplicate saved securities/);
@@ -987,7 +987,7 @@ try {
     else process.env.OWNER_ACCESS_SECRET = originalOwnerSecret;
 }
 
-const { ResearchConnectedPanel } = load('src/components/v8/ResearchV8ConnectedPanels.tsx');
+const { ResearchConnectedPanel } = load('src/components/shared/ResearchConnectedPanels.tsx');
 const panel = (tab, snapshot) => renderToStaticMarkup(React.createElement(ResearchConnectedPanel, {
     tab, market: snapshot.market, snapshot, loading: false, advanced: false,
     onBenchmarkRequest: noop, benchmarkError: false, benchmarkLoading: false, chartRange: '1Y', setChartRange: noop, chartDate: null, setChartDate: noop,

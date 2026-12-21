@@ -55,7 +55,7 @@ Candidates are labelled `quality compounder`, `cyclical acceleration`, `turnarou
 
 Up to the first ten eligible candidates form the high-conviction `Leaders` list. Up to the next ten are returned as expandable `Contenders`, retaining their overall ranks and an explicit ranking reason such as a moderate risk deduction, missing SEC confirmation, or a lower combined score than the current leaders. Valuation remains visible as a separate guardrail rather than being presented as a ranking input. Contenders use the same add-to-research workflow but do not replace or dilute the Top 10.
 
-The V8 Research page (`/research-v8`) has a `Discover` disclosure (`src/components/v8/ResearchDiscoverV8.tsx`) with five views; the first three share one scan request:
+The V8 Research page (`/research-v8`) has a `Discover` disclosure (`src/components/shared/ResearchDiscover.tsx`) with five views; the first three share one scan request:
 
 - `Trending`: the same Leaders, read-only, with the ten Contenders behind `Show contenders` and the methodology behind `How this list is built`. Each row shows the institutional holder-filing balance (increases led, decreases led or mixed, with reported institutional ownership when available) as a delayed quarterly disclosure, never as current buying.
 - `Early trends`: the scan's `emergingCandidates` (at most eight; `Emerging` before `Confirmed`, see Early Trends below) with stage, distance from the 50-day average, score, 3M/6M momentum and risk. Names also in the Top 20 are marked `also in Trending`.

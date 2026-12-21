@@ -1,5 +1,5 @@
-import { retrievedAt } from '@/components/v8/research-v8-connected-data';
-import styles from '@/components/v8/research-discover-v8.module.css';
+import { retrievedAt } from '@/components/shared/research-connected-data';
+import styles from '@/components/shared/research-discover.module.css';
 import { discoveryRankChanges, filterDiscoveryRows, type DiscoveryFilterState } from '@/lib/research/discover-v9';
 import { tradingRiskRules } from '@/lib/research/discovery-score';
 import type { DiscoveryComparisonRow, DiscoveryResponse } from '@/lib/types/research-discovery';

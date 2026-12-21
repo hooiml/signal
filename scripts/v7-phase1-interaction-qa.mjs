@@ -1,4 +1,5 @@
 import { chromium } from 'playwright';
+import { marketRequestFixture } from './harness/market-request-fixture.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -18,9 +19,8 @@ const themes = ['light', 'dark'];
 const artifactDirectory = path.resolve('.tmp', 'v7-phase1-interaction-qa', new Date().toISOString().replace(/[.:]/g, '-'));
 await mkdir(artifactDirectory, { recursive: true });
 
-const marketResponse = await fetch(`${baseUrl}/api/signals/v2?market=US&mode=standard&enableSocial=true`, {
-    signal: AbortSignal.timeout(timeout),
-}).then((response) => response.json());
+const market = marketRequestFixture();
+const marketResponse = await (await market.route.GET(market.request('market=US&mode=standard&enableSocial=true'))).json();
 if (!marketResponse?.success || !marketResponse.data) throw new Error('Unable to obtain a valid local Market fixture.');
 
 const checklist = {
@@ -197,10 +197,11 @@ try {
                 check(await page.getByTestId('market-research-handoff').isVisible(), `${name}: Research handoff is not visible before advanced evidence`);
                 check(await page.getByTestId('market-advanced-evidence').getAttribute('open') === null, `${name}: advanced evidence should start collapsed`);
                 check(await documentOverflow(page) <= 1, `${name}: Market has horizontal overflow`);
-                const statusOverlap = await maximumOverlapArea(page, '[data-market-control-cluster="status"] p');
+                const statusLabels = '[data-market-freshness-metadata="compact"] p > span:not([aria-hidden])';
+                const statusOverlap = await maximumOverlapArea(page, statusLabels);
                 check(statusOverlap <= 1, `${name}: Market status labels overlap (${statusOverlap.toFixed(2)}px squared)`);
                 if (viewport.width === 375) {
-                    const statusRows = await page.locator('[data-market-control-cluster="status"] p').evaluateAll((nodes) => nodes
+                    const statusRows = await page.locator(statusLabels).evaluateAll((nodes) => nodes
                         .filter((node) => node instanceof HTMLElement && node.getClientRects().length > 0)
                         .map((node) => ({ top: node.getBoundingClientRect().top, bottom: node.getBoundingClientRect().bottom })));
                     check(statusRows.length >= 2 && statusRows[1].top >= statusRows[0].bottom + 4, `${name}: Market status labels are not separated into readable mobile rows`);
@@ -221,7 +222,9 @@ try {
                 check(await researchRoot.getAttribute('data-theme') === theme, `${name}: Research theme did not restore`);
                 check(await matrixNextAction.count() === 1, `${name}: Research exposes more than one visible next action`);
                 check(await documentOverflow(page) <= 1, `${name}: Research has horizontal overflow`);
-                await page.getByText(/Live quote ·/).first().waitFor({ state: 'visible' });
+                const quoteHeader = page.locator('#research-detail > header');
+                await quoteHeader.getByText('Latest returned quote', { exact: true }).waitFor({ state: 'visible' });
+                await quoteHeader.locator('p[aria-live="polite"]').filter({ hasText: String(snapshot.quote.price) }).waitFor({ state: 'visible' });
                 await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'auto' }));
                 check(await page.evaluate(() => window.scrollY) === 0, `${name}: Research first-viewport capture did not reset to the route origin`);
                 if (viewport.width === 375) {
@@ -236,7 +239,7 @@ try {
                 await page.screenshot({ path: researchScreenshot, fullPage: false, caret: 'initial' });
                 scenario.screenshots.push(researchScreenshot);
                 if (viewport.width === 375) {
-                    await page.getByTestId('research-watchlist-owner').getByRole('button', { name: /NVDA/ }).tap();
+                    await page.getByTestId('research-watchlist-owner').getByRole('button', { name: 'Next ticker, NVDA', exact: true }).tap();
                     await page.waitForURL((url) => url.searchParams.get('ticker') === 'NVDA');
                 }
                 check(state.blocking.length === 0, `${name}: ${state.blocking.join(' | ')}`);
@@ -275,9 +278,10 @@ try {
             check(Math.abs((await page.evaluate(() => window.scrollY)) - beforeScroll) <= 4, 'Browser Back did not restore the prior scroll context');
             check(await page.locator('#market-support-inspection').evaluate((node) => node === document.activeElement), 'Browser Back did not restore focus to the evidence inspection link');
             await advanced.locator('summary').first().click();
+            await page.waitForFunction(() => localStorage.getItem('signal-v7-market-advanced-evidence-v1') === 'open');
             await page.reload({ waitUntil: 'domcontentloaded' });
             await page.locator('#market-posture-v7').waitFor({ state: 'visible' });
-            check(await page.getByTestId('market-advanced-evidence').getAttribute('open') !== null, 'Advanced-evidence preference did not survive reload');
+            await page.locator('[data-testid="market-advanced-evidence"][open]').waitFor({ state: 'visible' });
             await page.getByTestId('market-advanced-evidence').locator('summary').first().click();
 
             state.signalDelay = 450;

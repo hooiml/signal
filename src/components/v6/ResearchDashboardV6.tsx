@@ -12,11 +12,6 @@ import { researchListingKey } from '@/lib/research/listing-identity';
 import { ownerAccessIssue, ownerAccessMessage, ownerUnlockHref, type OwnerAccessIssue } from '@/lib/owner-access-client';
 import type { AcceptedResearchEvidence, ResearchCreateInput, ResearchMarket, ResearchRecord, ResearchUpdateMode } from '@/lib/types/research';
 import { ResearchDetailV6 } from './ResearchDetailV6';
-import {
-    ResearchHeaderV6,
-    type ResearchActionFilterV6,
-    type ResearchMarketFilterV6,
-} from './ResearchHeaderV6';
 import { ResearchWatchlistV6 } from './ResearchWatchlistV6';
 import { ResearchInboxV6, type ResearchInboxSummaryV6 } from './ResearchInboxV6';
 import { isResearchWorkspaceV6, ResearchWorkspaceTabsV6, type ResearchWorkspaceV6 } from './ResearchWorkspaceTabsV6';
@@ -72,9 +67,9 @@ import { buildSinceLastVisitChanges, createTodayResearchContinuation } from '@/l
 import { buildResearchWorkspaceAttention } from '@/lib/research/workspace-pins';
 import { writeTodayContinuation } from '@/lib/research/since-last-visit-client';
 import { FirstRunSetupV6 } from './FirstRunSetupV6';
-import { researchWorkspaceGroups } from '@/lib/research/workspace-navigation';
+import { researchWorkspaceGroupFor } from '@/lib/research/workspace-navigation';
 import { V7Shell } from '@/components/v7/foundation/V7Foundation';
-import { ResearchControlsV7 } from '@/components/v7/ResearchControlsV7';
+import { ResearchControlsV7, type ResearchActionFilterV6, type ResearchMarketFilterV6 } from '@/components/v7/ResearchControlsV7';
 import liveStyles from '@/components/v7/v7-live.module.css';
 
 const workspaceLoading = (label: string) => function ResearchWorkspaceLoadingV6() {
@@ -200,7 +195,7 @@ const filterResearchItems = (
     });
 };
 
-export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presentation?: 'v6' | 'v7' }) => {
+export const AdvancedResearchDashboard = () => {
     const router = useRouter();
     const searchParams = useSearchParams();
     const requestedTicker = searchParams.get('ticker')?.trim().toUpperCase();
@@ -225,7 +220,7 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
     const initialTab: ResearchTabV6 = isResearchTabV6(requestedDetailTab) ? requestedDetailTab : 'overview';
     const [selectedSymbol, setSelectedSymbol] = useState(initialSymbol);
     const [activeDetailTab, setActiveDetailTab] = useState<ResearchTabV6>(initialTab);
-    const { theme, toggleTheme } = useThemeV6();
+    const { theme } = useThemeV6();
     const [query, setQuery] = useState(requestedQuery);
     const [market, setMarket] = useState<ResearchMarketFilterV6>(requestedMarket);
     const [action, setAction] = useState<ResearchActionFilterV6>(requestedAction);
@@ -250,7 +245,7 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
     const [savedLayouts, setSavedLayouts] = useState<readonly SavedResearchLayout[]>([]);
     const [queueSearchState, setQueueSearchState] = useState<ResearchWorkflowTaskReadResult | null>(null);
     const [watchlistAddRequest, setWatchlistAddRequest] = useState(0);
-    const [urlStateReady, setUrlStateReady] = useState(presentation === 'v6');
+    const [urlStateReady, setUrlStateReady] = useState(false);
     const liveSnapshots = useRef(new Map<string, ResearchSnapshot>());
     const liveQuotes = useRef(new Map<string, { quote: ResearchSnapshot['quote']; fetchedAt: string }>());
     const quoteItems = useRef(items);
@@ -300,8 +295,8 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
     }, [searchString]);
 
     useEffect(() => {
-        if (presentation === 'v7') setUrlStateReady(true);
-    }, [presentation]);
+        setUrlStateReady(true);
+    }, []);
 
     useEffect(() => {
         setWorkspace((current) => current === normalizedWorkspace ? current : normalizedWorkspace);
@@ -908,7 +903,7 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
             onAdd={addRecord}
             adding={adding || recordsLoadState !== 'ready'}
             initiallyOpen={watchlistAddRequest > 0}
-            presentation={presentation}
+            presentation="v7"
             selectedHidden={selectedHidden}
             filterSummary={filterSummary}
             quoteStatus={quoteStatus}
@@ -933,13 +928,6 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
         />
     ) : null;
 
-    const atmosphere = theme === 'light'
-        ? 'bg-[radial-gradient(circle_at_top,_rgba(16,185,129,0.11),_transparent_28%),radial-gradient(circle_at_80%_10%,_rgba(100,116,139,0.1),_transparent_20%)]'
-        : 'bg-[radial-gradient(circle_at_top,_rgba(16,185,129,0.12),_transparent_24%),radial-gradient(circle_at_80%_10%,_rgba(52,211,153,0.1),_transparent_18%)]';
-    const grid = theme === 'light'
-        ? 'bg-[linear-gradient(rgba(16,185,129,0.06)_1px,transparent_1px),linear-gradient(90deg,rgba(16,185,129,0.06)_1px,transparent_1px)] opacity-45'
-        : 'bg-[linear-gradient(rgba(16,185,129,0.035)_1px,transparent_1px),linear-gradient(90deg,rgba(16,185,129,0.035)_1px,transparent_1px)] opacity-55';
-
     const dashboardBody = (
         <>
             <div className="relative z-10">
@@ -963,14 +951,21 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
                     onCloseRequested={() => updateUrl({ setup: null })}
                 />
             </div>
-            <div className={'relative z-10 mx-auto w-full max-w-[1280px] px-4 pb-5 pt-4 min-[700px]:px-5 ' + (presentation === 'v7' ? liveStyles.researchContentV7 : '')}>
-                <div className={'mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm ' + (presentation === 'v7' ? liveStyles.researchAdvancedNotice + ' ' : '') + themeClasses.panelUtility}>
-                    <span>Advanced research workspace · personal analysis and planning</span>
+            <div className={'relative z-10 mx-auto w-full max-w-[1280px] px-4 pb-5 pt-4 min-[700px]:px-5 ' + liveStyles.researchContentV7}>
+                <div className={liveStyles.researchIdentity}>
+                    <div>
+                        <p>Advanced research</p>
+                        {workspace === 'research' ? (
+                            <h1 className={liveStyles.researchIdentityTitle}>Selected security</h1>
+                        ) : (
+                            <div className={liveStyles.researchIdentityTitle}>{researchWorkspaceGroupFor(workspace).items.find(item => item.id === workspace)?.label}</div>
+                        )}
+                    </div>
                     <a className="inline-flex min-h-11 items-center font-semibold underline" href={selected ? '/research-v8?' + new URLSearchParams({ ticker: selected.symbol, market: selected.market, tab: activeDetailTab === 'valuation' ? 'valuation' : activeDetailTab === 'fundamentals' ? 'financials' : 'overview' }).toString() : '/research-v8'} target={reviewRequested ? '_blank' : undefined} rel={reviewRequested ? 'noopener noreferrer' : undefined}>{reviewRequested ? 'Open basic view in a new tab ↗' : 'Back to basic view →'}</a>
                 </div>
                 <ResearchWorkspaceTabsV6 active={workspace} theme={theme} onChange={changeWorkspace} attention={workspaceAttention} />
-                <div className={presentation === 'v7' ? liveStyles.researchSecondaryTools : undefined}>
-                    {presentation === 'v7' ? <button
+                <div className={liveStyles.researchSecondaryTools}>
+                    <button
                         type="button"
                         className={liveStyles.researchSecondaryToolsToggle}
                         aria-expanded={mobileToolsOpen}
@@ -978,8 +973,8 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
                         onClick={() => setMobileToolsOpen((open) => !open)}
                     >
                         Views and briefing <span aria-hidden="true">{mobileToolsOpen ? '−' : '+'}</span>
-                    </button> : null}
-                    <div id="research-secondary-tools" className={presentation === 'v7' ? liveStyles.researchSecondaryToolsContent : undefined} data-expanded={mobileToolsOpen}>
+                    </button>
+                    <div id="research-secondary-tools" className={liveStyles.researchSecondaryToolsContent} data-expanded={mobileToolsOpen}>
                         <ResearchLayoutControlsV6
                             current={{ workspace, query, market, action, ticker: selected?.symbol ?? null, tab: activeDetailTab }}
                             density={density}
@@ -989,7 +984,7 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
                             onLayoutsChange={setSavedLayouts}
                             restoreDensityFromStorage={requestedDensity === null}
                         />
-                        {presentation === 'v7' ? visitBriefing : null}
+                        {visitBriefing}
                     </div>
                 </div>
                 {returnsToToday && workspace !== 'today' ? (
@@ -1011,11 +1006,7 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
                     </section>
                 ) : null}
                 {marketHandoff ? <ResearchMarketContextV6 handoff={marketHandoff} items={items} records={records} theme={theme} onOpen={openResearchFrom('market')} /> : null}
-                {workspace === 'research' ? <div>
-                    {presentation === 'v6' ? <h1 className="sr-only">Research workspace</h1> : null}
-                    {presentation === 'v6' ? visitBriefing : null}
-                </div> : null}
-                <main id={`research-workspace-${workspace}`} data-surface-tier="primary" data-density={density} className={'flex flex-col rounded-[10px] border backdrop-blur min-[700px]:flex-row ' + (presentation === 'v7' ? liveStyles.researchWorkspaceV7 + ' ' : '') + (density === 'compact' ? 'gap-2 p-2 min-[700px]:p-3 ' : 'gap-4 p-3 min-[700px]:p-4 ') + themeClasses.panelPrimary}>
+                <main id={`research-workspace-${workspace}`} data-surface-tier="primary" data-density={density} className={'flex flex-col rounded-[10px] border ' + (workspace === 'research' ? 'min-[700px]:flex-row ' : '') + liveStyles.researchWorkspaceV7 + ' ' + (density === 'compact' ? 'gap-2 p-2 min-[700px]:p-3 ' : 'gap-4 p-3 min-[700px]:p-4 ') + themeClasses.panelPrimary}>
                     <ResearchWorkspaceBoundaryV6 workspace={workspace}>
                     {recordsLoadState === 'error' ? <section role="alert" className="w-full p-4">
                         <p className={themeClasses.risk}>{recordsAccessIssue ? ownerAccessMessage(recordsAccessIssue) : 'Saved research could not be loaded.'} {recordsAccessIssue === 'locked' && <a href={ownerUnlockHref(typeof window === 'undefined' ? '/research' + (searchString ? '?' + searchString : '') : window.location.pathname + window.location.search + window.location.hash)} className="underline">Unlock Signal</a>} No example securities are shown.</p>
@@ -1116,13 +1107,12 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
                     ) : workspace === 'picker' ? (
                         <ResearchPickerV6 theme={theme} savedSymbols={items.map((item) => item.symbol)} adding={adding || recordsLoadState !== 'ready'} onAdd={addDiscoveryCandidate} onOpen={openResearchFrom('picker')} />
                     ) : (<>
-                    {presentation === 'v6' ? watchlistOwner : null}
                     {recordsLoadState === 'loading' ? (
                         <section role="status" className="flex min-h-72 flex-1 items-center justify-center px-6 text-center"><p className={themeClasses.textMuted}>Loading saved research…</p></section>
                     ) : recordsLoadState === 'error' ? null : selected && selectedRecord ? (
-                        <ResearchDetailV6 key={selectedKey} ticker={selected} records={inboxRecords} items={items} theme={theme} record={selectedRecord} liveQuote={liveQuotes.current.get(selectedKey)?.quote ?? null} liveQuoteRetrievedAt={liveQuotes.current.get(selectedKey)?.fetchedAt ?? null} activeTab={activeDetailTab} startReview={reviewRequested} stagedEvidence={stagedEvidence?.id.startsWith(selected.symbol + ':') ? stagedEvidence : null} workflowTemplateId={workflowTemplateId} saving={saving || recordsLoadState !== 'ready'} saveError={saveError} saveAccessIssue={saveAccessIssue} onTabChange={changeDetailTab} onReadinessNavigate={openReadinessDestination} onSave={saveRecord} onReviewChange={changeReviewMode} onSnapshot={updateLiveSnapshot} onSnapshotState={updateSnapshotState} onDelete={deleteRecord} watchlistSlot={presentation === 'v7' ? watchlistOwner : undefined} presentation={presentation} />
+                        <ResearchDetailV6 key={selectedKey} ticker={selected} records={inboxRecords} items={items} theme={theme} record={selectedRecord} liveQuote={liveQuotes.current.get(selectedKey)?.quote ?? null} liveQuoteRetrievedAt={liveQuotes.current.get(selectedKey)?.fetchedAt ?? null} activeTab={activeDetailTab} startReview={reviewRequested} stagedEvidence={stagedEvidence?.id.startsWith(selected.symbol + ':') ? stagedEvidence : null} workflowTemplateId={workflowTemplateId} saving={saving || recordsLoadState !== 'ready'} saveError={saveError} saveAccessIssue={saveAccessIssue} onTabChange={changeDetailTab} onReadinessNavigate={openReadinessDestination} onSave={saveRecord} onReviewChange={changeReviewMode} onSnapshot={updateLiveSnapshot} onSnapshotState={updateSnapshotState} onDelete={deleteRecord} watchlistSlot={watchlistOwner} presentation="v7" />
                     ) : (<>
-                        {presentation === 'v7' ? watchlistOwner : null}
+                        {watchlistOwner}
                         <section className="flex min-h-72 flex-1 items-center justify-center px-6 text-center">
                             <div>
                                 {unsavedRequestedTicker ? <>
@@ -1139,7 +1129,7 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
                     </>)}
                     </ResearchWorkspaceBoundaryV6>
                 </main>
-                {workspace === 'research' ? <div className={presentation === 'v7' ? liveStyles.researchUtilitiesV7 : undefined}>
+                {workspace === 'research' ? <div className={liveStyles.researchUtilitiesV7}>
                     {selected ? (
                         <ResearchReviewToolsV12
                             theme={theme}
@@ -1180,67 +1170,30 @@ export const ResearchDashboardV6 = ({ presentation = 'v6' }: { readonly presenta
         </>
     );
 
-    if (presentation === 'v7') {
-        if (!urlStateReady) return <ResearchLoadingV6 />;
-        return (
-            <V7Shell
-                active="research"
-                commands={researchCommands}
-                localSearch={localSearch}
-                controls={
-                    <ResearchControlsV7
-                        query={query}
-                        market={market}
-                        action={action}
-                        reviewedLabel={formatSnapshotLabel(latestReviewedAt)}
-                        resultCount={filteredItems.length}
-                        showResearchControls={workspace === 'research'}
-                        onQueryChange={changeQuery}
-                        onMarketChange={changeMarketFilter}
-                        onActionChange={changeActionFilter}
-                    />
-                }
-                footer="Data sources · Methodology · Limitations"
-                testId="research-v7"
-            >
-                <div className={liveStyles.researchPage}>
-                    <div className={liveStyles.researchIdentity}>
-                        <p>Investment research</p>
-                        {workspace === 'research' ? (
-                            <h1 className={liveStyles.researchIdentityTitle}>Selected security</h1>
-                        ) : (
-                            <div className={liveStyles.researchIdentityTitle}>{researchWorkspaceGroups.find((group) => group.items.some((item) => item.id === workspace))?.items.find((item) => item.id === workspace)?.label ?? 'Research workspace'}</div>
-                        )}
-                        <span>{workspace === 'research' ? 'Review the saved decision, supporting evidence, and next gap for this security.' : 'Review the saved evidence, outstanding work, and next action for this workspace.'}</span>
-                    </div>
-                    {dashboardBody}
-                </div>
-            </V7Shell>
-        );
-    }
-
+    if (!urlStateReady) return <ResearchLoadingV6 />;
     return (
-        <div className={'relative min-h-screen overflow-x-hidden transition-colors duration-300 ' + themeClasses.page}>
-            <div className={'pointer-events-none absolute inset-0 transition-opacity duration-300 ' + atmosphere} />
-            <div className={'pointer-events-none absolute inset-0 bg-[size:44px_44px] transition-opacity duration-300 ' + grid} />
-            <ResearchHeaderV6
-                theme={theme}
-                query={query}
-                market={market}
-                action={action}
-                reviewedLabel={formatSnapshotLabel(latestReviewedAt)}
-                resultCount={filteredItems.length}
-                showResearchControls={workspace === 'research'}
-                onQueryChange={changeQuery}
-                onMarketChange={changeMarketFilter}
-                onActionChange={changeActionFilter}
-                onThemeToggle={toggleTheme}
-                commands={researchCommands}
-                localSearch={localSearch}
-            />
-            {dashboardBody}
-        </div>
+        <V7Shell
+            active="research"
+            commands={researchCommands}
+            localSearch={localSearch}
+            controls={workspace === 'research' ? (
+                <ResearchControlsV7
+                    query={query}
+                    market={market}
+                    action={action}
+                    reviewedLabel={formatSnapshotLabel(latestReviewedAt)}
+                    resultCount={filteredItems.length}
+                    onQueryChange={changeQuery}
+                    onMarketChange={changeMarketFilter}
+                    onActionChange={changeActionFilter}
+                />
+            ) : null}
+            footer="Data sources · Methodology · Limitations"
+            testId="research-v7"
+        >
+            <div className={liveStyles.researchPage}>
+                {dashboardBody}
+            </div>
+        </V7Shell>
     );
 };
-
-export const ResearchDashboardV7 = () => <ResearchDashboardV6 presentation="v7" />;

@@ -1,8 +1,8 @@
 import { researchWorkspaceGroups } from '@/lib/research/workspace-navigation';
 import { checklistLabelsV6 } from '@/components/v6/research-v6';
 import type { InvestmentChecklist } from '@/lib/types/research';
-import base from './market-v8.module.css';
-import styles from './research-v8.module.css';
+import base from '../shared/market.module.css';
+import styles from '../shared/research.module.css';
 
 export const researchV8Tabs = ['Overview', 'Financials', 'Thesis', 'Valuation', 'Review'] as const;
 export type ResearchV8Tab = typeof researchV8Tabs[number];

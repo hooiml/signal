@@ -3,7 +3,7 @@ import type { EarningsCalendarTarget } from '@/lib/research/earnings-ticket';
 import { researchSavedListingLimit } from '@/lib/research/listing-identity';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchCalendarEvent, ResearchCalendarRange } from '@/lib/types/research-calendar';
-import styles from '../v8/research-discover-v8.module.css';
+import styles from '../shared/research-discover.module.css';
 
 export function V9CalendarDownload({ events, generatedAt, warnings, today, end, range, target, scopeLabel, checkedCount, savedCount, scopedRecords }: {
     events: readonly ResearchCalendarEvent[];

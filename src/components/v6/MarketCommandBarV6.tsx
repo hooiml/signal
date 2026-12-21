@@ -212,8 +212,8 @@ const MetaItemV6 = ({ label, value, tone, status, icon, secondary }: { label: st
         {icon ? <SignalHeaderIcon name={icon} /> : null}
         <p aria-live={label === 'Status' ? 'polite' : undefined} className={`flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold ${tone.secondary}`}>
             {status ? <span aria-hidden="true" className={`h-2 w-2 rounded-full ${status === 'loading' || status === 'updating' ? 'animate-pulse bg-sky-400' : status === 'available' ? 'bg-emerald-500' : 'bg-rose-500'}`} /> : null}
-            {value}
-            {secondary ? <span className={`text-[13px] font-medium ${tone.muted}`}>{secondary}</span> : null}
+            <span>{value}</span>
+            {secondary ? <span data-status-detail className={`text-[13px] font-medium ${tone.muted}`}>{secondary}</span> : null}
         </p>
     </div>
 );

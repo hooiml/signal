@@ -296,7 +296,12 @@
     padding-bottom: 14px;
     border-bottom: 1px solid var(--line);
 }
-.detailHeader h2 { margin: 0; font-size: clamp(1.15rem, 2vw, 1.45rem); font-weight: 700; }
+.detailHeader h2,
+.detail :is([id="filings-title"], [id="peers-title"]) {
+    margin: 0;
+    font-size: clamp(1.15rem, 2vw, 1.45rem);
+    font-weight: 700;
+}
 .detailHeader p { margin: 0; color: var(--muted); font-size: .8125rem; }
 .detail.dataPanel {
     --panel-accent: var(--brand);
@@ -304,7 +309,10 @@
 }
 .dataPanel[data-research-panel="valuation"], .dataPanel[data-research-panel="compare"] { --panel-accent: var(--benchmark-line, var(--brand)); }
 .dataPanel[data-research-panel="monitoring"] { --panel-accent: var(--caution); }
-.filings [aria-labelledby="filings-title"] > div:first-child { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.detail > :is([aria-labelledby="filings-title"], [aria-labelledby="peers-title"]) > div:first-child {
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+}
 .filings [data-testid="filings-since-review"] + [role="status"]::after {
     display: block;
     margin-top: 12px;

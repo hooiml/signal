@@ -1,16 +1,19 @@
-.marketPage,
-.researchPage {
+.marketPage {
     padding: 26px 34px 38px;
 }
 
 .researchPage {
     padding: 0 0 26px;
+    background: var(--v7-canvas);
 }
 
 .researchIdentity {
-    width: min(100%, 1280px);
-    margin: 0 auto;
-    padding: 25px 20px 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    margin-bottom: 12px;
 }
 
 .researchIdentity p {
@@ -25,17 +28,16 @@
 .researchIdentityTitle {
     margin: 5px 0 0;
     color: var(--v7-text);
-    font-size: clamp(27px, 3vw, 36px);
-    line-height: 1.08;
+    font-size: clamp(22px, 3vw, 30px);
+    font-weight: 700;
+    line-height: 1.15;
     letter-spacing: -0.025em;
 }
 
-.researchIdentity span {
-    display: block;
-    max-width: 72ch;
-    margin-top: 8px;
-    color: var(--v7-text-secondary);
-    font-size: 14px;
+.researchIdentity a {
+    color: var(--v7-accent);
+    font-size: 13px;
+    text-underline-offset: 3px;
 }
 
 .researchSecondaryToolsToggle {
@@ -135,8 +137,7 @@
     transform: translateY(1px);
 }
 
-.researchControlMeta,
-.workspaceControlNote {
+.researchControlMeta {
     margin: 0 0 11px;
     color: var(--v7-text-muted);
     font-size: 11px;
@@ -558,29 +559,8 @@
         grid-template-columns: 1fr;
     }
 
-    .researchIdentity {
-        padding: 12px 16px 0;
-    }
-
-    .researchIdentity > p,
-    .researchIdentity > span {
-        display: none;
-    }
-
     .researchIdentityTitle {
-        margin: 0;
         font-size: 20px;
-    }
-
-    .researchAdvancedNotice {
-        border: 0;
-        background: transparent;
-        padding: 0;
-        margin-bottom: 4px;
-    }
-
-    .researchAdvancedNotice > span {
-        display: none;
     }
 
     .researchSecondaryTools {
@@ -701,8 +681,11 @@
 
     .marketControls :global([data-market-control-cluster='status'] p) {
         flex-wrap: wrap;
-        gap: 3px 8px;
+        gap: 4px 8px;
         font-size: 12px;
+    }
+    .marketControls :global([data-market-freshness-metadata='compact'] [data-status-detail]) {
+        flex-basis: 100%;
     }
 
     .securityHeaderV7 {

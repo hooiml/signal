@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { ResearchTab } from './research-v8-connected-data';
-import base from './market-v8.module.css';
-import styles from './research-v8.module.css';
+import type { ResearchTab } from '../shared/research-connected-data';
+import base from '../shared/market.module.css';
+import styles from '../shared/research.module.css';
 
 export const researchTabId = (value: ResearchTab) => `connected-tab-${value === 'Chart & technicals' ? 'Chart' : value}`;
 

@@ -6,7 +6,7 @@ import { getHomeSessionContext } from '../../src/lib/home-schedule';
 import { buildBreadthContext, buildFinancialConditionsContext, buildYieldCurveContext, parseFredSeriesObservation, parseMalaysiaBenchmarkPage } from '../../src/lib/market-context';
 import { getSourceIndicatorCount, shouldEnableSourceIndicator } from '../../src/lib/source-indicator';
 import { calculateMarketCalibration, getCalibrationZone, selectHistoricalValidationCases, selectSimilarScoreOutcomes } from '../../src/lib/market-calibration';
-import { describeOutcomeRateComparison, getOutcomePeriodDetails } from '../../src/components/v8/market-v8-outcome-distribution';
+import { describeOutcomeRateComparison, getOutcomePeriodDetails } from '../../src/components/shared/market-outcome-distribution';
 import { marketEvidenceCoverage } from '../../src/lib/market-evidence-coverage';
 import { reconstructUsMarketScores } from '../../src/lib/market-score-reconstruction';
 import { recalculateUsScoreV220 } from '../../src/lib/market-score-history';

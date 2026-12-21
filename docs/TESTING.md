@@ -714,10 +714,12 @@ Holdings, Settings and glossary at desktop/phone in light/dark. See
 local diff artifacts, and explicit baseline review and update.
 
 For G6/E22 route retirement, run `npm run qa:legacy-routes` against the owned production
-server on port 3000 after build and post-build typecheck. It intercepts application APIs
+server after build and post-build typecheck. Set `SIGNAL_QA_URL` to the owned loopback origin if port 3000 is busy. The suite intercepts application APIs
 with fixtures and checks all twelve aliases plus root, raw HTTP 307s, duplicate/unknown
 parameters, fragments, back/history, explicit MY, the actual Today client-router round trip,
-and canonical portfolio import/Queue actions. The contract also runs in `npm run harness`.
+and canonical portfolio import/Queue actions. In advanced Calendar, check that a saved-list
+failure leaves the schedule at full width and retry preserves the selected range.
+The route and shared component import checks also run in `npm run harness`.
 Navigation checks cover 1280/768/375px, keyboard/focus, current-view semantics, target geometry,
 and rendered/middle-click fragment destinations after an in-page evidence jump.
 Run affected Settings and provenance checks, and `qa:market` for retained Market tools.

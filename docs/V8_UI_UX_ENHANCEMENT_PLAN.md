@@ -47,7 +47,7 @@ Evidence correctness is a priority: V8-11 ships in Batch 1; provenance and histo
 
 ## Evidence status and implementation preflight
 
-Evidence labels describe the reported problem, not completion: **source-confirmed**, **isolated-test-confirmed**, **browser-reproduced**, or **proposed improvement**. Planning source spot-checks found positional delta styling in `src/components/v8/market-v8.module.css` and last-array-item date selection in `src/components/v8/MarketV8ConnectedHistory.tsx`. Other claims below remain proposed improvements pending targeted verification. No full V8 browser audit was performed during consolidation.
+Evidence labels describe the reported problem, not completion: **source-confirmed**, **isolated-test-confirmed**, **browser-reproduced**, or **proposed improvement**. Planning source spot-checks found positional delta styling in `src/components/shared/market.module.css` and last-array-item date selection in `src/components/shared/MarketConnectedHistory.tsx`. Other claims below remain proposed improvements pending targeted verification. No full V8 browser audit was performed during consolidation.
 
 Revalidate checkout, branch, dirty state, route owners, nearby patterns, tests and shared consumers before each batch. Current source is authoritative; initial owner paths are navigation hints, not permission to change every consumer. Follow [architecture](ARCHITECTURE.md), [scoring semantics](signal-scoring.md), [quality rules](QUALITY.md), and [testing requirements](TESTING.md).
 
