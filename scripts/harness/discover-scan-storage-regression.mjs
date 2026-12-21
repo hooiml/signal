@@ -298,6 +298,16 @@ assert.equal(stored.get(firstCurrentVersion.generatedAt).candidates.at(-1).scan.
 now = '2026-12-31T10:00:00.000Z';
 const sameVersionHistory = parse(await getTrendDiscovery());
 assert.equal(sameVersionHistory.scanComparison.previousGeneratedAt, firstCurrentVersion.generatedAt);
+assert.equal(firstCurrentVersion.dailyChanges.comparison, null);
+assert.equal(sameVersionHistory.dailyChanges.date, '2026-12-31');
+assert.equal(sameVersionHistory.dailyChanges.previousDate, '2026-12-30');
+assert.equal(sameVersionHistory.dailyChanges.comparison.previousGeneratedAt, firstCurrentVersion.generatedAt);
+assert.deepEqual(sameVersionHistory.dailyChanges.warningHistory[0], { symbol: 'AAPL', warnings: [] });
+assert.equal(parse({ ...sameVersionHistory, dailyChanges: undefined }).dailyChanges, undefined);
+assert.equal(parse({ ...sameVersionHistory, dailyChanges: { ...sameVersionHistory.dailyChanges, date: '2026-02-30' } }).dailyChanges, undefined);
+assert.deepEqual(parse({ ...sameVersionHistory, dailyChanges: { ...sameVersionHistory.dailyChanges,
+    warningHistory: [{ symbol: 'AAPL', warnings: [{ key: 'volumeSpikeRatio', status: 'persistent', sessions: 1 }] }],
+} }).dailyChanges.warningHistory, []);
 assert.deepEqual(sameVersionHistory.rankHistory.map(({ generatedAt }) => generatedAt), [firstCurrentVersion.generatedAt]);
 assert.equal(sameVersionHistory.candidates[0].scoreChange1Day, 0, 'a same-version unchanged score is measured');
 assert.equal(sameVersionHistory.performance[0].trackedCount, firstCurrentVersion.candidates.length, 'same-version leader outcomes remain comparable');
@@ -538,3 +548,78 @@ assert.deepEqual(statements.slice(-5), ['SELECT', 'CREATE', 'CREATE', 'SELECT', 
 assert.deepEqual(historyWarnings(bootstrap), []);
 assert.equal(stored.size, 1);
 console.log('Discover history passed cold setup, transient retry, lost acknowledgement and separate read/write warnings.');
+
+const { captureDiscoverySession } = load('src/lib/research/discovery-sessions.ts');
+const { encodeDiscoverySnapshot, parseDiscoverySnapshot, selectDiscoveryDailyChanges } = load('src/lib/research/discovery-history.ts');
+const { scoreDiscoveryCandidate } = load('src/lib/research/discovery-score.ts');
+const symbols = ['AAPL', 'MSFT', 'NVDA'];
+const scope = { market: 'US', universe: symbols, rankingVersion: DISCOVERY_RANKING_VERSION };
+const prior = '2027-01-14';
+const friday = '2027-01-15';
+const tuesday = '2027-01-19';
+const sessionScan = (date, previousDate, generatedAt, spikes, coveredSymbols = symbols) => {
+    const rows = symbols.map(symbol => scoreDiscoveryCandidate({ ...first.candidates[0], symbol,
+        riskMissingChecks: [], volumeSpikeRatio: spikes.includes(symbol) ? 5 : 1 }));
+    const quotes = new Map(symbols.map(symbol => [symbol, { observedAt: date + 'T20:00:00Z', chartDate: date, previousDate }]));
+    const session = captureDiscoverySession(generatedAt, quotes, [...rows, rows[0]]);
+    const scan = { scope, session, coveredSymbols };
+    const storedRows = encodeDiscoverySnapshot(rows, [rows[0]], symbols, scan, []);
+    return { scan, quotes, rows, storedRows, snapshot: parseDiscoverySnapshot(generatedAt, storedRows) };
+};
+const thursday = sessionScan(prior, '2027-01-13', prior + 'T21:00:00Z', ['MSFT']).snapshot;
+const earlyFriday = sessionScan(friday, prior, friday + 'T21:00:00Z', ['AAPL']).snapshot;
+const weekend = sessionScan(friday, prior, '2027-01-17T23:00:00Z', ['MSFT', 'NVDA']);
+const refresh = sessionScan(tuesday, friday, tuesday + 'T20:01:00Z', ['NVDA']).snapshot;
+const currentTime = '2027-01-20T02:00:00Z';
+const live = sessionScan(tuesday, friday, currentTime, ['AAPL', 'MSFT']);
+const daily = (...archive) => selectDiscoveryDailyChanges(currentTime, live.scan, archive);
+const compared = daily(earlyFriday, refresh, thursday, weekend.snapshot);
+assert.equal(compared.date, tuesday, 'the quote date survives a UTC midnight and a holiday');
+assert.equal(compared.comparison.previousGeneratedAt, weekend.snapshot.generatedAt);
+assert.equal(compared.comparison.candidates[1].symbol, 'MSFT');
+assert.equal(compared.comparison.earlyCandidates.length, 1);
+assert.deepEqual(compared.warningHistory, [
+    { symbol: 'AAPL', warnings: [{ key: 'volumeSpikeRatio', status: 'new', sessions: 1 }] },
+    { symbol: 'MSFT', warnings: [{ key: 'volumeSpikeRatio', status: 'persistent', sessions: 3 }] },
+    { symbol: 'NVDA', warnings: [{ key: 'volumeSpikeRatio', status: 'resolved', sessions: 1 }] },
+]);
+assert.equal(live.scan.session.checks.length, 3, 'overlapping ranked lists share the same checks');
+assert.equal(Object.keys(live.scan.session.checks[0].flags).length, 5);
+assert.equal(daily(refresh, thursday).comparison, null, 'no comparison across the missing Friday');
+assert.equal(daily(weekend.snapshot).warningHistory[1].warnings[0].sessions, 2, 'no duration beyond observed history');
+assert.equal(daily({ ...weekend.snapshot, scanScope: { ...scope, rankingVersion: 'older' } }).comparison, null);
+const partialFriday = sessionScan(friday, prior, '2027-01-18T10:00:00Z', ['NVDA'], ['AAPL', 'MSFT']).snapshot;
+const partialDaily = selectDiscoveryDailyChanges(currentTime, { ...live.scan, coveredSymbols: [] }, [weekend.snapshot, partialFriday]);
+assert.equal(partialDaily.comparison.partialCoverage, true);
+assert.deepEqual(partialDaily.comparison.currentScannedSymbols, []);
+assert.deepEqual(partialDaily.comparison.previousScannedSymbols, ['AAPL', 'MSFT']);
+assert.deepEqual(partialDaily.warningHistory[2], compared.warningHistory[2], 'SEC gaps on both dates do not erase complete trading checks');
+const responseWithPartialSec = { ...first, generatedAt: currentTime, candidates: live.rows, emergingCandidates: [], contenders: [],
+    scanCoverage: { universe: symbols, checkedSymbols: [], partialSymbols: symbols }, universeSize: 3, scannedCount: 3, dailyChanges: partialDaily };
+assert.deepEqual(parse(responseWithPartialSec).dailyChanges.warningHistory, partialDaily.warningHistory);
+const missingCurrent = parse({ ...responseWithPartialSec, candidates: [
+    { ...live.rows[0], riskMissingChecks: ['volumeSpikeRatio'] }, { ...live.rows[2], flags: ['Abnormal volume spike'] },
+] });
+assert.deepEqual(missingCurrent.dailyChanges.warningHistory, [], 'missing inputs, absent rows and inconsistent resolutions are withheld');
+const missingInputs = captureDiscoverySession(currentTime, live.quotes, [
+    { ...live.rows[0], riskMissingChecks: ['maxDailyMovePercent'] }, { ...live.rows[1], riskMissingChecks: undefined },
+]);
+assert.deepEqual(missingInputs.checks, [], 'partial or estimated evidence cannot stand in for recorded checks');
+const damagedSession = structuredClone(weekend.storedRows);
+delete damagedSession.at(-1).scan.session.checks[2].flags.maxDailyMovePercent;
+const incompleteSession = parseDiscoverySnapshot(weekend.snapshot.generatedAt, damagedSession);
+assert.equal(daily(incompleteSession).warningHistory.some(row => row.symbol === 'NVDA'), false);
+delete damagedSession.at(-1).scan.session;
+const legacySession = parseDiscoverySnapshot(weekend.snapshot.generatedAt, damagedSession);
+assert.equal(daily(legacySession).comparison, null);
+assert.equal(legacySession.candidates.length, 3);
+const staleQuotes = new Map(live.quotes);
+staleQuotes.set('NVDA', weekend.quotes.get('NVDA'));
+const mixed = captureDiscoverySession(currentTime, staleQuotes, live.rows);
+assert.deepEqual(mixed.alignedSymbols, ['AAPL', 'MSFT']);
+assert.equal(selectDiscoveryDailyChanges(currentTime, { ...live.scan, session: mixed }, [weekend.snapshot])
+    .warningHistory.some(row => row.symbol === 'NVDA'), false, 'a stale price cannot clear a warning');
+assert.equal(captureDiscoverySession('2027-01-25T21:00:00Z', live.quotes, live.rows), undefined);
+assert.equal(captureDiscoverySession('2027-01-19T18:00:00Z', live.quotes, live.rows), undefined);
+assert.equal(captureDiscoverySession(currentTime, new Map([['AAPL', { ...live.quotes.get('AAPL'), chartDate: friday }]]), live.rows), undefined);
+console.log('Discover daily ranks and warnings passed quote dates, deduplication, continuity, coverage and legacy checks.');

@@ -111,6 +111,10 @@ Hover, focus or tap an underlined heading to read its definition. Open **Peek** 
 
 ## Scan changes in V9 Discover
 
+**Daily changes and warning history** compares the latest US quote session with the preceding date in the daily chart. An hourly refresh replaces the observation for that session in the comparison. Quotes must match the chart in New York time and be at most four calendar days old at scan time. A missing session, mismatched chart or legacy snapshot leaves a gap.
+
+The existing hourly snapshot now records the five trading checks once per ranked listing. New and resolved warnings require opposite readings on the two dates. Persistent warnings count consecutive recorded sessions, stopping at a gap or a clear check. Resolved counts end on the previous date. Warning history follows the stock across ranked lists and requires complete trading checks on both dates. Incomplete SEC data limits daily rank comparisons only. Daily ranks stay specific to each list.
+
 Open **Scan changes** in Trending or Early trends to compare the current scan with the previous recorded scan for the same US universe and ranking rules. Both timestamps are in UTC. Trending compares leaders and contenders together, including when contenders are collapsed. Early trends uses its own ranks.
 
 Sector, No risk warnings and Hide saved apply to both scans, using each scan's recorded sector and risk and the same current set of saved stocks. Ranks keep their original positions. A filter change cannot turn a stock that is still ranked into an exit. An entry requires evidence that the previous scan covered the stock. An exit requires a known previous rank and confirmed absence in the current scan. Partial coverage withholds exits. First scans and older history without comparable metadata show an unavailable comparison.
