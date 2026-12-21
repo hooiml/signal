@@ -51,16 +51,15 @@ export function captureDiscoverySession(generatedAt: string, quotes: ReadonlyMap
     const dates = [...quotes].flatMap(([symbol, { observedAt, chartDate, previousDate }]) => {
         if (!observedAt || !(Date.parse(observedAt) <= Date.parse(generatedAt))) return [];
         const pair = { date: eastern.format(Date.parse(observedAt)), previousDate };
-        return validSessionDates(pair, generatedAt) ? [{ symbol, chartDate, ...pair }] : [];
+        return chartDate === pair.date && validSessionDates(pair, generatedAt) ? [{ symbol, ...pair }] : [];
     });
     // Require the quote and both chart endpoints to agree. An older chart must
     // neither set the baseline for the universe nor establish a stock's absence.
     const latest = dates.sort((a, b) => b.date.localeCompare(a.date) || b.previousDate.localeCompare(a.previousDate))[0];
     if (!latest) return undefined;
     const { date, previousDate } = latest;
-    const alignedSymbols = dates.filter(row => row.date === date && row.chartDate === date && row.previousDate === previousDate)
+    const alignedSymbols = dates.filter(row => row.date === date && row.previousDate === previousDate)
         .map(row => row.symbol);
-    if (!alignedSymbols.length) return undefined;
     const unique = new Map(ranked.map(row => [row.symbol, row]));
     const checks = [...unique].flatMap(([symbol, row]) => {
         if (!alignedSymbols.includes(symbol)) return [];

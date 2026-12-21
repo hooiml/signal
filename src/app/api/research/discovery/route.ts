@@ -34,7 +34,7 @@ const getCachedTrendDiscovery = unstable_cache(async () => {
     } finally {
         activeScan = undefined;
     }
-}, ['quality-trend-discovery-ranked-history', DISCOVERY_RANKING_VERSION, 'coverage-v3'], { revalidate: 3600 });
+}, ['quality-trend-discovery-ranked-history', DISCOVERY_RANKING_VERSION, 'coverage-v4'], { revalidate: 3600 });
 
 const finishRead = (read: DiscoveryRead, event: DiscoveryStreamEvent) => {
     activeRead = undefined;

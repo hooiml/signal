@@ -1631,6 +1631,38 @@ try {
         await browser.close();
         process.exit(0);
     }
+    for (const width of [375, 768, 1280]) for (const theme of ['light', 'dark']) {
+        await runCheck(`Daily trading warnings and assessment conditions ${width}px ${theme}`, async () => {
+            const fixture = structuredClone(discoveryFixture);
+            const { data } = fixture;
+            Object.assign(data.candidates[0], { riskMissingChecks: [], momentum3MonthAvailable: true, momentum6MonthAvailable: true });
+            data.dailyChanges = {
+                date: '2026-11-25', previousDate: '2026-11-24', comparison: data.scanComparison,
+                warningHistory: [{ symbol: 'AAPL', warnings: [{ key: 'distanceFromMa50Percent', status: 'resolved', sessions: 2 }] }],
+            };
+            const { page, context } = await setupContext({ width, theme, discoveryHandler: route => route.fulfill({ json: fixture }) });
+            try {
+                await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+                const daily = page.getByTestId('discovery-daily-changes');
+                await daily.locator('summary').press('Enter');
+                assert.match(await daily.innerText(), /2026-11-24 to 2026-11-25.*AAPL · Resolved · 2 observed sessions before resolution/s);
+                assert.match(await daily.innerText(), /Missing checks or listing history/);
+                await assertNoOverflow(page, 'Daily changes');
+                await daily.screenshot({ path: `${output}/daily-${width}-${theme}.png` });
+                await page.getByTestId('discover-peek-AAPL').press('Enter');
+                const drawer = page.getByTestId('discover-quick-peek-drawer');
+                const toggle = drawer.getByText('What could change this assessment?', { exact: true });
+                await toggle.press('Enter');
+                assert.match(await drawer.innerText(), /6M return.*Recovery.*Flag rule/s);
+                await assertNoOverflow(page, 'Assessment conditions');
+                await toggle.locator('..').screenshot({ path: `${output}/conditions-${width}-${theme}.png` });
+                await page.keyboard.press('Escape');
+                await drawer.waitFor({ state: 'detached' });
+            } finally {
+                await context.close();
+            }
+        });
+    }
     await runCheck('V9-E39 dated history and V9-E30 partial evidence on both lists', async () => {
         const ctx = await setupContext({ width: 1280, theme: 'light', partialEvidence: true });
         try {

@@ -245,21 +245,21 @@ export function selectDiscoveryDailyChanges(generatedAt: string, scan: Discovery
     const current = scan.session;
     if (!current || scan.scope.market !== 'US') return undefined;
     const { date, previousDate } = current;
-    const newestFirst = [...comparablePriorSnapshots(generatedAt, scan.scope, snapshots)]
-        .sort((a, b) => Date.parse(b.generatedAt) - Date.parse(a.generatedAt));
-    // Follow actual chart links. Never bridge a missing session or count an hourly refresh twice.
-    const history: DiscoveryHistorySnapshot[] = [];
-    let expected = previousDate;
-    let latest = date;
-    for (const snapshot of newestFirst) {
+    // An older quote can arrive after a newer one. Keep the latest read of each session.
+    const byDate = new Map<string, DiscoveryHistorySnapshot>();
+    for (const snapshot of comparablePriorSnapshots(generatedAt, scan.scope, snapshots)) {
         const session = snapshot.session;
-        if (!session) break;
+        if (!session) continue;
         if (session.date > date) return undefined; // The live quotes have regressed.
-        if (session.date === latest) continue;
-        if (session.date !== expected) break;
+        const saved = byDate.get(session.date);
+        if (!saved || Date.parse(saved.generatedAt) < Date.parse(snapshot.generatedAt)) byDate.set(session.date, snapshot);
+    }
+    // Only follow consecutive chart links, which always point to an earlier date.
+    const history: DiscoveryHistorySnapshot[] = [];
+    let snapshot = byDate.get(previousDate);
+    while (snapshot?.session) {
         history.push(snapshot);
-        latest = session.date;
-        expected = session.previousDate;
+        snapshot = byDate.get(snapshot.session.previousDate);
     }
     const previous = history[0];
     if (!previous?.session) return { date, previousDate, comparison: null, warningHistory: [] };

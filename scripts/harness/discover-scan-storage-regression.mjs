@@ -98,7 +98,7 @@ let cacheStale = false;
 let cacheReads = 0;
 const revalidations = [];
 const unstableCache = (load, keyParts, options) => {
-    assert.deepEqual(keyParts, ['quality-trend-discovery-ranked-history', '4', 'coverage-v3']);
+    assert.deepEqual(keyParts, ['quality-trend-discovery-ranked-history', '4', 'coverage-v4']);
     assert.deepEqual(options, { revalidate: 3600 });
     const cacheResult = async () => {
         const result = await load();
@@ -576,6 +576,10 @@ const daily = (...archive) => selectDiscoveryDailyChanges(currentTime, live.scan
 const compared = daily(earlyFriday, refresh, thursday, weekend.snapshot);
 assert.equal(compared.date, tuesday, 'the quote date survives a UTC midnight and a holiday');
 assert.equal(compared.comparison.previousGeneratedAt, weekend.snapshot.generatedAt);
+const lateThursday = sessionScan(prior, '2027-01-13', '2027-01-18T19:00:00Z', ['MSFT']).snapshot;
+assert.deepEqual(daily(lateThursday, weekend.snapshot), compared,
+    'a late refresh of an older quote date cannot hide an actual intervening session');
+assert.equal(daily(lateThursday).comparison, null, 'a missing Friday cannot be bridged');
 assert.equal(compared.comparison.candidates[1].symbol, 'MSFT');
 assert.equal(compared.comparison.earlyCandidates.length, 1);
 assert.deepEqual(compared.warningHistory, [
@@ -622,4 +626,11 @@ assert.equal(selectDiscoveryDailyChanges(currentTime, { ...live.scan, session: m
 assert.equal(captureDiscoverySession('2027-01-25T21:00:00Z', live.quotes, live.rows), undefined);
 assert.equal(captureDiscoverySession('2027-01-19T18:00:00Z', live.quotes, live.rows), undefined);
 assert.equal(captureDiscoverySession(currentTime, new Map([['AAPL', { ...live.quotes.get('AAPL'), chartDate: friday }]]), live.rows), undefined);
+const lagging = new Map(live.quotes);
+lagging.set('NVDA', { ...live.quotes.get('NVDA'), chartDate: friday, previousDate: '2027-01-18' });
+assert.deepEqual(captureDiscoverySession(currentTime, lagging, live.rows)?.alignedSymbols, ['AAPL', 'MSFT'],
+    'an inconsistent chart cannot choose the baseline for stocks with aligned data');
+lagging.set('NVDA', { ...live.quotes.get('NVDA'), observedAt: '2027-01-20T15:01:00Z', previousDate: friday });
+assert.deepEqual(captureDiscoverySession('2027-01-20T15:02:00Z', lagging, live.rows)?.alignedSymbols, ['AAPL', 'MSFT'],
+    'a newer quote with a lagging chart must not suppress the last verified session');
 console.log('Discover daily ranks and warnings passed quote dates, deduplication, continuity, coverage and legacy checks.');
