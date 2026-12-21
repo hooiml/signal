@@ -179,6 +179,21 @@ export type DiscoveryScanComparison = {
     readonly partialCoverage: boolean;
 };
 
+export type DiscoveryDailyChanges = {
+    readonly date: string;
+    readonly previousDate: string;
+    readonly comparison: DiscoveryScanComparison | null;
+    /** Only listings with all five checks on both dates have an entry. */
+    readonly warningHistory: readonly {
+        readonly symbol: string;
+        readonly warnings: readonly {
+            readonly key: DiscoveryTechnicalRiskKey;
+            readonly status: 'new' | 'persistent' | 'resolved';
+            readonly sessions: number;
+        }[];
+    }[];
+};
+
 export type DiscoveryResponse = {
     readonly generatedAt: string;
     readonly rankingVersion?: string;
@@ -202,6 +217,7 @@ export type DiscoveryResponse = {
     readonly performance: readonly DiscoveryPerformance[];
     readonly historySnapshotCount: number;
     readonly scanComparison?: DiscoveryScanComparison | null;
+    readonly dailyChanges?: DiscoveryDailyChanges;
     readonly rankHistory?: readonly DiscoveryRankHistoryScan[];
     readonly warnings: readonly string[];
 };

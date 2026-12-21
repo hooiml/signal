@@ -1,4 +1,5 @@
 import { parseDiscoveryRankCoverage, recentDiscoveryRankHistory } from '@/lib/research/discovery-history';
+import { recordedTradingChecks, validSessionDates } from '@/lib/research/discovery-sessions';
 import { isSecShareProvenance } from '@/lib/research/snapshot-input';
 import { discoveryQualityKeys, discoveryTechnicalRiskKeys, discoveryValuationGaps, isEarningsSource, type DiscoveryQualityCoverage } from '@/lib/types/research-discovery';
 import type {
@@ -6,6 +7,7 @@ import type {
     DiscoveryCatalyst,
     DiscoveryComparisonRow,
     DiscoveryContender,
+    DiscoveryDailyChanges,
     DiscoveryRankHistoryRow,
     DiscoveryRankHistoryScan,
     DiscoveryResponse,
@@ -184,6 +186,31 @@ function parseScanComparison(value: unknown, generatedAt: string, universeSize: 
     };
 }
 
+function parseDailyChanges(value: unknown, generatedAt: string, universeSize: number, scannedCount: number,
+    ranked: readonly QualityDiscoveryResult[]): DiscoveryDailyChanges | undefined {
+    if (!isRecord(value) || !validSessionDates(value, generatedAt)) return undefined;
+    const { date, previousDate } = value;
+    const comparison = parseScanComparison(value.comparison, generatedAt, universeSize, scannedCount) ?? null;
+    const rows = value.warningHistory;
+    if (!comparison || !Array.isArray(rows)) return { date, previousDate, comparison, warningHistory: [] };
+    const warningHistory = rows.filter((row): row is DiscoveryDailyChanges['warningHistory'][number] =>
+        isRecord(row) && typeof row.symbol === 'string' && Array.isArray(row.warnings)
+        && row.warnings.every(warning => isRecord(warning) && isListedValue(warning.key, discoveryTechnicalRiskKeys)
+            && isListedValue(warning.status, ['new', 'persistent', 'resolved'])
+            && typeof warning.sessions === 'number' && Number.isInteger(warning.sessions)
+            && warning.sessions >= (warning.status === 'persistent' ? 2 : 1)
+            && (warning.status !== 'new' || warning.sessions === 1))
+        && new Set(row.warnings.map(warning => warning.key)).size === row.warnings.length)
+        .filter(({ symbol, warnings }) => {
+            const candidate = ranked.find(row => row.symbol === symbol);
+            const flags = candidate && recordedTradingChecks(candidate);
+            return flags && discoveryTechnicalRiskKeys.every(key =>
+                flags[key] === warnings.some(warning => warning.key === key && warning.status !== 'resolved'));
+        });
+    const unique = new Set(warningHistory.map(row => row.symbol)).size === warningHistory.length;
+    return { date, previousDate, comparison, warningHistory: unique ? warningHistory : [] };
+}
+
 export const parseDiscoveryResponseV6 = (payload: unknown): DiscoveryResponse => {
     if (!isRecord(payload) || payload.success !== true || !isRecord(payload.data)) throw new Error('Invalid trend discovery response.');
     const data = payload.data;
@@ -200,10 +227,12 @@ export const parseDiscoveryResponseV6 = (payload: unknown): DiscoveryResponse =>
         || !Array.isArray(data.warnings) || !data.warnings.every((warning) => typeof warning === 'string')) {
         throw new Error('Invalid trend discovery data.');
     }
+    const ranked = [...data.candidates, ...data.contenders, ...data.emergingCandidates, ...(data.recoveryCandidates ?? [])];
     return {
         generatedAt: data.generatedAt,
         ...(typeof data.rankingVersion === 'string' && data.rankingVersion.trim() ? { rankingVersion: data.rankingVersion } : {}),
         scanComparison: parseScanComparison(data.scanComparison, data.generatedAt, data.universeSize, data.scannedCount),
+        dailyChanges: parseDailyChanges(data.dailyChanges, data.generatedAt, data.universeSize, data.scannedCount, ranked),
         rankHistory: parseRankHistory(data.rankHistory, data.generatedAt),
         universeSize: data.universeSize,
         scannedCount: data.scannedCount,

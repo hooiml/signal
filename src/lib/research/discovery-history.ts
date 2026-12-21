@@ -1,4 +1,6 @@
 import type { MarketRegion } from '../signal-config';
+import { discoveryTechnicalRiskKeys, type DiscoveryDailyChanges } from '../types/research-discovery';
+import { parseDiscoverySession, type DiscoverySession } from './discovery-sessions';
 import type {
     DiscoveryComparisonRow,
     DiscoveryRankedList,
@@ -26,6 +28,7 @@ type DiscoveryScanScope = {
 
 export type DiscoveryScanMetadata = {
     readonly scope: DiscoveryScanScope;
+    readonly session?: DiscoverySession;
     readonly coveredSymbols: readonly string[];
     readonly filterEvidence?: readonly DiscoveryRankHistoryCoverage[];
 };
@@ -37,6 +40,7 @@ export type DiscoveryHistorySnapshot = {
     readonly recoveryCandidates?: readonly StoredDiscoveryCandidate[] | null;
     readonly scannedSymbols?: ReadonlySet<string>;
     readonly scanScope?: DiscoveryScanScope;
+    readonly session?: DiscoverySession;
     readonly coveredSymbols?: ReadonlySet<string>;
     readonly filterEvidence?: ReadonlyMap<string, DiscoveryRankHistoryCoverage>;
 };
@@ -137,6 +141,7 @@ export const parseDiscoverySnapshot = (generatedAt: string, stored: unknown): Di
         recoveryCandidates: parseSnapshotRows(metadata.recoveryCandidates),
         scannedSymbols: scannedSymbols && new Set(scannedSymbols),
         scanScope,
+        session: parseDiscoverySession(scan?.session, generatedAt, scannedSymbols),
         coveredSymbols: coveredSymbols && new Set(coveredSymbols),
         filterEvidence: filterEvidence && new Map(filterEvidence.map((candidate) => [candidate.symbol, candidate])),
     };
@@ -234,6 +239,54 @@ export const selectDiscoveryScanComparison = (
         partialCoverage: previousScannedSymbols.length !== universe.size || currentScannedSymbols.length !== universe.size,
     };
 };
+
+export function selectDiscoveryDailyChanges(generatedAt: string, scan: DiscoveryScanMetadata,
+    snapshots: readonly DiscoveryHistorySnapshot[]): DiscoveryDailyChanges | undefined {
+    const current = scan.session;
+    if (!current || scan.scope.market !== 'US') return undefined;
+    const { date, previousDate } = current;
+    // An older quote can arrive after a newer one. Keep the latest read of each session.
+    const byDate = new Map<string, DiscoveryHistorySnapshot>();
+    for (const snapshot of comparablePriorSnapshots(generatedAt, scan.scope, snapshots)) {
+        const session = snapshot.session;
+        if (!session) continue;
+        if (session.date > date) return undefined; // The live quotes have regressed.
+        const saved = byDate.get(session.date);
+        if (!saved || Date.parse(saved.generatedAt) < Date.parse(snapshot.generatedAt)) byDate.set(session.date, snapshot);
+    }
+    // Only follow consecutive chart links, which always point to an earlier date.
+    const history: DiscoveryHistorySnapshot[] = [];
+    let snapshot = byDate.get(previousDate);
+    while (snapshot?.session) {
+        history.push(snapshot);
+        snapshot = byDate.get(snapshot.session.previousDate);
+    }
+    const previous = history[0];
+    if (!previous?.session) return { date, previousDate, comparison: null, warningHistory: [] };
+    const previousAligned = new Set(previous.session.alignedSymbols);
+    const comparison = selectDiscoveryScanComparison(generatedAt, {
+        ...scan, coveredSymbols: scan.coveredSymbols.filter(symbol => current.alignedSymbols.includes(symbol)),
+    }, [{
+        ...previous, coveredSymbols: new Set([...(previous.coveredSymbols ?? [])].filter(symbol => previousAligned.has(symbol))),
+    }]);
+    // SEC gaps limit rank comparisons, but the five trading checks only use chart and quote evidence.
+    const warningHistory = current.checks.flatMap(({ symbol, flags }) => {
+        const earlier = history.map(snapshot => snapshot.session?.checks.find(row => row.symbol === symbol)?.flags);
+        const last = earlier[0];
+        if (!last) return [];
+        const warnings: DiscoveryDailyChanges['warningHistory'][number]['warnings'] = discoveryTechnicalRiskKeys
+            .filter(key => flags[key] || last[key]).map(key => {
+                let sessions = flags[key] ? 1 : 0;
+                for (const checks of earlier) {
+                    if (!checks?.[key]) break;
+                    sessions++;
+                }
+                return { key, status: !flags[key] ? 'resolved' : last[key] ? 'persistent' : 'new', sessions };
+            });
+        return [{ symbol, warnings }];
+    });
+    return { date, previousDate, comparison, warningHistory };
+}
 
 export type DiscoveryHistorySignals = {
     readonly scoreChange1Day: number | null;

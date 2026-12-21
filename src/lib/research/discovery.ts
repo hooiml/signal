@@ -2,7 +2,8 @@ import type { DiscoveryCandidate, DiscoveryCatalyst, DiscoveryContender, Discove
 import { DISCOVERY_EARNINGS_UNAVAILABLE_WARNING } from '../types/research-discovery';
 import { scoreDiscoveryQuality } from './discovery-quality';
 import { discoveryScoreBreakdown, scoreDiscoveryCandidate } from './discovery-score';
-import { calculateCohortPerformance, calculateHistorySignals, DISCOVERY_RANKING_VERSION, selectDiscoveryRankHistory, selectDiscoveryScanComparison, snapshotForPeriod, type DiscoveryScanMetadata } from './discovery-history';
+import { calculateCohortPerformance, calculateHistorySignals, DISCOVERY_RANKING_VERSION, selectDiscoveryDailyChanges, selectDiscoveryRankHistory, selectDiscoveryScanComparison, snapshotForPeriod, type DiscoveryScanMetadata } from './discovery-history';
+import { captureDiscoverySession } from './discovery-sessions';
 import { sectorForSymbol, sectorRelativeStrength } from './discovery-sectors';
 import { listDiscoverySnapshots, saveDiscoverySnapshot } from './discovery-store';
 import { assessDiscoveryTrend, classifyEarlyTrend, classifyValuation } from './discovery-opportunity';
@@ -125,6 +126,7 @@ type DiscoveryObservation<T> = {
 };
 
 type ScanQuote = Pick<YahooResearchResult, 'observedAt' | 'currency' | 'splitDates' | 'splitCoverage' | 'splitRequest'>
+    & { readonly chartDate?: string; readonly previousDate?: string }
     & Pick<QualityDiscoveryResult['valuation'], 'splitSource'>;
 type ScanObservation = { readonly candidate: DiscoveryResult; readonly quote: ScanQuote; readonly averages: Pick<YahooResearchResult['technicals'], 'ma50' | 'ma200'> };
 
@@ -179,6 +181,7 @@ async function scanSymbol(symbol: string, today: number, signal: AbortSignal): P
             candidate: { ...scoreDiscoveryCandidate(candidate), riskMissingChecks },
             averages: { ma50: data.technicals.ma50, ma200: data.technicals.ma200 },
             quote: { currency: data.currency, observedAt: data.observedAt, splitDates: data.splitDates,
+                chartDate: data.history.observations?.at(-1)?.date, previousDate: data.history.observations?.at(-2)?.date,
                 splitCoverage: data.splitCoverage, splitRequest: data.splitRequest },
         };
     } catch (error) {
@@ -363,6 +366,7 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
         .map(({ symbol, risk }) => ({ symbol, risk, sector: sectorForSymbol(symbol) }));
     const scan: DiscoveryScanMetadata = {
         scope: discoveryScanScope,
+        session: captureDiscoverySession(generatedAt, quotes, [...candidates, ...contenders, ...emergingCandidates, ...recoveryCandidates]),
         coveredSymbols: coveredCandidates.map(({ symbol }) => symbol),
         filterEvidence: coveredCandidates,
     };
@@ -388,6 +392,7 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
         performance,
         historySnapshotCount: history.length,
         scanComparison,
+        dailyChanges: selectDiscoveryDailyChanges(generatedAt, scan, history),
         rankHistory,
         warnings: rankingWarnings,
     };
