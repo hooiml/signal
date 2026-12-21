@@ -193,7 +193,7 @@ export function ResearchTrendingV8({
                 const riskSummary = isV9 ? tradingRiskSummary(evidence) : evidence.summary;
                 const valuationSummary = isV9 ? valuationScreenText(row.valuation) : '';
                 const ownership = holderFilingsText(row.ownership, enrichmentPending);
-                const earnings = nextCatalystText(row, enrichmentPending || !!scan.earningsPending, earningsUnavailable);
+                const earnings = nextCatalystText(row, enrichmentPending || !!scan.earningsPending, earningsUnavailable, scan.retainedAt);
                 const description = [isV9 && `$${row.price.toFixed(2)}. Score ${row.discoveryScore}. Quality ${row.qualityScore ?? 'unavailable'}. ${financialInputsText(row.qualityCoverage)}`,
                     isV9 && stockProfiles[row.category][0], ...badges.map(badge => badge.label), `${isV9 ? 'Trading risk checks' : 'Technical screen'} · ${riskSummary}`, valuationSummary,
                     ownership, earnings].filter(Boolean).join('. ');
@@ -212,7 +212,7 @@ export function ResearchTrendingV8({
                             </button>
                             <small>{row.name}{!isV9 && ` · $${row.price.toFixed(2)}`}</small>
                             {isV9 && !gaps.has(valuationSummary) && <small className={styles.screenSummary}>{valuationSummary}</small>}
-                            {isV9 && row.qualityCoverage?.balanceComparisonGap && <small className={styles.screenSummary}>{balanceComparisonWarning}</small>}
+                            {isV9 && row.qualityCoverage?.balanceComparisonGap && <small className={styles.screenSummary}>{balanceComparisonWarning(row.qualityCoverage)}</small>}
                         </span>
                         <span className={styles.score}>
                             <b>{row.discoveryScore}</b>
@@ -228,7 +228,7 @@ export function ResearchTrendingV8({
                         </span>
                         <span className={styles.category}>{isV9 ? <ScanProfileHelp symbol={row.symbol} category={row.category} /> : row.category}
                             {'contenderReason' in row && <small>Contender · {row.contenderReason}</small>}
-                            {isV9 ? !enrichmentPending && !gaps.has(earnings) && <small className={styles.holders}>{earnings}</small> : !('contenderReason' in row) && row.catalyst && <small>{earnings}</small>}
+                            {isV9 ? !enrichmentPending && (!scan.earningsPending || row.nextEarnings || row.catalyst) && !gaps.has(earnings) && <small className={styles.holders}>{earnings}</small> : !('contenderReason' in row) && row.catalyst && <small>{earnings}</small>}
                             {(!isV9 || (!enrichmentPending && !gaps.has(ownership))) && <small className={styles.holders} data-activity={enrichmentPending ? 'pending' : row.ownership?.activity ?? 'unavailable'} title={row.ownership?.reportPeriod ? `Latest listed holder report ${row.ownership.reportPeriod}` : undefined}>{ownership}</small>}
                         </span>
                     </div>
@@ -270,7 +270,7 @@ export function ResearchTrendingV8({
                         <span><b>{row.symbol}</b> · {row.name}</span>
                         <span>3M {signedPercent(row.momentum3MonthPercent)} · 6M {signedPercent(row.momentum6MonthPercent)}</span>
                         <small>{!row.aboveMa200 ? 'At or below 200-day average' : 'Six-month return still flat or negative'}</small>
-                        <small>{nextCatalystText(row, enrichmentPending || !!scan.earningsPending, earningsUnavailable)}</small>
+                        <small>{nextCatalystText(row, enrichmentPending || !!scan.earningsPending, earningsUnavailable, scan.retainedAt)}</small>
                     </button>
                 </li>)}
             </ul>

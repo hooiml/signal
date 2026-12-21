@@ -1,15 +1,31 @@
 import type { DiscoveryResponse } from '@/lib/types/research-discovery';
+import { useEffect, useState } from 'react';
+import { retrievedAt } from '../v8/research-v8-connected-data';
+import { rankedFinancialCoverage } from './discovery-evidence-text';
 import styles from './v9-discover.module.css';
 import loading from './v9-loading.module.css';
 import list from '../v8/research-discover-v8.module.css';
 
+export function ScanCacheNote({ generatedAt }: { generatedAt: string }) {
+    const [age, setAge] = useState(() => Date.now() - Date.parse(generatedAt));
+    const hour = 3_600_000;
+    useEffect(() => {
+        if (!Number.isFinite(age) || age < 0 || age >= hour) return;
+        const timer = setTimeout(() => setAge(hour), hour - age);
+        return () => clearTimeout(timer);
+    }, [age]);
+    if (!Number.isFinite(age) || age < 0) return <small>Scan age unknown.</small>;
+    return <small>{age >= hour ? 'Scan may be stale · at least one hour old.' : 'Checks use the one-hour scan cache.'}</small>;
+}
+
 export function DiscoveryScanLoading({ ranked, early }: { ranked?: DiscoveryResponse; early: boolean }) {
     return <div className={list.scanRefresh} data-discover-scan-status="checking">
         <div role="status">
-            {ranked ? <>Ranked results are ready. Holder filings and earnings are loading.</>
+            {ranked ? <>Ranked results are ready. Holder filings and earnings are loading.
+                <small>Scan from <time dateTime={ranked.generatedAt}>{retrievedAt(ranked.generatedAt)}</time></small></>
                 : <>Scanning liquid US trend candidates…<small>The first scan of the hour can take up to a minute.</small></>}
         </div>
-        {ranked ? <DiscoveryScanSummary data={ranked} early={early} /> :
+        {ranked ? <DiscoveryScanSummary data={ranked} early={early} pending /> :
             <div className={styles.scanSummary} aria-hidden="true">
                 {['Price checks', early ? 'Early trends' : 'Trending'].map(label =>
                     <div key={label}><span>{label}</span><i className={loading.bone} style={{ width: '36%', height: 24 }} />
@@ -50,15 +66,16 @@ export function ScanCoverageNote({ gaps, count }: { gaps: ReadonlyMap<string, st
     return <div role="note" aria-label="Visible list coverage" className={styles.coverageNote}>
         <strong>Coverage for {count} stocks shown</strong>
         <ul>{[...gaps].map(([message, symbols]) => <li key={message}>
-            {symbols.length === count ? 'All' : symbols.join(', ')} · {message}
+            {symbols.length === count ? 'All' : `${symbols.length}/${count} · ${symbols.join(', ')}`} · {message}
         </li>)}</ul>
         Open Peek for each stock’s evidence.
     </div>;
 }
 
-export function DiscoveryScanSummary({ data, early }: { data: DiscoveryResponse; early: boolean }) {
-    const leaders = data.candidates.length;
-    const contenders = data.contenders.length;
+export function DiscoveryScanSummary({ data, early, pending }: { data: DiscoveryResponse; early: boolean; pending?: boolean }) {
+    const leaders = data.candidates.slice(0, 10);
+    const contenders = data.contenders.slice(0, 10);
+    const rows = early ? data.emergingCandidates : [...leaders, ...contenders];
     const emerging = data.emergingCandidates.filter(row => row.earlyTrendStage === 'emerging').length;
     const confirmed = data.emergingCandidates.filter(row => row.earlyTrendStage === 'confirmed').length;
     return <div className={styles.scanSummary} data-scan-summary="">
@@ -75,10 +92,12 @@ export function DiscoveryScanSummary({ data, early }: { data: DiscoveryResponse;
                 <b>{data.emergingCandidates.length} ranked</b>
                 <small>{emerging} Early uptrend · {confirmed} Uptrend</small>
             </> : <>
-                <b>{leaders + contenders} ranked</b>
-                <small>{leaders} leader{leaders === 1 ? '' : 's'} · {contenders} contender{contenders === 1 ? '' : 's'}</small>
-                {data.recoveryCandidates && <small>Recovery · {data.recoveryCandidates.length} separate</small>}
+                <b>{rows.length} ranked</b>
+                <small>{leaders.length} leader{leaders.length === 1 ? '' : 's'} · {contenders.length} contender{contenders.length === 1 ? '' : 's'}</small>
             </>}
+            {rows.length > 0 && <small>{rankedFinancialCoverage(rows)}</small>}
+            {!pending && rows.length > 0 && <small>Holder filings {rows.filter(row => row.ownership).length}/{rows.length}</small>}
+            {!early && data.recoveryCandidates && <small>Recovery · {data.recoveryCandidates.length} separate</small>}
         </div>
     </div>;
 }

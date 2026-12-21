@@ -95,6 +95,8 @@ The selected horizon is a measurement deadline. It selects the observational coh
 
 **Price checks** counts stocks with price and trading data in the scan universe. The adjacent totals show the unfiltered ranked lists. Trending includes leaders and contenders, with Recovery counted separately. Early groups stocks by distance above the 50-day average and trend strength. A stock can appear on both lists. Its Trending rank includes collapsed contenders and stays fixed when filtered.
 
+Financial and holder coverage use the current tab’s ranked stocks before filters. An hour-old scan is marked as potentially stale. Earnings coverage uses distinct stocks across all lists, including Recovery, and carries its own check time. Discover and Calendar label estimates as unconfirmed.
+
 The coverage note applies only to the ranked rows on screen. It groups identical gaps and names the affected tickers when coverage differs. Filtering and expanding contenders recalculate the note. Individual exceptions and trading warnings stay on the rows. **Peek** retains each stock’s scan time, missing SEC inputs, score contributions and valuation reason. If the scan gives no reason, the cause remains unknown. Missing split history does not establish whether a split occurred.
 
 Use Left and Right to move between Discover tabs, Home and End to reach the first and last tabs, and Enter or Space to open the focused tab. Tab continues into the active view.
@@ -107,7 +109,7 @@ Each ranked list keeps two distinct completed visits on this device under its ow
 
 In Trending or Early trends, select **Saved filters** to name the applied filters. **Update** replaces a set with the applied filters and restarts its comparison. Both tabs can apply any of the 12 sets stored on this device under `signal-discover-filters-v1`. Names are unique ignoring case and limited to 40 characters. Applying a set changes only the current tab’s URL filters. **Reset** clears those filters and keeps saved sets. **Delete** removes one set. A missing sector disables Apply until that sector returns. Invalid storage requires an explicit reset of this list. When storage is blocked, manual filters still work. Picker rules and saved research use separate storage.
 
-Hover, focus or tap an underlined heading to read its definition. Open **Peek** for the stock’s qualification, profile rule, score calculation and available SEC inputs. The seven inputs include cash and debt, which score together when comparable. The weekly rank and score changes use the same comparison period. They cannot establish which factor caused a move. Profiles describe current evidence. The underlying categories, rank order and score calculations are unchanged.
+Hover, focus or tap an underlined heading to read its definition. Open **Peek** for the stock’s qualification, profile rule, score calculation and available SEC inputs. Seven reported inputs can support six quality checks. Cash and debt score together only when comparable. The row shows mismatched periods or currencies when supplied. The weekly rank and score changes use the same comparison period. They cannot establish which factor caused a move. Profiles describe current evidence. The underlying categories, rank order and score calculations are unchanged.
 
 ## Scan changes in V9 Discover
 

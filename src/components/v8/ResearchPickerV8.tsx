@@ -352,7 +352,7 @@ export function ResearchPickerV8({
                                 </span>
                                 <small>{pick.name} · {pick.sector}</small>
                                 {isV9 && <small id={`${matchId}-earnings`} className={styles.screenSummary}>{nextCatalystText(pick,
-                                    scan.enrichmentPending || !!scan.earningsPending, discoveryEarningsUnavailable(scan.data))}</small>}
+                                    scan.enrichmentPending || !!scan.earningsPending, discoveryEarningsUnavailable(scan.data), scan.retainedAt)}</small>}
                             </span>
                             <span className={styles.score}><b>{pick.discoveryScore}</b>
                                 {isV9 && <span data-score-meter="" aria-hidden="true"><i style={{ width: `${pick.discoveryScore}%` }} /></span>}

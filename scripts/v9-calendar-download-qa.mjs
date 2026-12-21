@@ -220,7 +220,7 @@ async function exercise(width, owner) {
         assert.match(await count.innerText(), /2 events on 2 dates/);
         await kinds.getByRole('button', { name: 'Earnings', exact: true }).click();
         assert.match(await count.innerText(), /1 event on 1 date\b/);
-        assert.match(await agenda.innerText(), /After market close · Date unconfirmed/);
+        assert.match(await agenda.innerText(), /After market close · Estimated \(unconfirmed\)/);
         assert.doesNotMatch(await agenda.innerText(), /MYT|\d\d:\d\d ET/);
         await kinds.getByRole('button', { name: 'All', exact: true }).click();
         const dualDiscovery = grid.getByRole('button', { name: /DUAL.*Discovery earnings/ });

@@ -1,4 +1,6 @@
-import { discoveryQualityKeys, discoveryValuationGaps, type DiscoveryCatalyst, type DiscoveryResponse, type InstitutionalOwnershipEvidence, type QualityDiscoveryResult } from '../../lib/types/research-discovery';
+import { discoveryQualityKeys, discoveryValuationGaps, type DiscoveryQualityCoverage, type DiscoveryResponse, type InstitutionalOwnershipEvidence, type QualityDiscoveryResult } from '../../lib/types/research-discovery';
+import { isResearchCalendarDate } from '../../lib/research/calendar-input';
+import { earningsTimingLabel } from '../../lib/research/earnings-ticket';
 import { isEarningsWarning } from '../../lib/research/discovery-earnings';
 import { discoveryValuationEvidence } from '../../lib/research/discovery-opportunity';
 import { discoveryTechnicalRiskEvidence } from '../../lib/research/discovery-score';
@@ -44,16 +46,56 @@ export function valuationScreenText(valuation: QualityDiscoveryResult['valuation
 }
 
 export const unknownFinancialCoverage = 'Financial input coverage unknown';
-export const balanceComparisonWarning = 'Cash and debt cannot be compared';
+
+export function balanceComparisonWarning(coverage: DiscoveryQualityCoverage) {
+    const cash = coverage.checks.find(check => check.key === 'cash');
+    const debt = coverage.checks.find(check => check.key === 'debt');
+    switch (coverage.balanceComparisonGap) {
+        case 'date': {
+            const a = cash?.reportingPeriods[0];
+            const b = debt?.reportingPeriods[0];
+            if (!a || !b || a === b || !isResearchCalendarDate(a) || !isResearchCalendarDate(b)
+                || cash.reportingPeriods.length !== 1 || debt.reportingPeriods.length !== 1) {
+                return 'Cash and debt reporting dates do not align';
+            }
+            const format = new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'UTC', month: 'short', year: 'numeric', ...(a.slice(0, 7) === b.slice(0, 7) && { day: 'numeric' }),
+            });
+            return `Cash ${format.format(new Date(a))} vs debt ${format.format(new Date(b))} · comparison excluded`;
+        }
+        case 'currency':
+            return cash?.currency && debt?.currency && cash.currency !== debt.currency
+                ? `Cash ${cash.currency} vs debt ${debt.currency} · comparison excluded`
+                : 'Cash and debt use different currencies';
+        case 'basis': return 'Cash and debt use incompatible filing or accounting bases';
+        case 'missing': return 'Cash or debt was not reported';
+    }
+}
+
+// Five individual inputs and one paired cash-to-debt check contribute to quality.
+export function usableQualityChecks(coverage: DiscoveryQualityCoverage) {
+    const balances = coverage.checks.filter(check => (check.key === 'cash' || check.key === 'debt') && check.value !== null).length;
+    const usable = coverage.availableCount - balances + (balances === 2 && !coverage.balanceComparisonGap ? 1 : 0);
+    return `${usable}/${discoveryQualityKeys.length - 1} checks usable`;
+}
 
 export function financialInputsCount(coverage: QualityDiscoveryResult['qualityCoverage']) {
     if (!coverage) return unknownFinancialCoverage;
-    return `Financial inputs ${coverage.availableCount}/${discoveryQualityKeys.length}`;
+    return `Financial inputs ${coverage.availableCount}/${discoveryQualityKeys.length} reported`;
 }
 
 export function financialInputsText(coverage: QualityDiscoveryResult['qualityCoverage']) {
     const count = financialInputsCount(coverage);
-    return coverage?.balanceComparisonGap ? `${count} · ${balanceComparisonWarning}` : count;
+    return coverage?.balanceComparisonGap ? `${count} · ${balanceComparisonWarning(coverage)}` : count;
+}
+
+export function rankedFinancialCoverage(rows: readonly QualityDiscoveryResult[]) {
+    if (!rows.length) return null;
+    const unknown = rows.filter(row => !row.qualityCoverage).length;
+    if (unknown === rows.length) return 'Financial coverage unknown';
+    const full = rows.filter(({ qualityCoverage: coverage }) =>
+        coverage?.availableCount === discoveryQualityKeys.length && !coverage.balanceComparisonGap).length;
+    return `Full financial checks ${full}/${rows.length}${unknown ? ` · ${unknown} unknown` : ''}`;
 }
 
 // Group only identical limitations, never measured values or trading warnings.
@@ -99,7 +141,7 @@ export function candidateSummary(row: QualityDiscoveryResult) {
         if (missing) return `Verify the missing trading check — ${missing.label.toLowerCase()}.`;
         if (!short || !long) return `Verify the missing ${!short ? 'three' : 'six'}-month price history before comparing trends.`;
         if (inputs && inputs.availableCount < inputs.checks.length) return `Only ${inputs.availableCount} of ${inputs.checks.length} financial inputs were available. Review the gaps below.`;
-        if (inputs?.balanceComparisonGap) return 'Check the reporting dates, currency and accounting basis before comparing cash and debt.';
+        if (inputs?.balanceComparisonGap) return `${balanceComparisonWarning(inputs)}. Check the underlying filings.`;
         if (conflict) return `${conflict.label} was ${conflict.value}, outside the valuation thresholds. Compare it with sector peers.`;
         if (valuation.coverage !== 'complete') return 'Check the missing valuation ratios against the latest filing and share count.';
         const estimate = row.nextEarnings ?? row.catalyst;
@@ -112,15 +154,16 @@ export function candidateSummary(row: QualityDiscoveryResult) {
 export const discoveryTrendText = (value: number, available: boolean | undefined) =>
     hasDiscoveryTrend(value, available) ? signedPercent(value) : 'Unavailable';
 
-export const earningsTimingText = (timing: DiscoveryCatalyst['timing']) =>
-    timing === 'pre-market' ? 'before open' : timing === 'after-hours' ? 'after close' : 'time not supplied';
+export const earningsTimingText = earningsTimingLabel;
+export const earningsDateStatus = 'Estimated (unconfirmed)';
 
 export const discoveryEarningsUnavailable = (scan: DiscoveryResponse | null) =>
     scan?.warnings.some(isEarningsWarning) ?? false;
 
-export function nextCatalystText(row: QualityDiscoveryResult, pending: boolean, unavailable: boolean) {
+export function nextCatalystText(row: QualityDiscoveryResult, pending: boolean, unavailable: boolean, retainedAt?: ReadonlyMap<string, string>) {
     const estimate = row.nextEarnings ?? row.catalyst;
-    if (estimate) return `Earnings ${estimate.date} · Estimated · ${estimate.source.split(' ')[0]} · ${earningsTimingText(estimate.timing)}`;
+    if (estimate) return `Earnings ${estimate.date} · ${earningsDateStatus} · ${estimate.source.split(' ')[0]} · ${earningsTimingText(estimate.timing)}`
+        + (retainedAt?.has(row.symbol) ? ' · May be stale' : '');
     if (pending) return 'Earnings loading…';
     return unavailable ? 'Earnings coverage incomplete' : 'No earnings date supplied within 90 days';
 }

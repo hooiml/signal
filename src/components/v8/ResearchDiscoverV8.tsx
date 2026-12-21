@@ -11,17 +11,17 @@ import { ResearchPickerV8 } from './ResearchPickerV8';
 import { ResearchTrendingV8, ScanStatus } from './ResearchTrendingV8';
 import { discoverViews, type DiscoverView } from './discover-view';
 import { readDiscoveryScan } from './discovery-scan-response';
-import { useDiscoveryEarnings } from '@/lib/research/use-discovery-earnings';
+import { useDiscoveryEarnings, type DiscoveryEarningsRead } from '@/lib/research/use-discovery-earnings';
 import { retrievedAt } from './research-v8-connected-data';
 import styles from './research-discover-v8.module.css';
 import type { EarningsCalendarTarget } from '@/lib/research/earnings-ticket';
 import type { ScanParams } from '@/components/v9/discover-scan-navigation';
-import { DiscoveryScanLoading, DiscoveryScanSummary } from '@/components/v9/DiscoveryScanSummary';
+import { DiscoveryScanLoading, DiscoveryScanSummary, ScanCacheNote } from '@/components/v9/DiscoveryScanSummary';
 import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
 
 const labels: Record<DiscoverView, string> = { trending: 'Trending', early: 'Early trends', picker: 'Stock Picker', calendar: 'Calendar', alerts: 'Alerts' };
 
-export type DiscoveryScan = { data: DiscoveryResponse | null; enrichmentPending: boolean; earningsPending?: boolean; watchlistStatus?: 'loading' | 'error' | 'ready'; error: string; retry: () => void };
+export type DiscoveryScan = { data: DiscoveryResponse | null; enrichmentPending: boolean; earningsPending?: boolean; retainedAt?: ReadonlyMap<string, string>; watchlistStatus?: 'loading' | 'error' | 'ready'; error: string; retry: () => void };
 
 // Retain one validated public scan across client-side navigation in this document.
 let lastCompletedScan: DiscoveryResponse | null = null;
@@ -80,6 +80,16 @@ function useDiscoveryScan(enabled: boolean, progressive: boolean) {
     return { ...scan, retry: check };
 }
 
+function EarningsCoverage({ earnings }: { earnings: DiscoveryEarningsRead }) {
+    const { events, total, pending, warning, retainedAt, checkedAt } = earnings;
+    const scope = `${total} stock${total === 1 ? '' : 's'}`;
+    const complete = !pending && !warning;
+    return <span role="status">Discovery earnings · All lists · 90 days · {pending ? 'Checking dates… ' : warning && `${warning} `}
+        {complete || events.length ? `${events.length} of ${scope} with estimates` : scope}
+        {(complete || events.length > retainedAt.size) && <> · Last checked <time dateTime={checkedAt}>{retrievedAt(checkedAt)}</time></>}
+    </span>;
+}
+
 function RankedRefreshPreview({ scan, view }: { scan: DiscoveryResponse; view: 'trending' | 'early' }) {
     const rows = view === 'trending' ? [...scan.candidates.slice(0, 10), ...scan.contenders.slice(0, 10)] : scan.emergingCandidates;
     const visibleCount = 3;
@@ -109,7 +119,7 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
     const { ranked, data: completed, status, error, retry } = useDiscoveryScan(scanEnabled, progressive);
     const linkedTicket = open && view === 'calendar' && !!calendarTarget;
     const earnings = useDiscoveryEarnings(progressive && (scanEnabled || linkedTicket) ? completed : null, linkedTicket);
-    const scan: DiscoveryScan = { data: earnings?.data ?? completed ?? ranked ?? null, earningsPending: earnings?.pending,
+    const scan: DiscoveryScan = { data: earnings?.data ?? completed ?? ranked ?? null, earningsPending: earnings?.pending, retainedAt: earnings?.retainedAt,
         enrichmentPending: !completed && Boolean(ranked), watchlistStatus: watchlistUnavailable ? 'error' : records === null ? 'loading' : 'ready', error, retry };
     const listKey = status === 'failed' && !completed ? 'failed' : 'current';
     const ref = useRef<HTMLDetailsElement>(null);
@@ -154,7 +164,7 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
             {scanEnabled && completed && <div className={styles.scanRefresh} data-discover-scan-status={progressive ? status : undefined}>
                 <div>
                     <span>Scan from <time dateTime={completed.generatedAt}>{retrievedAt(completed.generatedAt)}</time></span>
-                    <small>Checks use the one-hour scan cache.</small>
+                    <ScanCacheNote key={completed.generatedAt} generatedAt={completed.generatedAt} />
                     <span role={status === 'failed' ? 'alert' : 'status'}>{status === 'checking' && 'Checking for a newer scan…'}
                         {status === 'unchanged' && 'No newer scan is available.'}
                         {status === 'newer' && 'Showing a newer scan.'}
@@ -162,16 +172,15 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
                         {status === 'failed' && <>Could not check for a newer scan. <span>{error}</span></>}
                     </span>
                     {completed.scannedCount < completed.universeSize && <small>Partial scan · {completed.universeSize - completed.scannedCount} missing. Rankings may change.</small>}
-                    {!!completed.scanCoverage?.partialSymbols?.length && <small>Partial financial data · {completed.scanCoverage.partialSymbols.length} stocks</small>}
+                    {(!embedded || (view !== 'trending' && view !== 'early')) && !!completed.scanCoverage?.partialSymbols?.length &&
+                        <small>Incomplete financial evidence for {completed.scanCoverage.partialSymbols.length} shortlisted stocks</small>}
                 </div>
                 {embedded && (view === 'trending' || view === 'early') && <DiscoveryScanSummary data={completed} early={view === 'early'} />}
                 <ActionIconButton icon="refresh" label="Check for a newer scan" className={styles.secondary}
                     disabled={status === 'checking'} busy={status === 'checking'} onClick={retry} />
             </div>}
             {scanEnabled && earnings && <div className={styles.earningsStatus} data-testid="discovery-earnings">
-                <span role="status">Discovery earnings · 90 days · {earnings.pending ? 'Checking dates…' : earnings.warning
-                    ? <>{earnings.warning} {earnings.events.length > 0 && 'Showing available estimates.'}</>
-                    : <>{earnings.events.length} of {earnings.total} stocks with estimates · {retrievedAt(earnings.checkedAt)}</>}</span>
+                <EarningsCoverage earnings={earnings} />
                 {earnings.retainedAt.size > 0 && <details>
                     <summary>{earnings.retainedAt.size} earlier {earnings.retainedAt.size === 1 ? 'estimate' : 'estimates'} may be stale</summary>
                     <ul>{[...earnings.retainedAt].map(([symbol, timestamp]) =>
