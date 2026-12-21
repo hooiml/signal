@@ -39,7 +39,8 @@ const snapshot = { version: 1, updatedAt: now, holdings: [
 ], cashBalances: [{ accountLabel: 'Core', currency: 'USD', balance: 5000, importedAt: now, provenanceLabel: 'Fixture' }] };
 const quotes = { 'US:AAPL': [100, 'USD'], 'US:MSFT': [200, 'USD'], 'US:OUT': [100, 'USD'], 'MY:AAPL': [20, 'MYR'] };
 const event = (symbol, displayDate) => ({ id: `${symbol}-${displayDate}`, symbol, market: 'US', type: 'earnings', title: 'Earnings announcement', detail: 'Fixture', source: 'Nasdaq earnings calendar', sourceDate: displayDate, displayDate, timezone: 'UTC', freshness: 'scheduled', urgency: 'upcoming', targetHref: `/research?ticker=${symbol}&tab=events`, earningsTiming: 'time-not-supplied' });
-const events = [event('AAPL', '2026-12-01'), event('MSFT', '2026-12-07'), event('ZZZZ', '2026-12-04'), event('OUT', '2026-12-08')];
+const events = [event('AAPL', '2026-12-01'), event('MSFT', '2026-12-07'), event('ZZZZ', '2026-12-04'),
+    event('OUT', '2026-12-08'), event('UNHELD', '2026-12-30')];
 const report = { checks: [], failures: [], errors: [], requests: [], quoteRequests: [] };
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
 let mode = 'success';
@@ -204,6 +205,12 @@ try {
             assert.match(text, /estimat|unconfirmed/i);
             assert.equal(await usd.getByRole('link', { name: /AAPL.*2026-12-01/ }).count(), 1);
             assert.match(text, /ZZZZ[\s\S]*price unavailable/);
+            assert.match(text, /Watchlist only · 2 listings · 0 with estimates in this window · 1 missing coverage/);
+            assert.match(await usd.innerText(), /By sector · Technology 83\.3%/);
+            assert.match(await usd.innerText(), /AAPL.*Technology · 50\.0%/);
+            const macro = new URL(await region.getByRole('link', { name: /scheduled macro events/ }).getAttribute('href'), base);
+            assert.equal(macro.searchParams.get('discover'), 'calendar');
+            assert.ok(!macro.searchParams.has('ticker') && !macro.searchParams.has('calendarDate'));
             await myr.getByText('Missing earnings coverage (1)', { exact: true }).click();
             assert.deepEqual(await myr.locator('details li').allInnerTexts(), ['MY:AAPL · market outside Calendar coverage']);
             const request = report.requests.at(-1);
@@ -220,6 +227,26 @@ try {
             ]);
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'horizontal overflow');
             await region.screenshot({ path: `${output}/earnings-${width}.png` });
+        });
+        await check(`event windows reuse the existing calendar and quotes ${width}px`, async () => {
+            const counts = [report.requests.length, report.quoteRequests.length];
+            const window = page.getByRole('group', { name: 'Upcoming events and earnings' });
+            const week = window.getByRole('radio', { name: '7 days', exact: true });
+            assert.ok(await week.isChecked());
+            await week.press('ArrowRight');
+            const fortnight = page.getByRole('region', { name: 'Earnings in the next 14 days' });
+            await fortnight.getByRole('link', { name: /OUT.*2026-12-08/ }).waitFor();
+            assert.match(await fortnight.innerText(), /USD · 100\.0% of priced holdings/);
+            assert.match(await fortnight.innerText(), /2026-12-01 to 2026-12-14/);
+            await window.getByRole('radio', { name: '30 days' }).check();
+            const month = page.getByRole('region', { name: 'Earnings in the next 30 days' });
+            await month.getByText(/1 with estimates in this window/).waitFor();
+            assert.match(await month.innerText(), /\$600\.00 reporting \/ \$600\.00 in priced holdings/);
+            assert.doesNotMatch(await month.innerText(), /UNHELD/);
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1));
+            await week.check();
+            await region.waitFor();
+            assert.deepEqual([report.requests.length, report.quoteRequests.length], counts);
         });
         await check(`holdings by stock ${width}px`, () => checkStockHoldings(page, width));
         await check(`earnings Calendar handoff ${width}px`, async () => {

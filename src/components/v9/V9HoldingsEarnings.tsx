@@ -2,22 +2,28 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { earningsExposure } from '@/lib/portfolio/earnings-exposure';
 import type { PortfolioActualCurrencySummary, PortfolioReconciledHolding } from '@/lib/portfolio/holdings';
 import { isResearchCalendarSymbol } from '@/lib/research/calendar-input';
 import { parseResearchCalendarResponse } from '@/lib/research/calendar-response';
 import { earningsCalendarInput } from '@/lib/research/earnings-ticket';
-import { researchListingKey } from '@/lib/research/listing-identity';
+import { researchSavedListingLimit as calendarBatchLimit } from '@/lib/research/listing-identity';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchCalendarEvent } from '@/lib/types/research-calendar';
-import { EARNINGS_COVERAGE_PARTIAL_WARNING, isEarningsSource } from '@/lib/types/research-discovery';
+import { EARNINGS_COVERAGE_PARTIAL_WARNING } from '@/lib/types/research-discovery';
+import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { V9Href } from './v9-navigation';
 import type { V9AlertsScanState } from './useV9AlertsScan';
 import { V9HoldingEvents } from './V9HoldingEvents';
 import styles from '../v8/research-holdings-v8.module.css';
 
-const calendarBatchLimit = 50;
 const money = (value: number, currency: string) =>
     new Intl.NumberFormat('en', { style: 'currency', currency }).format(value);
+
+function weight(value: number, denominator: number) {
+    const percent = value / denominator * 100;
+    return percent > 0 && percent < 0.1 ? '<0.1%' : `${percent.toFixed(1)}%`;
+}
 
 function useEarningsCalendar(records: readonly ResearchRecord[] | null) {
     // Query the saved list independently of the local positions, as Holdings does for quotes.
@@ -79,7 +85,9 @@ function useEarningsCalendar(records: readonly ResearchRecord[] | null) {
     };
 }
 
-export function V9HoldingsEarnings({ records, rows, summaries, href, alerts, recordsFailed }: {
+export function V9HoldingsEarnings({ records, rows, summaries, href, alerts, recordsFailed, quotes, quotesLoading }: {
+    readonly quotes?: ReadonlyMap<string, ResearchSnapshot['quote']>;
+    readonly quotesLoading: boolean;
     readonly alerts?: V9AlertsScanState;
     readonly recordsFailed?: boolean;
     readonly records: readonly ResearchRecord[] | null;
@@ -87,66 +95,54 @@ export function V9HoldingsEarnings({ records, rows, summaries, href, alerts, rec
     readonly summaries: readonly PortfolioActualCurrencySummary[];
     readonly href: V9Href;
 }) {
-    const calendar = useEarningsCalendar(records);
-    const end = new Date(`${calendar.today}T00:00:00Z`);
-    end.setUTCDate(end.getUTCDate() + 6);
-    const lastDay = end.toISOString().slice(0, 10);
-    const nextByListing = new Map<string, ResearchCalendarEvent>();
-    for (const event of calendar.events) {
-        if (event.type !== 'earnings' || !isEarningsSource(event.source) || event.market !== 'US'
-            || event.sourceDate !== event.displayDate || event.sourceDate < calendar.today) continue;
-        const key = researchListingKey(event.market, event.symbol);
-        const previous = nextByListing.get(key);
-        if (!previous || event.sourceDate < previous.sourceDate) nextByListing.set(key, event);
-    }
+    const [days, setDays] = useState<7 | 14 | 30>(7);
+    const calendar = useEarningsCalendar(recordsFailed ? null : records);
+    const ready = !recordsFailed && records !== null && !calendar.loading;
+    const { lastDay, nextByListing, currencies, watchlist } = earningsExposure(calendar, days, records ?? [], rows, summaries, quotes);
     return <>
+    <fieldset className={styles.groupBy}>
+        <legend>Upcoming events and earnings</legend>
+        {([7, 14, 30] as const).map(range => <label key={range}>
+            <input type="radio" name="portfolio-event-window" checked={days === range} onChange={() => setDays(range)} /> {range} days
+        </label>)}
+    </fieldset>
     {alerts && <V9HoldingEvents rows={rows} alerts={alerts} earnings={nextByListing} href={href}
         today={calendar.today} lastDay={lastDay} recordsFailed={recordsFailed} records={records} loading={calendar.loading} />}
     <section className={styles.earnings} aria-labelledby="portfolio-earnings-title">
-        <h3 id="portfolio-earnings-title">Earnings in the next seven days</h3>
+        <h3 id="portfolio-earnings-title">Earnings in the next {days === 7 ? 'seven' : days} days</h3>
         <p>{calendar.today} to {lastDay} (UTC). Earnings dates are estimates without issuer confirmation.</p>
         {recordsFailed ? <p role="status">Saved listings unavailable for earnings.</p>
-            : records === null || calendar.loading ? <p role="status">Checking earnings coverage…</p> : null}
-        {!!calendar.unavailable?.size && <p role="status">Calendar coverage unavailable. <button className={styles.stockLink} onClick={calendar.retry}>Retry earnings</button></p>}
-        {!!calendar.partial?.size && <p role="status">Earnings coverage is partial. Some dates could not be checked. <button className={styles.stockLink} onClick={calendar.retry}>Retry earnings</button></p>}
-        <div className={styles.earningsCurrencies}>{summaries.map(summary => {
-            const positions = rows.filter(row => row.holding.currency === summary.currency);
-            if (!positions.length) return null;
-            const reporting = new Map<string, { event: ResearchCalendarEvent; name: string; priced: boolean }>();
-            const gaps = new Set<string>();
-            let reportingValue = 0;
-            for (const { holding, researchRecord, marketValue } of positions) {
-                const listing = researchListingKey(holding.market, holding.symbol);
-                const event = nextByListing.get(listing);
-                if (holding.market !== 'US') gaps.add(`${listing} · market outside Calendar coverage`);
-                else if (!researchRecord) gaps.add(`${listing} · no saved match`);
-                else if (researchRecord.monitoringRules.earningsWithinDays === null) gaps.add(`${listing} · earnings monitoring off`);
-                else if (!isResearchCalendarSymbol(holding.symbol)) gaps.add(`${listing} · symbol outside Calendar coverage`);
-                else if (calendar.unavailable?.has(holding.symbol)) gaps.add(`${listing} · Calendar request failed`);
-                else if (calendar.partial?.has(holding.symbol) && (!event || event.sourceDate > lastDay)) gaps.add(`${listing} · Calendar coverage incomplete`);
-                else if (!event) gaps.add(`${listing} · no earnings date supplied`);
-                else if (event.sourceDate <= lastDay) {
-                    reporting.set(listing, { event, name: researchRecord.companyName || holding.symbol, priced: marketValue !== null });
-                    if (marketValue !== null) reportingValue += marketValue;
-                }
-            }
-            const denominator = summary.knownMarketValue;
-            const ready = records !== null && !calendar.loading;
-            const hasShare = ready && denominator > 0 && (reportingValue > 0 || (!summary.missingMarketValues && !gaps.size));
-            const percent = denominator > 0 ? reportingValue / denominator * 100 : 0;
-            const share = percent > 0 && percent < 0.1 ? '<0.1%' : `${percent.toFixed(1)}%`;
-            return <div key={summary.currency}>
-                <h4>{summary.currency} · {hasShare ? `${share} of priced holdings with listed earnings` : 'Share unavailable'}
-                    {ready && <span className={styles.coverageCount}> · {gaps.size} {gaps.size === 1 ? 'listing' : 'listings'} missing earnings coverage</span>}
+            : !ready ? <p role="status">Checking earnings coverage…</p> : null}
+        {!!calendar.unavailable?.size && <p role="status">Calendar coverage unavailable.</p>}
+        {!!calendar.partial?.size && <p role="status">Earnings coverage is partial. Some dates could not be checked.</p>}
+        {(!!calendar.unavailable?.size || !!calendar.partial?.size) &&
+            <button type="button" className={styles.stockLink} onClick={calendar.retry}>Retry earnings</button>}
+        {ready && watchlist.total > 0 && <p><strong>Watchlist only</strong> · {watchlist.total} {watchlist.total === 1 ? 'listing' : 'listings'}
+            {watchlist.total > watchlist.gaps && ` · ${watchlist.reporting} with estimates in this window`}
+            {watchlist.gaps > 0 && ` · ${watchlist.gaps} missing coverage`} · excluded from weights</p>}
+        <div className={styles.earningsCurrencies}>{currencies.map(({ summary, reporting, reportingValue, hasShare, gaps, sectors }) => {
+            const { currency, knownMarketValue: denominator, missingMarketValues } = summary;
+            const showShare = ready && hasShare && !quotesLoading;
+            return <div key={currency}>
+                <h4>{currency} · {showShare ? `${weight(reportingValue, denominator)} of priced holdings with listed earnings` : 'Share unavailable'}
+                    {ready && <span className={styles.coverageCount}> · {gaps.length} {gaps.length === 1 ? 'listing' : 'listings'} missing earnings coverage</span>}
                 </h4>
-                <p>{hasShare ? `${money(reportingValue, summary.currency)} reporting / ` : ''}{money(denominator, summary.currency)} in priced holdings · cash excluded</p>
-                {summary.missingMarketValues > 0 && <p>Missing prices exclude {summary.missingMarketValues} {summary.missingMarketValues === 1 ? 'position' : 'positions'} from the calculation.</p>}
-                {ready && [...reporting.values()].sort((a, b) => a.event.sourceDate.localeCompare(b.event.sourceDate) || a.event.symbol.localeCompare(b.event.symbol)).map(({ event, name, priced }) =>
-                    <p key={event.id}><Link prefetch={false} href={href('discover', { discover: 'calendar', ticker: event.symbol, market: event.market, calendarDate: event.sourceDate })}>
-                        {name} ({event.symbol}) · {event.sourceDate}</Link> · Estimated · {event.source}{!priced && ' · price unavailable'}</p>)}
-                {ready && gaps.size > 0 && <details><summary>Missing earnings coverage ({gaps.size})</summary>
-                    <ul>{[...gaps].map(gap => <li key={gap}>{gap}</li>)}</ul></details>}
+                {quotesLoading ? <p>Loading prices…</p> : <>
+                    <p>{showShare ? `${money(reportingValue, currency)} reporting / ` : ''}{money(denominator, currency)} in priced holdings · cash excluded</p>
+                    {missingMarketValues > 0 && <p>Missing prices exclude {missingMarketValues} {missingMarketValues === 1 ? 'position' : 'positions'} from the calculation.</p>}
+                </>}
+                {showShare && sectors.some(([name]) => name !== 'Unknown') && <p><strong>By sector</strong> · {sectors.map(([name, value]) =>
+                    `${name} ${weight(value, denominator)}`).join(' · ')}</p>}
+                {ready && reporting.map(({ event, name, sector, value }) =>
+                    <p key={event.symbol}><Link prefetch={false} href={href('discover', { discover: 'calendar', ticker: event.symbol, market: event.market, calendarDate: event.sourceDate })}>
+                        {name} ({event.symbol}) · {event.sourceDate}</Link> · Estimated · {event.source}
+                        {sector !== 'Unknown' && ` · ${sector}`}
+                        {!quotesLoading && (value === null ? ' · price unavailable' : denominator > 0 && ` · ${weight(value, denominator)} of priced ${currency} holdings`)}</p>)}
+                {ready && gaps.length > 0 && <details><summary>Missing earnings coverage ({gaps.length})</summary>
+                    <ul>{gaps.map(gap => <li key={gap}>{gap}</li>)}</ul></details>}
             </div>;
         })}</div>
+        <p><Link prefetch={false} className={styles.stockLink} href={href('discover', { discover: 'calendar' })}>View scheduled macro events in Calendar</Link>
+            {' '}· Select Macro to compare rate decisions and inflation releases with earnings dates. Stock-specific effects are uncertain.</p>
     </section></>;
 }

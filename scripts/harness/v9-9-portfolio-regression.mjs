@@ -3,7 +3,8 @@ import { researchReadFixture } from './research-read-fixture.mjs';
 
 const { load } = researchReadFixture();
 const { importHealth } = load('src/lib/portfolio/import-health.ts');
-const { createPortfolioImportSnapshot, mergePortfolioHoldingsSnapshots, reconcilePortfolioHoldings } = load('src/lib/portfolio/holdings.ts');
+const { buildPortfolioActualSummary, createPortfolioImportSnapshot, mergePortfolioHoldingsSnapshots, reconcilePortfolioHoldings } = load('src/lib/portfolio/holdings.ts');
+const { earningsExposure } = load('src/lib/portfolio/earnings-exposure.ts');
 const { repeatedDirections } = load('src/lib/research/recorded-price-changes.ts');
 const storage = load('src/lib/portfolio/holdings-client.ts');
 const first = '2026-09-01T12:00:00.000Z';
@@ -43,6 +44,48 @@ assert.ok(compare(snapshot([row('AAA', 1, 'Core', 'US', 'MYR')], 0, first)).ever
 assert.ok(importHealth(after, before, reconcilePortfolioHoldings(after, [], new Map()), [], Date.parse(second))
     .every(account => account.covered === 0 && account.positions.every(item => item.change === null)));
 
+// Day one is today. Duplicate dates, accounts and currencies must not inflate the listing counts.
+const portfolio = snapshot([
+    row('AAPL', 1), row('AAPL', 2, 'Other'), row('AAPL', 5, 'FX', 'US', 'MYR'),
+    row('NVDA', 1), row('BANK', 1), row('NONE', 1), row('MYCO', 1, 'Core', 'MY', 'MYR'),
+], 5000, first);
+const saved = (symbol, market = 'US') => ({ symbol, market, monitoringRules: { earningsWithinDays: 7 } });
+const records = [...['AAPL', 'NVDA', 'BANK', 'NONE', 'WATCH', 'WATCH', 'MYCO'].map(symbol => saved(symbol)), saved('MYCO', 'MY')];
+const prices = new Map([
+    ['US:AAPL', quote(100, first)], ['US:NVDA', quote(200, first)],
+    ['US:BANK', { ...quote(100, first), classification: { instrumentType: 'EQUITY', sector: 'Financial Services' } }],
+    ['MY:MYCO', quote(10, first, 'MYR')],
+]);
+const holdings = reconcilePortfolioHoldings(portfolio, records, prices);
+const totals = buildPortfolioActualSummary(portfolio, holdings);
+const estimate = (symbol, date) => ({ symbol, market: 'US', type: 'earnings', source: 'Fizland earnings calendar', sourceDate: date, displayDate: date });
+const events = [
+    estimate('AAPL', '2027-01-02'), estimate('AAPL', '2026-12-25'), estimate('AAPL', '2026-12-24'),
+    estimate('NVDA', '2027-01-07'), estimate('BANK', '2027-01-23'), estimate('NONE', '2026-12-31'),
+    estimate('WATCH', '2027-01-01'), estimate('WATCH', '2027-01-01'), estimate('MYCO', '2027-01-24'),
+];
+const exposure = (days, overrides = {}) => earningsExposure({ today: '2026-12-25', events, ...overrides }, days, records, holdings, totals, prices);
+const week = exposure(7);
+const [myr, usd] = week.currencies;
+assert.equal(week.lastDay, '2026-12-31');
+assert.deepEqual(week.watchlist, { reporting: 0, total: 2, gaps: 0 });
+assert.deepEqual(usd.reporting.map(item => [item.event.symbol, item.value]), [['AAPL', 300], ['NONE', null]]);
+assert.deepEqual([usd.reportingValue, usd.summary.knownMarketValue, usd.hasShare], [300, 600, true]);
+assert.deepEqual([myr.reportingValue, myr.summary.knownMarketValue, myr.hasShare], [0, 10, false]);
+assert.deepEqual(myr.gaps, ['MY:MYCO · market outside Calendar coverage']);
+assert.equal(exposure(14).lastDay, '2027-01-07');
+assert.deepEqual(exposure(14).currencies[1].sectors, [['Technology', 500]]);
+assert.deepEqual(exposure(30).currencies[1].sectors, [['Technology', 500], ['Financials', 100]]);
+assert.deepEqual(exposure(30).watchlist, { reporting: 1, total: 2, gaps: 0 });
+const partial = exposure(7, { partial: new Set(['AAPL', 'NVDA', 'WATCH']), unavailable: new Set(['BANK']) });
+assert.deepEqual(partial.currencies[1].gaps, ['US:NVDA · Calendar coverage incomplete', 'US:BANK · Calendar request failed']);
+assert.equal(partial.currencies[1].reportingValue, 300);
+assert.equal(partial.watchlist.gaps, 1);
+const missing = exposure(30, { events: [{ ...events[1], displayDate: '2026-12-26' }, { ...events[3], source: 'Unknown' }] });
+assert.equal(missing.currencies[1].hasShare, false);
+assert.equal(missing.currencies[1].gaps.length, 4);
+assert.equal(missing.watchlist.gaps, 2);
+
 const values = new Map();
 globalThis.window = { localStorage: { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value),
     removeItem: key => values.delete(key) }, dispatchEvent() {} };
@@ -72,4 +115,4 @@ assert.deepEqual(repeatedDirections([...sample, { ...sample[0], change: -2 }]),
 assert.deepEqual(repeatedDirections([{ ...sample[0], change: -2 }, ...sample]), []);
 assert.deepEqual(repeatedDirections(sample.map(item => ({ ...item, change: -item.change })))[0].direction, 'lower');
 assert.deepEqual(repeatedDirections([{ ...sample[0], decision: 'Avoid' }, ...sample.slice(1)]), []);
-console.log('V9.9 import comparisons, transaction boundaries, local history and repeated directions passed.');
+console.log('V9.9 import comparisons, transaction boundaries, earnings exposure, local history and repeated directions passed.');

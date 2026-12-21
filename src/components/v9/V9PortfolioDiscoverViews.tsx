@@ -16,8 +16,7 @@ import type { ResearchThemeV6 } from '@/components/v6/research-v6';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { parseEarningsCalendarTarget } from '@/lib/research/earnings-ticket';
 import { saveGuestSecurity } from '@/lib/research/guest-workspace';
-import { sectorForSymbol } from '@/lib/research/discovery-sectors';
-import { normalizeExposureSector } from '@/lib/research/market-exposure';
+import { portfolioSector } from '@/lib/portfolio/holding-sector';
 import { ResearchHoldingsV8 } from '@/components/v8/ResearchHoldingsV8';
 import { ResearchDiscoverV8 } from '@/components/v8/ResearchDiscoverV8';
 import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
@@ -56,17 +55,7 @@ function portfolioItems(records: readonly ResearchRecord[], quotes: V9QuoteBatch
     return records.map((record, index) => {
         const item = createWatchlistItemV6(record, index);
         const quote = quotes.get(`${record.market}:${record.symbol}`);
-        const classification = quote?.classification;
-        let sector = 'Unknown';
-        if (classification?.instrumentType === 'EQUITY' && classification.sector) {
-            sector = normalizeExposureSector(classification.sector);
-        } else if (!classification && record.market === 'US' && (!quote?.instrumentType || quote.instrumentType === 'EQUITY')) {
-            // Discovery also uses industry groups. Combine only groups with an unambiguous sector.
-            const group = sectorForSymbol(record.symbol);
-            if (['Technology', 'Semiconductors', 'Semiconductor Equipment', 'Software', 'Data Storage'].includes(group)) sector = 'Technology';
-            else if (group === 'Communication') sector = 'Communication Services';
-            else if (['Financials', 'Healthcare', 'Energy', 'Industrials'].includes(group)) sector = group;
-        }
+        const sector = portfolioSector(record.market, record.symbol, quote);
         return { ...(quote ? applyResearchQuoteV6(item, quote) : item), sector };
     });
 }
