@@ -4,7 +4,7 @@ import { ActionIconButton } from '@/components/ActionIconButton';
 import { useCallback, useEffect, useId, useRef } from 'react';
 import { useCharacterShortcuts } from './V9ShortcutPreference';
 import type { V9View } from './v9-navigation';
-import modal from '@/components/v8/v8-settings.module.css';
+import modal from '@/components/shared/settings.module.css';
 import styles from './v9-workspace.module.css';
 
 const destinations = [

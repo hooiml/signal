@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { ResearchV8 } from '@/components/v8/ResearchV8';
 import { ResearchV8Connected } from '@/components/v8/ResearchV8Connected';
-import { parseDiscoverView } from '@/components/v8/discover-view';
+import { parseDiscoverView } from '@/components/shared/discover-view';
 import { firstRouteValue } from '@/lib/legacy-routes';
 import { parseEarningsCalendarTarget } from '@/lib/research/earnings-ticket';
 

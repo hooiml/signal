@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import type { DiscoveryFilterState } from '@/lib/research/discover-v9';
 import { coverageLabels, describeRules, parseScreenRules, ranges, stageLabels, valuationLabels } from '@/lib/research/discovery-screen';
-import styles from '@/components/v8/research-discover-v8.module.css';
+import styles from '@/components/shared/research-discover.module.css';
 import discover from './v9-discover.module.css';
 
 export function DiscoveryScreenRules({ filters, setFilters }: {

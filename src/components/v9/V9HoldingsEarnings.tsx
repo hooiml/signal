@@ -15,7 +15,7 @@ import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { V9Href } from './v9-navigation';
 import type { V9AlertsScanState } from './useV9AlertsScan';
 import { V9HoldingEvents } from './V9HoldingEvents';
-import styles from '../v8/research-holdings-v8.module.css';
+import styles from '../shared/research-holdings.module.css';
 
 const money = (value: number, currency: string) =>
     new Intl.NumberFormat('en', { style: 'currency', currency }).format(value);

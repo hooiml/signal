@@ -4,7 +4,7 @@ import { ActionIconButton } from '@/components/ActionIconButton';
 import dynamic from 'next/dynamic';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
-import styles from '@/components/v8/v8-settings.module.css';
+import styles from '@/components/shared/settings.module.css';
 
 const SourceHealth = dynamic(() => import('@/components/v6/SourceHealthDashboardV6').then(module => module.SourceHealthDashboardV6),
     { loading: () => <p role="status">Loading source health…</p> });

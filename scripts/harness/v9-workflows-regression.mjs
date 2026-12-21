@@ -1,5 +1,16 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { researchReadFixture } from './research-read-fixture.mjs';
+
+for (const root of ['src/components/v9', 'src/components/shared']) {
+    for (const file of readdirSync(root, { recursive: true })) {
+        if (!/\.(?:tsx?|css)$/.test(file)) continue;
+        const source = readFileSync(path.join(root, file), 'utf8');
+        assert.doesNotMatch(source, /['"`](?:@\/components\/|(?:\.\.\/)+(?:components\/)?)v8\//,
+            `${root}/${file} must use shared implementations instead of importing classic V8`);
+    }
+}
 
 const { load } = researchReadFixture();
 const { readDeviceStorage } = load('src/lib/device-storage.ts');

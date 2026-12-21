@@ -26,7 +26,7 @@ const epochSeconds = timestamp => Date.parse(timestamp) / 1000;
 export async function chartProvenanceFixture(symbol, throughClient = false) {
     const { load } = isolatedSnapshot();
     const { GET } = load('src/app/api/research/chart/[symbol]/route.ts');
-    const { readResearchChart } = load('src/components/v8/read-research-chart.ts');
+    const { readResearchChart } = load('src/components/shared/read-research-chart.ts');
     const path = `/api/research/chart/${symbol}?market=US`;
     const context = { params: Promise.resolve({ symbol }) };
     const originalFetch = globalThis.fetch;

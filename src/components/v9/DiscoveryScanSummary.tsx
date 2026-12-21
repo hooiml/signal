@@ -1,10 +1,10 @@
 import type { DiscoveryResponse } from '@/lib/types/research-discovery';
 import { useEffect, useState } from 'react';
-import { retrievedAt } from '../v8/research-v8-connected-data';
+import { retrievedAt } from '../shared/research-connected-data';
 import { rankedFinancialCoverage } from './discovery-evidence-text';
 import styles from './v9-discover.module.css';
 import loading from './v9-loading.module.css';
-import list from '../v8/research-discover-v8.module.css';
+import list from '../shared/research-discover.module.css';
 
 export function ScanCacheNote({ generatedAt }: { generatedAt: string }) {
     const [age, setAge] = useState(() => Date.now() - Date.parse(generatedAt));

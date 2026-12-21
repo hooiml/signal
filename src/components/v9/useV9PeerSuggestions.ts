@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { readData, readPolicies } from '@/components/v8/read-data';
+import { readData, readPolicies } from '@/components/shared/read-data';
 import { normalizeResearchListingSymbol } from '@/lib/research/listing-identity';
 import { assessResearchPeerSuggestions } from '@/lib/research/peer-suggestions';
 import { parseSecuritySearchResponse, validSecurityQuery, type SecuritySearchResult } from '@/lib/research/security-search';

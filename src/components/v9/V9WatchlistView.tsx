@@ -5,7 +5,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
-import { ResearchWatchlistV8 } from '@/components/v8/ResearchHomeV8';
+import { ResearchWatchlistV8 } from '@/components/shared/ResearchWatchlist';
 import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
 import { comparisonListingKey } from '@/lib/research/comparison-pins';
 import { watchlistReview, type WatchlistSort } from '@/lib/research/watchlist-review';

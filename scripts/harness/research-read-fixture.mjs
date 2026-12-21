@@ -77,7 +77,7 @@ export function researchReadFixture({ allowSchema = false, sqlOverride } = {}) {
         store: load('src/lib/research/store.ts'), calls, load,
         route: { GET: async (request) => watchlistRoute.GET(request ?? await ownerRequest()) },
         unauthenticatedGet: () => watchlistRoute.GET(new Request('http://localhost/api/research/watchlist')),
-        parseWatchlist: load('src/components/v8/research-v8-connected-data.ts').parseWatchlist,
+        parseWatchlist: load('src/components/shared/research-connected-data.ts').parseWatchlist,
         parseSnapshot: load('src/lib/research/snapshot-input.ts').parseResearchSnapshotResponse,
         setFailure(value) { failure = value; },
         setHold(value) { hold = value; },

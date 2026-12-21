@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { parseConnectedSignal } from '@/components/v8/MarketV8ConnectedData';
-import { readData, readPolicies } from '@/components/v8/read-data';
+import { parseConnectedSignal } from '@/components/shared/MarketConnectedData';
+import { readData, readPolicies } from '@/components/shared/read-data';
 import type { SignalConfig } from '@/lib/signal-config';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { getLivePulseSnapshot, isCompletePulse } from '@/lib/v9-live-market-pulse';

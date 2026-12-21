@@ -4,7 +4,7 @@ import path from 'node:path';
 import ts from 'typescript';
 
 // Market "since your last visit": browser-local storage parsing, baseline rotation and impact maths.
-const source = path.resolve('src/components/v8/market-last-visit.ts');
+const source = path.resolve('src/components/shared/market-last-visit.ts');
 const compiled = { exports: {} };
 const code = ts.transpileModule(readFileSync(source, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 new Function('require', 'module', 'exports', code)(() => ({}), compiled, compiled.exports);

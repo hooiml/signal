@@ -342,8 +342,8 @@ assert.deepEqual(us.metadata.source_availability.stocktwits, { status: 'disabled
 assert.equal(us.metadata.source_availability.naaim.status, 'no-current-reading');
 assert.equal(us.metadata.source_availability.bofa.status, 'manual-reading-unavailable');
 
-const { ConnectedIndicator, ConnectedPanels, emptyScenario } = load('src/components/v8/MarketV8ConnectedPanels.tsx');
-const { MarketIndicatorEvidence } = load('src/components/v8/MarketIndicatorEvidence.tsx');
+const { ConnectedIndicator, ConnectedPanels, emptyScenario } = load('src/components/shared/MarketConnectedPanels.tsx');
+const { MarketIndicatorEvidence } = load('src/components/shared/MarketIndicatorEvidence.tsx');
 const emptyHistory = { loading: false, error: '', loaded: 0, pending: 0, failed: 0, unavailable: 0, total: 0 };
 const rollingSignal = { ...datedMy, components: { news: datedMy.components.news }, metadata: { ...datedMy.metadata, score_drivers: [] } };
 function renderClassicFreshness(signal, freshnessReference) {

@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 const base = process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000';
 const output = `.tmp/v8-enhancement/batch1-${Date.now()}`;
 await mkdir(output, { recursive: true });
-const source = await readFile('src/components/v8/outcome-window.ts', 'utf8');
+const source = await readFile('src/components/shared/outcome-window.ts', 'utf8');
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
 const { outcomeWindow } = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
 for (const dates of [['2026-09-01','2026-09-03','2026-09-02'],['2026-09-03','2026-09-02','2026-09-01'],['2026-09-03']]) {

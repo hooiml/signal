@@ -2,7 +2,7 @@
 
 import { marketTimestampLabel } from '@/lib/market-display';
 import type { SignalIntradayEntry } from '@/lib/types/signal-intraday';
-import { signed, type Market } from '@/components/v8/market-v8-fixtures';
+import { signed, type Market } from '@/components/shared/market-display';
 import type { V9MarketTodayState } from './useV9MarketToday';
 import styles from './v9-workspace.module.css';
 import pulse from './v9-market-pulse.module.css';

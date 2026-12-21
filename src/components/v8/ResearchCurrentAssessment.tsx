@@ -4,10 +4,10 @@ import { assessCurrentResearch, compareResearchEvidence } from '@/lib/research/c
 import { annualAmountComparison, compactFinancialAmount, financialPercentage, type AnnualAmount } from '@/lib/research/financial-display';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { toYahooSymbol } from '@/lib/research/yahoo-research';
-import { date, money, retrievedAt } from './research-v8-connected-data';
-import base from './market-v8.module.css';
-import styles from './research-v8-connected.module.css';
-import dataStyles from './research-v8.module.css';
+import { date, money, retrievedAt } from '../shared/research-connected-data';
+import base from '../shared/market.module.css';
+import styles from '../shared/research-connected.module.css';
+import dataStyles from '../shared/research.module.css';
 
 export function ResearchCurrentAssessment({ snapshot, previous = null, loading, error, now, compact = false }: { snapshot: ResearchSnapshot | null; previous?: ResearchSnapshot | null; loading: boolean; error: boolean; now: number; compact?: boolean }) {
     const assessment = assessCurrentResearch(snapshot, now);

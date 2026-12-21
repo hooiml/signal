@@ -1,5 +1,5 @@
 import { getCalibrationZone } from '@/lib/market-calibration';
-import type { Market } from './market-v8-fixtures';
+import type { Market } from '../shared/market-display';
 
 // Entirely synthetic observations and outcomes. Never supplied to production scoring or storage.
 export const calibrationZones = [

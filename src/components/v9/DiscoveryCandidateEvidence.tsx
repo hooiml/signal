@@ -3,7 +3,7 @@ import { discoveryScoreBreakdown, discoveryScoreWeights, discoveryTechnicalRiskE
 import type { DiscoveryRankedList, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { secShareLabel } from '@/lib/types/research-snapshot';
 import { discoveryTrendText, rankMovement, tradingRiskSummary, valuationGapText } from './discovery-evidence-text';
-import styles from '@/components/v8/research-discover-v8.module.css';
+import styles from '@/components/shared/research-discover.module.css';
 
 const points = new Intl.NumberFormat('en', { maximumFractionDigits: 2 });
 

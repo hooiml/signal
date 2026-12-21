@@ -4,7 +4,7 @@ import { ActionIconButton } from '@/components/ActionIconButton';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { V9Navigation } from './v9-navigation';
-import { retrievedAt } from '../v8/research-v8-connected-data';
+import { retrievedAt } from '../shared/research-connected-data';
 import { formatDiscoveryBadges } from '@/lib/research/discover-v9';
 import type { DiscoveryContender, DiscoveryRankedList, DiscoveryRankHistoryEntry, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { DiscoveryRankHistory } from './DiscoveryRankHistory';

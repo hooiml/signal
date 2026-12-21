@@ -6,10 +6,11 @@ import { simulateMarketScore } from '@/lib/market-sensitivity';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { HistoricalCalibration, ContextReadings, SourceAccounting } from './MarketV8Restored';
 import { IndicatorExplanation, WatchNext, Developments, SummaryLimits } from './MarketV8Explanations';
-import { MarketChart } from './MarketV8Chart';
-import { dateLabel, signed, stance, zoneLabel, type ExplorerIndicator, type InvestigationTab, type Market, type Mode } from './market-v8-fixtures';
-import styles from './market-v8.module.css';
-import { MetricGlossary } from './MetricGlossary';
+import { MarketChart } from '../shared/MarketChart';
+import { dateLabel, stance, zoneLabel, type ExplorerIndicator } from './market-v8-fixtures';
+import { signed, type InvestigationTab, type Market, type Mode } from '../shared/market-display';
+import styles from '../shared/market.module.css';
+import { MetricGlossary } from '../shared/MetricGlossary';
 import { metricForIndicator } from '@/lib/learn/metric-links';
 
 export function IndicatorInspector({ indicator, signal, previous, date, onClose, historical, unavailable }: { indicator: ExplorerIndicator; signal: MarketSignal; previous: MarketSignal; date: string; onClose: () => void; historical: boolean; unavailable: boolean }) {

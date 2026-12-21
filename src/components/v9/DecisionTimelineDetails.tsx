@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ChartProvenance } from '@/components/ResearchChartProvenance';
-import { readResearchChart } from '@/components/v8/read-research-chart';
+import { readResearchChart } from '@/components/shared/read-research-chart';
 import { decisionMarketZone, decisionPeriodReturns, maxSessionShiftDays, reviewUtcDate,
     type DecisionPriceConvention, type SavedDecisionTimeline } from '@/lib/research/outcome-analytics';
 import type { ResearchRecord, ResearchReviewSnapshot } from '@/lib/types/research';

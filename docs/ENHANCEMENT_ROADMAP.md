@@ -220,7 +220,7 @@ install prompt follow the theme. V6/V7 themes are unchanged.
 malformed storage; no flash of the wrong theme for the default (system) setting.
 
 **Evidence — 2026-10-22:** Dark values for every V8 token plus `--on-brand` and `--shadow`, in
-[`market-v8.module.css`](../src/components/v8/market-v8.module.css); a boot script in the root layout
+[`market.module.css`](../src/components/shared/market.module.css); a boot script in the root layout
 sets `data-v8-theme` before first paint from `signal-v8-theme-v1` or the system setting, and the
 header control offers Auto / Light / Dark. Text pairs meet WCAG AA in both themes (lowest 4.8:1 light,
 5.8:1 dark). In Chrome with a dark system setting: Market and Research follow it with nothing
@@ -367,8 +367,8 @@ cleanup bug; a browser regression reproduced it before the pointer-ID guards and
 the fix. This is fixture-based local verification; live-provider availability, hardware touch
 assistive technology and deployment are not established.
 
-**Changed files:** `src/components/v8/ResearchV8ConnectedPanels.tsx`,
-`src/components/v8/research-v8-connected.module.css`, `src/lib/research/reading-display.ts`,
+**Changed files:** `src/components/shared/ResearchConnectedPanels.tsx`,
+`src/components/shared/research-connected.module.css`, `src/lib/research/reading-display.ts`,
 `scripts/harness/research-reading-regression.mjs`, `scripts/research-reading-qa.mjs`,
 `docs/TESTING.md`, `docs/V8_INTERACTION_IDEAS.md`, and this roadmap.
 

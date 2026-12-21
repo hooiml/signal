@@ -310,7 +310,7 @@ try {
         await geometry('Research ' + width);
     }
     // Both the calculator and formatter must retain non-integer data and UTC calendar semantics.
-    const formatting = readFileSync('src/components/v8/research-v8-connected-data.ts', 'utf8');
+    const formatting = readFileSync('src/components/shared/research-connected-data.ts', 'utf8');
     assert.match(formatting, /maximumFractionDigits: 2/);
     assert.match(formatting, /timeZone: 'UTC'/);
     const ast = ts.createSourceFile('format.ts', formatting, ts.ScriptTarget.Latest, true);
@@ -326,7 +326,7 @@ try {
     assert.equal(formatterModule.exports.price(1234, 'MYR'), 'MYR 1,234.00');
     assert.equal(formatterModule.exports.retrievedAt('2026-10-15T20:00:00Z'), '15 Oct 2026, 20:00 UTC');
     if (phase === 'after') {
-        const { fullDate, formatMarketDates, indicatorReadingLabel, indicatorStatus } = load('src/components/v8/MarketV8ConnectedData.ts');
+        const { fullDate, formatMarketDates, indicatorReadingLabel, indicatorStatus } = load('src/components/shared/MarketConnectedData.ts');
         assert.equal(fullDate('2026-10-16T00:00:00Z'), '16 Oct 2026');
         assert.equal(formatMarketDates('Compared with 2026-10-10'), 'Compared with 10 Oct 2026');
         assert.equal(formatMarketDates('2026-10-16T00:00:00Z'), '2026-10-16T00:00:00Z');

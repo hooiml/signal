@@ -2,30 +2,17 @@ import { calculateCompositeScoreV2 } from '@/lib/sentiment-calculator-v2';
 import { tierForMarketScore } from '@/lib/market-sensitivity';
 import { INDICATOR_REGISTRY } from '@/lib/indicator-registry';
 import type { IndicatorData, MarketSignal } from '@/lib/types/signal-v2';
+import type { Market, Mode, Point } from '../shared/market-display';
 
-export type Market = 'US' | 'MY';
-export type Mode = MarketSignal['mode'];
 export type Example = 'populated' | 'missing' | 'empty';
-export type InvestigationTab = 'What changed' | 'Evidence' | 'Context' | 'History' | 'Scenarios';
-export const tabs: InvestigationTab[] = ['What changed', 'Evidence', 'Context', 'History', 'Scenarios'];
 export const currentDate = '2026-09-04';
 export const archiveDate = '2026-08-28';
-export type Point = {
-    date: string;
-    value: number;
-    origin?: 'observed' | 'reconstructed';
-    modelVersion?: string | null;
-    newsEligibilityVersion?: number;
-    recalculatedV220?: { score: number; missing_inputs: readonly string[] };
-    breakBefore?: boolean;
-};
 export type ExplorerIndicator = {
     key: string; name: string; short: string; value: number | null; prior: number | null;
     units: string; score: number; priorScore: number; date: string; cadence: string;
     source: string; meaning: string; limitation: string; history: Point[]; context?: boolean;
 };
 export const dateLabel = (date: string) => `${Number(date.slice(8, 10))} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(date.slice(5, 7)) - 1]}`;
-export const signed = (n: number, digits = 2) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(digits)}`;
 export const zoneLabel = (score: number, mode: Mode) => mode === 'standard'
     ? score < 40 ? 'Negative' : score < 65 ? 'Mixed' : score < 85 ? 'Positive' : 'Strong positive'
     : score < 40 ? 'Low risk' : score < 65 ? 'Elevated' : score < 85 ? 'Cautionary' : 'Extreme risk';

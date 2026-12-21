@@ -116,7 +116,7 @@ assert.equal(new URL(ownerUnlockHref(fullReading), 'https://fixture.invalid').se
 for (const unsafe of ['', undefined, 'https://example.com', '//example.com', '/\\example.com', '/research\n-v8']) {
     assert.equal(safeOwnerReturnPath(unsafe), '/research-v8');
 }
-const { readData, readOwnerAccessIssue, readFailure } = load('src/components/v8/read-data.ts');
+const { readData, readOwnerAccessIssue, readFailure } = load('src/components/shared/read-data.ts');
 const originalFetch = globalThis.fetch;
 try {
     for (const [status, code, attempts, issue] of [

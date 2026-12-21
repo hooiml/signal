@@ -1,6 +1,6 @@
 import { ownerAccessMessage, type OwnerAccessIssue } from '@/lib/owner-access-client';
-import base from './market-v8.module.css';
-import connected from './research-v8-connected.module.css';
+import base from '../shared/market.module.css';
+import connected from '../shared/research-connected.module.css';
 
 export function ResearchSavedState({ loading, error, issue, hasRecords, unlockHref, onRetry }: {
     loading: boolean;

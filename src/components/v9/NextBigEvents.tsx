@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useContext, useEffect, useState } from 'react';
-import type { MarketExposureWorkspace } from '../v8/MarketV8Exposure';
+import type { MarketExposureWorkspace } from '../shared/MarketExposure';
 import { parseResearchCalendarResponse } from '@/lib/research/calendar-response';
 import { priorRelease, releaseSeries, sessionMove, upcomingReleases } from '@/lib/research/event-history';
 import { sectorForSymbol } from '@/lib/research/discovery-sectors';

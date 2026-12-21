@@ -3,11 +3,11 @@ import { defaultDiscoveryFilterState, matchDiscoveryFilters, type DiscoveryFilte
 import { describeRules, parseScreenRules } from '@/lib/research/discovery-screen';
 import { compareScreen, nextVisits, readVisits, screenKey, screenVisit, type Preset } from '@/lib/research/discovery-screen-visits';
 import type { QualityDiscoveryResult } from '@/lib/types/research-discovery';
-import type { DiscoveryScan } from '@/components/v8/ResearchDiscoverV8';
-import { retrievedAt } from '@/components/v8/research-v8-connected-data';
+import type { DiscoveryScan } from '@/components/shared/ResearchDiscover';
+import { retrievedAt } from '@/components/shared/research-connected-data';
 import { DiscoveryScreenRules } from './DiscoveryScreenRules';
 import type { ScanList } from './discover-scan-navigation';
-import styles from '@/components/v8/research-discover-v8.module.css';
+import styles from '@/components/shared/research-discover.module.css';
 import discover from './v9-discover.module.css';
 
 const storageKey = 'signal-discover-filters-v1';

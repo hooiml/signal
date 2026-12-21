@@ -1,4 +1,4 @@
-import { MetricGlossary } from '@/components/v8/MetricGlossary';
+import { MetricGlossary } from '@/components/shared/MetricGlossary';
 import { overviewMetricGap } from '@/lib/research/overview-metric-gap';
 import type { ResearchInstrument } from '@/lib/research/instrument-classification';
 import { formatResearchPrice } from '@/lib/research/price-format';

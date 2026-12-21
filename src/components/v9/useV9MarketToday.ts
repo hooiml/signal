@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { SignalConfig } from '@/lib/signal-config';
 import type { SignalIntradayEntry, SignalIntradayResponse } from '@/lib/types/signal-intraday';
-import { readData, readPolicies } from '@/components/v8/read-data';
+import { readData, readPolicies } from '@/components/shared/read-data';
 
 type Result = { key: string; data: SignalIntradayResponse | null };
 type PageRequest = { key: string; cursor: string; failed: boolean };

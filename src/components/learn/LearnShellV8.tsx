@@ -2,9 +2,9 @@
 
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { CommandPaletteV6, type AppCommandV6 } from '@/components/v6/CommandPaletteV6';
-import { setV8ThemeChoice } from '@/components/v8/V8ThemeControl';
-import { V8Settings } from '@/components/v8/V8Settings';
-import base from '@/components/v8/market-v8.module.css';
+import { setV8ThemeChoice } from '@/components/shared/ThemeControl';
+import { V8Settings } from '@/components/shared/Settings';
+import base from '@/components/shared/market.module.css';
 import styles from './learn-v8.module.css';
 
 // The existing command dialog follows the same resolved theme as the V8 header.
