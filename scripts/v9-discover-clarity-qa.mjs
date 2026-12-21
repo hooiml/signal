@@ -203,6 +203,9 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
                     await multiple.waitFor();
                     assert.equal(await multiple.getByRole('listitem').count(), 2);
                     assert.match(await multiple.innerText(), /5×, above 4×.*27%, above 25%/is);
+                    // The open panel can cover the next row at tablet widths.
+                    await page.mouse.move(0, 0);
+                    await multiple.waitFor({ state: 'hidden' });
                     await list.getByRole('button', { name: /NVDA · Checks unavailable/ }).hover();
                     const unavailable = list.locator('[data-glossary-panel="discover-risk-NVDA"]');
                     await unavailable.waitFor();
