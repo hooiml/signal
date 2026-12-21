@@ -228,6 +228,7 @@ export function ResearchHoldingsV8({
                     <HoldingQuoteEvidence row={row} recordsAvailable quoteStatus={quoteStatus} />} />}
             {!unpricedOnly && v9Href && snapshot.holdings.length > 0 && <V9HoldingsEarnings
                 records={records} rows={reconciled} summaries={summaries} href={v9Href} alerts={alerts}
+                quotes={quotes} quotesLoading={quoteStatus === 'loading'}
                 recordsFailed={readiness?.recordsStatus === 'error'} />}
             {v9Href && visibleRows.length > 0 && <fieldset className={styles.groupBy}>
                 <legend>Group holdings</legend>
