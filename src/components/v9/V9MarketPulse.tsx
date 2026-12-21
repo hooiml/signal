@@ -2,9 +2,9 @@
 
 import { ActionIconButton } from '@/components/ActionIconButton';
 import { useRef, useState, type ReactNode } from 'react';
-import { computeVixStress } from '@/components/v8/MarketStressTest';
-import { indexName } from '@/components/v8/MarketV8ContextSummary';
-import { signed } from '@/components/v8/market-v8-fixtures';
+import { computeVixStress } from '@/components/shared/MarketStressTest';
+import { indexName } from '@/components/shared/MarketContextSummary';
+import { signed } from '@/components/shared/market-display';
 import type { buildMarketBrief } from '@/lib/market-brief';
 import { marketReadingLabel, marketTimestampLabel } from '@/lib/market-display';
 import { getIndicatorBaseWeights } from '@/lib/indicator-registry';

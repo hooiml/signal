@@ -32,7 +32,7 @@ function load(file) {
 }
 
 const { parseStoredComponentReadings, reconcileScoreChange } = load('src/lib/signal-change.ts');
-const { parseConnectedSignal, indicatorStatus, archivedSeries, aaiiSurveySeries } = load('src/components/v8/MarketV8ConnectedData.ts');
+const { parseConnectedSignal, indicatorStatus, archivedSeries, aaiiSurveySeries } = load('src/components/shared/MarketConnectedData.ts');
 const { marketEvidenceCoverage } = load('src/lib/market-evidence-coverage.ts');
 const { getMarketReplaySnapshot } = load('src/lib/market-replay.ts');
 const { parseMarketReplaySnapshot } = load('src/lib/types/market-replay.ts');

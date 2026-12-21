@@ -10,8 +10,8 @@ import { getIndicatorBaseWeights, getIndicatorDisplayName } from '@/lib/indicato
 import { buildMarketBrief } from '@/lib/market-brief';
 import { marketEvidenceCoverage, marketEvidenceDay } from '@/lib/market-evidence-coverage';
 import { marketReadingLabel, marketTimestampLabel } from '@/lib/market-display';
-import { signed } from '@/components/v8/market-v8-fixtures';
-import { MarketUnscored } from '@/components/v8/V8Primitives';
+import { signed } from '@/components/shared/market-display';
+import { MarketUnscored } from '@/components/shared/Primitives';
 import { confirmationBadge } from './V9MarketInternals';
 import { V9MiniSparkline } from './V9Primitives';
 import { V9MarketGauge } from './V9MarketGauge';

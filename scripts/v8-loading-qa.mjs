@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 import { addOwnerCookie, ownerHeaders } from './qa-owner-access.mjs';
 const base=process.env.SIGNAL_QA_URL||'http://127.0.0.1:3000';
 const output=`.tmp/v8-enhancement/batch3-${Date.now()}`;await mkdir(output,{recursive:true});
-const source=await readFile('src/components/v8/read-data.ts','utf8');
+const source=await readFile('src/components/shared/read-data.ts','utf8');
 const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
 const {readData}=await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
 const originalFetch=globalThis.fetch;

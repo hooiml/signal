@@ -29,9 +29,9 @@ function load(file) {
     return compiled.exports;
 }
 
-const { MarketCurrentAssessment, newsEvidenceText } = load('src/components/v8/MarketV8Coverage.tsx');
-const { MarketV81Hero } = load('src/components/v8/MarketV81Hero.tsx');
-const { ConnectedPanels, emptyScenario } = load('src/components/v8/MarketV8ConnectedPanels.tsx');
+const { MarketCurrentAssessment, newsEvidenceText } = load('src/components/shared/MarketCoverage.tsx');
+const { MarketV81Hero } = load('src/components/shared/MarketAssessmentHero.tsx');
+const { ConnectedPanels, emptyScenario } = load('src/components/shared/MarketConnectedPanels.tsx');
 const { reconcileScoreChange } = load('src/lib/signal-change.ts');
 const { calculateCompositeScoreV2 } = load('src/lib/sentiment-calculator-v2.ts');
 const fixture = marketRequestFixture();
@@ -99,7 +99,7 @@ assert.match(unknownNewsText, /Eligibility count unavailable/);
 assert.match(unknownNewsText, /24h of an unavailable evidence-check time/);
 
 // Indicator identity drives the ring and leading-evidence markers; freshness stays explicit text.
-const { MarketCoverageRing } = load('src/components/v8/MarketCoverageRing.tsx');
+const { MarketCoverageRing } = load('src/components/shared/MarketCoverageRing.tsx');
 const ringSignal = {
     components: {
         vix: { enabled: true, weight: .6, display_name: 'VIX Index' },
@@ -328,7 +328,7 @@ const scaledVixSignal = structuredClone(myProxySignal);
 scaledVixSignal.components.vix.metadata.unit = 'model points';
 const scaledVixHtml = renderHero(scaledVixSignal, '2026-10-20');
 assert.doesNotMatch(scaledVixHtml, /data-indicator="vix">VIX Index →<\/button> · [^<]* · observed [^<]* · US proxy/, 'MY scaled model points are not labelled as a US VIX proxy');
-const { indicatorStatus } = load('src/components/v8/MarketV8ConnectedData.ts');
+const { indicatorStatus } = load('src/components/shared/MarketConnectedData.ts');
 const malformedDateSignal = structuredClone(myProxySignal);
 malformedDateSignal.components.vix.last_updated = '2026-03-01';
 assert.equal(indicatorStatus(malformedDateSignal, 'vix', '2026-02-30'), 'Freshness unknown', 'Evidence rows reject impossible reference dates');

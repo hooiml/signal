@@ -130,9 +130,9 @@ Owner: a pure `src/lib/market-brief.ts` processor returning structured status,
 reason codes, dates and evidence keys. React renders those reasons and existing links.
 Reuse these current owners, inspected for this design:
 
-- [MarketV81Hero](../src/components/v8/MarketV81Hero.tsx): assessment placement.
+- [MarketV81Hero](../src/components/shared/MarketAssessmentHero.tsx): assessment placement.
 - [market-display](../src/lib/market-display.ts) and
-  [MarketV8Coverage](../src/components/v8/MarketV8Coverage.tsx): labels and leading evidence.
+  [MarketCoverage](../src/components/shared/MarketCoverage.tsx): labels and leading evidence.
 - [market-evidence-coverage](../src/lib/market-evidence-coverage.ts) and
   [indicator-registry](../src/lib/indicator-registry.ts): coverage, categories and freshness.
 - [signal-change](../src/lib/signal-change.ts): observation and score reconciliation.

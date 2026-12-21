@@ -1,7 +1,7 @@
-import { MetricGlossary } from '@/components/v8/MetricGlossary';
+import { MetricGlossary } from '@/components/shared/MetricGlossary';
 import { tradingRiskRules, type discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { stockProfiles } from './discovery-evidence-text';
-import styles from '@/components/v8/research-discover-v8.module.css';
+import styles from '@/components/shared/research-discover.module.css';
 
 const inlineRule = (rule: string) => rule.charAt(0).toLowerCase() + rule.slice(1);
 

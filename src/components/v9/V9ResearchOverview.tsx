@@ -1,7 +1,7 @@
 import { ActionIconButton } from '@/components/ActionIconButton';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { ResearchEarningsTicketView } from '@/components/v8/ResearchEarningsTicket';
+import { ResearchEarningsTicketView } from '@/components/shared/ResearchEarningsTicket';
 import { researchInstrumentLabel, type ResearchInstrument } from '@/lib/research/instrument-classification';
 import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import type { ListingEarnings } from '@/lib/research/use-listing-earnings';

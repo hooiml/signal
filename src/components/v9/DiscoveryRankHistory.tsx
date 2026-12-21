@@ -1,4 +1,4 @@
-import { retrievedAt } from '@/components/v8/research-v8-connected-data';
+import { retrievedAt } from '@/components/shared/research-connected-data';
 import type { DiscoveryRankHistoryEntry } from '@/lib/types/research-discovery';
 import styles from './discovery-comparison.module.css';
 

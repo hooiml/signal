@@ -10,7 +10,7 @@ The [V6](src/components/v6/DESIGN.md) and [V7](docs/DESIGN_V7.md) guides cover t
 - Route guidance checked: 2026-11-24
 - Feature contract: [Latest Market Brief](docs/MARKET_BRIEF_DESIGN.md) (E28;
   evidence-qualified interpretation inside the Market assessment).
-- Evidence reviewed: `src/components/v8/` (components and CSS modules), `src/app/page.tsx`,
+- Evidence reviewed: `src/components/v8/` and `src/components/shared/` (components and CSS modules), `src/app/page.tsx`,
   `src/app/research/page.tsx`, `src/app/layout.tsx`, `docs/TESTING.md`, `docs/V8_UI_UX_ENHANCEMENT_PLAN.md`
   and `docs/NEXT_PRODUCT_ROADMAP.md` ("Product Direction To Preserve").
 
@@ -135,7 +135,7 @@ The [V6](src/components/v6/DESIGN.md) and [V7](docs/DESIGN_V7.md) guides cover t
 
 ### Colour
 
-V8 uses a **Precision Fintech** neutral palette (zinc/carbon neutrals, monochrome ink primary CTAs, and one unified indigo accent for active states, links, and focus so semantic market colors carry full visual clarity). Tokens are defined on `.app` and the token-only `.tokens` scope in `src/components/v8/market-v8.module.css`, one colour per job:
+V8 uses a **Precision Fintech** neutral palette (zinc/carbon neutrals, monochrome ink primary CTAs, and one unified indigo accent for active states, links, and focus so semantic market colors carry full visual clarity). Tokens are defined on `.app` and the token-only `.tokens` scope in `src/components/shared/market.module.css`, one colour per job:
 
 | Job | Tokens |
 | --- | --- |
@@ -154,7 +154,7 @@ V8 uses a **Precision Fintech** neutral palette (zinc/carbon neutrals, monochrom
   stay explicit, and neutral fallback stays grey.
 - **Dark theme:** the same tokens are redefined under `html[data-v8-theme=dark]` using deep carbon
   neutrals (`#090b0e` canvas, `#11141a` surface), crisp light monochrome CTAs (`#f3f4f6`), and
-  periwinkle-indigo active accents (`#6b8afd`). The boot script in `src/components/v8/v8-theme.ts`
+  periwinkle-indigo active accents (`#6b8afd`). The boot script in `src/components/shared/theme.ts`
   sets the attribute before first paint from the stored choice (`signal-v8-theme-v1`: `light` or
   `dark`) or, by default, the system setting.
 
@@ -204,7 +204,7 @@ V8 uses a **Precision Fintech** neutral palette (zinc/carbon neutrals, monochrom
 
 Shared V8 building blocks, reused before adding new ones:
 
-- **Primitives (`market-v8.module.css`):** `.panel`, `.tabs`, `.segment`, `.secondaryButton`,
+- **Primitives (`market.module.css`):** `.panel`, `.tabs`, `.segment`, `.secondaryButton`,
   `.textButton`, `.eyebrow`, `.tag`, `.disclosure`, `.muted`, `.visuallyHidden`, `.skip`.
 - **Market:** score summary (`MarketV81Hero`), coverage ring (`MarketCoverageRing`), indicator evidence
   list (`MarketIndicatorEvidence`), score chart (`MarketV8Chart`), wider-market strip
@@ -214,7 +214,7 @@ Shared V8 building blocks, reused before adding new ones:
   Calendar, Alerts), price context strip, financial status card (`ResearchCurrentAssessment`), tab
   panels (`ResearchV8ConnectedPanels`), technicals chart, Peers, Filings.
 - **States every component handles:** loading, empty, partial, error with retry, and stale.
-- **Ownership:** V8 tokens live in `market-v8.module.css`; each feature keeps its own CSS
+- **Ownership:** V8 tokens live in `market.module.css`; each feature keeps its own CSS
   module next to its component. Add no separate design-system package.
 - **Exception:** `ResearchExpectationRealityV8` lives in `src/components/v8/` but renders inside the V6
   dashboard of the editing workspace (via `ResearchReviewToolsV12`), so it follows that workspace's
@@ -222,8 +222,8 @@ Shared V8 building blocks, reused before adding new ones:
 
 ### Shared V8 component kit (G8)
 
-`src/components/v8/V8Primitives.tsx` owns the four presentation primitives below;
-`V8SegmentedControl.tsx` owns controlled selection. Features retain copy, state, request
+`src/components/shared/Primitives.tsx` owns the four presentation primitives below;
+`SegmentedControl.tsx` owns controlled selection. Features retain copy, state, request
 handling and CSS customization. The kit adds no wrapper nodes, reads or persisted state.
 
 | Component | API and rendered contract | Current consumers |

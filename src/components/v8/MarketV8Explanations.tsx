@@ -1,8 +1,9 @@
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { getIndicatorBaseWeights, getIndicatorDisplayName } from '@/lib/indicator-registry';
-import { dateLabel, stance, type ExplorerIndicator, type Market } from './market-v8-fixtures';
-import styles from './market-v8.module.css';
-import { MetricGlossary } from './MetricGlossary';
+import { dateLabel, stance, type ExplorerIndicator } from './market-v8-fixtures';
+import { type Market } from '../shared/market-display';
+import styles from '../shared/market.module.css';
+import { MetricGlossary } from '../shared/MetricGlossary';
 import { metricForIndicator } from '@/lib/learn/metric-links';
 
 type Rule = {

@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ResearchConnectedPanel } from '@/components/v8/ResearchV8ConnectedPanels';
-import connected from '@/components/v8/research-v8-connected.module.css';
-import v8 from '@/components/v8/research-v8.module.css';
+import { ResearchConnectedPanel } from '@/components/shared/ResearchConnectedPanels';
+import connected from '@/components/shared/research-connected.module.css';
+import research from '@/components/shared/research.module.css';
 import { annualReportingDates, financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { researchCoverageNote } from '@/lib/research/reading-display';
 import { companyResearchScope, researchInstrumentLabel, type ResearchInstrument } from '@/lib/research/instrument-classification';
@@ -30,7 +30,7 @@ function SourceCoverage({ snapshot, instrument }: { snapshot: ResearchSnapshot; 
     const periods = annualReportingDates(snapshot.fundamentals).length;
     const points = snapshot.chart.points.length;
     return <div className={connected.panelContent}>
-        <dl className={`${v8.valuationInputs} ${connected.metricList}`}>
+        <dl className={`${research.valuationInputs} ${connected.metricList}`}>
             <div><dt>Instrument type</dt><dd>{researchInstrumentLabel[instrument]}</dd></div>
             <div><dt>Provider sources</dt><dd>{snapshot.sources.join(', ') || 'Source not supplied'}</dd></div>
             <div><dt>Quote observed</dt><dd>{formatResearchTimestamp(snapshot.quote.observedAt)}</dd></div>

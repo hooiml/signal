@@ -5,13 +5,14 @@ import { MarketV8Connected } from './MarketV8Connected';
 import { getCalibrationZone } from '@/lib/market-calibration';
 import { contextIndicatorReading } from './market-v8-restored-fixtures';
 import { MarketConfirmation } from './MarketV8Restored';
-import { MarketChart, Sparkline } from './MarketV8Chart';
+import { MarketChart, Sparkline } from '../shared/MarketChart';
 import { IndicatorInspector, InvestigationPanel } from './MarketV8Panels';
-import { archiveDate, currentDate, dateLabel, indicatorsFor, scoreHistory, signalFor, signed, stance, tabs, zoneLabel, type Example, type InvestigationTab, type Market, type Mode, type Point } from './market-v8-fixtures';
-import styles from './market-v8.module.css';
+import { archiveDate, currentDate, dateLabel, indicatorsFor, scoreHistory, signalFor, stance, zoneLabel, type Example } from './market-v8-fixtures';
+import { signed, tabs, type InvestigationTab, type Market, type Mode, type Point } from '../shared/market-display';
+import styles from '../shared/market.module.css';
 import { WorkspaceNavigation } from '@/components/navigation/WorkspaceNavigation';
-import { V8ThemeControl } from './V8ThemeControl';
-import { MetricGlossary } from './MetricGlossary';
+import { V8ThemeControl } from '../shared/ThemeControl';
+import { MetricGlossary } from '../shared/MetricGlossary';
 import { metricForIndicator } from '@/lib/learn/metric-links';
 
 export function MarketV8({ demo = false, initialMarket }: { demo?: boolean; initialMarket?: Market }) {

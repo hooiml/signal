@@ -3,10 +3,10 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { companies, researchEvidence, type Company, type FixtureState } from './fixtures';
 import { FinancialCoverageV8, ResearchChecksV8, ResearchToolsV8, ReviewCheckpointV8, researchV8Tabs as tabs, type ResearchV8Tab as Tab } from './ResearchV8Workflow';
-import base from './market-v8.module.css';
-import styles from './research-v8.module.css';
+import base from '../shared/market.module.css';
+import styles from '../shared/research.module.css';
 import { WorkspaceNavigation } from '@/components/navigation/WorkspaceNavigation';
-import { V8ThemeControl } from './V8ThemeControl';
+import { V8ThemeControl } from '../shared/ThemeControl';
 
 type EvidenceFilter = 'All' | 'Supports' | 'Challenges' | 'Gaps';
 

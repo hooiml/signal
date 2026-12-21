@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
-import styles from '@/components/v8/v8-settings.module.css';
+import styles from '@/components/shared/settings.module.css';
 
 const key = 'signal-v9-character-shortcuts';
 const changed = 'v9-character-shortcuts-changed';

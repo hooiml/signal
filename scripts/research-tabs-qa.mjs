@@ -198,7 +198,7 @@ async function runScenario(browser, viewport, theme, mode) {
     const state = { requests: [], mutations: [], errors: [], expectedWarnings: [] };
     const context = await browser.newContext({ viewport, colorScheme: theme, hasTouch: viewport.width <= 600, serviceWorkers: 'block', reducedMotion: 'reduce' });
     await context.addInitScript(({ themeChoice, isGuest, key }) => {
-        // V8_THEME_STORAGE_KEY in src/components/v8/v8-theme.ts.
+        // V8_THEME_STORAGE_KEY in src/components/shared/theme.ts.
         localStorage.setItem('signal-v8-theme-v1', themeChoice);
         if (isGuest) localStorage.setItem(key, JSON.stringify({ version: 1, guestId: '29a44aab-3621-4c56-a891-8212a9c2f372', records: [] }));
     }, { themeChoice: theme, isGuest: mode === 'guest', key: guestStorageKey });
