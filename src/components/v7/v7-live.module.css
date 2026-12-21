@@ -681,8 +681,11 @@
 
     .marketControls :global([data-market-control-cluster='status'] p) {
         flex-wrap: wrap;
-        gap: 3px 8px;
+        gap: 4px 8px;
         font-size: 12px;
+    }
+    .marketControls :global([data-market-freshness-metadata='compact'] [data-status-detail]) {
+        flex-basis: 100%;
     }
 
     .securityHeaderV7 {

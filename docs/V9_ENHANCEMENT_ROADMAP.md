@@ -1,5 +1,7 @@
 # Signal V9 Enhancement & Refinement Reference (`/v9`)
 
+**Workspace migration.** V9 and classic screens now use [shared components](ARCHITECTURE.md#shared-workspace-components). The [route inventory](LEGACY_ROUTE_RETIREMENT.md#what-can-retire-at-the-v9-boundary) records retired screens and features that still need their original entry points. Earlier file names and rollout proposals below describe their original baselines.
+
 ## Purpose
 
 This document is the canonical, value-ranked reference for enhancements, workflow closures, and refinements targeting Signal's default **V9 Flagship Workspace (`/v9`)** across all workspace surfaces:
@@ -215,7 +217,7 @@ Derive a news/social observation date only from the eligible articles or posts t
 
 #### V9-E18 [PR-5 part 1: `E4` / PR-8 part 2: `E5`] · Forward-Validation Lab (`E4` Discovery Spec → `E5` V9 Calibration Panel)
 
-- **Current V9 gap:** Historical calibration includes backfilled/gap-repaired rows and marks out-of-sample status unavailable ([`docs/signal-scoring.md`](signal-scoring.md#L121)).
+- **Current V9 gap:** Historical calibration includes backfilled/gap-repaired rows and marks out-of-sample status unavailable ([`docs/signal-scoring.md`](signal-scoring.md#historical-calibration)).
 - **Enhancement:**
   1. **PR-5 (E4)** The [v2.2.0 prospective evaluation policy](FORWARD_VALIDATION_V220.md) defines the four-input US cohort, volatility ramp, attempt window, source eligibility, benchmark and outcome rules. Its historical approval record identifies the earlier six-input scorer. The new policy awaits owner approval and source/benchmark feasibility evidence.
   2. **PR-8 (E5)** Require explicit sign-off on the v2.2.0 contract and commit it in-repo before enrolling observations. Register the approved configuration before its first observation. Keep prospective records distinct from backfills and historical calibration, and show immature or missing benchmark outcomes as unresolved. A model change starts a separate cohort. The historical dots and rewind can proceed independently. See [the forward-validation criteria](NEXT_PRODUCT_ROADMAP.md#task-6--forward-validation-lab).

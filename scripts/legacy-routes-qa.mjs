@@ -209,6 +209,15 @@ try {
                 const calendar = page.locator('#research-workspace-calendar');
                 const retry = calendar.getByRole('button', { name: 'Retry saved research' });
                 await retry.waitFor({ state: 'visible' });
+                const views = page.getByRole('navigation', { name: 'Workspace views', exact: true });
+                const switchTheme = page.getByRole('button', { name: /^Switch to (dark|light) theme$/ });
+                const original = await page.getByTestId('research-v7').getAttribute('data-theme');
+                for (const theme of [original === 'dark' ? 'light' : 'dark', original]) {
+                    await switchTheme.click();
+                    await page.waitForFunction(value => document.documentElement.getAttribute('data-cockpit-theme') === value, theme);
+                    check(`${width}px advanced workspace bar follows ${theme} theme`,
+                        await views.evaluate(node => getComputedStyle(node).colorScheme) === theme);
+                }
                 const schedule = calendar.locator('section[aria-labelledby="research-calendar-title"]');
                 await schedule.waitFor({ state: 'visible' });
                 const bounds = await schedule.evaluate(node => {

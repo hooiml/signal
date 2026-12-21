@@ -2,7 +2,7 @@
 
 ## Route contract
 
-The version aliases are retired; their advanced engines are not all migrated to V8.
+The older aliases redirect to active reading or advanced views. The default workspace is V9.
 `src/proxy.ts` applies the pure `src/lib/legacy-routes.ts` contract before rendering.
 Redirects are temporary HTTP 307 responses with fixed local destinations.
 

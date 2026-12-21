@@ -1,4 +1,5 @@
 import { chromium } from 'playwright';
+import { marketRequestFixture } from './harness/market-request-fixture.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -18,9 +19,8 @@ const themes = ['light', 'dark'];
 const artifactDirectory = path.resolve('.tmp', 'v7-phase2-interaction-qa', new Date().toISOString().replace(/[.:]/g, '-'));
 await mkdir(artifactDirectory, { recursive: true });
 
-const marketResponse = await fetch(`${baseUrl}/api/signals/v2?market=US&mode=standard&enableSocial=true`, {
-    signal: AbortSignal.timeout(Math.max(timeout, 90000)),
-}).then((response) => response.json());
+const market = marketRequestFixture();
+const marketResponse = await (await market.route.GET(market.request('market=US&mode=standard&enableSocial=true'))).json();
 if (!marketResponse?.success || !marketResponse.data) throw new Error('Unable to obtain a valid local Market fixture.');
 
 const isoDate = (index) => {
@@ -340,7 +340,7 @@ try {
         const page = await preparePage(context, state);
         try {
             await page.goto(`${baseUrl}/research?workspace=research&ticker=MSFT&tab=chart`, { waitUntil: 'domcontentloaded' });
-            await page.getByText('Loading live quote and provider facts...').waitFor({ state: 'visible' });
+            await page.getByRole('status').filter({ hasText: 'Loading provider quote and financial facts' }).waitFor({ state: 'visible' });
             await page.getByText('Five-year history is unavailable. Shorter ranges remain usable.').waitFor({ state: 'visible' });
             check(await page.getByTestId('research-chart-readout').isVisible(), 'Retained snapshot chart disappeared after history failure');
             state.chartMode = 'success';

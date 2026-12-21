@@ -4,6 +4,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
+import { researchReadFixture, researchSnapshotFixture } from './harness/research-read-fixture.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const DEFAULT_BASE_URL = 'http://127.0.0.1:3000';
@@ -619,6 +620,8 @@ const main = async () => {
         let signalFixtureProfile = 'default';
 
         if (!useLiveData) {
+            const watchlist = await (await researchReadFixture().route.GET()).json();
+            const savedSymbol = researchSnapshotFixture.data.symbol;
             await page.route('**/api/signals/v2?**', async (route) => {
                 if (signalResponseMode === 'failure') {
                     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: false, error: 'Deterministic refresh failure.' }) });
@@ -635,7 +638,11 @@ const main = async () => {
             await page.route('**/api/research/**', async (route) => {
                 const url = new URL(route.request().url());
                 if (url.pathname === '/api/research/watchlist' && route.request().method() === 'GET') {
-                    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [], archivedSymbols: [] }) });
+                    await route.fulfill({ json: watchlist });
+                    return;
+                }
+                if (url.pathname === `/api/research/symbol/${savedSymbol}` && route.request().method() === 'GET') {
+                    await route.fulfill({ json: researchSnapshotFixture });
                     return;
                 }
                 if (url.pathname === '/api/research/inbox') {
@@ -854,24 +861,31 @@ const main = async () => {
                         scenario.status = 'passed';
                         continue;
                     }
-                    await page.locator('[data-testid="market-research-handoff"] a').click();
-                    await page.locator('[data-testid="research-market-context"]').waitFor({ state: 'visible', timeout: timeoutMs });
-                    const researchHandoff = await page.locator('[data-testid="research-market-context"]').evaluate((element) => ({
+                    const handoffUrl = new URL(details.handoffHref, baseUrl);
+                    await page.getByTestId('market-research-handoff').getByRole('link', { name: 'Review watchlist' }).click();
+                    const marketContext = page.getByTestId('research-market-context');
+                    await marketContext.waitFor({ state: 'visible', timeout: timeoutMs });
+                    const researchHandoff = await marketContext.evaluate((element) => ({
                         text: element.textContent || '',
                         overflow: Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth || 0) - window.innerWidth,
                     }));
-                    runCheck(scenario.checks, 'research receives visible market context', page.url().includes('/research?') && researchHandoff.text.includes('Market context · evidence only') && researchHandoff.text.includes('score '), shorten(researchHandoff.text));
+                    const researchUrl = new URL(page.url());
+                    runCheck(scenario.checks, 'advanced research receives visible market context', researchUrl.pathname === '/research'
+                        && researchUrl.searchParams.get('workspace') === 'research'
+                        && researchHandoff.text.includes('Market context · evidence only')
+                        && researchHandoff.text.includes(`score ${handoffUrl.searchParams.get('contextScore')}`), shorten(researchHandoff.text));
                     runCheck(scenario.checks, 'research context keeps security decisions independent', researchHandoff.text.includes('independent') || researchHandoff.text.includes('evidence only'), shorten(researchHandoff.text));
                     runCheck(scenario.checks, 'research handoff has no horizontal overflow', researchHandoff.overflow <= 1, `${researchHandoff.overflow}px overflow`);
                     if (captureScreenshots) {
                         const handoffScreenshotPath = path.join(evidenceDir, `market-research-handoff-${viewport.name}-${viewport.width}x${viewport.height}.png`);
-                        await page.locator('[data-testid="research-market-context"]').screenshot({ path: handoffScreenshotPath });
+                        await marketContext.screenshot({ path: handoffScreenshotPath });
                         scenario.handoffScreenshot = handoffScreenshotPath;
                     }
 
-                    await page.locator('[data-testid="research-market-context"] button').click();
+                    await marketContext.getByRole('button', { name: useLiveData ? /^Review / : `Review ${researchSnapshotFixture.data.symbol}` }).click();
                     const journal = page.locator('[data-testid="research-decision-journal"]');
                     const journalToggle = journal.getByTestId('research-journal-toggle');
+                    await journalToggle.waitFor({ state: 'visible', timeout: timeoutMs });
                     runCheck(scenario.checks, 'research journal starts collapsed', await journalToggle.getAttribute('aria-expanded') === 'false' && await journal.getByRole('heading', { name: 'Thesis and triggers' }).count() === 0, 'expected collapsed read-only details');
                     await journalToggle.click();
                     await journal.getByRole('heading', { name: 'Thesis and triggers' }).waitFor({ state: 'visible', timeout: timeoutMs });
@@ -879,6 +893,7 @@ const main = async () => {
                     await journal.getByTestId('submit-research-review').click();
                     await journal.getByRole('button', { name: 'Continue to Evidence' }).click();
                     await journal.getByRole('button', { name: 'Continue to Decision' }).click();
+                    await journal.locator('summary').filter({ hasText: 'Optional decision tracking' }).click();
                     const decisionRecord = journal.getByRole('group', { name: 'Decision record' });
                     await decisionRecord.waitFor({ state: 'visible', timeout: timeoutMs });
                     const decisionText = await decisionRecord.textContent();
@@ -891,6 +906,7 @@ const main = async () => {
                     await positionPlan.getByLabel('Planned allocation %').fill('10');
                     await positionPlan.getByLabel('Planned entry price').fill('100');
                     await positionPlan.getByLabel('Invalidation price').fill('90');
+                    await positionPlan.getByLabel('Price currency').fill('USD');
                     const positionPlanText = await positionPlan.textContent();
                     runCheck(scenario.checks, 'position plan calculates bounded portfolio risk', Boolean(positionPlanText?.includes('10.0% downside') && positionPlanText.includes('1.00% of portfolio at risk')), shorten(positionPlanText));
                     const overviewText = await page.locator('[data-testid="position-plan-overview"]').textContent();
@@ -934,14 +950,18 @@ const main = async () => {
                     const discoveryUrlWithContext = new URL(page.url());
                     discoveryUrlWithContext.searchParams.set('qa', 'preserve');
                     await page.goto(discoveryUrlWithContext.toString(), { waitUntil: 'load', timeout: timeoutMs });
-                    if (viewport.width >= 700) await page.getByRole('tab', { name: 'Watchlist', exact: true }).click();
-                    else await page.getByRole('combobox', { name: 'Research workspace' }).selectOption('research');
+                    const researchSections = page.getByRole('navigation', { name: 'Research sections' });
+                    const researchSectionSelect = page.getByRole('combobox', { name: 'Research section', exact: true });
+                    if (viewport.width >= 700) await researchSections.getByRole('button', { name: 'Watchlist', exact: true }).click();
+                    else await researchSectionSelect.selectOption('watchlist');
                     await page.waitForURL(/workspace=research/, { timeout: timeoutMs });
+                    await page.locator('#research-workspace-research').waitFor({ state: 'visible', timeout: timeoutMs });
                     const watchlistUrl = new URL(page.url());
                     runCheck(scenario.checks, 'workspace navigation preserves query context', watchlistUrl.searchParams.get('workspace') === 'research' && watchlistUrl.searchParams.get('qa') === 'preserve', watchlistUrl.toString());
-                    if (viewport.width >= 700) await page.getByRole('tab', { name: 'Discovery', exact: true }).click();
-                    else await page.getByRole('combobox', { name: 'Research workspace' }).selectOption('discovery');
+                    if (viewport.width >= 700) await researchSections.getByRole('button', { name: 'Analyze', exact: true }).click();
+                    else await researchSectionSelect.selectOption('analyze');
                     await page.waitForURL(/workspace=discovery/, { timeout: timeoutMs });
+                    await changeFeed.waitFor({ state: 'visible', timeout: timeoutMs });
                     const discoveryOverflow = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth || 0) - window.innerWidth);
                     runCheck(scenario.checks, 'Discovery change feed and saved views have no horizontal overflow', discoveryOverflow <= 1, `${discoveryOverflow}px overflow`);
                     scenario.status = 'passed';
