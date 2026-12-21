@@ -131,7 +131,7 @@ export function ResearchEarlyTrendsV8({
                 const evidence = discoveryTechnicalRiskEvidence(row);
                 const riskSummary = isV9 ? tradingRiskSummary(evidence) : evidence.summary;
                 const valuationSummary = isV9 ? valuationScreenText(row.valuation) : '';
-                const earnings = nextCatalystText(row, enrichmentPending || !!scan.earningsPending, earningsUnavailable);
+                const earnings = nextCatalystText(row, enrichmentPending || !!scan.earningsPending, earningsUnavailable, scan.retainedAt);
                 const description = [isV9 && `$${row.price.toFixed(2)}. Rank ${row.rank}. ${distance}`, margin, isV9 && overlap,
                     isV9 && `Score ${row.discoveryScore}. Quality ${row.qualityScore ?? 'unavailable'}. ${financialInputsText(row.qualityCoverage)}`,
                     ...badges.map(badge => badge.label), `${isV9 ? 'Trading risk checks' : 'Technical screen'} · ${riskSummary}`, valuationSummary, earnings].filter(Boolean).join('. ');
@@ -150,8 +150,8 @@ export function ResearchEarlyTrendsV8({
                             </button>
                             <small>{row.name}{!isV9 && ` · $${row.price.toFixed(2)}`}</small>
                             {isV9 && !gaps.has(valuationSummary) && <small className={styles.screenSummary}>{valuationSummary}</small>}
-                            {isV9 && row.qualityCoverage?.balanceComparisonGap && <small className={styles.screenSummary}>{balanceComparisonWarning}</small>}
-                            {isV9 && !enrichmentPending && !gaps.has(earnings) && <small className={styles.screenSummary}>{earnings}</small>}
+                            {isV9 && row.qualityCoverage?.balanceComparisonGap && <small className={styles.screenSummary}>{balanceComparisonWarning(row.qualityCoverage)}</small>}
+                            {isV9 && !enrichmentPending && (!scan.earningsPending || row.nextEarnings || row.catalyst) && !gaps.has(earnings) && <small className={styles.screenSummary}>{earnings}</small>}
                         </span>
                         <span className={styles.stage} data-stage={row.earlyTrendStage}>{stage}
                             <small>{distance}{!isV9 && overlap && ` · ${overlap}`}</small>

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { financialInputsText, sharedScanGaps, valuationScreenText } from '../../src/components/v9/discovery-evidence-text';
+import { balanceComparisonWarning, financialInputsText, nextCatalystText, rankedFinancialCoverage, sharedScanGaps, usableQualityChecks, valuationScreenText } from '../../src/components/v9/discovery-evidence-text';
 import { classifyEarlyTrend } from '../../src/lib/research/discovery-opportunity';
 import { scoreDiscoveryQuality } from '../../src/lib/research/discovery-quality';
 import {
@@ -80,10 +80,35 @@ assert.equal(sharedScanGaps(limited, true, false, false).has('Holder filings una
 assert.equal(sharedScanGaps(limited, true, false, false).get('No earnings date supplied within 90 days')?.length, 4);
 assert.equal([...sharedScanGaps(limited, false, true, true).keys()].some(message => /Earnings|Holder/.test(message)), false);
 assert.equal(financialInputsText(undefined), 'Financial input coverage unknown');
-assert.equal(financialInputsText(scoreDiscoveryQuality(null, 84).coverage), 'Financial inputs 0/7');
-const incompleteBalance = scoreDiscoveryQuality({ revenueGrowthPercent: 12, grossMarginPercent: 0, operatingMarginPercent: 1,
-    freeCashFlow: 100, debt: 30, cash: 40, shareChangePercent: 0 }, 84, 'currency');
-assert.equal(financialInputsText(incompleteBalance.coverage), 'Financial inputs 7/7 · Cash and debt cannot be compared');
+const empty = scoreDiscoveryQuality(null, 84).coverage;
+assert.equal(financialInputsText(empty), 'Financial inputs 0/7 reported');
+assert.equal(usableQualityChecks(empty), '0/6 checks usable');
+const figures = { revenueGrowthPercent: 12, grossMarginPercent: 0, operatingMarginPercent: 1,
+    freeCashFlow: 100, debt: 30, cash: 40, shareChangePercent: 0 };
+const complete = scoreDiscoveryQuality(figures, 84).coverage;
+const mismatch = scoreDiscoveryQuality(figures, 84, 'currency').coverage;
+assert.equal(usableQualityChecks(complete), '6/6 checks usable', 'reported zeroes count');
+assert.equal(usableQualityChecks(mismatch), '5/6 checks usable');
+assert.equal(usableQualityChecks(scoreDiscoveryQuality({ ...figures, cash: null }, 84).coverage), '5/6 checks usable');
+assert.equal(financialInputsText(mismatch), 'Financial inputs 7/7 reported · Cash and debt use different currencies');
+assert.match(financialInputsText({ ...mismatch, checks: mismatch.checks.map(check => ({
+    ...check, currency: check.key === 'debt' ? 'USD' : 'EUR',
+})) }), /Cash EUR vs debt USD · comparison excluded/);
+const dates = (debt: string) => balanceComparisonWarning({ ...complete, balanceComparisonGap: 'date',
+    checks: complete.checks.map(check => ({ ...check, reportingPeriods: [check.key === 'debt' ? debt : '2026-10-31'] })) });
+assert.equal(dates('2023-07-31'), 'Cash Oct 2026 vs debt Jul 2023 · comparison excluded');
+assert.equal(dates('2026-10-01'), 'Cash 31 Oct 2026 vs debt 1 Oct 2026 · comparison excluded');
+assert.equal(dates('2026-02-31'), 'Cash and debt reporting dates do not align');
+assert.match(financialInputsText({ ...complete, balanceComparisonGap: 'basis' }), /incompatible filing/);
+assert.equal(rankedFinancialCoverage([]), null);
+assert.equal(rankedFinancialCoverage(limited), 'Financial coverage unknown');
+assert.equal(rankedFinancialCoverage([makeRow({ qualityCoverage: mismatch }), makeRow({ symbol: 'CAT', qualityCoverage: complete }),
+    makeRow({ symbol: 'NVDA' })]), 'Full financial checks 1/3 · 1 unknown');
+const dated = makeRow({ nextEarnings: { type: 'earnings', date: '2027-01-26', timing: 'time-not-supplied',
+    source: 'Fizland earnings calendar', fiscalQuarterEnding: null, epsForecast: null } });
+assert.equal(nextCatalystText(dated, true, true), 'Earnings 2027-01-26 · Estimated (unconfirmed) · Fizland · time not supplied');
+assert.match(nextCatalystText(dated, false, true, new Map([['MSFT', '2026-12-21T00:00:00Z']])), /May be stale$/);
+assert.equal(nextCatalystText(limited[0], true, true), 'Earnings loading…');
 assert.equal(classifyEarlyTrend(makeRow({ distanceFromMa50Percent: 6 })), 'emerging');
 assert.equal(classifyEarlyTrend(makeRow({ distanceFromMa50Percent: 6.01 })), 'confirmed');
 assert.equal(classifyEarlyTrend(makeRow({ distanceFromMa50Percent: 12 })), 'confirmed');
