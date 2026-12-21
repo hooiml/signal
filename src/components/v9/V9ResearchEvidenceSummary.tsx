@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { companyResearchScope, researchInstrumentLabel, type ResearchInstrument } from '@/lib/research/instrument-classification';
-import type { ResearchAssessmentFinding, ResearchAssessmentMetric } from '@/lib/research/current-assessment';
+import type { ResearchAssessmentFinding } from '@/lib/research/current-assessment';
 import { annualAmountComparison, compactFinancialAmount } from '@/lib/research/financial-display';
 import { financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { overviewAccountingEvidence, overviewValuationCoverage } from '@/lib/research/overview-evidence';
@@ -8,14 +8,10 @@ import { researchPriceCurrency } from '@/lib/research/price-format';
 import { researchPanelCoverage } from '@/lib/research/reading-display';
 import type { ListingEarnings } from '@/lib/research/use-listing-earnings';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
+import { accountingConditions, earningsCheckpoint, metricLabels } from './assessment-conditions';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
 
-const metricLabels: Record<ResearchAssessmentMetric, string> = {
-    revenueGrowthPercent: 'Revenue growth',
-    annualNetIncome: 'Annual net income',
-    freeCashFlow: 'Free cash flow',
-};
 const compactAmount = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
 
 function FindingExplanation({ finding }: { readonly finding: ResearchAssessmentFinding }) {
@@ -105,7 +101,11 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
             <p><Link href={technicalsHref}>Chart &amp; technicals</Link> · <Link href={sourcesHref}>Sources &amp; coverage</Link></p>
         </section>;
     }
-    const { assessment, fundamentals, trend, comparisonGap } = overviewAccountingEvidence(snapshot, now);
+    const evidence = overviewAccountingEvidence(snapshot, now);
+    const { assessment, fundamentals, trend, comparisonGap } = evidence;
+    const event = earnings.supported && !earnings.current?.failed && earnings.current?.event;
+    const checkpoint = event && event.symbol === snapshot.symbol && event.market === snapshot.market && event.type === 'earnings'
+        && event.sourceDate === event.displayDate && earningsCheckpoint(event.displayDate, event.source, now, 30);
     const { quote } = snapshot;
     const supporting = assessment.findings.filter(item => item.kind === 'supporting');
     const concerns = assessment.findings.filter(item => item.kind === 'concern');
@@ -172,6 +172,12 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
                         : secFilings ? <Link href={filingsHref}>Issuer filings</Link>
                             : <>Check the issuer’s Bursa report against <Link href={financialsHref}>Financials</Link>.</>}
                 </p> : <p>{assessment.watchNext}{' '}<Link href={secFilings ? filingsHref : sourcesHref}>{secFilings ? 'Issuer filings' : 'Sources & coverage'}</Link></p>}
+                {snapshot.market === 'US' && assessment.applicable && <details className={researchStyles.evidenceDetails}>
+                    <summary>What could change this assessment?</summary>
+                    <p>These checks change with reported annual figures. Price moves alone leave them unchanged.</p>
+                    <ul>{accountingConditions(evidence).map(line => <li key={line}>{line}</li>)}</ul>
+                    <p>Check the next annual filing. {checkpoint}</p>
+                </details>}
             </dd></div>
             <div><dt>Other coverage</dt><dd>
                 <p><Link href={valuationHref}>{valuation.label}</Link>. {valuation.detail} {valuation.reason}</p>
