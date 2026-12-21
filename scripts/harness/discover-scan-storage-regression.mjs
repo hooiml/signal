@@ -158,6 +158,10 @@ assert.deepEqual(first.scanCoverage.universe, load('src/lib/research/discovery-u
 assert.deepEqual(first.scanCoverage.checkedSymbols, first.scanCoverage.universe, 'the first scan supplies coverage without a history comparison');
 assert.deepEqual(first.rankHistory, []);
 assert.equal(first.candidates[0].symbol, 'AAPL');
+assert.match(first.scanCoverage.unrankedReasons.QCOM, /top 20 in Trending.*tied.*trend order/);
+assert.match(first.scanCoverage.unrankedReasons.SNDK, /top 25 by trend.*tied.*universe order/);
+assert.deepEqual([...first.candidates, ...first.contenders].map(row => row.symbol),
+    ['AAPL', 'GOOGL', 'META', ...first.scanCoverage.universe.slice(0, 20).filter(symbol => !['AAPL', 'GOOGL', 'META'].includes(symbol))]);
 
 now = '2026-11-29T09:00:00.000Z';
 gap = true;
@@ -219,6 +223,10 @@ riskGaps = false;
 const parse = (data) => parseDiscoveryResponseV6({ success: true, data });
 const parsed = parse(restored);
 assert.deepEqual(parse(partial).scanCoverage, partial.scanCoverage);
+assert.equal(parse({ ...first, scanCoverage: { ...first.scanCoverage, unrankedReasons: undefined } }).scanCoverage.unrankedReasons, undefined);
+assert.deepEqual(parse({ ...first, scanCoverage: { ...first.scanCoverage, unrankedReasons: {
+    OUTSIDE: 'unknown', AAPL: 'ranked', QCOM: 5, TXN: ' ', SNDK: 'x'.repeat(801), MU: 'Outside the top 20.',
+} } }).scanCoverage.unrankedReasons, { MU: 'Outside the top 20.' });
 assert.equal(parse({ ...restored, scannedCount: 1, scanCoverage: { ...restored.scanCoverage, checkedSymbols: [] } }).scanCoverage,
     undefined, 'ranked symbols alone cannot exceed the number scanned');
 for (const scanCoverage of [undefined, { ...restored.scanCoverage, universe: [] },
@@ -305,10 +313,14 @@ qualityFixtures = new Map([
     ['MSFT', growth],
     ['NVDA', { ...empty, operatingMarginPercent: 0 }],
     ['AMZN', { ...growth, operatingMarginPercent: -2 }],
+    ['TSLA', { ...empty, revenueGrowthPercent: -8, operatingMarginPercent: -1, grossMarginPercent: -2,
+        freeCashFlow: -100, shareChangePercent: 15 }],
     ['GOOGL', { ...euroBalances, freeCashFlow: 100, revenueGrowthPercent: 20, grossMarginPercent: 55, operatingMarginPercent: 25, shareChangePercent: 0 }],
 ]);
 now = '2027-01-01T10:00:00.000Z';
 const coverageScan = parse(await getTrendDiscovery());
+assert.match(coverageScan.scanCoverage.unrankedReasons.TSLA, /Fundamentally unsupported.*-8%.*at most 10 with missing inputs.*below 25/);
+assert.ok(coverageScan.scanCoverage.partialSymbols.includes('TSLA'), 'incomplete inputs can still establish an unsupported profile');
 for (const list of [coverageScan.candidates, coverageScan.emergingCandidates]) {
     for (const [symbol, available, score, category] of [
         ['AAPL', 0, null, 'unconfirmed'], ['MSFT', 2, 38, 'momentum only'],

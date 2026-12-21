@@ -1,4 +1,5 @@
 import type { DiscoveryResult, DiscoveryRisk } from '../types/research-discovery';
+import { highRiskThreshold, liquidityThreshold } from './discovery-score';
 
 export type EarlyTrendStage = 'emerging' | 'confirmed' | 'extended' | 'not ready';
 export type ValuationGuardrail = 'attractive' | 'fair' | 'expensive' | 'extreme' | 'unavailable';
@@ -53,20 +54,58 @@ const ruleText = ({ key, label, unit }: ValuationMetric, threshold: number | und
 const valuationNumber = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const availableValuationValue = (value: number | null) => value !== null && Number.isFinite(value) ? value : null;
 
+export const earlyTrendLimits = {
+    emerging: { minimumGain: 5, maximumDistance: 6 },
+    confirmed: { minimumGain: 8, maximumDistance: 12 },
+    maximumGain: 35,
+} as const;
+
 export const classifyEarlyTrend = (input: EarlyTrendInput): EarlyTrendStage => {
+    const { emerging, confirmed, maximumGain } = earlyTrendLimits;
     if (input.risk === 'high' || !input.aboveMa50 || !input.aboveMa200 || input.momentum6MonthPercent <= 0
         || input.momentum3MonthAvailable === false || input.momentum6MonthAvailable === false) return 'not ready';
-    if (input.distanceFromMa50Percent > 12 || input.momentum3MonthPercent > 35) return 'extended';
-    if (input.momentum3MonthPercent >= 5 && input.distanceFromMa50Percent <= 6) return 'emerging';
-    if (input.momentum3MonthPercent >= 8) return 'confirmed';
+    if (input.distanceFromMa50Percent > confirmed.maximumDistance || input.momentum3MonthPercent > maximumGain) return 'extended';
+    if (input.momentum3MonthPercent >= emerging.minimumGain && input.distanceFromMa50Percent <= emerging.maximumDistance) return 'emerging';
+    if (input.momentum3MonthPercent >= confirmed.minimumGain) return 'confirmed';
     return 'not ready';
 };
 
-export const classifyDiscoveryTrend = (input: DiscoveryResult): 'trending' | 'recovery' | null => {
-    if (input.price < 5 || input.averageDollarVolume < 20_000_000 || input.risk === 'high' || !input.aboveMa50
-        || input.momentum3MonthAvailable !== true || input.momentum6MonthAvailable !== true || input.momentum3MonthPercent <= 0) return null;
-    return input.aboveMa200 && input.momentum6MonthPercent > 0 ? 'trending' : 'recovery';
-};
+const minimumPrice = 5;
+const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 4 });
+const dollars = currency.format;
+
+export function assessDiscoveryTrend(input: DiscoveryResult, averages?: { ma50: number | null; ma200: number | null }) {
+    const failures: string[] = [];
+    function checkAverage(days: number, average?: number | null) {
+        const threshold = average == null ? '' : ` of ${dollars(average)}`;
+        const gap = average != null && average > input.price ? ` (${dollars(average - input.price)} below)` : '';
+        failures.push(`Price ${dollars(input.price)} must exceed the ${days}-day average${threshold}${gap}.`);
+    }
+    function checkReturn(months: number, value: number) {
+        const gap = value < 0 ? ` (${-value} percentage points below zero)` : '';
+        failures.push(`${months}-month return ${value}% must exceed 0%${gap}.`);
+    }
+    if (input.price < minimumPrice) failures.push(`Price ${dollars(input.price)} is ${dollars(minimumPrice - input.price)} below the ${dollars(minimumPrice)} minimum.`);
+    if (input.averageDollarVolume < liquidityThreshold) failures.push(input.riskMissingChecks?.includes('averageDollarVolume')
+        ? 'Average daily trading value unavailable.'
+        : `Average daily trading value ${dollars(input.averageDollarVolume)} is ${dollars(liquidityThreshold - input.averageDollarVolume)} below the ${dollars(liquidityThreshold)} minimum.`);
+    if (input.risk === 'high') {
+        const gap = input.riskScore - highRiskThreshold + 1;
+        failures.push(`Trading risk ${input.riskScore} must be below ${highRiskThreshold} (at least ${gap} ${gap === 1 ? 'point' : 'points'} lower).`);
+    }
+    if (!input.aboveMa50) checkAverage(50, averages?.ma50);
+    if (input.momentum3MonthAvailable !== true) failures.push('3-month return unavailable.');
+    else if (input.momentum3MonthPercent <= 0) checkReturn(3, input.momentum3MonthPercent);
+    if (input.momentum6MonthAvailable !== true) failures.push('6-month return unavailable.');
+    // Recovery can miss only the two longer-term checks.
+    const canRecover = failures.length === 0;
+    if (!input.aboveMa200) checkAverage(200, averages?.ma200);
+    if (input.momentum6MonthAvailable === true && !(input.momentum6MonthPercent > 0)) checkReturn(6, input.momentum6MonthPercent);
+    const trend: 'trending' | 'recovery' | null = !canRecover ? null : failures.length ? 'recovery' : 'trending';
+    return { trend, reason: failures.join(' ') };
+}
+
+export const classifyDiscoveryTrend = (input: DiscoveryResult) => assessDiscoveryTrend(input).trend;
 
 export const classifyValuation = (input: ValuationInput): ValuationGuardrail => {
     return matchingValuationRule(input)?.guardrail

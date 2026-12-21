@@ -9,6 +9,7 @@ import { DiscoveryCandidateComparison } from '@/components/v9/DiscoveryCandidate
 import { balanceComparisonWarning, tradingRiskSummary, discoveryEarningsUnavailable, financialInputsText, hasDiscoveryTrend, nextCatalystText, sharedScanGaps, unknownFinancialCoverage, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { DiscoveryScanChanges } from '@/components/v9/DiscoveryScanChanges';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
+import { earlyTrendLimits } from '@/lib/research/discovery-opportunity';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import type { ScanParams } from '@/components/v9/discover-scan-navigation';
 import { useDiscoverScanList } from '@/components/v9/useDiscoverScanList';
@@ -26,7 +27,15 @@ import { DiscoveryLoadingRows, ScanCoverageNote } from '../v9/DiscoveryScanSumma
 import styles from './research-discover-v8.module.css';
 
 
-// Controlled moves from the same scan that have not yet become extended; emerging stages rank first.
+function stageMargin(row: QualityDiscoveryResult) {
+    if (row.riskMissingChecks?.includes('distanceFromMa50Percent')
+        || (row.earlyTrendStage !== 'emerging' && row.earlyTrendStage !== 'confirmed')) return '';
+    const { maximumDistance } = earlyTrendLimits[row.earlyTrendStage];
+    const gap = maximumDistance - row.distanceFromMa50Percent;
+    if (gap < 0) return '';
+    return gap === 0 ? `At the ${maximumDistance}% stage limit` : `${gap.toFixed(1)} pts below the ${maximumDistance}% stage limit`;
+}
+
 export function ResearchEarlyTrendsV8({
     scan,
     scanParams,
@@ -77,6 +86,7 @@ export function ResearchEarlyTrendsV8({
     if (!data) return isV9 && !scan.error ? <DiscoveryLoadingRows view="early" /> : <ScanStatus scan={scan} />;
 
     const trendingRanks = new Map([...data.candidates.slice(0, 10), ...data.contenders.slice(0, 10)].map((row, index) => [row.symbol, index + 1]));
+    const overlapCount = rows.filter(row => trendingRanks.has(row.symbol)).length;
     const filteredRows = isV9 ? filterDiscoveryRows(rows, filters, savedSet, data.generatedAt) : rows;
     const currentPeek = peek?.generatedAt === data.generatedAt ? rows.find(row => row.symbol === peek.row.symbol) : undefined;
     const peekRow = currentPeek ?? peek?.row ?? null;
@@ -86,7 +96,7 @@ export function ResearchEarlyTrendsV8({
         ? discoveryCandidateRankHistory(data.rankHistory, 'earlyCandidates', currentPeek.symbol, filters, savedSet) : peek?.history ?? [];
 
     return <>
-        {isV9 ? <p className={styles.meta}><strong>Near the 50-day average.</strong> Early uptrend ranks first, then Uptrend. Each stage sorts by score, so a stock can have a different rank in Trending. “New to this list” means the previous comparable scan checked it and left it unranked here.</p>
+        {isV9 ? <p className={styles.meta}><strong>Trend stage near the 50-day average.</strong> Early uptrend ranks first, then Uptrend. Each stage sorts by score. {rows.length > 0 && <>{overlapCount} of {rows.length} also rank in Trending before filters. </>}“New to this list” means the previous comparable scan checked it and left it unranked here.</p>
             : <p className={styles.meta}>Trends that are starting, before the move is extended</p>}
         <details className={styles.method}>
             <summary>How early trends are found</summary>
@@ -115,13 +125,14 @@ export function ResearchEarlyTrendsV8({
                 const stage = row.earlyTrendStage === 'emerging' ? (isV9 ? 'Early uptrend' : 'Emerging') : isV9 ? 'Uptrend' : 'Confirmed';
                 const stageDescription = isV9 ? stage.toLowerCase() : `${stage.toLowerCase()} trend`;
                 const distance = isV9 && row.riskMissingChecks?.includes('distanceFromMa50Percent') ? '50-day comparison unavailable' : `${signedPercent(row.distanceFromMa50Percent)} vs 50-day avg`;
+                const margin = isV9 && stageMargin(row);
                 const trendingRank = trendingRanks.get(row.symbol);
                 const overlap = trendingRank ? (isV9 ? `Trending #${trendingRank}` : 'also in Trending') : '';
                 const evidence = discoveryTechnicalRiskEvidence(row);
                 const riskSummary = isV9 ? tradingRiskSummary(evidence) : evidence.summary;
                 const valuationSummary = isV9 ? valuationScreenText(row.valuation) : '';
                 const earnings = nextCatalystText(row, enrichmentPending || !!scan.earningsPending, earningsUnavailable);
-                const description = [isV9 && `$${row.price.toFixed(2)}. Rank ${row.rank}. ${distance}`, isV9 && overlap,
+                const description = [isV9 && `$${row.price.toFixed(2)}. Rank ${row.rank}. ${distance}`, margin, isV9 && overlap,
                     isV9 && `Score ${row.discoveryScore}. Quality ${row.qualityScore ?? 'unavailable'}. ${financialInputsText(row.qualityCoverage)}`,
                     ...badges.map(badge => badge.label), `${isV9 ? 'Trading risk checks' : 'Technical screen'} · ${riskSummary}`, valuationSummary, earnings].filter(Boolean).join('. ');
                 const descriptionId = `${listId}-${row.rank}`;
@@ -144,6 +155,7 @@ export function ResearchEarlyTrendsV8({
                         </span>
                         <span className={styles.stage} data-stage={row.earlyTrendStage}>{stage}
                             <small>{distance}{!isV9 && overlap && ` · ${overlap}`}</small>
+                            {margin && <small>{margin}</small>}
                             {isV9 && overlap && <small>{overlap}</small>}
                         </span>
                         <span className={styles.score}>

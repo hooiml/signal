@@ -10,6 +10,7 @@ export type DiscoveryQualityInput = Readonly<Record<DiscoveryQualityKey, number 
 
 export type DiscoveryQuality = {
     readonly score: number | null;
+    readonly exclusionReason?: string;
     readonly category: DiscoveryCategory;
     readonly reasons: readonly string[];
     readonly coverage: DiscoveryQualityCoverage;
@@ -80,9 +81,16 @@ export const scoreDiscoveryQuality = (
         input.shareChangePercent !== null && input.shareChangePercent <= 1 ? 'Stable share count' : null,
     ].filter((reason): reason is string => reason !== null);
     let category: DiscoveryCategory = 'momentum only';
-    if (highestPossibleScore < 25 && ((input.revenueGrowthPercent !== null && input.revenueGrowthPercent < 0)
-        || (input.freeCashFlow !== null && input.freeCashFlow < 0))) category = 'fundamentally unsupported';
-    else if (input.operatingMarginPercent !== null && input.operatingMarginPercent <= 0
+    const qualityFloor = 25;
+    const fallingRevenue = input.revenueGrowthPercent !== null && input.revenueGrowthPercent < 0;
+    if (highestPossibleScore < qualityFloor && (fallingRevenue || (input.freeCashFlow !== null && input.freeCashFlow < 0))) {
+        const weakness = fallingRevenue ? `Revenue growth was ${input.revenueGrowthPercent}%`
+            : `Free cash flow was ${input.freeCashFlow?.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}`;
+        const ceiling = score === highestPossibleScore ? '' : ` (at most ${highestPossibleScore} with missing inputs)`;
+        return { score, category: 'fundamentally unsupported', reasons, coverage,
+            exclusionReason: `Fundamentally unsupported. ${weakness}. Quality scored ${score}${ceiling}, below ${qualityFloor}.` };
+    }
+    if (input.operatingMarginPercent !== null && input.operatingMarginPercent <= 0
         && input.revenueGrowthPercent !== null && input.revenueGrowthPercent > 0
         && input.freeCashFlow !== null && input.freeCashFlow > 0) category = 'turnaround';
     else if (extraordinaryGrowth && score >= 50) category = 'cyclical acceleration';

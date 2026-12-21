@@ -20,6 +20,15 @@ export const rankDiscoveryTiers = <T extends RankableCandidate>(candidates: read
     };
 };
 
+export function describeRankCutoff(list: 'trend' | 'combined', score: number, cutoff: number, size: number) {
+    const tieOrder = list === 'trend' ? 'universe order' : 'trend order';
+    const gap = cutoff - score;
+    const comparison = gap === 0 ? `tied at ${cutoff}. Ties keep ${tieOrder}`
+        : `was ${score}, ${gap} ${gap === 1 ? 'point' : 'points'} below the cutoff of ${cutoff}`;
+    const limit = list === 'trend' ? `top ${size} by trend` : `top ${size} in Trending`;
+    return `Passed the trend checks but finished outside the ${limit}. The ${list} score ${comparison}.`;
+}
+
 export const describeContender = (candidate: ContenderContext): string => {
     if (candidate.category === 'unconfirmed') return 'SEC quality not confirmed';
     if (candidate.risk === 'moderate') return 'Moderate risk deduction';

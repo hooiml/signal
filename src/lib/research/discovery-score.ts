@@ -11,7 +11,8 @@ export function discoveryScoreBreakdown(trendScore: number, qualityScore: number
     return { trendPoints, qualityPoints, unroundedTotal, total: Math.round(unroundedTotal) };
 }
 
-const liquidityThreshold = 20_000_000;
+export const liquidityThreshold = 20_000_000;
+export const highRiskThreshold = 40;
 const technicalRiskChecks = [
     { key: 'averageDollarVolume', label: '20-day average volume × latest price', operator: '<', threshold: liquidityThreshold,
         unit: 'USD', flag: 'Low dollar liquidity', points: 30 },
@@ -93,7 +94,7 @@ export const scoreDiscoveryCandidate = (candidate: DiscoveryCandidate): Discover
         ...candidate,
         trendScore,
         riskScore,
-        risk: riskScore >= 40 ? 'high' : riskScore >= 15 ? 'moderate' : 'low',
+        risk: riskScore >= highRiskThreshold ? 'high' : riskScore >= 15 ? 'moderate' : 'low',
         reasons,
         flags: flaggedChecks.map(check => check.flag),
     };

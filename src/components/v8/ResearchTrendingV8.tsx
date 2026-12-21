@@ -36,9 +36,10 @@ export function ScanStatus({ scan }: { scan: DiscoveryScan }) {
     return <p role="status">Scanning liquid US trend candidates… The first scan of the hour can take up to a minute.</p>;
 }
 
-function ScanUniverse({ coverage, rows, recoveries }: {
+function ScanUniverse({ coverage, rows, recoveries, early }: {
     coverage: DiscoveryResponse['scanCoverage'];
     recoveries: readonly Row[];
+    early: DiscoveryResponse['emergingCandidates'];
     rows: readonly { row: Row; rank: number; group: 'Leader' | 'Contender' }[];
 }) {
     const [query, setQuery] = useState('');
@@ -46,13 +47,20 @@ function ScanUniverse({ coverage, rows, recoveries }: {
     const ranked = rows.find(({ row }) => row.symbol === symbol);
     function lookup() {
         if (!symbol) return '';
-        if (ranked) return `${symbol} is ranked #${ranked.rank} in Trending (${ranked.group.toLowerCase()}).`;
-        if (recoveries.some(row => row.symbol === symbol)) return `${symbol} is in Recovery.`;
-        if (!coverage) return 'Ticker coverage is unavailable for this scan.';
+        const earlyRank = early.findIndex(row => row.symbol === symbol) + 1;
+        const overlap = earlyRank ? ` Early trends #${earlyRank}.` : '';
+        const partial = coverage?.partialSymbols?.includes(symbol);
+        const gap = partial ? ' Financial evidence is incomplete.' : '';
+        if (ranked) return `${symbol} is ranked #${ranked.rank} in Trending (${ranked.group.toLowerCase()}).${overlap}${gap}`;
+        const recovery = recoveries.some(row => row.symbol === symbol);
+        if (!coverage) return recovery ? `${symbol} is in Recovery.` : 'Ticker coverage is unavailable for this scan.';
         if (!coverage.universe.includes(symbol)) return `${symbol} is outside this scan’s universe.`;
-        if (coverage.partialSymbols?.includes(symbol)) return `${symbol} has incomplete financial evidence.`;
-        if (coverage.checkedSymbols.includes(symbol)) return `${symbol} was checked and is unranked in Trending.`;
-        return `Ranking data unavailable for ${symbol} in this scan.`;
+        if (coverage.missingSymbols?.includes(symbol)) return `Ranking data unavailable for ${symbol}. Price or trading inputs were missing or unusable.`;
+        if (!recovery && !partial && !coverage.checkedSymbols.includes(symbol)) return `Ranking data unavailable for ${symbol} in this scan.${overlap}`;
+        const status = recovery ? `${symbol} is in Recovery.` : partial ? `${symbol} is unranked in Trending.`
+            : `${symbol} was checked and is unranked in Trending.`;
+        const reason = coverage.unrankedReasons?.[symbol];
+        return `${status}${overlap}${gap}${reason ? ' ' + reason : ''}`;
     }
     return <details className={styles.method}>
         <summary>Scan universe and coverage</summary>
@@ -150,11 +158,11 @@ export function ResearchTrendingV8({
 
     return <>
         {!isV9 && <p className={styles.meta}>Price and trend data for {data.scannedCount} of {data.universeSize} stocks</p>}
-        {isV9 && <ScanUniverse coverage={data.scanCoverage} rows={allRows} recoveries={recoveries} />}
+        {isV9 && <ScanUniverse coverage={data.scanCoverage} rows={allRows} recoveries={recoveries} early={data.emergingCandidates} />}
         <details className={styles.method}>
             <summary>How this list is built</summary>
             {data.recoveryCandidates && <p>Trending requires positive three- and six-month returns and a price above both the 50-day and 200-day averages. Recovery shows shorter rebounds separately.</p>}
-            {isV9 ? <p>Trending starts with the 25 highest trend scores among stocks priced at least $5 with at least $20 million in average daily trading value and a trading risk score below 40. The combined score orders up to 10 leaders and 10 contenders. Stocks with unconfirmed quality can still rank on trend points. The scan excludes stocks with weak financials even after allowing for missing inputs. Quarterly 13F filings show past holdings.</p> :
+            {isV9 ? <p>Trending starts with the 25 highest trend scores among stocks priced at least $5 with at least $20 million in average daily trading value and a trading risk score below 40. The combined score orders up to 10 leaders and 10 contenders. Equal rounded scores keep trend order. Stocks with unconfirmed quality can still rank on trend points. The scan excludes stocks with weak financials even after allowing for missing inputs. Quarterly 13F filings show past holdings.</p> :
             <p>The list uses 3- and 6-month momentum and business quality from available SEC fundamentals. Stocks with unconfirmed quality can still rank on trend points. Stocks with high technical risk or a fundamentally unsupported classification are excluded. Holder filings describe past positions from delayed quarterly 13F disclosures. Use this shortlist for research.</p>}
         </details>
         {isV9 && (

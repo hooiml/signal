@@ -603,6 +603,8 @@ async function setupContext({ hasTouch = false, width, height = 900, theme, owne
                 fixture.data.scanCoverage = {
                     universe: ['AAPL', 'LLY', 'NVDA', 'CAT', 'IBM', 'ORCL', 'ADBE', 'CRM', 'COST', 'CHECKED', 'UNAVAILABLE'],
                     checkedSymbols: ['AAPL', 'LLY', 'NVDA', 'CAT', 'IBM', 'ORCL', 'ADBE', 'CRM', 'COST', 'CHECKED'],
+                    unrankedReasons: { CHECKED: 'Price $4 is $1 below the $5 minimum.' },
+                    missingSymbols: ['UNAVAILABLE'],
                 };
                 fixture.data.scanComparison.currentScannedSymbols = fixture.data.scanCoverage.checkedSymbols;
             }
@@ -1584,8 +1586,9 @@ try {
                     const ticker = coverage.getByRole('textbox', { name: 'Check a ticker' });
                     for (const [symbol, expected] of [
                         ['AAPL', /AAPL is ranked #1/i],
-                        ['CHECKED', /CHECKED was checked/i],
-                        ['UNAVAILABLE', /Ranking data unavailable for UNAVAILABLE/i],
+                        ['LLY', /LLY is ranked #2.*Early trends #1/i],
+                        ['checked', /CHECKED was checked.*Price \$4 is \$1 below the \$5 minimum/i],
+                        ['UNAVAILABLE', /Ranking data unavailable for UNAVAILABLE.*Price or trading inputs/i],
                         ['OUTSIDE', /OUTSIDE is outside this scan.s universe/i],
                     ]) {
                         await ticker.fill(symbol);
@@ -1610,6 +1613,7 @@ try {
                     await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
                     await page.getByText(/Early uptrend ranks first, then Uptrend/).waitFor();
                     const early = page.getByTestId('research-early-trends');
+                    assert.match(await early.innerText(), /3\.1 pts below the 6% stage limit[\s\S]*3\.9 pts below the 12% stage limit/);
                     const symbols = await early.locator('li[data-stage]').evaluateAll(rows => rows.map(row => row.querySelector('[data-testid^="discover-peek-"]')?.getAttribute('data-testid')));
                     assert.deepEqual(symbols, ['discover-peek-LLY', 'discover-peek-NVDA']);
                     assert.match(await early.innerText(), /60[\s\S]*95/);
