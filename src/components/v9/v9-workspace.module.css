@@ -705,11 +705,6 @@
     transition: border-color 150ms, background-color 150ms, color 150ms;
 }
 .watchlistFilterBtn:hover { border-color: var(--brand); background: var(--surface); }
-.watchlistFilterBtn[aria-pressed=true] {
-    border-color: var(--brand);
-    background: var(--brand-soft);
-    color: var(--brand);
-}
 .triggeredCount {
     display: inline-flex;
     align-items: center;
@@ -831,6 +826,13 @@
 }
 .ghostBtn:hover, :is(.marketToolbar, .compareStrip) .ghostBtn:hover { border-color: var(--line-strong); background: var(--secondary-hover); }
 .ghostBtn:active { transform: scale(0.985); }
+.watchlistFilterBtn[aria-pressed=true],
+.marketToolbar .ghostBtn[aria-pressed=true],
+.topbar dialog [aria-label="Source health"] > div:first-child > button[aria-expanded=true] {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand);
+}
 a.ghostBtn { color: var(--link); }
 .textLink { font-size: 13px; font-weight: 600; color: var(--link); display: inline-flex; align-items: center; gap: 4px; min-height: 36px; flex-shrink: 0; }
 .textLink:hover { color: var(--link-hover); text-decoration: underline; }
@@ -1254,6 +1256,21 @@ a.ghostBtn { color: var(--link); }
     box-shadow: 0 1px 3px #0002;
 }
 .marketControlGroup .segWrap .segBtn[aria-pressed=true] { color: var(--current-ink); font-weight: 650; }
+
+/* Single-choice controls share the active market's neutral selection. */
+.topbar dialog [aria-label="Appearance"] [role=radiogroup] label:has(input:checked),
+.watchlistView > fieldset > button[aria-pressed=true],
+.portfolioPage [data-workspace=v9] label:has(input[name="group-holdings"]:checked) {
+    background: var(--current-bg);
+    border-color: var(--current-bg);
+    color: var(--current-ink);
+    box-shadow: none;
+}
+.watchlistView > fieldset > button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.portfolioPage [data-workspace=v9] input[name="group-holdings"]:checked {
+    accent-color: var(--current-ink);
+    outline-color: var(--current-ink);
+}
 
 /* EasyUI-inspired liquid toggle switch */
 .v9LiquidSwitch {
