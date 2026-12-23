@@ -83,7 +83,7 @@ function parseCalendar(bytes) {
     return { text: unfolded, events: [...unfolded.matchAll(/BEGIN:VEVENT\r\n([\s\S]*?)END:VEVENT\r\n/g)].map(match => match[1]) };
 }
 async function download(page) {
-    const button = page.getByRole('button', { name: 'Download calendar (.ics)' });
+    const button = page.getByRole('button', { name: /^Download \d+ events? \(\.ics\)$/ });
     const [file] = await Promise.all([page.waitForEvent('download'), button.click()]);
     const stream = await file.createReadStream();
     const chunks = [];
@@ -153,7 +153,7 @@ async function exercise(width, owner) {
     page.on('requestfailed', request => { if (new URL(request.url()).origin === base.origin && !request.failure()?.errorText.includes('ABORTED')) errors.push(request.failure()?.errorText); });
     try {
         await page.goto(new URL('/v9?view=discover&discover=calendar', base).href, { waitUntil: 'networkidle' });
-        const button = page.getByRole('button', { name: 'Download calendar (.ics)' });
+        const button = page.getByRole('button', { name: /^Download \d+ events? \(\.ics\)$/ });
         await button.waitFor({ state: 'visible' });
         await page.getByTestId('research-calendar-grid').waitFor();
         await page.getByTestId('calendar-dividend-toggle').click();
@@ -214,6 +214,7 @@ async function exercise(width, owner) {
         await kinds.getByRole('button', { name: 'Macro', exact: true }).click();
         const count = page.getByTestId('calendar-count');
         assert.match(await count.innerText(), /2 events on 1 date\b/);
+        assert.equal(await button.innerText(), 'Download 3 events (.ics)');
         const agenda = page.getByRole('region', { name: 'Selected day' });
         assert.match(await agenda.innerText(), /Fixture GDP[\s\S]*2[01]:30 MYT · 08:30 ET[\s\S]*Fixture PCE/);
         await kinds.getByRole('button', { name: 'Dividends', exact: true }).click();
@@ -231,6 +232,7 @@ async function exercise(width, owner) {
         await scope.getByRole('button', { name: 'Held in portfolio' }).click();
         await dualDiscovery.waitFor();
         const held = await download(page);
+        assert.equal(await button.innerText(), 'Download 1 event (.ics)');
         assert.equal(held.events.length, 1);
         assert.match(held.text, /DUAL \(MY\)/);
         assert.match(held.text, /1 of 50 checked saved listings/i);
@@ -247,8 +249,10 @@ async function exercise(width, owner) {
         });
         await page.getByText('No saved listings in this scope.').waitFor();
         assert.equal(await button.count(), 0, 'An empty scope cannot download stale events');
-        await page.getByText('Calendar download scope').click();
-        await page.getByText(/0 of 50 checked saved listings/).waitFor();
+        await page.getByText('No events to download.').waitFor();
+        await page.getByText(/0 of 50 checked listings in scope/).waitFor();
+        await page.getByText('Export details').press('Enter');
+        await page.getByText(/Event type filters only change the calendar view/).waitFor();
         await scope.getByRole('button', { name: 'All saved' }).click();
         const response90 = page.waitForResponse(response => new URL(response.url()).pathname === '/api/research/calendar' && new URL(response.url()).searchParams.get('range') === '90' && response.request().postDataJSON().length);
         await page.getByRole('button', { name: '90 days', exact: true }).click();
@@ -259,7 +263,7 @@ async function exercise(width, owner) {
         assert.match(pending.text, /Earnings check in progress/);
         releaseRange();
         await response90;
-        await page.getByText(/4 events to download/).waitFor();
+        await button.filter({ hasText: 'Download 4 events' }).waitFor();
         assert.equal(requests.filter(r => r.discovery).length, 1, 'Range changes reuse the public 90-day check');
         await grid.getByRole('button', { name: /TREND Discovery earnings/ }).waitFor();
         const extended = await download(page);
@@ -308,7 +312,7 @@ async function exercise(width, owner) {
             assert.match(await count.innerText(), /3 events on 3 dates.*Partial coverage/);
             await kinds.getByRole('button', { name: 'All', exact: true }).click();
             await retry.click();
-            await page.getByText(/3 events to download/).waitFor();
+            await button.filter({ hasText: 'Download 3 events' }).waitFor();
             const partialFile = await download(page);
             assert.equal(partialFile.events.length, 3);
             assert.match(partialFile.text, /earnings coverage is partial/);

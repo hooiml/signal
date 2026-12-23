@@ -321,22 +321,26 @@ try {
         const { page, requests } = ownerCtx;
         await page.goto(`${base}/v9?market=US`, { waitUntil: 'domcontentloaded' });
         await page.getByTestId('v9-workspace').filter({ visible: true }).waitFor();
-        await page.locator('aside').getByText('Watchlist (3)', { exact: true }).waitFor();
+        await page.locator('aside').getByText('Saved stocks', { exact: true }).waitFor();
 
         // Zero unsolicited alerts calls on landing
         assert.equal(requests.filter(r => r.path === '/api/research/alerts').length, 0);
 
         const openCmd = async () => {
-            await page.getByRole('button', { name: /Quick jump/i }).click();
+            await page.getByRole('button', { name: /Search stocks or pages/i }).click();
             const dialog = page.getByRole('dialog');
             await dialog.waitFor();
             return dialog;
         };
 
         // Check expanded V9 static routes
-        await page.locator('aside').getByRole('link', { name: 'Open watchlist', exact: true }).waitFor();
+        await page.locator('aside').getByRole('link', { name: 'View all saved stocks', exact: true }).waitFor();
+        assert.match(await page.locator('aside').getByRole('button', { name: 'Watchlist', exact: true }).innerText(), /3/);
         let dialog = await openCmd();
+        assert.equal(await dialog.getByRole('textbox').getAttribute('placeholder'), 'Search stocks or pages…');
+        await dialog.getByRole('heading', { name: 'Pages', exact: true }).waitFor();
         await dialog.getByRole('button', { name: 'due', exact: true }).click();
+        await dialog.getByRole('heading', { name: 'Results', exact: true }).waitFor();
         await dialog.getByRole('link', { name: /Watchlist · Due this week/ }).waitFor();
         await dialog.getByRole('textbox').fill('');
         for (const label of [
@@ -347,11 +351,30 @@ try {
         ]) {
             await dialog.getByText(label, { exact: true }).waitFor();
         }
+        const resultLinks = dialog.getByRole('link');
+        await dialog.getByRole('textbox').press('ArrowUp');
+        assert.equal(await resultLinks.last().getAttribute('data-active'), 'true', 'ArrowUp wraps to the last link past section headings');
+        assert.equal(await resultLinks.last().evaluate(link => link.getBoundingClientRect().bottom <= link.parentElement.getBoundingClientRect().bottom),
+            true, 'the last link scrolls into view');
+        await dialog.getByRole('textbox').press('ArrowDown');
+        assert.equal(await resultLinks.first().getAttribute('data-active'), 'true', 'ArrowDown wraps to the first link');
+        await page.setViewportSize({ width: 640, height: 290 });
+        await dialog.getByRole('textbox').press('ArrowUp');
+        assert.ok(await resultLinks.last().evaluate(link => {
+            const box = link.getBoundingClientRect();
+            const input = link.closest('dialog').querySelector('input').getBoundingClientRect();
+            return box.top >= input.bottom && box.bottom <= innerHeight && input.top >= 0;
+        }), 'search and the active result fit at short landscape height');
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await dialog.getByRole('textbox').press('ArrowDown');
         await page.screenshot({ path: `${output}/cmd-palette-1280-light.png` });
 
         // Search authored thesis -> review tab
         const searchCountBefore = requests.length;
         const input = dialog.getByRole('textbox');
+        await input.fill('no stock or page matches this search');
+        await dialog.getByText('Try a stock symbol like AAPL or a page name like Calendar.', { exact: true }).waitFor();
+        assert.equal(await dialog.getByRole('link').count(), 0);
         await input.fill('commission compression');
         await dialog.getByRole('link', { name: /AAPL · Thesis break/ }).click();
         await page.waitForURL(u => u.searchParams.get('view') === 'research' && u.searchParams.get('ticker') === 'AAPL' && u.searchParams.get('market') === 'US' && u.searchParams.get('tab') === 'review');
@@ -381,17 +404,18 @@ try {
         await page.locator('aside').getByRole('button', { name: /MSFT/ }).click();
         await page.waitForURL(u => u.searchParams.get('ticker') === 'MSFT');
         await page.reload({ waitUntil: 'domcontentloaded' });
-        await page.locator('aside').getByText('Watchlist (3)', { exact: true }).waitFor();
+        await page.locator('aside').getByText('Saved stocks', { exact: true }).waitFor();
         dialog = await openCmd();
+        await dialog.getByRole('heading', { name: 'Recently viewed', exact: true }).waitFor();
         await dialog.locator('a', { hasText: 'MSFT' }).filter({ hasText: 'Recent' }).waitFor();
-        await dialog.getByRole('button', { name: 'Close quick jump' }).click();
+        await dialog.getByRole('button', { name: 'Close search' }).click();
     });
 
     await runCheck('V9-E6 sidebar due dots, topbar attention popover & zero background polling', async () => {
         const { page, requests } = ownerCtx;
         await page.goto(`${base}/v9?market=US`, { waitUntil: 'domcontentloaded' });
         await page.getByTestId('v9-workspace').filter({ visible: true }).waitFor();
-        await page.locator('aside').getByText('Watchlist (3)', { exact: true }).waitFor();
+        await page.locator('aside').getByText('Saved stocks', { exact: true }).waitFor();
 
         // AAPL (overdue) and 1155 (due today) have dots; MSFT (due +45d) does NOT
         const aaplRow = page.locator('aside button', { hasText: 'Apple Inc.' });
@@ -403,7 +427,7 @@ try {
         assert.equal(await maybankRow.getByTestId('side-watch-due-dot').count(), 1);
         assert.equal(await maybankRow.getByTestId('side-watch-due-dot').getAttribute('data-status'), 'today');
 
-        // Zero alerts calls before user clicks "Check alerts now"
+        // Zero alerts calls before user clicks "Check alerts"
         assert.equal(requests.filter(r => r.path === '/api/research/alerts').length, 0);
 
         const trigger = page.getByTestId('attention-trigger');
@@ -419,11 +443,13 @@ try {
         // Explicit on-demand scan fires exactly 1 POST /api/research/alerts
         await Promise.all([
             page.waitForResponse(r => new URL(r.url()).pathname === '/api/research/alerts' && r.request().method() === 'POST'),
-            popover.getByRole('button', { name: 'Check alerts now' }).click(),
+            popover.getByRole('button', { name: 'Check alerts' }).click(),
         ]);
         assert.equal(requests.filter(r => r.path === '/api/research/alerts').length, 1);
         await popover.getByText(/Price \/ earnings below 25/).waitFor();
         await popover.getByText(/Trading below 200-day moving average/).waitFor();
+        assert.equal(await popover.getByRole('region', { name: 'On-demand alerts' }).getByRole('link').count(), 2);
+        assert.match(await trigger.getAttribute('aria-label'), /2 alerts on 2 stocks/);
 
         // Escape dismisses popover
         await page.keyboard.press('Escape');
@@ -449,8 +475,69 @@ try {
         assert.equal(await page.getByTestId('watchlist-row').count(), 3);
         await filterBtn.click();
         assert.equal(requests.filter(r => r.path === '/api/research/alerts').length, beforeWatchlistFilter + 1, 're-enabling filter reuses current scan');
+        const status = page.getByTestId('watchlist-triggered-status');
+        await page.route('**/api/research/alerts', route => route.fulfill({
+            json: { success: false, error: 'Private provider diagnostic' },
+        }), { times: 1 });
+        await status.getByRole('button', { name: 'Re-check' }).click();
+        await status.getByRole('button', { name: 'Retry check' }).waitFor();
+        assert.match(await status.innerText(), /Showing matches from the previous check/);
+        assert.doesNotMatch(await status.innerText(), /No results|Private provider diagnostic/);
+        assert.equal(await page.getByTestId('watchlist-row').count(), 2);
     });
     await ownerCtx.context.close();
+
+    await runCheck('Brief tooltip and incomplete alert coverage', async () => {
+        const { context, page } = await setupContext({ width: 375, theme: 'dark', owner: true });
+        try {
+            await page.goto(`${base}/v9?market=US`, { waitUntil: 'domcontentloaded' });
+            const brief = page.getByRole('button', { name: 'Open daily market brief' });
+            const tooltip = page.getByRole('tooltip', { name: 'Daily market brief' });
+            await brief.hover();
+            await tooltip.waitFor();
+            await page.keyboard.press('Escape');
+            await tooltip.waitFor({ state: 'hidden' });
+            await page.mouse.move(1, 1);
+            await page.getByRole('button', { name: 'Keyboard shortcuts' }).press('Tab');
+            await tooltip.waitFor();
+            await page.keyboard.press('Escape');
+            await tooltip.waitFor({ state: 'hidden' });
+            assert.ok(await brief.evaluate(node => node === document.activeElement));
+
+            const panel = page.getByTestId('attention-popover');
+            const section = panel.getByRole('region', { name: 'On-demand alerts' });
+            await page.getByTestId('attention-trigger').press('Enter');
+            const check = async (data, expected) => {
+                await page.route('**/api/research/alerts', route => route.fulfill({
+                    json: data ? { success: true, data: { ...alertsPayload.data, alerts: [], triggerCoverage: [], ...data } }
+                        : { success: false, error: 'Private provider diagnostic' },
+                }), { times: 1 });
+                await section.getByRole('button', { name: /^(Check alerts|Check again|Retry)$/ }).press('Enter');
+                await section.getByText(expected).first().waitFor();
+            };
+            await check({ monitoredCount: 2, warnings: ['Missing quote'] }, /Incomplete check · Prices for 2 of 3 stocks/);
+            assert.doesNotMatch(await section.innerText(), /No active alerts/);
+            const rule = alertsPayload.data.triggerCoverage[0];
+            await check({ triggerCoverage: [{ ...rule, status: 'unavailable', detail: 'Quote missing' }] }, /1 rule couldn’t be checked/);
+            await section.getByText('Coverage details').click();
+            await section.getByText(/AAPL · US · Quote missing/).waitFor();
+            const second = { ...alertsPayload.data.alerts[1], market: 'US', symbol: 'AAPL' };
+            await check({ alerts: [second], triggerCoverage: [rule], warnings: ['Partial earnings'] }, /2 alerts on 1 stock/);
+            assert.match(await section.innerText(), /Incomplete check/);
+            assert.equal(await section.getByRole('link').count(), 2);
+            await check(null, /Couldn’t check alerts/);
+            assert.doesNotMatch(await section.innerText(), /0 alerts|No active alerts|Private provider diagnostic/);
+            await check({ alerts: null }, /We couldn’t read the alert results/);
+            await check({}, /No alerts found in available data/);
+            assert.doesNotMatch(await section.innerText(), /Incomplete check/);
+            for (const monitoredCount of [4, -1, 1.5, '3', undefined]) {
+                await check({ monitoredCount, alerts: [second] }, /We couldn’t verify how many stocks were checked/);
+                await section.getByRole('button', { name: 'Retry', exact: true }).waitFor();
+                assert.equal(await section.getByRole('link').count(), 0);
+            }
+            await check({ monitoredCount: 0 }, /Incomplete check · Prices for 0 of 3 stocks/);
+        } finally { await context.close(); }
+    });
 
     // 2. Responsive Light & Dark Screenshots across 1280px, 768px, 375px + Popover Overflow Checks
     for (const [width, theme] of [[1280, 'light'], [1280, 'dark'], [768, 'light'], [768, 'dark'], [375, 'light'], [375, 'dark']]) {
@@ -463,7 +550,7 @@ try {
             await page.getByTestId('attention-trigger').click();
             const popover = page.getByTestId('attention-popover');
             await popover.waitFor();
-            await popover.getByRole('button', { name: 'Check alerts now' }).click();
+            await popover.getByRole('button', { name: 'Check alerts' }).click();
             await popover.getByText(/Price \/ earnings below 25/).waitFor();
             const box = await popover.boundingBox();
             assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1, `popover within viewport (${width}px): ${JSON.stringify(box)}`);
@@ -493,7 +580,7 @@ try {
         await page.getByTestId('attention-popover').getByText('Guest bookmarks have no review schedule.').waitFor();
         await page.keyboard.press('Escape');
 
-        await page.getByRole('button', { name: /Quick jump/i }).click();
+        await page.getByRole('button', { name: /Search stocks or pages/i }).click();
         const v9Dialog = page.getByRole('dialog');
         await v9Dialog.getByRole('textbox').fill('local services note');
         await v9Dialog.getByRole('link', { name: /AAPL · Notes/ }).click();

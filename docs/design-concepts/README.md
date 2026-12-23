@@ -68,7 +68,13 @@ share light and dark themes. The desktop sidebar pairs up to eight saved listing
 with quotes and recent closes when available. Symbols without a local mark use
 initials. Mobile keeps the Signal home action and moves secondary pages into More.
 
-Discover distinguishes partial SEC coverage from complete results. Stock Research
+In Discover, name what a count measures and what the denominator represents.
+The scan counts stocks with complete financial inputs. Each stock shows trading
+checks separately from warnings. The coverage filter combines both kinds of checks.
+Keep missing and estimated evidence visible in lists, Preview and comparisons.
+Use a visible label that stays above a named filter's input after typing.
+
+Stock Research
 pairs the price with the assessment, aligns volume with price history and compares
 reported levels with the current price. Portfolio and Watchlist show coverage next
 to exposure and review information. Market Pulse keeps Scenarios and Copy Market

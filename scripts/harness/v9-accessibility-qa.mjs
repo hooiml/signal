@@ -103,11 +103,11 @@ export async function auditV9Accessibility({ page, base, zoom, runCheck, report,
         report.zoom = await page.evaluate(() => ({ width: innerWidth, devicePixelRatio }));
     });
 
-    await runCheck('quick jump, attention and Quick Peek keyboard focus at 200%', async () => {
+    await runCheck('quick jump, attention and Preview keyboard focus at 200%', async () => {
         await go('/v9?view=discover&discover=trending');
         const attention = page.getByRole('button', { name: /Reviews and alerts/ });
         await attention.press('Control+k');
-        const palette = page.getByRole('dialog', { name: /Quick jump/ });
+        const palette = page.getByRole('dialog', { name: /Search stocks or pages/ });
         const input = palette.getByRole('textbox');
         await focusProof(input);
         const selected = await palette.getByRole('status').innerText();
@@ -116,7 +116,7 @@ export async function auditV9Accessibility({ page, base, zoom, runCheck, report,
         await input.press('End');
         await esc();
         // The native dialog restores focus before its close event updates the trigger.
-        await page.getByRole('button', { name: 'Quick jump (Ctrl+K)', expanded: false }).waitFor();
+        await page.getByRole('button', { name: 'Search stocks or pages (Ctrl+K)', expanded: false }).waitFor();
         await focusProof(attention);
         await attention.press('Enter');
         const attentionDialog = page.getByRole('dialog', { name: 'Reviews and alerts' });
@@ -126,10 +126,10 @@ export async function auditV9Accessibility({ page, base, zoom, runCheck, report,
         await esc();
         await focusProof(attention);
 
-        const quickPeek = page.getByRole('button', { name: 'Quick peek MSFT' });
+        const quickPeek = page.getByRole('button', { name: 'Preview MSFT' });
         await quickPeek.press('Enter');
         const drawer = page.getByRole('dialog', { name: 'MSFT' });
-        await focusProof(drawer.getByRole('button', { name: 'Close quick peek' }));
+        await focusProof(drawer.getByRole('button', { name: 'Close preview' }));
         const save = drawer.getByRole('button', { name: 'Save to watchlist' });
         const research = drawer.getByRole('button', { name: 'Open full research' });
         // Glossary controls and evidence disclosures precede the footer actions.
@@ -137,6 +137,13 @@ export async function auditV9Accessibility({ page, base, zoom, runCheck, report,
         for (let step = 0; step < 16; step++) {
             await tab();
             assert.ok(await drawer.evaluate(element => element.contains(document.activeElement)));
+            assert.ok(await drawer.evaluate(element => {
+                const footer = element.lastElementChild;
+                const target = document.activeElement;
+                const rect = target.getBoundingClientRect();
+                return footer.contains(target) || (rect.top >= element.getBoundingClientRect().top - 1
+                    && rect.bottom <= footer.getBoundingClientRect().top + 1);
+            }), 'Keyboard focus stays visible above the Preview actions');
             if (await firstAction.evaluate(element => element === document.activeElement)) break;
         }
         await focusProof(firstAction);
@@ -188,15 +195,30 @@ export async function auditV9Accessibility({ page, base, zoom, runCheck, report,
     await runCheck('Research tabs, glossary, price and peer data and annual tables at 200%', async () => {
         await go('/v9?view=research&ticker=AAPL&market=US');
         const tabs = page.getByRole('navigation', { name: 'Company research' });
-        const overview = tabs.getByRole('link', { name: 'Overview' });
-        await overview.press('Shift+Tab');
+        const sections = tabs.getByRole('button', { name: 'More research sections' });
+        const dialog = tabs.getByRole('dialog', { name: 'Research sections' });
+        const close = dialog.getByRole('button', { name: 'Close research sections' });
+        await sections.press('Shift+Tab');
         await tab();
-        await focusProof(overview);
-        const technicals = tabs.getByRole('link', { name: 'Technicals' });
+        await focusProof(sections);
+        await sections.press('Enter');
+        await focusProof(close);
+        await esc();
+        await dialog.waitFor({ state: 'hidden' });
+        await focusProof(sections);
+        assert.equal(await sections.getAttribute('aria-expanded'), 'false');
+        await sections.press('Enter');
+        await focusProof(close);
+        await tab();
+        await focusProof(dialog.getByRole('link', { name: 'Overview', exact: true }));
+        const technicals = dialog.getByRole('link', { name: 'Technicals', exact: true });
         await tab();
         await focusProof(technicals);
         await technicals.press('Enter');
         await page.waitForURL(/tab=technicals/);
+        await dialog.waitFor({ state: 'hidden' });
+        const overview = tabs.getByRole('link', { name: 'Overview', exact: true });
+        assert.equal(await tabs.getByRole('link', { name: 'Technicals', exact: true }).getAttribute('aria-current'), 'page');
         await overview.press('Enter');
         const price = page.getByRole('slider', { name: /Price history over 3M/ });
         await price.press('Home');

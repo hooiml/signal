@@ -19,11 +19,11 @@ export const stockProfiles = {
 export function tradingRiskSummary({ checks, coverageRecorded }: ReturnType<typeof discoveryTechnicalRiskEvidence>) {
     const warnings = checks.filter(check => check.status === 'flagged').length;
     const missing = checks.filter(check => check.status === 'missing').length;
-    const result = warnings === 0 ? 'No warnings' : `${warnings} warning${warnings === 1 ? '' : 's'}`;
-    if (!coverageRecorded) return `${result} · ${checks.length - missing}/${checks.length} checks estimated`;
-    if (missing === checks.length) return `Checks unavailable · ${missing} missing`;
-    return missing ? `${result} · Partial checks (${checks.length - missing}/${checks.length}) · ${missing} missing`
-        : `${result} · Full checks (${checks.length}/${checks.length})`;
+    const count = `${checks.length - missing} of ${checks.length}`;
+    const estimate = coverageRecorded ? '' : ' (estimated)';
+    if (missing === checks.length) return `${count} checks available${estimate}`;
+    const result = warnings ? `${warnings} warning${warnings === 1 ? '' : 's'}` : missing ? 'No warnings found' : 'No warnings';
+    return `${count} checked${estimate} · ${result}`;
 }
 
 export function rankMovement(row: QualityDiscoveryResult) {
@@ -95,7 +95,7 @@ export function rankedFinancialCoverage(rows: readonly QualityDiscoveryResult[])
     if (unknown === rows.length) return 'Financial coverage unknown';
     const full = rows.filter(({ qualityCoverage: coverage }) =>
         coverage?.availableCount === discoveryQualityKeys.length && !coverage.balanceComparisonGap).length;
-    return `Full financial checks ${full}/${rows.length}${unknown ? ` · ${unknown} unknown` : ''}`;
+    return `Complete financial inputs · ${full}/${rows.length} ${rows.length === 1 ? 'stock' : 'stocks'}${unknown ? ` · ${unknown} unknown` : ''}`;
 }
 
 // Group only identical limitations, never measured values or trading warnings.
@@ -160,10 +160,23 @@ export const earningsDateStatus = 'Estimated (unconfirmed)';
 export const discoveryEarningsUnavailable = (scan: DiscoveryResponse | null) =>
     scan?.warnings.some(isEarningsWarning) ?? false;
 
+const earningsDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+
+export function earningsDisplay(event: NonNullable<QualityDiscoveryResult['nextEarnings']>) {
+    const date = isResearchCalendarDate(event.date) ? earningsDate.format(new Date(event.date)) : 'Date unavailable';
+    const timing = earningsTimingText(event.timing);
+    return {
+        when: `${date} · ${timing.charAt(0).toUpperCase()}${timing.slice(1)}`,
+        source: `Unconfirmed estimate · ${event.source.replace(/ earnings calendar$/i, '')}`,
+    };
+}
+
 export function nextCatalystText(row: QualityDiscoveryResult, pending: boolean, unavailable: boolean, retainedAt?: ReadonlyMap<string, string>) {
     const estimate = row.nextEarnings ?? row.catalyst;
-    if (estimate) return `Earnings ${estimate.date} · ${earningsDateStatus} · ${estimate.source.split(' ')[0]} · ${earningsTimingText(estimate.timing)}`
-        + (retainedAt?.has(row.symbol) ? ' · May be stale' : '');
+    if (estimate) {
+        const { when, source } = earningsDisplay(estimate);
+        return `Earnings · ${when}\n${source}${retainedAt?.has(row.symbol) ? ' · May be stale' : ''}`;
+    }
     if (pending) return 'Earnings loading…';
     return unavailable ? 'Earnings coverage incomplete' : 'No earnings date supplied within 90 days';
 }

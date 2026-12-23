@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { V9Navigation } from '@/components/v9/v9-navigation';
-import { discoveryEarningsUnavailable, financialInputsText, nextCatalystText, tradingRiskSummary, valuationScreenText } from '@/components/v9/discovery-evidence-text';
+import { discoveryEarningsUnavailable, financialInputsText, nextCatalystText, valuationScreenText } from '@/components/v9/discovery-evidence-text';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import {
     addPickerRun,
@@ -38,6 +38,7 @@ import { direction, ScanStatus, signedPercent } from './ResearchTrending';
 import { DiscoveryLoadingRows } from '../v9/DiscoveryScanSummary';
 import { retrievedAt } from './research-connected-data';
 import styles from './research-discover.module.css';
+import pickerStyles from './research-picker.module.css';
 
 const defaultConfig: PickerConfig = { horizon: '1M', riskProfile: 'balanced', minimumScore: 60, pickCount: 5, maximumPerSector: 2, excludeSavedSymbols: false };
 const outcome = (value: number | null) => value === null ? 'Unavailable' : signedPercent(value);
@@ -49,14 +50,16 @@ const ruleStatusLabels: Record<PickerRuleCheck['status'], string> = {
     'not-evaluated': 'Not evaluated',
 };
 const inputGapLabels = { 'quality-unavailable': 'business quality', 'valuation-unavailable': 'valuation' } as const;
+type TradingRiskEvidence = ReturnType<typeof discoveryTechnicalRiskEvidence>;
 
 function Select<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
     return <label>{label}<select value={String(value)} onChange={event => { const next = options.find(([option]) => String(option) === event.target.value); if (next) onChange(next[0]); }}>{options.map(([option, text]) => <option key={String(option)} value={String(option)}>{text}</option>)}</select></label>;
 }
 
-function PickerRuleAudit({ decision }: { decision: PickerSelectionDecision }) {
+function PickerRuleAudit({ decision, risk }: { decision: PickerSelectionDecision; risk?: TradingRiskEvidence }) {
+    const missingChecks = risk?.checks.filter(check => check.status === 'missing');
     return <details className={styles.pickerAudit}>
-        <summary>Rule audit for {decision.symbol}</summary>
+        <summary>{risk ? `Why ${decision.symbol} was picked` : `Rule audit for ${decision.symbol}`}</summary>
         <dl>{decision.rules.map(rule => <div key={rule.code}>
             <dt>{rule.label}</dt>
             <dd data-rule-status={rule.status}>{ruleStatusLabels[rule.status]}</dd>
@@ -64,22 +67,33 @@ function PickerRuleAudit({ decision }: { decision: PickerSelectionDecision }) {
         {decision.evidenceLimitations.length > 0 && <p className={styles.meta}>
             Evidence unavailable for {decision.evidenceLimitations.map(code => inputGapLabels[code]).join(' and ')}.
         </p>}
+        {missingChecks && missingChecks.length > 0 && <ul className={pickerStyles.missingChecks}>
+            {missingChecks.map(check => <li key={check.key}>{check.label} was unavailable.</li>)}
+        </ul>}
     </details>;
 }
 
-function PickerMatch({ pick, decision, id }: { pick: PickerCandidate; decision: PickerSelectionDecision; id: string }) {
-    const risk = discoveryTechnicalRiskEvidence(pick);
-    const scoredGap = risk.checks.find(check => check.status === 'missing' && check.countedAsFlag);
-    const matched = decision.rules.filter(rule => rule.status === 'passed' &&
-        ['minimum-score', 'conservative-profile', 'sector-cap', 'saved-symbol'].includes(rule.code));
+function PickerMatch({ pick, decision, risk, id }: { pick: PickerCandidate; decision: PickerSelectionDecision; risk: TradingRiskEvidence; id: string }) {
+    const flagged = risk.checks.filter(check => check.status === 'flagged');
+    const missingChecks = risk.checks.filter(check => check.status === 'missing');
+    const scoredGaps = missingChecks.filter(check => check.countedAsFlag);
     const missing = decision.rules.filter(rule => rule.status === 'missing-input');
+    const riskLevel = pick.risk[0].toUpperCase() + pick.risk.slice(1);
     return <span id={id} className={styles.brief}>
-        <span>Matched · {matched.map(rule => rule.label).join(' · ')}</span>
-        <small>Score {pick.discoveryScore} · {pick.risk} trading risk · {tradingRiskSummary(risk)}</small>
-        {risk.checks.filter(check => check.status === 'flagged').map(check =>
-            <small key={check.key}>{check.label} · {check.value} · {check.rule}</small>)}
-        {scoredGap && <small>{scoredGap.label} · Missing data still added risk points.</small>}
-        <small>{pick.qualityScore === null && 'Quality unavailable · '}{financialInputsText(pick.qualityCoverage)}</small>
+        <span className={pickerStyles.riskChecks} data-warning={flagged.length > 0 || scoredGaps.length > 0 || undefined}>
+            <span className={pickerStyles.riskCounts}>
+                {flagged.length > 0 && <strong>{flagged.length} {flagged.length === 1 ? 'warning' : 'warnings'}</strong>}
+                {missingChecks.length > 0 && <span>{missingChecks.length} {missingChecks.length === 1 ? 'check' : 'checks'} missing</span>}
+                {flagged.length === 0 && missingChecks.length === 0 && <span>No warnings</span>}
+                {!risk.coverageRecorded && <span>(estimated)</span>}
+            </span>
+            {flagged.map(check => <small key={check.key}>
+                {check.key === 'volumeSpikeRatio' ? `Peak volume ${check.value} avg` : `${check.label} ${check.value}`} · Flagged {check.rule[0].toLowerCase()}{check.rule.slice(1)}
+            </small>)}
+            {scoredGaps.map(check =>
+                <small key={check.key}>{check.label} · Missing data still added risk points.</small>)}
+        </span>
+        <small>{riskLevel} risk · {pick.qualityScore === null && 'Quality unavailable · '}{financialInputsText(pick.qualityCoverage)}</small>
         <small>{valuationScreenText(pick.valuation)}</small>
         {missing.map(rule => <small key={rule.code}>Could not verify · {rule.label}</small>)}
     </span>;
@@ -105,6 +119,9 @@ export function ResearchPickerV8({
     const [presetStatus, setPresetStatus] = useState<'ready' | 'invalid' | 'unavailable'>('ready');
     const [presetName, setPresetName] = useState('');
     const [presetMessage, setPresetMessage] = useState('');
+    const [presetFormOpen, setPresetFormOpen] = useState(false);
+    const presetToggle = useRef<HTMLButtonElement>(null);
+    const presetInput = useRef<HTMLInputElement>(null);
     const [savingSymbol, setSavingSymbol] = useState<string | null>(null);
     const [rowSaveError, setRowSaveError] = useState('');
     const [outcomeAttempt, setOutcomeAttempt] = useState(0);
@@ -113,6 +130,9 @@ export function ResearchPickerV8({
     const basketClearRevision = useRef(0);
     const startRequest = useRef<AbortController | null>(null);
     const update = <K extends keyof PickerConfig>(key: K) => (value: PickerConfig[K]) => setConfig(current => ({ ...current, [key]: value }));
+    useEffect(() => {
+        if (presetFormOpen) presetInput.current?.focus();
+    }, [presetFormOpen]);
 
     const savedSet = useMemo(
         () => new Set(savedSymbols?.map(symbol => symbol.trim().toUpperCase())),
@@ -231,6 +251,8 @@ export function ResearchPickerV8({
             const stored = savePickerPresets(next);
             setPresetStatus(stored.ok ? 'ready' : 'unavailable');
             setPresetMessage(stored.ok ? 'Preset saved on this device.' : (stored.error ?? 'Preset kept for this session only.'));
+            setPresetFormOpen(false);
+            presetToggle.current?.focus();
         } catch (cause) {
             setPresetMessage(cause instanceof Error ? cause.message : 'Unable to save preset.');
         }
@@ -265,8 +287,15 @@ export function ResearchPickerV8({
     </details>;
 
     return <div className={styles.picker}>
-        <p className={styles.meta}>{isV9 ? 'Screen ranked Trending stocks for a paper basket. Missing inputs can leave a rule unverified even when a stock is selected. Scores describe current evidence and do not predict returns.'
-            : 'Set a rule and the Picker builds a diversified shortlist from the current trend scan. Scores describe current trend, quality and risk evidence; they are not a probability, price target or buy recommendation.'}</p>
+        {isV9 ? <div className={pickerStyles.intro}>
+            <div className={pickerStyles.introHead}>
+                <h3>Test Trending stocks</h3>
+                <button ref={presetToggle} type="button" aria-expanded={presetFormOpen}
+                    aria-controls={presetFormOpen ? `${listId}-preset-form` : undefined}
+                    onClick={() => setPresetFormOpen(open => !open)}>Save preset</button>
+            </div>
+            <p className={`${styles.meta} ${pickerStyles.introNote}`}>Practice only. Some rules may be unverified. Scores don’t predict returns.</p>
+        </div> : <p className={styles.meta}>Set a rule and the Picker builds a diversified shortlist from the current trend scan. Scores describe current trend, quality and risk evidence; they are not a probability, price target or buy recommendation.</p>}
         <div className={styles.controls} data-picker-controls={isV9 || undefined}>
             <Select label="Measure over" value={config.horizon} options={[['1D', '1 day'], ['1W', '1 week'], ['1M', '1 month']]} onChange={update('horizon')} />
             <Select label="Risk profile" value={config.riskProfile} options={[['conservative', 'Conservative'], ['balanced', 'Balanced']]} onChange={update('riskProfile')} />
@@ -275,28 +304,29 @@ export function ResearchPickerV8({
             <Select label="Per sector" value={config.maximumPerSector} options={[[1, '1'], [2, '2'], [3, '3'], [10, 'No cap']]} onChange={update('maximumPerSector')} />
             <label className={styles.check}><input type="checkbox" checked={config.excludeSavedSymbols} onChange={event => update('excludeSavedSymbols')(event.target.checked)} />Skip saved securities</label>
         </div>
-        {isV9 && (
-            <section className={styles.presetBar} data-testid="picker-presets-bar" aria-label="Saved picker presets">
-                <div className={styles.presetHead}>
+        {isV9 && (presetFormOpen || presets.length > 0 || presetMessage) && (
+            <section className={`${styles.presetBar} ${pickerStyles.presets}`} data-testid="picker-presets-bar" aria-label="Saved picker presets">
+                {(presetFormOpen || presets.length > 0) && <div className={styles.presetHead}>
                     <div>
                         <strong>Saved presets</strong>
                         <span className={styles.meta}> · Saved on this device</span>
                     </div>
-                    <form className={styles.presetForm} onSubmit={event => { event.preventDefault(); handleSavePreset(); }}>
-                        <label className={styles.srOnly} htmlFor="picker-preset-name">Preset name</label>
+                    {presetFormOpen && <form id={`${listId}-preset-form`} className={styles.presetForm} onSubmit={event => { event.preventDefault(); handleSavePreset(); }}>
+                        <label htmlFor={`${listId}-preset-name`}>Preset name</label>
                         <input
-                            id="picker-preset-name"
+                            id={`${listId}-preset-name`}
+                            ref={presetInput}
                             type="text"
                             maxLength={40}
-                            placeholder="Preset name (e.g. Low risk 80+)"
+                            placeholder="e.g. Low risk 80+"
                             value={presetName}
                             onChange={event => setPresetName(event.target.value)}
                         />
                         <button type="submit" className={styles.secondary} disabled={!presetName.trim()}>
                             Save preset
                         </button>
-                    </form>
-                </div>
+                    </form>}
+                </div>}
                 {presets.length > 0 && (
                     <div className={styles.presetList}>
                         {presets.map(preset => (
@@ -327,8 +357,9 @@ export function ResearchPickerV8({
         )}
         {!scan.data || !trace ? <><ScanStatus scan={scan} />
             {isV9 && !scan.error && <DiscoveryLoadingRows view="picker" />}</> : <section aria-label="Picker shortlist">
-            <div className={styles.resultHead}>
-                <p className={styles.meta}>{trace.selected.length} of {trace.counts.scanned} ranked Trending candidates selected</p>
+            <div className={`${styles.resultHead}${isV9 ? ` ${pickerStyles.resultHead}` : ''}`}>
+                {isV9 ? <p>{trace.selected.length} of {trace.counts.scanned} Trending {trace.counts.scanned === 1 ? 'stock' : 'stocks'} selected</p>
+                    : <p className={styles.meta}>{trace.selected.length} of {trace.counts.scanned} ranked Trending candidates selected</p>}
                 <button className={styles.primary} disabled={scan.enrichmentPending || !trace.selected.length || starting} onClick={() => void startBasket()}>{starting ? 'Capturing entry prices…' : 'Start paper basket'}</button>
             </div>
             {scan.enrichmentPending && <p role="status" className={styles.meta}>Ranked picks are ready. Start a paper basket once the scan completes.</p>}
@@ -339,6 +370,7 @@ export function ResearchPickerV8({
                 : <ol className={styles.picks}>{trace.selected.map((pick, index) => {
                     const brief = buildPickerCandidateBrief(pick);
                     const decision = decisionsBySymbol.get(pick.symbol);
+                    const risk = isV9 && decision ? discoveryTechnicalRiskEvidence(pick) : undefined;
                     const matchId = `${listId}-match-${index}`;
                     const isSaved = savedSet.has(pick.symbol.trim().toUpperCase());
                     const rowButton = (
@@ -351,7 +383,7 @@ export function ResearchPickerV8({
                                     {isV9 && isSaved && <span className={styles.savedBadge} data-testid="picker-saved-badge">Saved</span>}
                                 </span>
                                 <small>{pick.name} · {pick.sector}</small>
-                                {isV9 && <small id={`${matchId}-earnings`} className={styles.screenSummary}>{nextCatalystText(pick,
+                                {isV9 && <small id={`${matchId}-earnings`} className={styles.screenSummary} data-scan-earnings="">{nextCatalystText(pick,
                                     scan.enrichmentPending || !!scan.earningsPending, discoveryEarningsUnavailable(scan.data), scan.retainedAt)}</small>}
                             </span>
                             <span className={styles.score}><b>{pick.discoveryScore}</b>
@@ -359,7 +391,7 @@ export function ResearchPickerV8({
                                 <small>{isV9 ? 'Score' : pick.outlook}</small>
                             </span>
                             <span className={styles.move} data-direction={direction(pick.momentum3MonthPercent)}><small>3M </small>{signedPercent(pick.momentum3MonthPercent)}</span>
-                            {isV9 && decision ? <PickerMatch pick={pick} decision={decision} id={matchId} />
+                            {risk && decision ? <PickerMatch pick={pick} decision={decision} risk={risk} id={matchId} />
                                 : <span className={styles.brief}><span>{brief.support}</span>
                                     <small>{brief.riskOrUnknown} · evidence {brief.evidenceStatus}</small>
                                 </span>}
@@ -392,7 +424,7 @@ export function ResearchPickerV8({
                                     </button>
                                 )}
                             </div>
-                            {decision && <PickerRuleAudit decision={decision} />}
+                            {decision && <PickerRuleAudit decision={decision} risk={risk} />}
                         </li>
                     );
                 })}</ol>}

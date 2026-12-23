@@ -29,7 +29,11 @@ async function geometry(form) {
     const problems = await form.evaluate(root => {
         const box = root.getBoundingClientRect();
         const errors = [];
-        const fields = Array.from(root.querySelectorAll('label'), label => {
+        for (const checkbox of root.querySelectorAll(':scope > div:not([hidden]) input[type=checkbox]')) {
+            const target = checkbox.closest('label').getBoundingClientRect();
+            if (target.height < 44 || target.left < box.left || target.right > box.right) errors.push(checkbox.name);
+        }
+        const fields = Array.from(root.querySelectorAll(':scope > label'), label => {
             const text = document.createRange();
             text.selectNodeContents(label.firstChild);
             const title = text.getBoundingClientRect();
@@ -50,6 +54,72 @@ async function geometry(form) {
 }
 
 export async function runScreenQA({ setupContext, runCheck, assertNoOverflow, base, output, discoveryFixture }) {
+    await runCheck('Discover mobile results, filters and rotation', async () => {
+        const phone = { width: 390, height: 844 };
+        const landscape = { width: 844, height: 390 };
+        const { page, context } = await setupContext({ ...phone, theme: 'light', hasTouch: true });
+        const button = name => page.getByRole('button', { name, exact: true });
+        const rotate = async () => {
+            await page.setViewportSize(landscape);
+            await page.getByRole('button', { name: /^More filters/ }).waitFor();
+            await page.setViewportSize(phone);
+            await page.getByRole('button', { name: /^Filters/ }).waitFor();
+        };
+        try {
+            for (const tab of ['early', 'trending']) {
+                await page.goto(`${base}/v9?view=discover&discover=${tab}`, { waitUntil: 'networkidle' });
+                const ticker = page.locator('li[data-group] b, li[data-stage] b').first();
+                await ticker.waitFor();
+                const stock = await ticker.boundingBox();
+                const nav = await page.getByRole('navigation', { name: 'Mobile navigation' }).boundingBox();
+                assert.ok(stock.y >= 0 && stock.y + stock.height <= nav.y, tab + ' first ticker above navigation');
+                assert.equal(await button('Details').getAttribute('aria-expanded'), 'false');
+                await button('Details').press('Enter');
+                await page.getByText('How scores work', { exact: true }).waitFor();
+                await button('Details').press('Enter');
+                await assertNoOverflow(page, tab);
+            }
+            await button('Saved filters').click();
+            const name = page.getByRole('textbox', { name: 'Filter name' });
+            await name.fill('Weekly review');
+            await rotate();
+            assert.equal(await name.inputValue(), 'Weekly review');
+            await button('Saved filters').click();
+            await button('Compare candidates').click();
+            const dialog = page.getByRole('dialog', { name: 'Compare candidates' });
+            await dialog.waitFor();
+            await dialog.getByLabel('First candidate').selectOption('NVDA');
+            for (const size of [landscape, phone]) {
+                await page.setViewportSize(size);
+                await page.locator(size === landscape ? '[data-scan-layout=standard]' : '[data-scan-layout=compact]').waitFor();
+                assert.ok(await dialog.evaluate(el => el.matches(':modal')));
+                assert.equal(await dialog.getByLabel('First candidate').inputValue(), 'NVDA');
+            }
+            await dialog.getByRole('button', { name: 'Return to scan' }).click();
+            await button('Filters').click();
+            const score = page.locator('[name=minScore]');
+            await score.fill('75');
+            await page.getByRole('checkbox', { name: 'Hide saved stocks' }).check();
+            await page.setViewportSize(landscape);
+            await button('More filters').waitFor();
+            assert.equal(await score.inputValue(), '75');
+            await button('Apply filters').click();
+            assert.equal(await button('Hide saved stocks').getAttribute('aria-pressed'), 'true');
+            await button('More filters (1)').click();
+            await page.setViewportSize(phone);
+            await page.getByRole('checkbox', { name: 'Hide saved stocks', checked: true }).waitFor();
+            await button('Apply filters').click();
+            await button('Filters (2)').waitFor();
+            await button('Remove Hide saved stocks').click();
+            await button('Filters (1)').waitFor();
+            await button('Remove Score ≥ 75').click();
+            await button('Filters').waitFor();
+            await page.getByLabel('Filter by sector').selectOption('Healthcare');
+            await button('Filters').waitFor();
+            await button('Remove Healthcare').click();
+            assert.equal(await page.getByLabel('Filter by sector').inputValue(), 'all');
+        } finally { await context.close(); }
+    });
     await runCheck('V9.6 missing watchlist and blocked visit history', async () => {
         const { context, page } = await setupContext({ width: 375, theme: 'dark', owner: true,
             discoveryHandler: route => route.fulfill({ json: fixture(discoveryFixture, false) }) });
@@ -69,7 +139,7 @@ export async function runScreenQA({ setupContext, runCheck, assertNoOverflow, ba
             await page.goto(base + '/v9?view=discover&discover=trending', { waitUntil: 'networkidle' });
             await page.getByRole('button', { name: 'Saved filters' }).click();
             await page.getByText('Visit history is unavailable on this device.').waitFor();
-            await page.getByText('Watchlist unavailable. Cannot compare this screen with Hide saved on.').waitFor();
+            await page.getByText('Watchlist unavailable. Cannot compare this screen with “Hide saved stocks” on.').waitFor();
             await page.getByRole('button', { name: 'Apply Unsaved' }).click();
             await page.getByText(/Saved stocks may still appear/).waitFor();
             await assertNoOverflow(page, 'unavailable watchlist');
@@ -103,7 +173,7 @@ export async function runScreenQA({ setupContext, runCheck, assertNoOverflow, ba
             await page.getByTestId('research-trending').waitFor();
             await page.keyboard.press('Tab');
             assert.equal(await page.locator('[role=tablist][aria-label="Discover views"] :focus').count(), 0);
-            const more = page.getByRole('button', { name: /^More filters/ });
+            const more = page.getByRole('button', { name: width === 375 ? /^Filters/ : /^More filters/ });
             if (width === 375) await more.tap();
             else await more.click();
             const form = page.getByRole('form', { name: 'Screen criteria' });
@@ -111,6 +181,8 @@ export async function runScreenQA({ setupContext, runCheck, assertNoOverflow, ba
             await field('minScore').fill('80');
             await field('minQuality').fill('70');
             await field('stage').selectOption('confirmed');
+            assert.equal(await form.getByLabel('Trading checks & financial data').count(), 1);
+            assert.deepEqual(await field('coverage').locator('option').allTextContents(), ['Any', 'Complete', 'Incomplete']);
             await field('coverage').selectOption('full');
             await field('valuation').selectOption('fair');
             await field('earningsDays').fill('7');
@@ -128,6 +200,7 @@ export async function runScreenQA({ setupContext, runCheck, assertNoOverflow, ba
             await page.getByTestId('discover-filter-bar').screenshot({ path: `${output}/screen-controls-${width}-${theme}.png` });
             await button('Apply filters').click();
             assert.ok(await focused(more));
+            await page.getByText(/Trading checks & financial data complete/).first().waitFor();
             const list = page.getByTestId('research-trending');
             await list.getByTestId('discover-peek-LLY').waitFor({ state: 'hidden' });
             assert.equal(await list.locator('li[data-group]').count(), 3);
@@ -136,12 +209,16 @@ export async function runScreenQA({ setupContext, runCheck, assertNoOverflow, ba
             await page.keyboard.press('Enter');
             const drawer = page.getByTestId('discover-quick-peek-drawer');
             await drawer.waitFor();
-            assert.match(await drawer.getByRole('region', { name: 'Candidate summary' }).innerText(), /revenue growth \+10\.0%.*tentative 2026-11-30/is);
+            const close = drawer.getByRole('button', { name: 'Close preview' });
+            await close.waitFor();
+            assert.ok(await focused(close), 'Preview starts on Close');
+            assert.match(await drawer.getByRole('region', { name: 'Candidate summary' }).innerText(), /Trending · Revenue growth \+10.0%/);
+            assert.match(await drawer.getByRole('region', { name: 'Earnings' }).innerText(), /30 Nov 2026.*Unconfirmed estimate/is);
             await page.keyboard.press('Escape');
             await drawer.waitFor({ state: 'detached' });
-            assert.ok(await focused(peek), 'Escape returns to filtered Quick Peek control');
+            assert.ok(await focused(peek), 'Escape returns to filtered Preview control');
             await button('Saved filters').click();
-            await page.getByLabel('Filter set name').fill('Quality screen');
+            await page.getByLabel('Filter name').fill('Quality screen');
             await button('Save filters').click();
             const changes = page.locator('[data-screen-changes]');
             await changes.filter({ hasText: 'No earlier visit' }).waitFor();

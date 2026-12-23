@@ -97,7 +97,7 @@
 .embedded section[aria-labelledby="policy-assessment-title"] > ul > li:hover {
     background: var(--surface-subtle);
 }
-.embedded :is([data-testid="portfolio-import"], [data-testid="portfolio-transactions"], [data-testid="portfolio-transaction-reconciliation"], [data-testid="portfolio-covered-attribution"]) {
+.embedded :is([data-testid="portfolio-transactions"], [data-testid="portfolio-transaction-reconciliation"], [data-testid="portfolio-covered-attribution"]) {
     border-radius: 12px;
     background: radial-gradient(ellipse at top right, color-mix(in srgb, var(--portfolio-tone) 4%, transparent), transparent 65%), var(--surface);
 }
@@ -114,32 +114,19 @@
 }
 
 .factorCoverage {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
-    gap: 1px;
-    margin: 0 0 20px;
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--line);
-}
-.factorCoverage > div {
     display: flex;
-    flex-direction: column-reverse;
-    justify-content: center;
-    gap: 2px;
-    min-width: 0;
-    padding: 11px 14px;
-    background: var(--surface);
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    margin: 0 0 12px;
+    padding-block: 9px;
+    border-block: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 13px;
 }
-.factorCoverage dt { color: var(--muted); font-size: .75rem; }
-.factorCoverage dd {
-    margin: 0;
+.factorCoverage b {
     color: var(--ink);
-    font-size: 1.37rem;
-    line-height: 1.15;
-    letter-spacing: -.04em;
-    font-weight: 680;
+    font-size: 15px;
     font-variant-numeric: tabular-nums;
 }
 .taxonomy.taxonomy {
@@ -157,16 +144,13 @@
     padding: 11px 13px;
     background: color-mix(in srgb, var(--surface) 80%, transparent);
 }
-.factorGroup.factorGroup:first-child, .factorGroup.factorGroup {
-    padding: clamp(12px, 2.2vw, 18px);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--surface);
+.factorGroup.factorGroup {
+    min-width: 0;
+    gap: 10px;
 }
 .factorGroup th:first-child {
     padding-inline-start: 8px;
 }
-.factorCoverage dd small { color: var(--muted); font-size: .72rem; letter-spacing: 0; }
 
 .scenarioTile {
     --scenario-tone: var(--caution-mark, var(--caution));
@@ -239,8 +223,6 @@
 .pending[data-layout="metrics"] .pendingCell > :nth-child(2) { height: .8em; }
 
 @container (max-width: 420px) {
-    .factorCoverage { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .factorCoverage > div { padding-inline: 9px; }
     .headingMark { flex-basis: 40px; width: 40px; height: 40px; }
     .planningControls button { min-height: 44px; }
     .pendingContent { gap: 6px; }

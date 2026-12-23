@@ -183,9 +183,9 @@ async function holdingsClear(browser, peerClear) {
     const { context, page } = await setup(browser);
     try {
         await page.goto(`${base}/v9?view=portfolio&tab=manage`, { waitUntil: 'domcontentloaded' });
-        const region = page.getByRole('region', { name: 'Read-only holdings snapshot' });
+        const region = page.getByRole('region', { name: 'Import holdings' });
         await region.waitFor();
-        await region.getByLabel('Canonical CSV').setInputFiles({ name: 'fresh.csv', mimeType: 'text/csv', buffer: Buffer.from('account_label,row_type,symbol,market,quantity,average_cost,currency,cash_balance\nFresh,holding,NVDA,US,2,100,USD,') });
+        await region.getByLabel('Holdings CSV').setInputFiles({ name: 'fresh.csv', mimeType: 'text/csv', buffer: Buffer.from('account_label,row_type,symbol,market,quantity,average_cost,currency,cash_balance\nFresh,holding,NVDA,US,2,100,USD,') });
         await region.getByText(/keep 2 unrelated holdings and 0 unrelated cash balances/i).waitFor();
         const confirmation = region.getByLabel(/I reviewed the complete preview/);
         await confirmation.check();
@@ -200,7 +200,7 @@ async function holdingsClear(browser, peerClear) {
         await region.getByText(/Saved holdings changed\. Review the updated preview and confirm again\./).waitFor();
         await region.getByText(/keep 0 unrelated holdings and 0 unrelated cash balances/i).waitFor();
         assert.equal(await confirmation.isChecked(), false, 'Storage change requires new confirmation');
-        assert.equal(await region.getByLabel('Canonical CSV').evaluate(node => node.files?.[0]?.name), 'fresh.csv', 'CSV remains selected');
+        assert.equal(await region.getByLabel('Holdings CSV').evaluate(node => node.files?.[0]?.name), 'fresh.csv', 'CSV remains selected');
         assert.equal(await region.getByRole('button', { name: 'Save accepted snapshot' }).isDisabled(), true);
         await confirmation.check();
         await region.getByRole('button', { name: 'Save accepted snapshot' }).click();
@@ -239,8 +239,8 @@ async function peerRecentClear(browser) {
     const { context, page } = await setup(browser);
     try {
         await page.goto(`${base}/v9?view=market`, { waitUntil: 'domcontentloaded' });
-        await page.getByRole('button', { name: 'Quick jump (Ctrl+K)' }).click();
-        const palette = page.getByRole('dialog', { name: 'Quick jump to market, research or ticker' });
+        await page.getByRole('button', { name: 'Search stocks or pages (Ctrl+K)' }).click();
+        const palette = page.getByRole('dialog', { name: 'Search stocks or pages' });
         const recent = palette.getByText('Recent US research');
         await recent.waitFor();
         const peer = await context.newPage();

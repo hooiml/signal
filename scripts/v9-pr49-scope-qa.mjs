@@ -85,6 +85,7 @@ async function exercise(width, theme, partial = false) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block', reducedMotion: 'reduce' });
     try {
         const requests = [];
+        let badAlertCount = partial;
         await context.addInitScript(({ holdingsKey, holdings, theme }) => {
             localStorage.setItem(holdingsKey, JSON.stringify(holdings));
             localStorage.setItem('signal-v8-theme-v1', theme);
@@ -105,10 +106,14 @@ async function exercise(width, theme, partial = false) {
                 generatedAt: now, rangeDays: Number(searchParams.get('range')), timezone: 'UTC',
                 events, macroEvents, warnings: [],
             }) });
-            if (pathname === '/api/research/alerts') return route.fulfill({ json: success({
-                generatedAt: now, monitoredCount: partial ? 49 : 50, alerts: partial ? [] : alerts,
-                triggerCoverage: partial ? [] : triggers, warnings: partial ? ['1 ticker has unavailable current price coverage.'] : [],
-            }) });
+            if (pathname === '/api/research/alerts') {
+                const monitoredCount = badAlertCount ? 51 : partial ? 49 : 50;
+                badAlertCount = false;
+                return route.fulfill({ json: success({
+                    generatedAt: now, monitoredCount, alerts: partial ? [] : alerts,
+                    triggerCoverage: partial ? [] : triggers, warnings: partial ? ['1 ticker has unavailable current price coverage.'] : [],
+                }) });
+            }
             return route.fulfill({ json: success({}) });
         });
         const page = await context.newPage();
@@ -126,7 +131,15 @@ async function exercise(width, theme, partial = false) {
         const all = scope.getByRole('button', { name: 'All saved' });
         const panel = page.getByRole('tabpanel');
         const requestCount = () => requests.length;
-        const assertCoverage = () => assertVisible(panel.getByText(/first 50 distinct saved listings.*Portfolio-only listings and saved listings beyond that limit/));
+        const assertCoverage = async () => {
+            const details = panel.getByText(/^(Export details|Check details)$/);
+            if (await details.count()) {
+                await assertVisible(panel.getByText(/Portfolio-only listings are excluded/).filter({ visible: true }).first());
+                await details.press('Enter');
+            }
+            await assertVisible(panel.getByText(/first 50 distinct saved listings.*Portfolio-only listings are excluded/));
+            if (await details.count()) await details.press('Enter');
+        };
         const assertRequests = pathname => {
             const matching = requests.filter(request => request.pathname === pathname);
             if (pathname.endsWith('/calendar')) {
@@ -136,9 +149,11 @@ async function exercise(width, theme, partial = false) {
                 assert.ok(matching[1].body.every(item => item.nextReviewAt === null));
                 return;
             }
-            assert.equal(matching.length, 1);
-            assert.equal(matching[0].method, 'POST');
-            assert.deepEqual(matching[0].body.map(({ market, symbol }) => ({ market, symbol })), listings.slice(0, 50));
+            assert.equal(matching.length, partial ? 2 : 1);
+            for (const { method, body } of matching) {
+                assert.equal(method, 'POST');
+                assert.deepEqual(body.map(({ market, symbol }) => ({ market, symbol })), listings.slice(0, 50));
+            }
         };
         const assertOverflow = async () => {
             const width = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -184,12 +199,21 @@ async function exercise(width, theme, partial = false) {
         }
 
         await page.goto(url('alerts'), { waitUntil: 'networkidle' });
+        if (partial) {
+            const error = panel.getByRole('alert').filter({ hasText: 'We couldn’t verify how many stocks were checked.' });
+            await assertVisible(error);
+            assert.doesNotMatch(await panel.innerText(), /51 (stocks )?monitored|No active conditions/);
+            await error.getByRole('button', { name: 'Retry', exact: true }).click();
+            await assertVisible(panel.getByText('No active conditions reported in the available results.'));
+            await assertHidden(error);
+        }
         await assertCoverage();
         const alertRequestsBefore = requestCount();
         await held.press('Enter');
         assert.equal(await held.getAttribute('aria-pressed'), 'true');
         await assertVisible(panel.getByText(/1 saved in scope/));
         if (partial) {
+            if (width <= 600) await assertVisible(panel.getByText(/Partial results · 49 of 50 saved listings checked/));
             await assertVisible(panel.getByText('No active conditions reported in the available results.'));
             await assertVisible(panel.getByText(/unavailable current price coverage/));
             await assertHidden(panel.getByText(/No active conditions right now for/));
@@ -249,6 +273,7 @@ async function exercise(width, theme, partial = false) {
 try {
     for (const [width, theme] of [[1280, 'light'], [768, 'light'], [375, 'dark']]) await exercise(width, theme);
     await exercise(1280, 'light', true);
+    await exercise(375, 'dark', true);
     assert.deepEqual(errors, [], 'Browser errors');
 } finally {
     await browser.close();

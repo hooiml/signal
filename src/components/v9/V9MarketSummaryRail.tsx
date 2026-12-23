@@ -214,15 +214,15 @@ export function V9MarketSummaryRail({
                         : 'Score comparison details ↗'}
                 </button>
             )}
-            {comparisonNotice && <p className={styles.v9Caution}>{comparisonNotice}</p>}
+            {comparisonNotice && <p className={pulseStyles.comparisonNotice}>{comparisonNotice}</p>}
             {upcomingEvents}
             {!unavailable && <V9PulseContextReading signal={signal} config={{ market, mode, enableSocial: social }}
                 brief={brief} freshVolatility={coverage.freshKeys.includes('vix')} />}
             {limitedReason && <p className={pulseStyles.limitedReason}><b>Limited evidence · {marketReadingLabel(signal.tier)}</b> {limitedReason.text}</p>}
 
             {elevatedWeights && (
-                <p className={styles.v9Caution}>
-                    VIX is above 25, so its weight ramps smoothly to {(elevatedWeights.vix * 100).toFixed(0)}% of the US score (from its {(baselineUsVixWeight * 100).toFixed(0)}% baseline).
+                <p className={pulseStyles.weightNote}>
+                    VIX is above 25. Its weight in the US score rises from {(baselineUsVixWeight * 100).toFixed(0)}% to {(elevatedWeights.vix * 100).toFixed(0)}%.
                 </p>
             )}
 

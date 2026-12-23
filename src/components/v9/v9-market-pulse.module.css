@@ -211,8 +211,21 @@ button.sentimentDelta { color: var(--muted); font-size: .75rem; min-height: 32px
 .regime summary span:last-child { color: var(--brand); }
 .regime > div { margin: 0 10px; padding-bottom: 8px; border-top: 1px solid var(--line); }
 .regime > div p { margin: 7px 0 0; }
-.sentiment p.limitedReason { margin: 2px 0 8px; padding: 6px 8px; border-radius: 7px; background: color-mix(in srgb, var(--caution) 8%, var(--surface)); color: var(--muted); font-size: .73rem; text-align: left; line-height: 1.42; }
-.limitedReason b { color: var(--caution); }
+.sentiment :is(.comparisonNotice, .limitedReason, .weightNote) {
+    width: 100%;
+    margin: 2px 0 8px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.45;
+    text-align: left;
+}
+.sentiment .comparisonNotice {
+    padding: 7px 10px;
+    border-inline-start: 3px solid var(--caution);
+    background: var(--caution-soft);
+    color: var(--caution);
+}
+.limitedReason b { display: block; color: var(--caution); }
 
 .chartTabs { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .chartTabs h2 { font: inherit; }
@@ -248,12 +261,13 @@ button.sentimentDelta { color: var(--muted); font-size: .75rem; min-height: 32px
 }
 .chart[data-contrarian="true"] { --zone-high: var(--pulse-defensive, var(--down)); --zone-low: var(--pulse-constructive, var(--up)); }
 .chart .chartReadout { justify-content: flex-start; flex-wrap: wrap; gap: 2px 10px; margin-block: 3px 8px; }
+.chart[data-compact] .chartReadout { font-size: 14px; }
 .chartOverlays { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
 .chartOverlays label { min-height: 28px; }
 .pendingOverlays { padding-inline: 18px; }
 .chart[data-compact] output { padding-block: 3px; font-variant-numeric: tabular-nums; }
 .chart[data-compact] output > span:first-child { gap: 4px 12px; }
-.chart[data-compact] output b { padding: 0; background: transparent; }
+.chart[data-compact] output b { padding: 0; background: transparent; font-size: inherit; }
 .dailyLine { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 .averageLine { display: inline-block; width: 12px; border-top: 2px dashed var(--muted); }
 .chart .origin { align-self: center; padding-inline: 5px; border-radius: 4px; background: var(--surface-muted); color: var(--muted); }
@@ -262,12 +276,12 @@ button.sentimentDelta { color: var(--muted); font-size: .75rem; min-height: 32px
     display: flex;
     flex-wrap: wrap;
     gap: 5px 16px;
-    font-size: .72rem;
+    font-size: 13px;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
 }
 .chartMeta .zoneKey { margin-inline-end: auto; }
-.chartSource { font-size: .72rem; color: var(--muted); }
+.chartSource { font-size: 13px; color: var(--muted); }
 .chart .chartSource summary { min-height: 24px; align-content: center; color: var(--muted); }
 .chartSource summary:hover { color: var(--ink); }
 .chartSource[open] { flex-basis: 100%; text-align: center; }
@@ -280,17 +294,34 @@ button.sentimentDelta { color: var(--muted); font-size: .75rem; min-height: 32px
 .zoneKey span:first-child::before { background: var(--zone-low); }
 .zoneKey span:last-child::before { background: var(--zone-high); }
 @media (max-width: 480px) {
-    .zoneKey { font-size: .66rem; gap: 5px 8px; }
+    .zoneKey { gap: 5px 8px; }
     .zoneKey span { gap: 3px; }
     .zoneKey span::before { width: 5px; height: 5px; }
     .chart[data-compact] output > span:first-child { gap: 4px 8px; }
 }
+.axisCaptions { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; color: var(--axis-ink, var(--muted)); font-size: 13px; font-weight: 600; }
+.axisCaptions > :only-child { margin-inline-start: auto; }
 .chartPlot { gap: 8px; }
 .chart .chartPlot .scoreAxis { min-width: 21px; flex-basis: 21px; }
-.chart .chartPlot :is(.scoreAxis, .benchmarkAxis) { color: var(--axis-ink); }
-.chart:not([data-benchmark]) .scoreAxis { order: 1; }
-.chart .plotDates { margin-inline-start: 29px; }
+.chart .chartPlot :is(.scoreAxis, .benchmarkAxis) { color: var(--axis-ink); font-size: 13px; }
+.chart:not([data-benchmark]) .scoreAxis { order: 1; text-align: end; }
+.chart .plotDates { margin-inline-start: 29px; font-size: 13px; }
 .chart:not([data-benchmark]) .plotDates { margin-inline: 0 29px; }
+@media (min-width: 961px) {
+    .stage:not([data-saved="true"]) .historyPlot > .chart:has(.plotSurface) {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+    }
+    .stage:not([data-saved="true"]) .scorePanel .chartPlot {
+        flex: 1 0 auto;
+        min-height: clamp(154px, 13vw, 198px);
+        max-height: 282px;
+    }
+    /* Stretch the plot into the space supplied by the assessment rail. */
+    .stage:not([data-saved="true"]) .scorePanel .plotSurface { height: auto; }
+    .stage:not([data-saved="true"]) .scorePanel .plotSurface > svg { position: absolute; inset: 0; height: 100%; }
+}
 .dailyOutline { stroke: var(--daily-outline); pointer-events: none; }
 .benchmarkZero { stroke: var(--benchmark-line); stroke-width: 1px; stroke-opacity: .34; stroke-dasharray: 3 4; }
 .chartScoreLabel, .chartExtremum { position: absolute; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
@@ -574,7 +605,8 @@ button.indicator:hover, button.indicator[aria-expanded="true"] { border-color: v
     .ticker .kicker { display: none; }
     .tickerDate { order: -1; margin-inline-start: 0; white-space: normal; font-size: .72rem; }
     .ticker ul { width: 100%; }
-    .scoreActions a.settingsLink { display: inline; }
+    .scoreActions a.settingsLink { display: inline-flex; align-items: center; }
+    .scoreActions a.settingsLink, .scoreActions button.link, .scoreActions > div > button { min-height: 44px; }
     .chartRange[role="group"] button { min-height: 36px; }
     .chartOverlays label { min-height: 40px; }
 }
@@ -593,4 +625,19 @@ button.indicator:hover, button.indicator[aria-expanded="true"] { border-color: v
     .breakdown { padding-inline: 14px; }
     .chartTabs { gap: 10px; }
     .chartTabs button { font-size: .82rem; }
+    .stage .scorePanel > div:first-child { container: score-history-header / inline-size; }
+    .chartRange[role="group"][data-size] > button { min-width: 44px; min-height: 44px; }
+    .stage .scorePanel :is(.plotSurface:has(> svg[role="slider"]), .plotSurface > svg[role="slider"]) { height: 168px; }
+    .chart[data-compact] .chartReadout { font-size: 13px; }
+    .axisCaptions, .chart .chartPlot :is(.scoreAxis, .benchmarkAxis), .chart .plotDates,
+    .chartMeta :is(.zoneKey, .chartSource) { font-size: 12px; }
+    .plotMidDate { display: none; }
+}
+@container score-history-header (width < 328px) {
+    .chartRange[role="group"] { display: grid; grid-template-columns: repeat(4, minmax(44px, 1fr)); }
+    .chartRange[role="group"] > span { display: none; }
+    .chartRange[role="group"][data-sliding] > button[aria-pressed="true"] {
+        background: var(--brand-soft);
+        box-shadow: var(--control-shadow);
+    }
 }

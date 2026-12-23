@@ -1110,8 +1110,8 @@ const renderEvidence = (snapshot, current = null) => renderToStaticMarkup(React.
 }));
 const originalEvidence = structuredClone(divergent);
 const assessmentHtml = renderEvidence(parseResearchSnapshotResponse({ success: true, data: divergent }));
-const conditions = html => {
-    const detail = html.match(/<summary>What could change this assessment\?<\/summary>(.*?)<\/details>/);
+const conditions = (html, preview = false) => {
+    const detail = html.match(preview ? /<summary>What could change this\?<\/summary>(.*?)<\/details>/ : /<summary>What could change this assessment\?<\/summary>(.*?)<\/details>/);
     assert.ok(detail, 'Expected assessment disclosure');
     return detail[1];
 };
@@ -1215,8 +1215,8 @@ const scanRow = {
 const peek = (changes, props) => conditions(renderToStaticMarkup(React.createElement(V9DiscoverQuickPeekDrawer, {
     list: 'candidates', generatedAt: new Date().toISOString(), history: [], ...props,
     row: scoreDiscoveryCandidate({ ...scanRow, ...changes }),
-})));
-assert.match(peek({}), /Discovery screens.*0\.001%.*Recovery instead of Trending.*\$20,000,000.*Below \$20M.*Quality is unscored/);
+})), true);
+assert.match(peek({}), /6M return was 0\.001%.*Recovery instead of Trending.*\$20,000,000.*Below \$20M.*Quality is unscored.*Recheck on the next completed scan/);
 assert.match(peek({}, { list: 'earlyCandidates' }), /Recovery instead of Early trends/);
 assert.match(peek({ aboveMa200: false, momentum6MonthPercent: 0 }), /at or below the 200-day average.*positive 6M return/);
 assert.match(peek({ maxDailyMovePercent: 18.001 }), /just above 18%.*Above 18%.*clears this flag/);

@@ -108,10 +108,15 @@ export async function runEventQA({ setupContext, runCheck, assertNoOverflow, bas
                 await page.getByTestId('research-calendar-grid').waitFor();
                 assert.ok(reads.some(r => r.range === '90' && r.symbols?.split(',').includes('TXN')));
                 await page.getByRole('tab', { name: 'Trending', exact: true }).click();
-                const dated = `Earnings ${day(44)} · Estimated (unconfirmed) · Fizland · after close`;
+                const dateLabel = new Date(day(44)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+                const dated = `Earnings · ${dateLabel} · After close\nUnconfirmed estimate · Fizland`;
                 const earnings = page.getByTestId('discovery-earnings');
                 const list = page.getByTestId('research-trending');
                 await list.getByText(dated, { exact: true }).first().waitFor();
+                if (width === 375) {
+                    await page.getByRole('button', { name: 'Details', exact: true }).click();
+                    await page.getByRole('note', { name: 'Visible list coverage' }).locator('summary').click();
+                }
                 await page.getByRole('note', { name: 'Visible list coverage' }).getByText(/No earnings date supplied within 90 days/).waitFor();
                 assert.equal(reads.filter(r => r.symbols).length, 1);
                 await earnings.getByRole('button', { name: 'Refresh earnings' }).click();
@@ -120,6 +125,11 @@ export async function runEventQA({ setupContext, runCheck, assertNoOverflow, bas
                 await earnings.getByText(/earlier estimates may be stale/).click();
                 await earnings.getByText(/AAPL · Last checked/).waitFor();
                 assert.ok((await list.innerText()).includes(`${dated} · May be stale`), 'A failed refresh labels the retained estimate');
+                await list.getByTestId('discover-peek-AAPL').click();
+                const preview = page.getByTestId('discover-quick-peek-drawer');
+                assert.match(await preview.getByRole('region', { name: 'Earnings' }).innerText(), /Older earnings estimate · may be stale/i);
+                await page.keyboard.press('Escape');
+                await preview.waitFor({ state: 'detached' });
                 await earnings.getByRole('button', { name: 'Retry Discovery earnings' }).click();
                 await earnings.getByRole('button', { name: 'Refresh earnings' }).waitFor();
                 await earnings.getByText(/3 of 6 stocks with estimates/).waitFor();

@@ -3,10 +3,11 @@
 import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { watchlistReview, type WatchlistReview } from '@/lib/research/watchlist-review';
+import { checkedSavedListings, researchListingKey } from '@/lib/research/listing-identity';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchAlert } from '@/lib/types/research-alert';
 import { V9Navigation } from './v9-navigation';
-import type { V9AlertsScanState } from './useV9AlertsScan';
+import { compareAlerts, type V9AlertsScanState } from './useV9AlertsScan';
 import styles from './v9-workspace.module.css';
 
 const severityLabel: Record<ResearchAlert['severity'], string> = {
@@ -20,6 +21,50 @@ const reviewBadgeLabel = (review: WatchlistReview): string => {
     if (review.status === 'today') return 'Due today';
     return review.date ? `Due ${review.date}` : 'Due this week';
 };
+
+const rowLimit = 6;
+const stocks = (count: number) => count === 1 ? '1 stock' : `${count} stocks`;
+
+function alertResults(scan: V9AlertsScanState) {
+    const { data, monitoredCount, sortedAlerts, matchedTriggers, matchedListings } = scan;
+    if (!data || scan.status !== 'ready') return null;
+
+    // A structured match normally appears in both arrays. Keep coverage-only matches too.
+    const listed = new Set(sortedAlerts.flatMap(alert => alert.structuredTrigger
+        ? [researchListingKey(alert.market, alert.symbol) + ':' + alert.structuredTrigger.rule.id] : []));
+    const rows = [...sortedAlerts];
+    // Older responses can omit the structured rule object on an alert.
+    const unlinked = sortedAlerts.filter(alert => alert.kind === 'structured-trigger' && !alert.structuredTrigger);
+    for (const match of matchedTriggers) {
+        const key = researchListingKey(match.market, match.symbol) + ':' + match.rule.id;
+        if (listed.has(key)) continue;
+        listed.add(key);
+        const index = unlinked.findIndex(alert => alert.market === match.market && alert.symbol === match.symbol
+            && alert.title === match.title && alert.detail === match.detail);
+        if (index >= 0) {
+            unlinked.splice(index, 1);
+            continue;
+        }
+        rows.push({ ...match, kind: 'structured-trigger', id: key, structuredTrigger: match });
+    }
+
+    if (rows.length > sortedAlerts.length) rows.sort(compareAlerts);
+    const checked = data.monitoredCount;
+    const unavailable = data.triggerCoverage.filter(rule => rule.status === 'unavailable');
+    const incomplete = checked !== monitoredCount || unavailable.length > 0 || data.warnings.length > 0;
+    const coverage = checked === monitoredCount ? `Prices for ${stocks(checked)}` : `Prices for ${checked} of ${stocks(monitoredCount)}`;
+    const summary = rows.length
+        ? `${rows.length} ${rows.length === 1 ? 'alert' : 'alerts'} on ${stocks(matchedListings.size)}`
+        : 'No alerts found in available data.';
+    const reasons: string[] = [];
+    if (unavailable.length) {
+        const first = unavailable[0];
+        reasons.push(unavailable.length === 1
+            ? `1 rule couldn’t be checked for ${first.symbol} · ${first.market}.`
+            : `${unavailable.length} rules couldn’t be checked.`);
+    }
+    return { rows, incomplete, coverage, summary, reasons, unavailable, warnings: data.warnings };
+}
 
 export function V9AttentionPopover({
     records,
@@ -51,8 +96,11 @@ export function V9AttentionPopover({
             });
     }, [records, utcDay, workspace]);
 
-    const alertCount = alertsScan.status === 'ready' ? alertsScan.matchedListings.size : 0;
-    const attentionCount = dueReviews.length + alertCount;
+    const results = alertResults(alertsScan);
+    const saved = checkedSavedListings(records ?? []);
+    const bothMarkets = saved.some(record => record.market !== saved[0].market);
+    const capped = records && records.length > saved.length
+        && new Set(records.map(record => researchListingKey(record.market, record.symbol))).size > saved.length;
 
     useEffect(() => {
         if (!open) return;
@@ -76,9 +124,13 @@ export function V9AttentionPopover({
         alertsScan.scan();
     }
 
-    const triggerLabel = attentionCount > 0
-        ? `Reviews and alerts (${dueReviews.length} due reviews, ${alertCount} triggered alerts)`
-        : 'Reviews and alerts';
+    const triggerLabel = [
+        'Reviews and alerts',
+        dueReviews.length > 0 && `${dueReviews.length} ${dueReviews.length === 1 ? 'review' : 'reviews'} due`,
+        results?.incomplete && 'Incomplete check',
+        results?.coverage, results?.summary,
+        alertsScan.status === 'error' && 'Check failed',
+    ].filter(Boolean).join(' · ');
 
     return (
         <div
@@ -109,7 +161,7 @@ export function V9AttentionPopover({
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5m6 0a3 3 0 1 1-6 0" />
                 </svg>
-                {attentionCount > 0 && (
+                {(dueReviews.length > 0 || !!results?.rows.length) && (
                     <span className={styles.attentionDot} data-testid="attention-dot" aria-hidden="true" />
                 )}
             </button>
@@ -123,10 +175,7 @@ export function V9AttentionPopover({
                     data-testid="attention-popover"
                 >
                     <div className={styles.attentionHead}>
-                        <div>
-                            <strong>Attention &amp; Triggers</strong>
-                            <small>Loaded reviews · on-demand alerts</small>
-                        </div>
+                        <h2>Reviews and alerts</h2>
                         <button
                             ref={closeRef}
                             type="button"
@@ -140,20 +189,20 @@ export function V9AttentionPopover({
 
                     <section className={styles.attentionSection} aria-label="Due reviews">
                         <div className={styles.attentionSubhead}>
-                            <span>Due reviews</span>
-                            {workspace === 'owner' && (
-                                <span className={styles.attentionCount}>{dueReviews.length}</span>
-                            )}
+                            <span>Due reviews{workspace === 'owner' && records && ` · ${dueReviews.length}`}</span>
+                            {dueReviews.length > rowLimit && <span>Showing {rowLimit} of {dueReviews.length}</span>}
                         </div>
                         {workspace === 'checking' ? (
                             <p className={styles.attentionEmpty}>Loading saved research…</p>
                         ) : workspace !== 'owner' ? (
                             <p className={styles.attentionEmpty}>Guest bookmarks have no review schedule.</p>
+                        ) : !records ? (
+                            <p className={styles.attentionEmpty}>Saved research unavailable.</p>
                         ) : dueReviews.length === 0 ? (
                             <p className={styles.attentionEmpty}>No reviews overdue or due this week.</p>
                         ) : (
                             <ul className={styles.attentionList}>
-                                {dueReviews.slice(0, 6).map(({ record, review }) => (
+                                {dueReviews.slice(0, rowLimit).map(({ record, review }) => (
                                     <li key={`${record.market}:${record.symbol}`}>
                                         <Link
                                             className={styles.attentionRowLink}
@@ -161,7 +210,7 @@ export function V9AttentionPopover({
                                             onClick={() => setOpen(false)}
                                         >
                                             <span className={styles.attentionRowMain}>
-                                                <b>{record.symbol}</b>
+                                                <b>{record.symbol} · {record.market}</b>
                                                 <small>{record.companyName || record.symbol}</small>
                                             </span>
                                             <span className={styles.attentionBadge} data-tone={review.status === 'overdue' ? 'risk' : 'watch'}>
@@ -176,47 +225,60 @@ export function V9AttentionPopover({
 
                     <section className={styles.attentionSection} aria-label="On-demand alerts">
                         <div className={styles.attentionSubhead}>
-                            <span>On-demand alerts</span>
-                            {alertsScan.status === 'ready' && (
-                                <span className={styles.attentionCount}>{alertCount}</span>
+                            <span>Alerts</span>
+                            {(results || alertsScan.status === 'error') && (
+                                <button type="button" className={styles.textLink} onClick={scanAlerts}>
+                                    {results ? 'Check again' : 'Retry'}
+                                </button>
                             )}
                         </div>
-
-                        {!records?.length ? (
-                            <p className={styles.attentionEmpty}>Save a security to check price, trend &amp; rule alerts.</p>
+                        {workspace === 'checking' ? (
+                            <p className={styles.attentionEmpty}>Loading saved stocks…</p>
+                        ) : !records ? (
+                            <p className={styles.attentionEmpty}>Watchlist unavailable.</p>
+                        ) : !saved.length ? (
+                            <p className={styles.attentionEmpty}>Save a stock to check alerts.</p>
                         ) : alertsScan.status === 'idle' ? (
                             <div className={styles.attentionPrompt}>
                                 <p className={styles.attentionEmpty}>
-                                    Manual check across {alertsScan.monitoredCount} saved {alertsScan.monitoredCount === 1 ? 'stock' : 'stocks'} — no background polling.
+                                    {capped ? 'First ' : ''}{stocks(saved.length)} {bothMarkets ? 'across both markets' : `in ${saved[0].market}`}.
+                                    {' '}Alerts run only when you check.
                                 </p>
                                 <button type="button" className={styles.attentionActionBtn} onClick={scanAlerts}>
-                                    Check alerts now
+                                    Check alerts
                                 </button>
                             </div>
-                        ) : alertsScan.status === 'loading' ? (
-                            <p className={styles.attentionEmpty} role="status">
-                                Checking {alertsScan.monitoredCount} saved stocks…
-                            </p>
-                        ) : alertsScan.status === 'error' ? (
-                            <div className={styles.attentionPrompt}>
-                                <p className={styles.attentionError} role="alert">{alertsScan.error}</p>
-                                <button type="button" className={styles.attentionActionBtn} onClick={scanAlerts}>
-                                    Retry check
-                                </button>
-                            </div>
-                        ) : (
-                            <div className={styles.attentionResults}>
-                                <div className={styles.attentionMetaRow}>
-                                    <span>{alertsScan.data?.monitoredCount ?? 0} checked · {alertsScan.sortedAlerts.length} alert{alertsScan.sortedAlerts.length === 1 ? '' : 's'}</span>
-                                    <button type="button" className={styles.textLink} onClick={scanAlerts}>
-                                        Re-check
-                                    </button>
-                                </div>
-                                {alertsScan.sortedAlerts.length === 0 && alertsScan.matchedTriggers.length === 0 ? (
-                                    <p className={styles.attentionEmpty}>No active conditions or matched rules right now.</p>
-                                ) : (
+                        ) : null}
+                        <div role="status" aria-atomic="true" className={results?.incomplete || alertsScan.status === 'error' ? styles.attentionError : styles.attentionEmpty}>
+                            {alertsScan.status === 'loading' && <>Checking {stocks(saved.length)}…</>}
+                            {alertsScan.status === 'error' && alertsScan.error}
+                            {results && capped && <p>First {stocks(saved.length)} only</p>}
+                            {results && (results.incomplete ? (
+                                <>
+                                    <strong>Incomplete check · {results.coverage}</strong>
+                                    <p>{results.reasons.join(' ')} {results.summary}</p>
+                                </>
+                            ) : <>{results.coverage} · {results.summary}</>)}
+                        </div>
+                        {results && (
+                            <>
+                                {(results.warnings.length > 0 || results.unavailable.length > 0) && (
+                                    <details className={styles.attentionDetails}>
+                                        <summary>Coverage details</summary>
+                                        {results.warnings.map((warning, index) => <p key={index}>{warning}</p>)}
+                                        {results.unavailable.map(trigger => (
+                                            <p key={`${trigger.market}:${trigger.symbol}:${trigger.rule.id}`}>
+                                                {trigger.symbol} · {trigger.market} · {trigger.detail}
+                                            </p>
+                                        ))}
+                                    </details>
+                                )}
+                                {results.rows.length > rowLimit && (
+                                    <p className={styles.attentionEmpty}>Showing {rowLimit} of {results.rows.length} alerts</p>
+                                )}
+                                {results.rows.length > 0 && (
                                     <ul className={styles.attentionList}>
-                                        {alertsScan.sortedAlerts.slice(0, 6).map(alert => (
+                                        {results.rows.slice(0, rowLimit).map(alert => (
                                             <li key={alert.id}>
                                                 <Link
                                                     className={styles.attentionRowLink}
@@ -228,7 +290,7 @@ export function V9AttentionPopover({
                                                     onClick={() => setOpen(false)}
                                                 >
                                                     <span className={styles.attentionRowMain}>
-                                                        <b>{alert.symbol} ({alert.market}) · {alert.title}</b>
+                                                        <b>{alert.symbol} · {alert.market} · {alert.title}</b>
                                                         <small>{alert.detail}</small>
                                                     </span>
                                                     <span className={styles.attentionBadge} data-tone={alert.severity}>
@@ -237,26 +299,9 @@ export function V9AttentionPopover({
                                                 </Link>
                                             </li>
                                         ))}
-                                        {alertsScan.sortedAlerts.length === 0 && alertsScan.matchedTriggers.slice(0, 6).map(trigger => (
-                                            <li key={`${trigger.market}:${trigger.symbol}-${trigger.rule.id}`}>
-                                                <Link
-                                                    className={styles.attentionRowLink}
-                                                    href={v9Href('research', { ticker: trigger.symbol, market: trigger.market, tab: 'monitoring' })}
-                                                    onClick={() => setOpen(false)}
-                                                >
-                                                    <span className={styles.attentionRowMain}>
-                                                        <b>{trigger.symbol} ({trigger.market}) · {trigger.title}</b>
-                                                        <small>{trigger.detail}</small>
-                                                    </span>
-                                                    <span className={styles.attentionBadge} data-tone="watch">
-                                                        Matched
-                                                    </span>
-                                                </Link>
-                                            </li>
-                                        ))}
                                     </ul>
                                 )}
-                            </div>
+                            </>
                         )}
                     </section>
 
@@ -273,7 +318,7 @@ export function V9AttentionPopover({
                             href={v9Href('discover', { discover: 'alerts' })}
                             onClick={() => setOpen(false)}
                         >
-                            Discover · Alerts →
+                            Discover alerts →
                         </Link>
                     </div>
                 </div>

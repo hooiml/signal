@@ -2,6 +2,7 @@ import { ActionIconButton } from '@/components/ActionIconButton';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ResearchEarningsTicketView } from '@/components/shared/ResearchEarningsTicket';
+import { useResearchPhone } from '@/components/shared/use-research-phone';
 import { researchInstrumentLabel, type ResearchInstrument } from '@/lib/research/instrument-classification';
 import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import type { ListingEarnings } from '@/lib/research/use-listing-earnings';
@@ -48,26 +49,33 @@ export function V9SecurityHeading({
     const equity = instrument === 'EQUITY';
     const dailyChange = quote?.dailyChangePercent;
     const cold = loading && !snapshot;
+    const phone = useResearchPhone();
+    const facts = equity && snapshot ? [quote?.classification?.sector, snapshot.valuation.marketCap
+        ? `Mkt Cap ${fmtCompact(snapshot.valuation.marketCap, quote?.currency)}` : null].filter(Boolean).join(' · ') : '';
+    const refresh = onRefresh && <ActionIconButton icon="refresh" label={loading && snapshot ? 'Refreshing…' : 'Refresh snapshot'}
+        className={researchStyles.snapshotRefresh} disabled={loading || !snapshot} busy={loading && !!snapshot} onClick={onRefresh} />;
+    const detail = equity && snapshot && <div id="v9-company-and-earnings" className={researchStyles.companyDetail}>
+        {!phone && facts && <p>{facts}</p>}
+        {earnings && (earnings.supported
+            ? <ResearchEarningsTicketView symbol={snapshot.symbol} market={snapshot.market} earnings={earnings} />
+            : <p data-testid="v9-earnings-coverage-note">Earnings · Unavailable for Malaysia listings (US calendar only)</p>)}
+    </div>;
 
     return <header className={researchStyles.security}>
         <div className={researchStyles.identity}>
-            <p className={researchStyles.listing}><span>{snapshot?.symbol ?? symbol}</span> {market === 'MY' ? 'Malaysia' : 'US'}
-                {snapshot && ` · ${researchInstrumentLabel[instrument]}`}
-            </p>
+            <div className={researchStyles.listingRow}>
+                <p className={researchStyles.listing}><span>{snapshot?.symbol ?? symbol}</span> {market === 'MY' ? 'Malaysia' : 'US'}
+                    {snapshot && ` · ${researchInstrumentLabel[instrument]}`}
+                </p>
+                {phone && facts && <span>· {facts}</span>}
+                {phone && refresh}
+            </div>
             <h1>{cold ? <>
                 <span className={researchStyles.loadingStatus}>{symbol}</span>
                 <ResearchSkeletonLine className={researchStyles.skeletonTitle} />
             </> : quote?.name || symbol}</h1>
             {cold && <ResearchSkeletonLine className={researchStyles.skeletonIdentity} />}
-            {equity && snapshot && <div id="v9-company-and-earnings" className={researchStyles.companyDetail}>
-                {(quote?.classification?.sector || snapshot.valuation.marketCap) && <p>
-                    {[quote?.classification?.sector, snapshot.valuation.marketCap
-                        ? `Mkt Cap ${fmtCompact(snapshot.valuation.marketCap, quote?.currency)}` : null].filter(Boolean).join(' · ')}
-                </p>}
-                {earnings && (earnings.supported
-                    ? <ResearchEarningsTicketView symbol={snapshot.symbol} market={snapshot.market} earnings={earnings} />
-                    : <p data-testid="v9-earnings-coverage-note">Earnings · Unavailable for Malaysia listings (US calendar only)</p>)}
-            </div>}
+            {!phone && detail}
         </div>
         {snapshot ? <div className={researchStyles.quote}>
             <div className={researchStyles.quoteValue}>
@@ -85,11 +93,11 @@ export function V9SecurityHeading({
             <ResearchSkeletonLine className={researchStyles.skeletonQuoteTime} />
             <ResearchSkeletonLine className={researchStyles.skeletonQuoteTime} />
         </div>}
+        {phone && detail}
         <div className={researchStyles.securityActions}>
             {(snapshot || cold) && <Link className={styles.textLink} href={sourcesHref}>Sources &amp; coverage <span aria-hidden="true">↗</span></Link>}
             <Link className={styles.textLink} href={watchlistHref}>Full watchlist <span aria-hidden="true">↗</span></Link>
-            {onRefresh && <ActionIconButton icon="refresh" label={loading && snapshot ? 'Refreshing…' : 'Refresh snapshot'}
-                className={researchStyles.snapshotRefresh} disabled={loading || !snapshot} busy={loading && !!snapshot} onClick={onRefresh} />}
+            {!phone && refresh}
             {tourSave}
         </div>
         {loading && snapshot && <ResearchLoadingStatus>Refreshing research. The previous snapshot is still shown.</ResearchLoadingStatus>}

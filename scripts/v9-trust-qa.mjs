@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { chooseResearchSection } from './qa/v9-research-sections.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
@@ -82,6 +83,7 @@ async function run(width, theme) {
         if (path.startsWith('/api/research/benchmark/')) return ok(researchSnapshotFixture.data.benchmark);
         if (path.startsWith('/api/research/valuation-plan/')) return route.fulfill({ status: 409, json: { success: false, code: 'VALUATION_ASSIGNMENT_REQUIRED' } });
         if (path === '/api/research/quotes') return ok({ fetchedAt: template.updatedAt, items: [] });
+        if (await fulfillPulseCalendarRead(route)) return;
         if (path === '/api/research/calendar') return route.fulfill({ json: emptyEarningsCalendarFixture(req, url) });
         if (path.startsWith('/api/research/filings/')) return ok({ symbol, cik: '0000320193', issuer: 'Fixture', filings: [] });
         if (path === '/api/analytics/events') return ok({});
@@ -92,8 +94,8 @@ async function run(width, theme) {
         await page.goto(`${base}/v9?view=research&ticker=AAPL&market=US&tab=review`);
         const journal = page.getByTestId('research-decision-journal'); await journal.waitFor();
         let cleanPrompt = false; const cleanDialog = async dialog => { cleanPrompt = true; await dialog.dismiss(); }; page.on('dialog', cleanDialog);
-        await page.getByRole('link', { name: 'Overview', exact: true }).click();
-        await page.getByRole('link', { name: 'Review', exact: true }).click();
+        await chooseResearchSection(page, 'Overview');
+        await chooseResearchSection(page, 'Review');
         await page.waitForURL(url => url.searchParams.get('tab') === 'review'); await journal.waitFor();
         assert.equal(cleanPrompt, false, 'Opening an unchanged editor must not prompt');
         page.off('dialog', cleanDialog);
@@ -105,14 +107,14 @@ async function run(width, theme) {
         await journal.getByText('More thesis details', { exact: false }).click();
         const notes = journal.getByLabel(/^Review notes/);
         await notes.fill('Synthetic unsaved notes');
-        await page.getByRole('link', { name: 'Review', exact: true }).click();
+        await chooseResearchSection(page, 'Review');
         const verifyDraft = async () => {
             assert.equal(await thesis.inputValue(), 'Synthetic unsaved thesis');
             if (!await notes.isVisible()) await journal.getByText('More thesis details', { exact: false }).click();
             assert.equal(await notes.inputValue(), 'Synthetic unsaved notes');
         };
         await verifyDraft();
-        await page.getByRole('link', { name: 'Overview', exact: true }).click();
+        await chooseResearchSection(page, 'Overview');
         const resume = page.getByRole('link', { name: 'Resume US AAPL', exact: true }); await resume.waitFor();
         await page.evaluate(() => window.scrollTo(0, 0));
         await page.screenshot({ path: `${output}/resume-${theme}-${width}.png` });
@@ -125,11 +127,11 @@ async function run(width, theme) {
         await page.waitForURL(url => url.searchParams.get('ticker') === 'NVDA');
         await page.getByRole('link', { name: 'Full watchlist' }).click();
         await page.locator('[data-testid="watchlist-row"][data-symbol="AAPL"][data-market="US"] > button').click();
-        await page.getByRole('link', { name: 'Review', exact: true }).click(); await verifyDraft();
+        await chooseResearchSection(page, 'Review'); await verifyDraft();
         const navigation = page.getByRole('navigation', { name: width <= 768 ? 'Mobile navigation' : 'Primary navigation' });
         await navigation.getByRole('button', { name: /Market/i }).click();
         await navigation.getByRole('button', { name: /Research/i }).click();
-        await page.getByRole('link', { name: 'Review', exact: true }).click(); await verifyDraft();
+        await chooseResearchSection(page, 'Review'); await verifyDraft();
         let warned = false;
         page.once('dialog', async dialog => { warned = dialog.type() === 'beforeunload'; await dialog.dismiss(); });
         await page.reload().catch(() => {}); assert.equal(warned, true, 'Dirty reload must request confirmation'); await verifyDraft();
@@ -203,7 +205,7 @@ async function guest(width, theme) {
         await page.goto(`${base}/v9?view=research&ticker=AAPL&market=US`);
         const note = page.getByRole('textbox', { name: 'Research note' }); await note.fill('Unsaved guest note');
         const before = await page.evaluate(() => localStorage.getItem('signal.guest-research.v1'));
-        await page.getByRole('navigation', { name: /research$/i }).getByRole('link', { name: 'Technicals', exact: true }).click();
+        await chooseResearchSection(page, 'Technicals');
         await page.waitForURL(url => url.searchParams.get('tab') === 'technicals');
         await page.goBack(); await page.waitForURL(url => !url.searchParams.has('tab'));
         await page.goForward(); await page.waitForURL(url => url.searchParams.get('tab') === 'technicals');

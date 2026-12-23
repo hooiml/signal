@@ -39,8 +39,13 @@ export async function runReadabilityQA({ setupContext, runCheck, assertNoOverflo
                 const note = page.getByRole('note', { name: 'Visible list coverage' });
                 const list = page.getByTestId('research-trending');
                 await list.waitFor();
-                assert.match(await summary.innerText(), /Price checks\s*74 of 74.*5 ranked.*4 leaders · 1 contender.*Recovery · 1 separate/s);
-                assert.match(await summary.innerText(), /Full financial checks 0\/5 · 1 unknown.*Holder filings 1\/5/s);
+                if (width === 375) {
+                    assert.match(await summary.innerText(), /Complete financial inputs · 0\/5 stocks · 1 unknown/);
+                    await page.getByRole('button', { name: 'Details', exact: true }).click();
+                    await note.locator('summary').click();
+                }
+                assert.match(await summary.innerText(), /74\/74\s+Prices scanned.*5\s+stocks ranked.*4 leaders · 1 contender.*Recovery · 1 separate/s);
+                assert.match(await summary.innerText(), /Complete financial inputs · 0\/5 stocks · 1 unknown.*Holder filings · 1\/5 stocks/s);
                 assert.match(await list.innerText(), /Cash Oct 2026 vs debt Jul 2023 · comparison excluded/);
                 assert.doesNotMatch(await summary.innerText(), /\d+ up|\d+ down/);
                 assert.match(await note.innerText(), /4 stocks shown.*AAPL, LLY, NVDA · Valuation unavailable.*Split history.*Earnings coverage incomplete.*Holder filings unavailable/s);
@@ -54,7 +59,7 @@ export async function runReadabilityQA({ setupContext, runCheck, assertNoOverflo
                 await assertNoOverflow(page, 'Trending coverage');
                 await note.evaluate(el => el.scrollIntoView({ block: 'start' }));
                 await page.screenshot({ path: `${output}/readability-trending-${width}-${theme}.png` });
-                await list.getByRole('button', { name: /NVDA · 1 warning/ }).waitFor();
+                await list.getByRole('button', { name: /NVDA · 1 warning · 5 checks run/ }).waitFor();
                 await list.getByTestId('discover-peek-AAPL').press('Enter');
                 const drawer = page.getByTestId('discover-quick-peek-drawer');
                 await drawer.waitFor();
@@ -73,15 +78,19 @@ export async function runReadabilityQA({ setupContext, runCheck, assertNoOverflo
                 await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
                 const early = page.getByTestId('research-early-trends');
                 await early.waitFor();
-                assert.match(await summary.innerText(), /2 ranked.*1 Early uptrend · 1 Uptrend/s);
-                assert.match(await summary.innerText(), /Full financial checks 0\/2 · 1 unknown.*Holder filings 1\/2/s);
+                if (width === 375) {
+                    await page.getByRole('button', { name: 'Details', exact: true }).click();
+                    await page.getByText('How scores work', { exact: true }).click();
+                }
+                assert.match(await summary.innerText(), /2\s+stocks ranked.*1 Early uptrend · 1 Uptrend/s);
+                assert.match(await summary.innerText(), /Complete financial inputs · 0\/2 stocks · 1 unknown.*Holder filings · 1\/2 stocks/s);
                 assert.match(await early.innerText(), /Cash Oct 2026 vs debt Jul 2023 · comparison excluded/);
                 const stages = early.locator('li[data-stage]');
                 assert.match(await stages.first().innerText(), /New to this list.*\+6\.0% vs 50-day avg.*Trending #2/s);
                 assert.match(await stages.last().innerText(), /\+12\.0% vs 50-day avg.*Trending #5/s);
                 assert.doesNotMatch(await stages.last().innerText(), /New to this list/);
-                await early.getByRole('button', { name: 'Stage definition' }).click();
-                const help = early.locator('[data-glossary-panel="discover-stage"]:visible');
+                await page.getByRole('button', { name: 'Stage definition' }).click();
+                const help = page.locator('[data-glossary-panel="discover-stage"]:visible');
                 await help.waitFor();
                 assert.match(await help.innerText(), /5–35%.*6%.*8–35%.*12%.*positive six-month return/s);
                 await page.keyboard.press('Escape');
@@ -121,7 +130,7 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
                 await page.getByRole('tab', { name: tab, exact: true }).click();
                 const list = page.getByTestId(id);
                 await list.waitFor();
-                assert.match(await list.innerText(), /(?:No|\d+) warnings? · (?:Full|Partial) checks \(\d\/5\)/i);
+                assert.match(await list.innerText(), /1 warning\s*1 check missing/i);
                 if (width === 1280) {
                     const columns = await list.evaluate(root => {
                         const header = [...root.querySelector('[data-scan-header]').children];
@@ -137,6 +146,8 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
                 if (width === 375) {
                     await list.locator('li[data-group], li[data-stage]').first().evaluate(el => el.scrollIntoView({ block: 'center' }));
                     await page.screenshot({ path: `${output}/clarity-row-${tab.replaceAll(' ', '-')}-${width}-${theme}.png` });
+                    await page.getByRole('button', { name: 'Details', exact: true }).click();
+                    await page.getByText('How scores work', { exact: true }).click();
                 }
                 const help = page.getByRole('button', { name: 'Trading risk checks definition' }).filter({ visible: true }).first();
                 const refresh = page.getByRole('button', { name: 'Check for a newer scan' });
@@ -181,10 +192,21 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
                         await stockTip.waitFor({ state: 'hidden' });
                     }
                 }
-                const warning = list.getByRole('button', { name: /LLY · 1 warning/ });
+                const warning = list.getByRole('button', { name: /LLY · 1 warning · 1 check missing/ });
                 const tip = list.locator('[data-glossary-panel="discover-risk-LLY"]');
+                const lines = await warning.evaluate(button => [...button.firstElementChild.children].map(label => {
+                    const box = label.getBoundingClientRect();
+                    return { text: label.innerText, top: box.top, bottom: box.bottom, left: box.left, right: box.right,
+                        singleLine: box.height <= parseFloat(getComputedStyle(label).lineHeight) + 1 };
+                }));
+                assert.deepEqual(lines.map(line => line.text), ['1 warning', '1 check missing']);
+                assert.ok(lines.every(line => line.singleLine), 'Each label fits on one line');
+                const [result, detail] = lines;
+                assert.ok(width === 375 ? result.right < detail.left && result.bottom > detail.top : result.bottom <= detail.top,
+                    'Warning and missing check are side by side on phones and stacked in narrow table cells');
                 await warning.hover();
                 await tip.waitFor();
+                assert.match(await tip.innerText(), /4 of 5 checks completed/);
                 assert.match(await tip.innerText(), /peak volume.*5×, above 4×.*Missing data.*one-day move/is);
                 assert.equal(await tip.getByRole('button').count(), 0);
                 assert.equal(await warning.locator('xpath=ancestor::button').count(), 0);
@@ -198,7 +220,7 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
                 await page.keyboard.press('Escape');
                 await tip.waitFor({ state: 'hidden' });
                 if (tab === 'Trending') {
-                    await list.getByRole('button', { name: /CAT · 2 warnings/ }).hover();
+                    await list.getByRole('button', { name: /CAT · 2 warnings · 5 checks run/ }).hover();
                     const multiple = list.locator('[data-glossary-panel="discover-risk-CAT"]');
                     await multiple.waitFor();
                     assert.equal(await multiple.getByRole('listitem').count(), 2);
@@ -206,7 +228,7 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
                     // The open panel can cover the next row at tablet widths.
                     await page.mouse.move(0, 0);
                     await multiple.waitFor({ state: 'hidden' });
-                    await list.getByRole('button', { name: /NVDA · Checks unavailable/ }).hover();
+                    await list.getByRole('button', { name: /NVDA · No data · 0 checks run/ }).hover();
                     const unavailable = list.locator('[data-glossary-panel="discover-risk-NVDA"]');
                     await unavailable.waitFor();
                     assert.doesNotMatch(await unavailable.innerText(), /5×|above 4×/);
@@ -217,25 +239,32 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
                 await assertNoOverflow(page, `clarity-help-${tab}-${width}-${theme}`);
                 await page.keyboard.press('Escape');
                 const symbol = tab === 'Trending' ? 'AAPL' : 'LLY';
-                await list.getByTestId(`discover-peek-${symbol}`).click();
+                const preview = list.getByRole('button', { name: `Preview ${symbol}`, exact: true });
+                assert.equal(await preview.innerText(), 'Preview');
+                await preview.click();
                 const drawer = page.getByTestId('discover-quick-peek-drawer');
                 await drawer.waitFor();
+                assert.ok(await drawer.getByRole('button', { name: 'Close preview' }).isVisible());
                 assert.match(await drawer.innerText(), /Why it ranked/i);
                 const summary = await drawer.getByRole('region', { name: 'Candidate summary' }).innerText();
-                assert.match(summary, /Why it stands out.*What to investigate/is);
-                assert.ok(summary.includes(symbol));
+                assert.match(summary, /Why it stands out.*Warnings/is);
+                assert.ok(!summary.includes(symbol), 'ticker stays in the heading');
                 assert.match(summary, symbol === 'AAPL' ? /P\/S was 20×/ : /peak volume.*5×/i);
                 assert.match(await drawer.innerText(), symbol === 'AAPL' ? /AAPL|Apple/i : /LLY|Eli Lilly/i);
-                const why = await drawer.getByRole('region', { name: 'Why it ranked' }).innerText();
+                const ranking = drawer.getByRole('region', { name: 'Why it ranked' });
+                assert.doesNotMatch(await ranking.innerText(), /Minimum price/);
+                assert.match(await ranking.innerText(), /Trading risk \d+\/100/);
+                await ranking.getByText('Ranking rules', { exact: true }).press('Enter');
+                const why = await ranking.innerText();
                 if (symbol === 'AAPL') {
-                    assert.match(why, /AAPL · Trend 91\/100/);
-                    assert.match(why, /\$229\.40.*minimum \$5/is);
+                    assert.match(await drawer.getByRole('region', { name: 'Score and quality breakdown' }).innerText(), /Trend 91/);
+                    assert.match(why, /Minimum price \$5/);
                     assert.match(why, /top 25 eligible trend scores/i);
                     assert.match(why, /Moved up 4 places from about a week ago/i);
                 } else {
-                    assert.match(why, /Early uptrend/i);
-                    assert.match(why, /LLY · 3 months.*6 months/is);
-                    assert.match(why, /2\.9% above the 50-day average/i);
+                    assert.match(summary, /Early uptrend/i);
+                    assert.match(why, /three-month gain of 5% to 35% and a positive six-month return/is);
+                    assert.match(await drawer.innerText(), /vs 50D avg\s*\+2\.9%/i);
                     assert.match(why, /Checked but unranked in the previous scan/i);
                 }
                 await assertNoOverflow(page, `clarity-peek-${tab}-${width}-${theme}`);
@@ -248,6 +277,9 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
                 await dialog.getByRole('button', { name: 'Return to scan' }).click();
                 await page.screenshot({ path: `${output}/clarity-list-${tab.replaceAll(' ', '-')}-${width}-${theme}.png` });
                 await page.getByRole('button', { name: 'Saved filters', exact: true }).click();
+                const name = page.getByRole('textbox', { name: 'Filter name', exact: true });
+                await name.fill('Weekly review');
+                assert.ok(await page.getByText('Filter name', { exact: true }).isVisible());
                 const geometry = await page.getByTestId('discover-filter-bar').evaluate(root => {
                     const bounds = root.getBoundingClientRect();
                     return [...root.querySelectorAll('button, input, select')].filter(el => el.getClientRects().length).map(el => {
@@ -257,10 +289,13 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
                 });
                 assert.ok(geometry.every(box => box.left >= box.parentLeft - 1 && box.right <= box.parentRight + 1), `filter controls fit their container: ${JSON.stringify(geometry)}`);
                 const alignment = await page.getByTestId('discover-filter-bar').locator('form').evaluate(form => {
+                    const label = form.querySelector('label').getBoundingClientRect();
                     const input = form.querySelector('input').getBoundingClientRect();
                     const button = form.querySelector('button').getBoundingClientRect();
-                    return { input: { top: input.top, bottom: input.bottom, height: input.height, left: input.left, right: input.right }, button: { top: button.top, bottom: button.bottom, height: button.height, left: button.left, right: button.right } };
+                    return { label: label.toJSON(), input: input.toJSON(), button: button.toJSON() };
                 });
+                assert.ok(Math.abs(alignment.label.left - alignment.input.left) <= 1 && alignment.label.bottom <= alignment.input.top,
+                    'The visible label sits above the field and shares its left edge');
                 if (alignment.input.right <= alignment.button.left + 1) {
                     assert.ok(Math.abs(alignment.input.top - alignment.button.top) <= 3 && Math.abs(alignment.input.height - alignment.button.height) <= 3, `preset input and button align: ${JSON.stringify(alignment)}`);
                 } else assert.ok(alignment.button.top >= alignment.input.bottom - 1, `stacked preset controls do not overlap: ${JSON.stringify(alignment)}`);
@@ -276,13 +311,13 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
     await runCheck('V9.3 saved filters: save, reset, apply, reload and delete', async () => {
         const { page, requests } = normal;
         await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
-        const hide = page.getByRole('button', { name: 'Hide saved', exact: true });
+        const hide = page.getByRole('button', { name: 'Hide saved stocks', exact: true });
         await hide.click();
         await page.getByRole('button', { name: 'Saved filters', exact: true }).click();
-        await page.getByRole('textbox', { name: 'Filter set name' }).fill('My screen');
+        await page.getByRole('textbox', { name: 'Filter name' }).fill('My screen');
         await page.getByRole('button', { name: 'Save filters', exact: true }).click();
         await page.getByRole('button', { name: 'Apply My screen' }).waitFor();
-        await page.getByRole('textbox', { name: 'Filter set name' }).fill('My screen');
+        await page.getByRole('textbox', { name: 'Filter name' }).fill('My screen');
         await page.getByRole('button', { name: 'Save filters', exact: true }).click();
         assert.equal(await page.getByRole('button', { name: 'Apply My screen' }).count(), 1, 'duplicate name is rejected');
         assert.match(await page.getByRole('status').allTextContents().then(parts => parts.join(' ')), /already in use/i);
@@ -293,7 +328,7 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
         await page.getByRole('tab', { name: 'Early trends', exact: true }).click();
         await page.getByRole('button', { name: 'Saved filters', exact: true }).click();
         await page.getByRole('button', { name: 'Apply My screen' }).click();
-        assert.equal(await page.getByRole('button', { name: 'Hide saved', exact: true }).getAttribute('aria-pressed'), 'true');
+        assert.equal(await page.getByRole('button', { name: 'Hide saved stocks', exact: true }).getAttribute('aria-pressed'), 'true');
         await page.getByRole('tab', { name: 'Trending', exact: true }).click();
         await page.reload({ waitUntil: 'networkidle' });
         await page.getByRole('button', { name: 'Saved filters', exact: true }).click();
@@ -333,7 +368,7 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
                 return;
             }
             if (mode === 'corrupt') await page.getByRole('button', { name: 'Reset saved filters' }).click();
-            await page.getByRole('textbox', { name: 'Filter set name' }).fill('Retry screen');
+            await page.getByRole('textbox', { name: 'Filter name' }).fill('Retry screen');
             await page.getByRole('button', { name: 'Save filters', exact: true }).click();
             if (mode === 'corrupt') await page.getByRole('button', { name: 'Apply Retry screen' }).waitFor();
             else if (mode === 'blocked') assert.equal(await page.getByRole('button', { name: 'Apply Retry screen' }).count(), 0, 'failed write must not appear saved');
@@ -350,10 +385,12 @@ export async function runClarityQA({ setupContext, runCheck, assertNoOverflow, b
     await runCheck('V9.3 saved filters: available and stale sectors on mobile', async () => {
         const { page, requests } = sectors;
         await page.goto(`${base}/v9?view=discover&discover=trending`, { waitUntil: 'networkidle' });
+        await page.getByRole('button', { name: 'Details', exact: true }).tap();
+        await page.getByText('How scores work', { exact: true }).tap();
         await page.getByRole('button', { name: 'Trading risk checks definition' }).filter({ visible: true }).first().tap();
         await page.locator('[data-glossary-panel="discover-risk"]:visible').first().waitFor();
         await page.keyboard.press('Escape');
-        const warning = page.getByRole('button', { name: /LLY · 1 warning/ });
+        const warning = page.getByRole('button', { name: /LLY · 1 warning · 1 check missing/ });
         await warning.tap();
         const tip = page.locator('[data-glossary-panel="discover-risk-LLY"]');
         await tip.waitFor();

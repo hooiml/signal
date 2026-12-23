@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { V9Navigation } from '@/components/v9/v9-navigation';
+import { useResearchPhone } from './use-research-phone';
 import type { ResearchMarket } from '@/lib/types/research';
 import { parseSecuritySearchResponse, validSecurityQuery, type SecuritySearchResult } from '@/lib/research/security-search';
 import base from './market.module.css';
@@ -14,6 +16,8 @@ export function ResearchSecurityLookup({ initialMarket, onSelect, inferBursaTick
     onSelect: (symbol: string, market: ResearchMarket) => void;
     inferBursaTicker?: boolean;
 }) {
+    const isV9 = Boolean(useContext(V9Navigation));
+    const compact = useResearchPhone() && isV9;
     const [query, setQuery] = useState('');
     const [market, setMarket] = useState(initialMarket);
     const [state, setState] = useState<SearchState>({ status: 'idle', results: [] });
@@ -57,11 +61,30 @@ export function ResearchSecurityLookup({ initialMarket, onSelect, inferBursaTick
     const ticker = query.trim().toUpperCase();
     const direct = /^[A-Z0-9.-]{1,15}$/.test(ticker);
     const directMarket = inferBursaTicker && (/^\d{4}$/.test(ticker) || ticker.endsWith('.KL')) ? 'MY' : market;
-    return <section aria-label="Find a security" className={connected.lookup}>
+    return <section aria-label={isV9 ? 'Search stocks' : 'Find a security'} className={connected.lookup}>
         <form className={`${styles.toolbar} ${connected.toolbar}`} aria-label="Security lookup" onSubmit={event => { event.preventDefault(); void search(); }}>
-            <label className={styles.search}><span>Company or ticker</span><span className={styles.searchField}><input ref={input} type="search" maxLength={80} placeholder="Apple, Tenaga, AAPL, 5347…" value={query} onChange={event => { reset(); setQuery(event.target.value); }} /></span></label>
-            <label className={styles.stateControl}>Lookup market<select aria-label="Lookup market" value={market} onChange={event => { reset(); setMarket(event.target.value as ResearchMarket); }}><option value="US">US</option><option value="MY">Malaysia</option></select></label>
-            <button className={base.primaryButton} type="submit" disabled={state.status === 'loading'}>{state.status === 'loading' ? 'Searching…' : 'Find stock'}</button>
+            <label className={styles.search}>
+                {!compact && <span>Company or ticker</span>}
+                <span className={styles.searchField}>
+                    <input ref={input} type="search" maxLength={80} aria-label={compact ? 'Company or ticker' : undefined}
+                        placeholder={compact ? 'Company or ticker' : 'Apple, Tenaga, AAPL, 5347…'}
+                        value={query} onChange={event => { reset(); setQuery(event.target.value); }} />
+                </span>
+            </label>
+            <label className={styles.stateControl}>
+                {!compact && 'Lookup market'}
+                <select aria-label="Lookup market" value={market} onChange={event => { reset(); setMarket(event.target.value as ResearchMarket); }}>
+                    <option value="US">US</option><option value="MY">{compact ? 'MY' : 'Malaysia'}</option>
+                </select>
+            </label>
+            <button className={base.primaryButton} type="submit" disabled={state.status === 'loading'}
+                aria-label={isV9 ? 'Search stocks' : undefined} aria-busy={state.status === 'loading' || undefined}
+                title={compact ? 'Search stocks' : undefined}>
+                {compact ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
+                    <circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" />
+                </svg> : state.status === 'loading' ? 'Searching…' : isV9 ? 'Search' : 'Find stock'}
+            </button>
             {direct && <button className={base.textButton} type="button" onClick={() => select(ticker, directMarket)}>Read ticker directly{directMarket !== market ? ' (MY)' : ''}</button>}
         </form>
         <div role="status" aria-live="polite">

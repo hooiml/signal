@@ -57,18 +57,32 @@ const isAlert = (value: unknown): value is ResearchAlert => {
             && value.structuredTrigger.market === value.market && value.structuredTrigger.symbol === value.symbol));
 };
 
-export const parseResearchAlertsResponse = (payload: unknown): ResearchAlertsResponse => {
-    if (!isRecord(payload) || payload.success !== true || !isRecord(payload.data)) throw new Error('Invalid research alerts response.');
+class InvalidAlertResponse extends Error {}
+class InvalidResearchAlertCount extends Error {}
+
+export function researchAlertsErrorMessage(error: unknown) {
+    if (error instanceof InvalidResearchAlertCount) return error.message;
+    if (error instanceof InvalidAlertResponse || error instanceof SyntaxError) return 'We couldn’t read the alert results.';
+    return 'Couldn’t check alerts. Please try again.';
+}
+
+export const parseResearchAlertsResponse = (payload: unknown, requestedCount: number): ResearchAlertsResponse => {
+    if (isRecord(payload) && payload.success === false) throw new Error('Alert request failed.');
+    if (!isRecord(payload) || payload.success !== true || !isRecord(payload.data)) throw new InvalidAlertResponse('Invalid research alerts response.');
     const data = payload.data;
-    if (typeof data.generatedAt !== 'string' || typeof data.monitoredCount !== 'number'
+    const { monitoredCount } = data;
+    if (typeof monitoredCount !== 'number' || !Number.isSafeInteger(monitoredCount) || monitoredCount < 0 || monitoredCount > requestedCount) {
+        throw new InvalidResearchAlertCount('We couldn’t verify how many stocks were checked.');
+    }
+    if (typeof data.generatedAt !== 'string'
         || !Array.isArray(data.alerts) || data.alerts.length > 300 || !data.alerts.every(isAlert)
         || !Array.isArray(data.triggerCoverage) || data.triggerCoverage.length > 500 || !data.triggerCoverage.every(isTriggerEvaluation)
         || !Array.isArray(data.warnings) || !data.warnings.every((warning) => typeof warning === 'string')) {
-        throw new Error('Invalid research alerts data.');
+        throw new InvalidAlertResponse('Invalid research alerts data.');
     }
     return {
         generatedAt: data.generatedAt,
-        monitoredCount: data.monitoredCount,
+        monitoredCount,
         alerts: data.alerts,
         triggerCoverage: data.triggerCoverage,
         warnings: data.warnings,
@@ -106,7 +120,7 @@ export const ResearchAlertsV6 = ({ items, records, theme, onOpen }: ResearchAler
                 });
                 const payload: unknown = await response.json();
                 if (!response.ok && isRecord(payload) && typeof payload.error === 'string') throw new Error(payload.error);
-                const parsed = parseResearchAlertsResponse(payload);
+                const parsed = parseResearchAlertsResponse(payload, items.length);
                 if (active) setData(parsed);
             } catch (caught) {
                 if (active) setError(caught instanceof Error ? caught.message : 'Research alerts are unavailable.');

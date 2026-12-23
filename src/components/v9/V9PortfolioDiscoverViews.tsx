@@ -38,7 +38,7 @@ const PortfolioRiskCockpit = dynamic(() => import('@/components/v6/PortfolioRisk
 });
 const PortfolioScenarios = dynamic(() => import('./V9PortfolioScenarios').then(module => module.V9PortfolioScenarios), {
     loading: () => <div className={`${styles.card} ${portfolio.panel}`} data-tone="amber">
-        <h2>What-if and rebalancing sandbox</h2>
+        <h2>Test a trade</h2>
         <V9PortfolioLoading message="Loading portfolio scenarios…" layout="form" />
     </div>,
 });
@@ -126,15 +126,15 @@ export function V9PortfolioView({
                 </span>
                 <div>
                     <h1 className={styles.heroTitle}>Portfolio</h1>
-                    <p className={styles.pageSub}>Local holdings snapshot · Private on this device</p>
+                    <p className={styles.pageSub}>Local holdings · Private to this browser</p>
                 </div>
             </div>
 
             <nav className={`${styles.segWrap} ${styles.portfolioTabs}`} aria-label="Portfolio views">
                 <Link className={styles.segLink} href={v9Href('portfolio')} aria-current={activeTab === 'holdings' ? 'page' : undefined}>Holdings</Link>
                 <Link className={styles.segLink} href={v9Href('portfolio', { tab: 'factors' })} aria-current={activeTab === 'factors' ? 'page' : undefined}>Factor exposure</Link>
-                <Link className={styles.segLink} href={v9Href('portfolio', { tab: 'what-if' })} aria-current={activeTab === 'what-if' ? 'page' : undefined}>What-if &amp; Scenarios</Link>
-                <Link className={styles.segLink} href={v9Href('portfolio', { tab: 'manage' })} aria-current={activeTab === 'manage' ? 'page' : undefined}>Manage portfolio</Link>
+                <Link className={styles.segLink} href={v9Href('portfolio', { tab: 'what-if' })} aria-current={activeTab === 'what-if' ? 'page' : undefined}>What-if</Link>
+                <Link className={styles.segLink} href={v9Href('portfolio', { tab: 'manage' })} aria-current={activeTab === 'manage' ? 'page' : undefined}>Manage</Link>
             </nav>
 
             {activeTab === 'factors' && (
@@ -143,7 +143,7 @@ export function V9PortfolioView({
                     recordsStatus={readiness.recordsStatus}
                     quotes={quoteBatch.quotes}
                     quoteStatus={quoteBatch.status}
-                    manageHref={v9Href('portfolio', { tab: 'manage' })}
+                    manageHref={`${v9Href('portfolio', { tab: 'manage' })}#portfolio-import-title`}
                     onOpenStock={onOpenStock}
                 />
             )}

@@ -39,6 +39,9 @@ export async function runShortcuts({ setup, scenario, base, output }) {
                 await help.click();
                 const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
                 await dialog.waitFor({ state: 'visible' });
+                await dialog.getByRole('heading', { name: 'Navigation and help' }).waitFor();
+                await dialog.getByText('Search stocks or pages', { exact: true }).waitFor();
+                assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), 'guide fits dialog width');
                 await page.screenshot({ path: `${output}/shortcuts-${width}-${theme}.png` });
                 await page.keyboard.press('Escape');
                 await dialog.waitFor({ state: 'hidden' });
@@ -147,7 +150,9 @@ export async function runShortcuts({ setup, scenario, base, output }) {
             assert.equal(new URL(page.url()).searchParams.get('view'), 'market');
             assert.equal(await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).isVisible(), false);
             await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
-            await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).waitFor({ state: 'visible' });
+            const guide = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+            await guide.getByText('To use these shortcuts, turn on character shortcuts in Settings.').waitFor();
+            await guide.getByText('Search stocks or pages', { exact: true }).waitFor();
             await page.keyboard.press('Escape');
             await page.keyboard.press('Control+k');
             assert.ok(await page.locator('dialog[open]').count(), 'Ctrl+K works when character shortcuts disabled');

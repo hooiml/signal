@@ -6,6 +6,7 @@ import { useCharacterShortcuts } from './V9ShortcutPreference';
 import type { V9View } from './v9-navigation';
 import modal from '@/components/shared/settings.module.css';
 import styles from './v9-workspace.module.css';
+import guide from './v9-keyboard-shortcuts.module.css';
 
 const destinations = [
     { key: 'm', view: 'market', label: 'Market Pulse' },
@@ -84,7 +85,7 @@ export function V9KeyboardShortcuts({ navigate }: { navigate: (view: V9View | 'w
     return <>
         <button type="button" ref={trigger} className={styles.themeToggle} aria-label="Keyboard shortcuts"
             aria-haspopup="dialog" title="Keyboard shortcuts" onClick={event => show(event.currentTarget)}>?</button>
-        <dialog ref={dialog} className={modal.dialog} aria-labelledby={title} onClose={() => {
+        <dialog ref={dialog} className={`${modal.dialog} ${guide.dialog}`} aria-labelledby={title} onClose={() => {
             const target = opener.current?.isConnected ? opener.current : trigger.current;
             target?.focus({ preventScroll: true });
         }}>
@@ -92,13 +93,16 @@ export function V9KeyboardShortcuts({ navigate }: { navigate: (view: V9View | 'w
                 <h2 id={title}>Keyboard shortcuts</h2>
                 <ActionIconButton icon="close" label="Close" title="Close keyboard shortcuts" onClick={() => dialog.current?.close()} />
             </div>
-            <p>{enabled ? 'Press the keys in order to open a module.' : 'Character shortcuts are turned off in Settings.'}</p>
-            <dl className={styles.shortcutList}>
+            <dl className={guide.list}>
+                <div><dt>Search stocks or pages</dt><dd><kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>K</kbd></dd></div>
+            </dl>
+            <h3 className={guide.subheading}>Navigation and help</h3>
+            <p>{enabled ? <>Press <kbd>g</kbd>, then the second key.</> : 'To use these shortcuts, turn on character shortcuts in Settings.'}</p>
+            <dl className={guide.list}>
                 {destinations.map(item => <div key={item.key}>
                     <dt>{item.label}</dt><dd><kbd>g</kbd> then <kbd>{item.key}</kbd></dd>
                 </div>)}
-                <div><dt>Keyboard shortcuts</dt><dd><kbd>?</kbd></dd></div>
-                <div><dt>Command palette</dt><dd><kbd>Ctrl</kbd> / <kbd>Cmd</kbd> + <kbd>K</kbd></dd></div>
+                <div><dt>Open this guide</dt><dd><kbd>?</kbd></dd></div>
             </dl>
         </dialog>
     </>;

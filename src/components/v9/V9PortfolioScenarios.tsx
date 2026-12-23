@@ -215,7 +215,7 @@ export function V9PortfolioScenarios({ records, recordsStatus, items, quoteBatch
 
     return (
         <div className={`grid min-w-0 gap-[18px] [&>section]:mt-0 ${portfolio.sandbox}`}>
-            <PortfolioWhatIfSandboxV6 records={savedRecords} recordsAvailable={records !== null} items={items} holdingsState={holdingsState} theme={theme}
+            <PortfolioWhatIfSandboxV6 records={savedRecords} recordsAvailable={records !== null} items={items} holdingsState={holdingsState} theme={theme} presentation="v9"
                 loadingFallback={<V9PortfolioLoading message="Loading the accepted local holdings snapshot…" layout="form" />} />
             {(snapshot || stressRequested) && <div ref={stressRef} id="factor-stress" className="scroll-mt-20">
                 {snapshot ? <V9FactorStressScenario groups={stressGroups} recordsAvailable={records !== null} pricingStatus={pricingStatus}

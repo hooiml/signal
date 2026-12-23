@@ -1,29 +1,27 @@
 .panel {
     width: 100%;
-    margin: 7px 0;
+    margin: 0 0 8px;
     text-align: left;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--surface-subtle);
+    border-top: 1px solid var(--line);
     color: var(--ink);
     font-size: .8125rem;
     overflow-wrap: anywhere;
 }
-.panel header { display: flex; gap: 4px 8px; align-items: center; flex-wrap: wrap; padding: 6px 12px 0; font-size: .75rem; }
+.panel header { display: flex; gap: 4px 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
 .panel h2 { font-size: inherit; font-weight: 650; margin: 0; }
-.panel header a { margin-left: auto; }
+.panel header a { margin-left: auto; display: inline-flex; align-items: center; min-height: 44px; }
 .panel a, .panel summary, .panel p button { color: var(--link); cursor: pointer; font-weight: 600; }
 .panel span, .panel p { color: var(--muted); font-size: .78rem; line-height: 1.5; }
 .panel p { margin: 5px 0 0; }
-.panel > p { padding: 0 12px 8px; }
+.panel > p { margin: 0; }
 .panel > details:not(.schedule), .detail, .events { border-top: 1px solid var(--line); padding: 8px 12px; }
-.schedule > summary { padding: 5px 12px 8px; color: var(--ink); }
+.schedule > summary { min-height: 44px; padding-block: 5px 8px; color: var(--ink); }
 .schedule > summary span { display: block; font-weight: 450; font-variant-numeric: tabular-nums; }
 .schedule > summary:hover { background: var(--brand-soft); }
 .events { display: grid; }
 .detail { padding-inline: 0; }
 .events button {
-    text-align: left; min-height: 38px; cursor: pointer; font: inherit; color: inherit;
+    text-align: left; min-height: 44px; cursor: pointer; font: inherit; color: inherit;
     border: none; background: transparent;
 }
 .events button:hover, .events button[aria-expanded=true] { background: var(--brand-soft); }

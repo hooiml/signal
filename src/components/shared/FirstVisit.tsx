@@ -42,21 +42,24 @@ export function FirstVisitCallout({ tour, surface, ready = false, saved = false,
     if (!tour.progress || hiddenRevision === (revision ?? 'invalid') || state?.stage === 'skipped' || state?.stage === 'complete') return null;
     const error = tour.error || ('error' in tour.progress ? tour.progress.error : '');
     const step = state?.stage === 'market' ? 1 : state?.stage === 'stock' ? 2 : 3;
+    const embedded = !!(marketHref || researchHref);
     const action = !state ? null : state.stage === 'market'
         ? surface === 'market'
-            ? <button className={styles.primary} type="button" disabled={!ready} onClick={() => void advance(state, 'stock')}>I understand</button>
+            ? <button className={styles.primary} type="button" disabled={!ready} onClick={() => void advance(state, 'stock')}>{embedded ? 'Next step' : 'I understand'}</button>
             : <a href={marketHref ?? '/main-v8'} target="_blank" rel="noopener noreferrer">Open Market (new tab)</a>
-        : surface === 'market' ? <a href={researchHref ?? '/research-v8'}>Open Research</a>
-        : state.stage === 'save' && saved ? <button className={styles.primary} type="button" onClick={() => void advance(state, 'complete')}>Finish with this saved stock</button>
+        : surface === 'market' ? <a className={embedded ? styles.primary : undefined} href={researchHref ?? '/research-v8'}>Open Research</a>
+        : state.stage === 'save' && saved ? <button className={styles.primary} type="button" onClick={() => void advance(state, 'complete')}>{embedded ? 'Finish tour' : 'Finish with this saved stock'}</button>
         : null;
     const text = !state ? '' : state.stage === 'market'
         ? `${surface === 'market' ? mode === 'contrarian' ? 'In Contrarian mode, higher scores mean crowding risk.' : 'In Momentum mode, higher scores mean stronger trend confirmation.' : 'Its meaning depends on the selected mode.'} It is context, not a forecast.${surface === 'market' && !ready ? ' Waiting for a current reading.' : ''}`
         : state.stage === 'stock'
             ? surface === 'market' ? 'Search or pick from your watchlist. Opening a stock saves nothing.' : 'This step finishes once the stock’s price loads. Opening it saves nothing.'
             : surface === 'research' && saved ? 'This stock is already in your watchlist; no new save is needed.' : 'Use Save stock beside the price to keep it. Reading alone saves nothing.';
-    return <section className={styles.callout} aria-label={marketHref || researchHref ? 'First visit' : 'First visit to V8'} data-testid="v8-first-visit">
+    const title = !state ? 'First visit' : state.stage === 'market' ? (embedded ? 'Read the market score' : 'Understand the Market score')
+        : state.stage === 'stock' ? 'Open a stock' : 'Save a stock';
+    return <section className={styles.callout} data-embedded={embedded} aria-label={embedded ? 'First visit' : 'First visit to V8'} data-testid="v8-first-visit">
         <div className={styles.text}>
-            <div className={styles.title}><h2>{!state ? 'First visit' : state.stage === 'market' ? 'Understand the Market score' : state.stage === 'stock' ? 'Open a stock' : 'Save a stock'}</h2>{state && <span className={styles.step}>Tour {step} of 3</span>}</div>
+            <div className={styles.title}><h2>{title}</h2>{state && <span className={styles.step}>{embedded ? 'Step' : 'Tour'} {step} of 3</span>}</div>
             {text && <p>{text}</p>}
         </div>
         {state && <div className={styles.actions}>{action}<button type="button" className={styles.quiet} onClick={() => void advance(state, 'skipped')}>Skip tour</button></div>}

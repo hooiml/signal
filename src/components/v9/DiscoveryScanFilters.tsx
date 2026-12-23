@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { defaultDiscoveryFilterState, matchDiscoveryFilters, type DiscoveryFilterState } from '@/lib/research/discover-v9';
 import { describeRules, parseScreenRules } from '@/lib/research/discovery-screen';
 import { compareScreen, nextVisits, readVisits, screenKey, screenVisit, type Preset } from '@/lib/research/discovery-screen-visits';
@@ -107,7 +107,7 @@ function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSym
 
     function changes(item: Preset) {
         if (enrichmentPending) return 'Waiting for the completed scan.';
-        if (item.hideSaved && scan.watchlistStatus === 'error') return 'Watchlist unavailable. Cannot compare this screen with Hide saved on.';
+        if (item.hideSaved && scan.watchlistStatus === 'error') return 'Watchlist unavailable. Cannot compare this screen with “Hide saved stocks” on.';
         if (item.hideSaved && scan.watchlistStatus === 'loading') return 'Waiting for the watchlist to compare matches.';
         if (typeof history === 'string') return history;
         if (!history || history.current.date !== data?.generatedAt) return 'Checking visit history…';
@@ -159,16 +159,17 @@ function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSym
                     <button type="button" className={styles.filterChip} onClick={() => write([], 'Saved filters reset.')}>Reset saved filters</button>
                 </> : saved && <>
                     <p>Both lists share saved filters on this device. Each compares its last two distinct scans.
-                        Updating a screen restarts its comparison.{saved.some(item => item.hideSaved) && ' Hide saved uses today’s watchlist for both scans.'}</p>
+                        Updating a screen restarts its comparison.{saved.some(item => item.hideSaved) && ' “Hide saved stocks” uses today’s watchlist for both scans.'}</p>
                     <form onSubmit={event => {
                         event.preventDefault();
                         const trimmed = name.trim();
-                        if (!trimmed) return setMessage('Enter a filter set name.');
+                        if (!trimmed) return setMessage('Enter a name for these filters.');
                         if (saved.some(item => item.name.toLowerCase() === trimmed.toLowerCase())) return setMessage('That name is already in use. Choose another name.');
                         if (saved.length >= maxSets) return setMessage(`Delete a set before saving more than ${maxSets}.`);
                         write([...saved, { name: trimmed, ...filters }], `Saved ${trimmed}.`);
                     }}>
-                        <input aria-label="Filter set name" placeholder="Filter set name" maxLength={maxName}
+                        <label htmlFor={`${id}-name`}>Filter name</label>
+                        <input id={`${id}-name`} maxLength={maxName}
                             value={name} onChange={event => setName(event.target.value)} />
                         <button type="submit" className={styles.filterChip}>Save filters</button>
                     </form>
@@ -178,7 +179,7 @@ function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSym
                         const applied = screenKey(item) === screenKey({ name, ...filters });
                         return <div key={name}>
                             <span><b>{name}</b>{applied && !unavailable ? ' · Applied' : <><br />{[item.sector === 'all' ? 'All sectors' : item.sector,
-                                item.lowRiskOnly && 'No risk warnings', item.hideSaved && 'Hide saved', ...describeRules(item.rules),
+                                item.lowRiskOnly && 'No risk warnings', item.hideSaved && 'Hide saved stocks', ...describeRules(item.rules),
                                 unavailable && 'Sector unavailable in this scan'].filter(Boolean).join(' · ')}</>}
                                 <small data-screen-changes="">{changes(item)}</small></span>
                             <button type="button" className={styles.filterChip} aria-label={`Apply ${name}`} disabled={unavailable}
@@ -196,8 +197,27 @@ function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSym
     </>;
 }
 
-export function DiscoveryScanFilters({ label, children, ...controls }: Controls & { label: string; children: ReactNode }) {
+function activeFilters(filters: DiscoveryFilterState) {
+    const chips: { label: string; next: DiscoveryFilterState }[] = [];
+    if (filters.sector !== 'all') chips.push({ label: filters.sector, next: { ...filters, sector: 'all' } });
+    if (filters.lowRiskOnly) chips.push({ label: 'No risk warnings', next: { ...filters, lowRiskOnly: false } });
+    if (filters.hideSaved) chips.push({ label: 'Hide saved stocks', next: { ...filters, hideSaved: false } });
+    for (const [key, value] of Object.entries(filters.rules ?? {})) {
+        const remaining = { ...filters.rules };
+        delete remaining[key as keyof typeof remaining];
+        const label = describeRules({ [key]: value })[0];
+        if (label) chips.push({ label, next: { ...filters, rules: Object.keys(remaining).length ? remaining : undefined } });
+    }
+    return chips;
+}
+
+export function DiscoveryScanFilters({ label, children, mobileCount, coverage, ...controls }: Controls & {
+    label: string; children: ReactNode; mobileCount?: number; coverage: ReactNode;
+}) {
     const { filters, setFilters, sectors, rows, scan, savedSymbols } = controls;
+    const opener = useRef<HTMLButtonElement>(null);
+    const mobile = mobileCount !== undefined;
+    const chips = mobile ? activeFilters(filters) : [];
     const unknown = filters.rules && rows.filter(row =>
         matchDiscoveryFilters(row, filters, savedSymbols, scan.data?.generatedAt) === 'unknown').length;
     return <div className={styles.filterBar} data-testid="discover-filter-bar" role="group" aria-label={label}>
@@ -208,19 +228,33 @@ export function DiscoveryScanFilters({ label, children, ...controls }: Controls 
                 {sectors.map(sector => <option key={sector} value={sector}>{sector}</option>)}
             </select>
         </label>
-        <button type="button" className={styles.filterChip} aria-pressed={filters.lowRiskOnly}
-            onClick={() => setFilters({ ...filters, lowRiskOnly: !filters.lowRiskOnly })}>No risk warnings</button>
-        <button type="button" className={styles.filterChip} aria-pressed={filters.hideSaved}
-            onClick={() => setFilters({ ...filters, hideSaved: !filters.hideSaved })}>Hide saved</button>
-        <DiscoveryScreenRules filters={filters} setFilters={setFilters} />
+        {!mobile && <>
+            <button type="button" className={styles.filterChip} aria-pressed={filters.lowRiskOnly}
+                onClick={() => setFilters({ ...filters, lowRiskOnly: !filters.lowRiskOnly })}>No risk warnings</button>
+            <button type="button" className={styles.filterChip} aria-pressed={filters.hideSaved}
+                onClick={() => setFilters({ ...filters, hideSaved: !filters.hideSaved })}>Hide saved stocks</button>
+        </>}
+        <DiscoveryScreenRules filters={filters} setFilters={setFilters} opener={opener}
+            mobileCount={mobile ? chips.length - Number(filters.sector !== 'all') : undefined} />
+        {/* Keep the dialog in place on rotation. Moving an open native dialog drops its modal state. */}
+        <SavedFilters {...controls} />
+        {chips.length > 0 && <div className={discover.activeFilters}>
+            {chips.map(({ label, next }) => <button key={label} type="button" className={styles.filterChip}
+                aria-label={`Remove ${label}`} onClick={() => { setFilters(next); opener.current?.focus(); }}>
+                {label} <span aria-hidden="true">×</span>
+            </button>)}
+        </div>}
         {(filters.sector !== 'all' || filters.lowRiskOnly || filters.hideSaved || filters.rules) &&
             <button type="button" className={styles.link} onClick={() => setFilters(defaultDiscoveryFilterState)}>Reset</button>}
-        {children}
-        <SavedFilters {...controls} />
-        {filters.rules && <small className={discover.filterHint} role="status">{describeRules(filters.rules).join(' · ')}
-            {!!unknown && <> · {unknown} ranked {unknown === 1 ? 'stock lacks' : 'stocks lack'} required evidence</>}</small>}
+        {filters.rules && (!mobile || !!unknown) && <small className={discover.filterHint} role="status">{!mobile && describeRules(filters.rules).join(' · ')}
+            {!!unknown && <>{!mobile && ' · '}{unknown} ranked {unknown === 1 ? 'stock lacks' : 'stocks lack'} required evidence</>}</small>}
         {filters.lowRiskOnly && <small className={discover.filterHint}>Includes partial checks when no warning added risk points.</small>}
         {filters.hideSaved && scan.watchlistStatus !== 'ready' && <small className={discover.filterHint}>
             {scan.watchlistStatus === 'error' ? 'Watchlist unavailable.' : 'Loading watchlist…'} Saved stocks may still appear.</small>}
+        {mobile && coverage}
+        <div className={discover.listHeading}>
+            {mobile && <h3>{mobileCount} {mobileCount === 1 ? 'stock' : 'stocks'} shown</h3>}
+            {children}
+        </div>
     </div>;
 }

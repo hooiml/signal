@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { parseResearchAlertsResponse } from '@/components/v6/ResearchAlertsV6';
+import { parseResearchAlertsResponse, researchAlertsErrorMessage } from '@/components/v6/ResearchAlertsV6';
 import { buildResearchAlertRequest, monitoredAlertRecords } from '@/lib/research/alert-request';
 import { researchListingKey } from '@/lib/research/listing-identity';
 import type { ResearchStructuredTriggerEvaluation } from '@/lib/research/structured-triggers';
@@ -22,6 +22,8 @@ export type V9AlertsScanState = {
 };
 
 const severityOrder: Record<ResearchAlert['severity'], number> = { risk: 0, watch: 1, opportunity: 2 };
+export const compareAlerts = (left: ResearchAlert, right: ResearchAlert) =>
+    severityOrder[left.severity] - severityOrder[right.severity] || left.symbol.localeCompare(right.symbol);
 
 /**
  * On-demand /api/research/alerts scanner shared by the V9 Topbar Attention Popover
@@ -66,8 +68,8 @@ export function useV9AlertsScan(records: readonly ResearchRecord[] | null): V9Al
             signal: controller.signal,
         })
             .then(async response => {
-                const payload: unknown = await response.json();
-                return parseResearchAlertsResponse(payload);
+                if (!response.ok) throw new Error('Alert request failed.');
+                return parseResearchAlertsResponse(await response.json(), monitored.length);
             })
             .then(data => {
                 if (!controller.signal.aborted) {
@@ -80,20 +82,18 @@ export function useV9AlertsScan(records: readonly ResearchRecord[] | null): V9Al
                         key: recordsKey,
                         status: 'error',
                         data: null,
-                        error: cause instanceof Error ? cause.message : 'Alerts are unavailable.',
+                        error: researchAlertsErrorMessage(cause),
                     });
                 }
             });
-    }, [recordsKey, requestBody]);
+    }, [recordsKey, requestBody, monitored.length]);
 
     const active = recordsKey && result?.key === recordsKey ? result : null;
     const status: V9AlertsScanStatus = !monitored.length || !active ? 'idle' : active.status;
     const data = status === 'ready' ? active?.data ?? null : null;
 
     const sortedAlerts = useMemo(
-        () => [...(data?.alerts ?? [])].sort(
-            (left, right) => severityOrder[left.severity] - severityOrder[right.severity] || left.symbol.localeCompare(right.symbol),
-        ),
+        () => [...(data?.alerts ?? [])].sort(compareAlerts),
         [data],
     );
 

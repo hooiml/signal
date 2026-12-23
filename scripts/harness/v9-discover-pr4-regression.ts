@@ -103,10 +103,11 @@ assert.match(financialInputsText({ ...complete, balanceComparisonGap: 'basis' })
 assert.equal(rankedFinancialCoverage([]), null);
 assert.equal(rankedFinancialCoverage(limited), 'Financial coverage unknown');
 assert.equal(rankedFinancialCoverage([makeRow({ qualityCoverage: mismatch }), makeRow({ symbol: 'CAT', qualityCoverage: complete }),
-    makeRow({ symbol: 'NVDA' })]), 'Full financial checks 1/3 · 1 unknown');
+    makeRow({ symbol: 'NVDA' })]), 'Complete financial inputs · 1/3 stocks · 1 unknown');
+assert.equal(rankedFinancialCoverage([makeRow({ qualityCoverage: complete })]), 'Complete financial inputs · 1/1 stock');
 const dated = makeRow({ nextEarnings: { type: 'earnings', date: '2027-01-26', timing: 'time-not-supplied',
     source: 'Fizland earnings calendar', fiscalQuarterEnding: null, epsForecast: null } });
-assert.equal(nextCatalystText(dated, true, true), 'Earnings 2027-01-26 · Estimated (unconfirmed) · Fizland · time not supplied');
+assert.equal(nextCatalystText(dated, true, true), 'Earnings · 26 Jan 2027 · Time not supplied\nUnconfirmed estimate · Fizland');
 assert.match(nextCatalystText(dated, false, true, new Map([['MSFT', '2026-12-21T00:00:00Z']])), /May be stale$/);
 assert.equal(nextCatalystText(limited[0], true, true), 'Earnings loading…');
 assert.equal(classifyEarlyTrend(makeRow({ distanceFromMa50Percent: 6 })), 'emerging');

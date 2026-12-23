@@ -27,7 +27,7 @@ export async function checkPaletteActions({ page, context, base, records, owner,
                 quote: { ...researchSnapshotFixture.data.quote, price: 120, currency: market === 'US' ? 'USD' : 'MYR', observedAt: stamp } },
         })),
     } } }));
-    const dialog = page.getByRole('dialog', { name: /Quick jump/ });
+    const dialog = page.getByRole('dialog', { name: /Search stocks or pages/ });
     const input = dialog.getByRole('textbox');
     async function typeCommand(text) {
         await page.keyboard.press('Control+k');

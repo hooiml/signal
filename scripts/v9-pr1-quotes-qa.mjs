@@ -183,14 +183,14 @@ try {
             await page.goto(`${base}/v9?view=portfolio`, { waitUntil: 'domcontentloaded' });
             const section = page.getByLabel('Totals by currency');
             await section.waitFor();
-            await page.getByText('Known market value').first().waitFor();
+            await page.getByText('Value of priced holdings').first().waitFor();
             assert.equal(await page.getByLabel('Currency totals').count(), 0, 'Duplicate V9 currency-totals wrapper must be removed');
             assert.equal(report.quoteRequests.length - beforeCount, 1, 'Portfolio opens with exactly 1 batch quote request');
             const sentSymbols = report.quoteRequests.at(-1).map(x => `${x.market}:${x.symbol}`);
             assert.ok(!sentSymbols.includes('US:NVDA'), 'Unmatched local holding NVDA must never be sent to /api/research/quotes');
             const text = await section.innerText();
-            assert.match(text, /MYR totals/i);
-            assert.match(text, /USD totals/i);
+            assert.match(text, /MYR/i);
+            assert.match(text, /USD/i);
             assert.match(text, /Unrealized P\/L/);
             const latest = page.getByRole('status').filter({ hasText: 'Latest priced holding quote observed' });
             await latest.waitFor();
@@ -225,7 +225,7 @@ try {
             await page.getByRole('link', { name: 'Factor exposure', exact: true }).click();
             const matrix = page.getByTestId('v9-factor-exposure');
             await matrix.waitFor();
-            await matrix.getByText(/Value-weighted/).first().waitFor();
+            await matrix.getByText(/By value/).first().waitFor();
             await matrix.getByText(/% of priced value/).first().waitFor();
             await matrix.getByRole('button', { name: /Benefits when factor rises, High materiality/ }).first().click();
             const detail = matrix.getByTestId('v9-factor-detail');
@@ -265,12 +265,15 @@ try {
             await runCheck(`${label}: Holdings valuation, coverage and quote privacy`, async () => {
                 await page.goto(`${base}/v9?view=portfolio`, { waitUntil: 'domcontentloaded' });
                 const totals = page.getByLabel('Totals by currency');
-                const usd = totals.locator('section', { hasText: 'USD totals' });
-                await usd.getByText('Known market value').waitFor();
+                const usd = totals.getByTestId('holdings-currency-USD');
+                await usd.getByText('Value of priced holdings').waitFor();
                 const text = await usd.innerText();
                 assert.match(text, priced ? /8,870\.00/ : /4,300\.00/);
                 assert.match(text, priced ? /\+\$970\.00/ : /\+\$300\.00/, 'Unrealized P/L uses only priced holdings and their cost basis');
-                assert.match(text, priced ? /Holdings without current price\s*1/ : /Holdings without current price\s*2/);
+                assert.match(text, priced ? /1 unpriced · 2 of 3 priced/ : /2 unpriced · 1 of 3 priced/);
+                assert.match(text, priced ? /Cost of priced holdings\s*\$7,900\.00/ : /Cost of priced holdings\s*\$4,000\.00/);
+                await usd.getByText('Cost of all holdings · $8,450.00').click();
+                assert.match(await usd.innerText(), priced ? /Cost of unpriced holdings\s*\$550\.00/ : /Cost of unpriced holdings\s*\$4,450\.00/);
                 const table = page.getByRole('region', { name: 'Imported holdings table' }).getByRole('table');
                 assert.match(await tableCell(table, /AAPL/, 'Price'), priced ? /228\.50/ : /^—$/);
                 assert.match(await tableCell(table, /AAPL/, 'Market value'), priced ? /4,570\.00/ : /^—$/);
@@ -291,7 +294,7 @@ try {
                     await group.getByText(priced ? /8,870\.00 priced/ : /4,300\.00 priced/).waitFor();
                     const text = await group.innerText();
                     assert.match(text, priced ? /8,870\.00 priced/ : /4,300\.00 priced/);
-                    assert.match(text, priced ? /1 without live price/ : /2 without live price/);
+                    assert.match(text, priced ? /1 without a live price/ : /2 without a live price/);
                     const consumer = group.getByLabel('Core US factor concentration').locator(':scope > div', { has: page.getByText('Consumer demand', { exact: true }) });
                     assert.match(await consumer.innerText(), priced ? /52% of priced value · 1\/3 holdings/ : /0% of priced value · 1\/3 holdings/);
                 } else {
@@ -300,8 +303,8 @@ try {
                 }
             });
 
-            await runCheck(`${label}: Manage portfolio valuation and coverage`, async () => {
-                await page.getByRole('link', { name: 'Manage portfolio', exact: true }).click();
+            await runCheck(`${label}: Manage valuation and coverage`, async () => {
+                await page.getByRole('link', { name: 'Manage', exact: true }).click();
                 const summary = page.getByTestId('portfolio-actual-summary');
                 await summary.getByText(priced ? /11,370\.00/ : /6,800\.00/).waitFor();
                 const card = summary.locator('div', { has: page.getByText('Known value + cash · USD', { exact: true }) }).first();
@@ -323,9 +326,9 @@ try {
         await runCheck('guest portfolio currency-mismatch protection & guest watchlist quote sort', async () => {
             await page.goto(`${base}/v9?view=portfolio`, { waitUntil: 'domcontentloaded' });
             await page.getByLabel('Totals by currency').waitFor();
-            await page.getByText('Known market value').first().waitFor();
-            const myrSection = page.getByLabel('Totals by currency').locator('section', { hasText: 'MYR totals' });
-            assert.doesNotMatch(await myrSection.innerText(), /Known market value/, 'Mismatched EUR quote must not price MYR holding');
+            await page.getByText('Value of priced holdings').first().waitFor();
+            const myrSection = page.getByTestId('holdings-currency-MYR');
+            assert.doesNotMatch(await myrSection.innerText(), /Value of priced holdings/, 'Mismatched EUR quote must not price MYR holding');
             await page.goto(`${base}/v9?view=research&tab=watchlist`, { waitUntil: 'domcontentloaded' });
             await page.getByTestId('watchlist-row-quote').first().waitFor();
             await page.getByLabel('Sort watchlist').selectOption('move');
@@ -369,8 +372,9 @@ try {
                 releaseQuotes();
             }
             await status.filter({ hasText: 'Quote request failed. Showing cost basis.' }).waitFor();
+            await page.getByTestId('holdings-currency-USD').getByText('Prices unavailable', { exact: true }).waitFor();
             assert.equal(await tableCell(table, /AAPL/, 'Quote observation'), 'Quote request failed');
-            assert.equal(await page.getByLabel('Totals by currency').getByText('Known market value').count(), 0);
+            assert.equal(await page.getByLabel('Totals by currency').getByText('Value of priced holdings').count(), 0);
             const retry = page.getByRole('button', { name: 'Retry quotes' });
             await retry.focus();
             await retry.press('Enter');

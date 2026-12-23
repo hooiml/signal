@@ -976,7 +976,7 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
                                 <MarketV8Exposure key={market} signal={data} researchHref={embedded ? researchHref : undefined} savedWorkspace={embedded?.exposureWorkspace} pulse={isEmbedded} />
                             )}
                             {(!isEmbedded || market === 'US') ? (
-                                <nav className={`${layout.researchLinks}${isEmbedded ? ` ${pulseStyles.researchLinks}` : ''}`} aria-label="Find stocks in Research">
+                                <nav className={`${layout.researchLinks}${isEmbedded ? ` ${pulseStyles.researchLinks}` : ''}`} aria-label={isV9Rail ? 'Search stocks in Research' : 'Find stocks in Research'}>
                                     <div>
                                         <b>{noSavedForMarket ? 'Next: from market to stocks' : 'From market to stocks'}</b>
                                         <span>
@@ -991,7 +991,7 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
                                     <a href={discoverHref('calendar', market)}>Earnings calendar →</a>
                                 </nav>
                             ) : (
-                                <nav className={`${layout.researchLinks} ${pulseStyles.researchLinks}`} aria-label="Find stocks in Research">
+                                <nav className={`${layout.researchLinks} ${pulseStyles.researchLinks}`} aria-label={isV9Rail ? 'Search stocks in Research' : 'Find stocks in Research'}>
                                     <div>
                                         <b>{noSavedForMarket ? 'Next: from market to stocks' : 'From market to stocks'}</b>
                                         <span>

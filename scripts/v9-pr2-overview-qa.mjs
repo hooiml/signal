@@ -298,8 +298,8 @@ async function runCheck(name, fn) {
     }
 }
 
-async function createPage(width, theme, owner = true) {
-    const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
+async function createPage(width, theme, owner = true, mobile = false) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: mobile, hasTouch: mobile, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const page = await context.newPage();
     page.setDefaultTimeout(12000);
     let allowExpected503 = false;
@@ -525,6 +525,25 @@ async function checkInstrumentOverview(width) {
                 for (const tab of ['financials', 'valuation']) {
                     await page.goto(`${base}/v9?view=research&ticker=${symbol}&market=${market}&tab=${tab}`);
                     await page.getByText(identity.startsWith('Exchange') ? /Company earnings, corporate financial statements/ : /quote and current listing classification must agree/).first().waitFor();
+                    if (symbol === 'FUND') {
+                        const nav = page.getByRole('navigation', { name: 'Security research' });
+                        const label = tab === 'valuation' ? 'Valuation unavailable' : 'Financials unavailable';
+                        const trigger = nav.getByRole('button', { name: 'More research sections' });
+                        if (await trigger.isVisible()) {
+                            await nav.getByText(label, { exact: true }).filter({ visible: true }).waitFor();
+                            assert.equal(await trigger.getAttribute('data-active'), 'true');
+                            await trigger.click();
+                            const dialog = nav.getByRole('dialog', { name: 'Research sections' });
+                            await dialog.locator('span[aria-current="page"]').filter({ hasText: label }).waitFor();
+                            assert.equal(await dialog.getByRole('link', { name: label, exact: true }).count(), 0);
+                            await dialog.getByRole('link', { name: 'Sources & coverage', exact: true }).waitFor();
+                            await dialog.getByRole('button', { name: 'Close research sections' }).click();
+                            await dialog.waitFor({ state: 'hidden' });
+                        } else {
+                            await nav.locator('span[aria-current="page"]').filter({ hasText: label }).waitFor();
+                            await nav.getByRole('link', { name: 'Sources & coverage', exact: true }).waitFor();
+                        }
+                    }
                     await page.getByRole('link', { name: 'Back to overview', exact: true }).first().waitFor();
                     await page.getByRole('link', { name: 'Sources & coverage', exact: true }).first().waitFor();
                     assert.equal(await page.getByTestId('v9-annual-financials').count(), 0);
@@ -606,7 +625,136 @@ async function checkInstrumentCompare(width) {
     }
 }
 
+async function checkResearchSections(owner) {
+    const { context, page } = await createPage(320, 'light', owner, true);
+    try {
+        await page.setViewportSize({ width: 320, height: 640 });
+        await page.goto(`${base}/v9?view=research&ticker=AAPL&market=US`);
+        const nav = page.getByRole('navigation', { name: 'Company research' });
+        const trigger = nav.getByRole('button', { name: 'More research sections' });
+        const dialog = nav.getByRole('dialog', { name: 'Research sections' });
+        const close = dialog.getByRole('button', { name: 'Close research sections' });
+        const compactLinks = nav.getByRole('link');
+        const overview = compactLinks.filter({ hasText: /^Overview$/ });
+        const focused = page.locator(':focus');
+        // The native dialog restores focus before its asynchronous close event.
+        const collapsed = trigger.and(page.locator('[aria-expanded="false"]:focus'));
+        const ownerLinks = owner ? ['Review', 'Cited evidence', 'Monitoring rules'] : [];
+        await page.getByTestId('v9-annual-financials').waitFor();
+        await trigger.waitFor();
+        assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+        assert.deepEqual(await compactLinks.allTextContents(), ['Overview', 'Technicals']);
+        assert.equal(await overview.getAttribute('aria-current'), 'page');
+        assert.notEqual(await trigger.getAttribute('data-active'), 'true');
+
+        await nav.evaluate(n => {
+            n.scrollIntoView({ block: 'start', behavior: 'instant' });
+            window.scrollBy({ top: 320, behavior: 'instant' });
+        });
+        const header = page.getByTestId('v9-workspace').locator('header').first();
+        const headerBottom = await header.evaluate(n => n.getBoundingClientRect().bottom);
+        assert.ok(await trigger.evaluate((button, headerBottom) => {
+            const { x, y, bottom } = button.getBoundingClientRect();
+            return y >= headerBottom - 1 && bottom < headerBottom + 100
+                && button.contains(document.elementFromPoint(x + 10, y + 10));
+        }, headerBottom), 'Compact Research bar stays visible below the header while scrolling');
+        const scrollPosition = await page.evaluate(() => window.scrollY);
+        assert.ok(scrollPosition > 0, 'Research content is scrolled before opening the dialog');
+
+        await trigger.press('Enter');
+        await close.and(focused).waitFor();
+        assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+        assert.equal(await page.evaluate(() => window.scrollY), scrollPosition);
+        const links = dialog.getByRole('link');
+        const sectionNames = [
+            'Overview', 'Technicals', 'Financials', 'Valuation', 'Filings', 'Peers', 'Compare', 'Sources & coverage',
+            ...ownerLinks,
+        ];
+        assert.deepEqual(await links.allTextContents(), sectionNames);
+        assert.equal(await dialog.getByRole('link', { name: 'Overview', exact: true }).getAttribute('aria-current'), 'page');
+        for (const name of sectionNames) {
+            await page.keyboard.press('Tab');
+            await dialog.getByRole('link', { name, exact: true }).and(focused).waitFor();
+        }
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'hidden' });
+        await collapsed.waitFor();
+        assert.equal(await page.evaluate(() => window.scrollY), scrollPosition);
+        await trigger.press('Enter');
+        await close.and(focused).waitFor();
+        await close.press('Enter');
+        await dialog.waitFor({ state: 'hidden' });
+        await collapsed.waitFor();
+        assert.equal(await page.evaluate(() => window.scrollY), scrollPosition);
+
+        await trigger.click();
+        await dialog.waitFor();
+        const bounds = await dialog.boundingBox();
+        assert.ok(bounds.y > 1, 'The dialog leaves a backdrop above it');
+        await page.mouse.click(1, Math.floor(bounds.y / 2));
+        await dialog.waitFor({ state: 'hidden' });
+        await collapsed.waitFor();
+        assert.equal(await page.evaluate(() => window.scrollY), scrollPosition);
+
+        await overview.focus();
+        await page.setViewportSize({ width: 375, height: 640 });
+        await nav.getByRole('link', { name: 'Financials', exact: true }).waitFor();
+        await overview.and(focused).waitFor();
+        assert.deepEqual(await compactLinks.allTextContents(), ['Overview', 'Technicals', 'Financials']);
+
+        await trigger.click();
+        await close.and(focused).waitFor();
+        const readingPosition = await page.evaluate(() => window.scrollY);
+        assert.ok(readingPosition > 0);
+        for (const viewport of [{ width: 812, height: 375 }, { width: 375, height: 640 }]) {
+            await page.setViewportSize(viewport);
+            await page.waitForFunction(({ width, top }) => innerWidth === width && scrollY === top,
+                { width: viewport.width, top: readingPosition });
+            await close.and(focused).waitFor();
+        }
+        await dialog.getByRole('link', { name: 'Valuation', exact: true }).click();
+        await page.waitForURL(/tab=valuation/);
+        await dialog.waitFor({ state: 'hidden' });
+        await page.reload();
+        await nav.getByText('Valuation', { exact: true }).filter({ visible: true }).waitFor();
+        assert.equal(await trigger.getAttribute('data-active'), 'true');
+        await trigger.press('Enter');
+        await close.and(focused).waitFor();
+        assert.equal(await dialog.getByRole('link', { name: 'Valuation', exact: true }).getAttribute('aria-current'), 'page');
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await trigger.waitFor({ state: 'hidden' });
+        await dialog.waitFor({ state: 'hidden' });
+        const active = nav.getByRole('link', { name: 'Financials & valuation', exact: true });
+        await active.and(focused).waitFor();
+        assert.equal(await active.getAttribute('aria-current'), 'page');
+        assert.deepEqual(await nav.getByRole('link').allTextContents(), [
+            'Overview', 'Technicals', 'Financials & valuation', 'Filings', 'Peers', 'Compare', ...ownerLinks,
+        ]);
+        assert.ok(await nav.evaluate(n => n.scrollWidth <= n.clientWidth));
+
+        await page.setViewportSize({ width: 320, height: 640 });
+        await trigger.waitFor();
+        await nav.getByText('Valuation', { exact: true }).filter({ visible: true }).waitFor();
+        await page.goBack();
+        await overview.waitFor();
+        assert.equal(await overview.getAttribute('aria-current'), 'page');
+        if (!owner) {
+            const modes = page.getByTestId('v9-annual-financials-modes');
+            for (const name of ['Margins %', 'Cushion & Shares', 'Revenue & FCF']) {
+                const button = modes.getByRole('button', { name });
+                await button.click();
+                assert.equal(await button.getAttribute('aria-pressed'), 'true');
+                assert.ok(await button.evaluate(b => b.offsetHeight >= 44 && b.scrollWidth <= b.clientWidth
+                    && document.documentElement.scrollWidth <= innerWidth));
+            }
+        }
+    } finally { await context.close(); }
+}
+
 try {
+    for (const owner of [false, true]) {
+        await runCheck(`Responsive Research sections (${owner ? 'saved owner' : 'guest'})`, () => checkResearchSections(owner));
+    }
     for (const [width, theme] of [[1280, 'light'], [768, 'dark'], [375, 'dark']]) {
         const { context, page, stats } = await createPage(width, theme, true);
 

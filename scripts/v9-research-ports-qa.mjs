@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { chooseResearchSection } from './qa/v9-research-sections.mjs';
+import { fulfillPulseCalendarRead } from './qa-pulse-calendar-fixture.mjs';
 import { checkReviewChartAnchor } from './qa/v9-review-chart-anchor.mjs';
 import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -122,6 +124,7 @@ async function setup(width, theme, owner = false, options = {}) {
         if (url.pathname.startsWith('/api/research/filings/')) return route.fulfill({ json: { success: true, data: { symbol: 'AAPL', cik: '0000320193', issuer: 'Fixture Apple', filings: [] } } });
         if (url.pathname === '/api/research/quotes' && req.method() === 'POST') return route.fulfill({ json: { success: true, data: { fetchedAt: '2026-09-12T10:00:00.000Z', items: [] } } });
         if (url.pathname === '/api/research/calendar' && req.method() === 'POST') {
+            if (await fulfillPulseCalendarRead(route)) return;
             const calendar = emptyEarningsCalendarFixture(req, url);
             return route.fulfill({ json: options.calendar ? options.calendar(calendar, url) : calendar });
         }
@@ -165,8 +168,7 @@ async function checkClosingDecline(width) {
             await decline.getByText('No closing decline in this window.', { exact: true }).waitFor();
             const historyReads = () => fixture.requests.filter(r => r.path === '/api/research/chart/AAPL').length;
             assert.equal(historyReads(), 1);
-            const tabs = page.getByRole('navigation', { name: 'Company research' });
-            await tabs.getByRole('link', { name: 'Financials & valuation', exact: true }).click();
+            await chooseResearchSection(page, 'Financials & valuation');
             await page.getByRole('region', { name: 'Financials & valuation' }).waitFor();
             await chart.waitFor({ state: 'detached' });
             await page.goBack();
@@ -621,22 +623,37 @@ try {
     const guest = await setup(1280, 'light');
     await check('lookup US, MY and direct ticker', async () => {
         await guest.page.goto(`${base}/v9?view=research&tab=watchlist&market=US`, { waitUntil: 'domcontentloaded' });
-        const lookup = guest.page.getByRole('region', { name: 'Find a security' });
+        const lookup = guest.page.getByRole('region', { name: 'Search stocks' });
         const input = lookup.getByLabel('Company or ticker');
-        await input.fill('Microsoft'); await lookup.getByRole('button', { name: 'Find stock' }).click();
+        const submit = lookup.getByRole('button', { name: 'Search stocks', exact: true });
+        assert.equal(await submit.innerText(), 'Search');
+        await input.fill('Microsoft'); await submit.click();
         await lookup.getByRole('button', { name: /Fixture MSFT/ }).click();
         await guest.page.waitForURL(url => url.searchParams.get('ticker') === 'MSFT' && url.searchParams.get('market') === 'US');
-        await lookup.getByLabel('Lookup market').selectOption('MY'); await input.fill('Tenaga'); await lookup.getByRole('button', { name: 'Find stock' }).click();
+        await guest.page.setViewportSize({ width: 435, height: 900 });
+        await submit.locator('svg').waitFor();
+        await lookup.getByLabel('Lookup market').selectOption('MY'); await input.fill('Tenaga');
+        for (const width of [435, 375, 320]) {
+            await guest.page.setViewportSize({ width, height: 900 });
+            const [field, market, button] = await lookup.locator('input, select, button[type="submit"]').evaluateAll(
+                nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+            assert.ok(field.left >= 0 && field.right < market.left && market.right < button.left && button.right <= width);
+            assert.ok(Math.abs(field.top - button.top) <= 1 && Math.abs(market.top - button.top) <= 1);
+            assert.ok(button.width >= 44 && button.height >= 44);
+        }
+        await submit.click();
         await lookup.getByRole('button', { name: /Fixture 5347/ }).click();
         await guest.page.waitForURL(url => url.searchParams.get('ticker') === '5347' && url.searchParams.get('market') === 'MY');
+        await input.fill('Tenaga'); await input.press('Enter');
+        await lookup.getByRole('button', { name: /Fixture 5347/ }).waitFor();
+        await guest.page.setViewportSize({ width: 1280, height: 900 });
         await input.fill('NEWX'); await lookup.getByRole('button', { name: /Read ticker directly/ }).click();
         await guest.page.waitForURL(url => url.searchParams.get('ticker') === 'NEWX');
     });
     await check('guest saved and new ticker drafts survive switching and reload', async () => {
         await guest.page.goto(`${base}/v9?view=research&ticker=AAPL&market=US`, { waitUntil: 'domcontentloaded' });
         const note = guest.page.getByLabel('Research note'); await note.waitFor(); await note.fill('AAPL fixture unsaved draft');
-        const tabs = guest.page.getByRole('navigation', { name: 'Company research' });
-        await tabs.getByRole('link', { name: 'Financials & valuation', exact: true }).click();
+        await chooseResearchSection(guest.page, 'Financials & valuation');
         await note.waitFor({ state: 'detached' });
         await guest.page.goBack();
         await note.waitFor(); assert.equal(await note.inputValue(), 'AAPL fixture unsaved draft');
@@ -644,7 +661,7 @@ try {
         await guest.page.waitForURL(url => url.searchParams.get('ticker') === 'MSFT');
         await guest.page.locator('aside').getByRole('button', { name: /AAPL.*US/ }).click();
         await note.waitFor(); assert.equal(await note.inputValue(), 'AAPL fixture unsaved draft');
-        const lookup = guest.page.getByRole('region', { name: 'Find a security' });
+        const lookup = guest.page.getByRole('region', { name: 'Search stocks' });
         await lookup.getByLabel('Company or ticker').fill('NEWX'); await lookup.getByRole('button', { name: /Read ticker directly/ }).click();
         await guest.page.waitForURL(url => url.searchParams.get('ticker') === 'NEWX');
         await note.waitFor(); await note.fill('NEWX fixture unsaved draft');

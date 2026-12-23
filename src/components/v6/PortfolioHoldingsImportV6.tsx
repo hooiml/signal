@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useState } from 'react';
+import Link from 'next/link';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
+import { V9Navigation } from '@/components/v9/v9-navigation';
 import { portfolioQuotesFromItems } from './research-snapshot-v6';
 import {
     buildPortfolioActualSummary,
@@ -27,6 +29,7 @@ import { enqueueResearchWorkflowTaskClient } from '@/lib/research/workflow-queue
 import { trackProductAnalyticsEvent } from '@/lib/product-analytics-client';
 import type { ResearchRecord } from '@/lib/types/research';
 import { getThemeV6, type ResearchThemeV6 } from './research-v6';
+import importStyles from './portfolio-holdings-import.module.css';
 
 type RestoreState =
     | { readonly status: 'loading'; readonly snapshot: null }
@@ -52,12 +55,20 @@ function focusLinkedImport(heading: HTMLHeadingElement | null) {
     }
 }
 
-export const PortfolioHoldingsImportV6 = ({ records, items, theme, onOpen }: {
+export const PortfolioHoldingsImportV6 = ({ records, items, theme, onOpen, plannedCount }: {
     readonly records: readonly ResearchRecord[];
     readonly items: readonly ResearchWatchlistItem[];
     readonly theme: ResearchThemeV6;
     readonly onOpen: (symbol: string, market: ResearchRecord['market']) => void;
+    readonly plannedCount?: number;
 }) => {
+    const v9Href = useContext(V9Navigation);
+    const focusV9Import = useCallback((heading: HTMLHeadingElement | null) => {
+        if (heading && window.location.hash === '#portfolio-import-title') {
+            heading.focus({ preventScroll: true });
+            heading.scrollIntoView({ block: 'start' });
+        }
+    }, []);
     const [stored, setStored] = useState<HoldingsStorage | null>(null);
     const [draft, setDraft] = useState<DraftState>({ status: 'idle' });
     const [provenanceLabel, setProvenanceLabel] = useState('Manual CSV import');
@@ -220,26 +231,37 @@ export const PortfolioHoldingsImportV6 = ({ records, items, theme, onOpen }: {
         }
     };
 
-    return (
-        <section className={'mt-5 rounded-lg border p-4 ' + styles.panelSecondary} aria-labelledby="portfolio-import-title" data-testid="portfolio-import">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <p className={'text-xs font-semibold uppercase tracking-[0.12em] ' + styles.positive}>Imported holdings · local only</p>
-                    <h2 id="portfolio-import-title" ref={focusLinkedImport} tabIndex={-1} className={'mt-1 text-base font-bold ' + styles.textPrimary}>Read-only holdings snapshot</h2>
-                    <p className={'mt-1 max-w-3xl text-xs leading-5 ' + styles.textMuted}>
-                        Import quantities, cost basis and cash. Signal keeps the current and previous snapshots only in this browser for comparison. Clearing holdings removes both. Signal never uploads the CSV, connects to a broker or places orders.
-                    </p>
-                </div>
-                <button
-                    type="button"
-                    onClick={downloadPortfolioTemplate}
-                    className={'min-h-10 rounded-md border px-3 text-xs font-semibold ' + styles.panelSolid}
-                >
-                    Download CSV template
-                </button>
-            </div>
-
-            {restore.status === 'loading' ? (
+    const templateButton = <button
+        type="button"
+        onClick={downloadPortfolioTemplate}
+        className={v9Href ? importStyles.action : 'min-h-10 rounded-md border px-3 text-xs font-semibold ' + styles.panelSolid}
+    >Download CSV template</button>;
+    const fieldLabels = v9Href ? ['Holdings CSV', 'Source label'] : ['Canonical CSV', 'Non-sensitive provenance label'];
+    const planNote = plannedCount === undefined ? 'Plans are separate from holdings.'
+        : `${plannedCount} planned ${plannedCount === 1 ? 'position' : 'positions'} · Plans are separate from holdings.`;
+    const fields = <div className={v9Href ? importStyles.fields : 'mt-3 grid gap-3 sm:grid-cols-2'}>
+        <label className={'text-xs font-semibold ' + styles.textMuted}>{fieldLabels[0]}
+            <input
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(event) => void readFile(event.target.files?.[0] ?? null)}
+                className={'mt-1 block min-h-10 w-full rounded-md border p-2 text-xs ' + styles.panelSolid}
+            />
+        </label>
+        <div className="min-w-0">
+            <label className={'text-xs font-semibold ' + styles.textMuted}>{fieldLabels[1]}
+                <input
+                    value={provenanceLabel}
+                    maxLength={portfolioImportLimits.maxProvenanceLabelLength}
+                    onChange={(event) => setProvenanceLabel(event.target.value)}
+                    aria-describedby={v9Href ? 'portfolio-import-source-help' : undefined}
+                    className={'mt-1 min-h-10 w-full rounded-md border px-3 ' + styles.panelSolid}
+                />
+            </label>
+            {v9Href && <p id="portfolio-import-source-help" className="mt-1">Leave out personal details.</p>}
+        </div>
+    </div>;
+    const storageStatus = restore.status === 'loading' ? (
                 <p className={'mt-4 text-sm ' + styles.textMuted} role="status">Restoring local holdings…</p>
             ) : restore.status === 'unavailable' || restore.status === 'invalid' ? (
                 <div className={'mt-4 rounded-md border p-3 text-sm ' + styles.risk} role="alert">
@@ -255,13 +277,22 @@ export const PortfolioHoldingsImportV6 = ({ records, items, theme, onOpen }: {
                         </label>
                     ) : null}
                 </div>
-            ) : snapshot === null ? (
+            ) : null;
+    const savedHoldings = restore.status === 'loading' || restore.status === 'unavailable' || restore.status === 'invalid' ? null : snapshot === null ? (
                 <div className={'mt-4 rounded-md border p-4 ' + styles.panelUtility}>
                     <p className={'text-sm font-semibold ' + styles.textPrimary}>No imported holdings yet</p>
                     <p className={'mt-1 text-xs leading-5 ' + styles.textMuted}>Use the canonical template. Values are never inferred from account names or symbol descriptions.</p>
+                    {v9Href && plannedCount !== undefined && <p className="mt-1">{planNote}</p>}
                 </div>
             ) : (
                 <>
+                    {v9Href && <div className={importStyles.savedHead}>
+                        <div>
+                            <h3>{snapshot.holdings.length} saved {snapshot.holdings.length === 1 ? 'holding' : 'holdings'}</h3>
+                            <p>{planNote}</p>
+                        </div>
+                        <Link className={importStyles.action} href={v9Href('portfolio', { tab: 'holdings' })}>View holdings →</Link>
+                    </div>}
                     <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="portfolio-actual-summary">
                         {actualSummaries.flatMap((summary) => [
                             ['Cost basis', formatMoney(summary.costBasis, summary.currency), summary.currency],
@@ -338,31 +369,16 @@ export const PortfolioHoldingsImportV6 = ({ records, items, theme, onOpen }: {
                         </ul>
                     ) : null}
                 </>
-            )}
-
-            <div className={'mt-5 rounded-lg border p-4 ' + styles.panelUtility}>
-                <h3 className={'text-sm font-bold ' + styles.textPrimary}>Import preview</h3>
+            );
+    const csvColumns = 'Required holding fields: account label, symbol, market, quantity, average cost, and currency.';
+    const previewControls = <>
+                {(!v9Href || draft.status === 'ready') && <h3 className={'text-sm font-bold ' + styles.textPrimary}>Import preview</h3>}
+                {!v9Href && <>
                 <p className={'mt-1 text-xs leading-5 ' + styles.textMuted}>
-                    Maximum {portfolioImportLimits.maxRows} rows and {portfolioImportLimits.maxFileBytes.toLocaleString()} bytes. Required holding fields: account label, symbol, market, quantity, average cost, and currency.
+                    Maximum {portfolioImportLimits.maxRows} rows and {portfolioImportLimits.maxFileBytes.toLocaleString()} bytes. {csvColumns}
                 </p>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    <label className={'text-xs font-semibold ' + styles.textMuted}>Canonical CSV
-                        <input
-                            type="file"
-                            accept=".csv,text/csv"
-                            onChange={(event) => void readFile(event.target.files?.[0] ?? null)}
-                            className={'mt-1 block min-h-10 w-full rounded-md border p-2 text-xs ' + styles.panelSolid}
-                        />
-                    </label>
-                    <label className={'text-xs font-semibold ' + styles.textMuted}>Non-sensitive provenance label
-                        <input
-                            value={provenanceLabel}
-                            maxLength={portfolioImportLimits.maxProvenanceLabelLength}
-                            onChange={(event) => setProvenanceLabel(event.target.value)}
-                            className={'mt-1 min-h-10 w-full rounded-md border px-3 ' + styles.panelSolid}
-                        />
-                    </label>
-                </div>
+                {fields}
+                </>}
 
                 {draft.status === 'error' ? <p className={'mt-3 text-sm ' + styles.risk} role="alert">{draft.message}</p> : null}
                 {draft.status === 'ready' ? (
@@ -488,7 +504,43 @@ export const PortfolioHoldingsImportV6 = ({ records, items, theme, onOpen }: {
                     </div>
                 ) : null}
                 {saveMessage ? <p className={'mt-3 text-sm ' + (saveMessage.startsWith('Saved') ? styles.positive : styles.risk)} role="status">{saveMessage}</p> : null}
+    </>;
+
+    if (v9Href) return (
+        <section className={importStyles.importPanel} aria-labelledby="portfolio-import-title" data-testid="portfolio-import">
+            <h2 id="portfolio-import-title" ref={focusV9Import} tabIndex={-1} className={importStyles.heading}>Import holdings</h2>
+            <p>Choose a CSV to preview before saving. The file stays in this browser. No broker connection or orders.</p>
+            {fields}
+            <div className={importStyles.template}>
+                {templateButton}
+                <p>Up to {portfolioImportLimits.maxRows} rows · {portfolioImportLimits.maxFileBytes.toLocaleString()} bytes</p>
             </div>
+            <details className={importStyles.columns}>
+                <summary>Required CSV columns</summary>
+                <p>{csvColumns}</p>
+            </details>
+            <p>Only the current and previous copies are kept. Clearing holdings removes both.</p>
+            {storageStatus}
+            {(draft.status !== 'idle' || saveMessage) && <div className={'mt-4 rounded-lg border p-4 ' + styles.panelUtility}>{previewControls}</div>}
+            {savedHoldings}
+        </section>
+    );
+
+    return (
+        <section className={'mt-5 rounded-lg border p-4 ' + styles.panelSecondary} aria-labelledby="portfolio-import-title" data-testid="portfolio-import">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <p className={'text-xs font-semibold uppercase tracking-[0.12em] ' + styles.positive}>Imported holdings · local only</p>
+                    <h2 id="portfolio-import-title" ref={focusLinkedImport} tabIndex={-1} className={'mt-1 text-base font-bold ' + styles.textPrimary}>Read-only holdings snapshot</h2>
+                    <p className={'mt-1 max-w-3xl text-xs leading-5 ' + styles.textMuted}>
+                        Import quantities, cost basis and cash. Signal keeps the current and previous snapshots only in this browser for comparison. Clearing holdings removes both. Signal never uploads the CSV, connects to a broker or places orders.
+                    </p>
+                </div>
+                {templateButton}
+            </div>
+            {storageStatus}
+            {savedHoldings}
+            <div className={'mt-5 rounded-lg border p-4 ' + styles.panelUtility}>{previewControls}</div>
         </section>
     );
 };

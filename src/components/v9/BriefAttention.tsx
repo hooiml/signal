@@ -31,6 +31,8 @@ export function BriefAttention({ records, access, holdings, alerts, utcDay, day,
     const href = useContext(V9Navigation)!;
     const { saved, reviews, calendar, filings } = evidence;
     const listings = saved.filter(record => record.market === market);
+    const bothMarkets = saved.some(record => record.market !== market);
+    const scope = bothMarkets ? 'both markets' : market + ' stocks';
     const held = new Set(holdings?.snapshot?.holdings.filter(row => row.market === market)
         .map(row => researchListingKey(row.market, row.symbol)));
     const hasHolding = (symbol: string) => held.has(researchListingKey(market, symbol));
@@ -135,10 +137,13 @@ export function BriefAttention({ records, access, holdings, alerts, utcDay, day,
         <div className={styles.meta}>
             <h3>Needs your attention</h3>
             {!!listings.length && <button type="button" disabled={alerts.status === 'loading'} onClick={alerts.scan}
-                title={`Check alerts for ${alerts.monitoredCount} saved listings across both markets`}>
+                aria-describedby="brief-alert-scope">
                 {alerts.status === 'loading' ? 'Checking alerts…' : 'Check alerts'}
             </button>}
         </div>
+        {!!listings.length && <p id="brief-alert-scope" className={styles.alertScope}>
+            {market} highlights · Checks {scope}
+        </p>}
         {access === 'unavailable' ? <p>Watchlist unavailable.</p>
             : !records || access === 'checking' ? <p role="status">Loading watchlist…</p>
                 : <>
@@ -150,10 +155,11 @@ export function BriefAttention({ records, access, holdings, alerts, utcDay, day,
                         href={item.tab === 'calendar'
                             ? href('discover', { market, ticker: item.symbol, discover: 'calendar', calendarDate: item.date })
                             : href('research', { market, ticker: item.symbol, tab: item.tab })}>
-                        <span><b>{item.symbol} · {market}</b>{hasHolding(item.symbol) && <em>Held · {holdings?.snapshot?.updatedAt.slice(0, 10)}</em>}</span>
+                        <span><b>{item.symbol} · {market}</b>{hasHolding(item.symbol) && <em>· Held</em>}</span>
                         <span><strong>{item.title}</strong>
                             {item.reason && <small>{item.reason}</small>}
-                            <small>{item.source} · {item.date}</small></span>
+                            <small>{item.source} · {item.date}</small>
+                            {hasHolding(item.symbol) && <small>Holdings updated {holdings?.snapshot?.updatedAt.slice(0, 10)}</small>}</span>
                         <span aria-hidden="true">→</span>
                     </Link>)}
                     {loading && <p role="status">Checking saved listings…</p>}
@@ -163,6 +169,7 @@ export function BriefAttention({ records, access, holdings, alerts, utcDay, day,
                             if (filingError) filings.retry();
                         }}>Retry</button>}
                     </p>}
+                    {!!listings.length && bothMarkets && <p className={styles.coverage}>Open the bell for alerts across both markets.</p>}
                 </>}
     </section>;
 }

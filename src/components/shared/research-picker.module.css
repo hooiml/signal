@@ -1,0 +1,33 @@
+.intro { margin-inline: 16px; }
+.introHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
+.intro .introHead h3 { margin: 0; font-size: var(--text-base); }
+.introHead button {
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--link);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+}
+.introHead button:hover { text-decoration: underline; }
+.intro .introNote { margin: 0; }
+.presets:has(form) { padding-bottom: 0; }
+div.resultHead { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+div.resultHead > p { margin: 0; font-weight: 600; }
+.resultHead > button { max-width: 100%; }
+.riskChecks { display: block; margin-bottom: 3px; color: var(--muted); font-size: var(--text-xs); }
+.riskChecks[data-warning] {
+    padding: 3px 8px;
+    border-inline-start: 3px solid var(--caution);
+    background: color-mix(in srgb, var(--caution) 7%, var(--surface));
+}
+.riskCounts { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.riskCounts strong { color: var(--caution); }
+.missingChecks { margin: 6px 0 0; padding-inline-start: 16px; color: var(--muted); }
+@media (max-width: 760px) {
+    .intro { margin-inline: 10px; }
+    .intro .introNote { margin-inline: 6px; }
+    div.resultHead { gap: 8px 10px; }
+}

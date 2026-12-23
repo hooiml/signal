@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useContext, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { watchlistReview } from '@/lib/research/watchlist-review';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
@@ -13,6 +13,7 @@ import type { V9QuoteBatchState } from './useV9QuoteBatch';
 import { V9FindStock, V9Navigation, type V9View } from './v9-navigation';
 import base from '@/components/shared/market.module.css';
 import styles from './v9-workspace.module.css';
+import brief from './v9-brief-trigger.module.css';
 
 const navIcons: Record<Exclude<V9View, 'learn' | 'home'>, ReactNode> = {
     market: <path d="M3 12h4l3-7 4 14 3-7h4" />,
@@ -20,6 +21,16 @@ const navIcons: Record<Exclude<V9View, 'learn' | 'home'>, ReactNode> = {
     discover: <><circle cx="12" cy="12" r="9" /><path d="m14.8 9.2-1.8 5.6-5.6 1.8 1.8-5.6 5.6-1.8Z" /></>,
     research: <><path d="M4 19V5" /><path d="M4 19h16" /><path d="m8 15 3-4 3 2 5-6" /></>,
 };
+
+const watchlistIcon = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-5-7 5Z" /></svg>;
+const compareIcon = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h4l8-10h6m-4-4 4 4-4 4M3 7h4l2 2.5m6 7.5h6m-4-4 4 4-4 4" /></svg>;
+const learnIcon = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+    <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14" />
+</svg>;
+const briefIcon = <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M5 20a2 2 0 0 1-2-2V8h4m-2 12h14a2 2 0 0 0 2-2V4H7v14a2 2 0 0 1-2 2Z"/>
+    <path d="M10.5 8h7m-7 4h7m-7 4h4"/>
+</svg>;
 
 type WorkspaceFrameProps = {
     view: V9View;
@@ -84,6 +95,13 @@ export function V9WorkspaceFrame({
     const href = useContext(V9Navigation)!;
     const [collapsed, setCollapsed] = useState(false);
     const moreId = useId();
+    const briefTooltipId = useId();
+    const moreTrigger = useRef<HTMLButtonElement>(null);
+    const moreOptions = useRef<HTMLDivElement>(null);
+    const [briefHovered, setBriefHovered] = useState(false);
+    const [briefKeyboardFocused, setBriefKeyboardFocused] = useState(false);
+    const [briefTooltipDismissed, setBriefTooltipDismissed] = useState(false);
+    const showBriefTooltip = !briefTooltipDismissed && (briefHovered || briefKeyboardFocused);
     const openSearch = useRef<(() => void) | null>(null);
     const findStock = useCallback(() => openSearch.current?.(), []);
     const navItems: readonly { id: keyof typeof navIcons; label: string; shortLabel: string; badge?: string }[] = [
@@ -92,6 +110,15 @@ export function V9WorkspaceFrame({
         { id: 'discover', label: 'Discover', shortLabel: 'Discover' },
         { id: 'research', label: 'Stock Research', shortLabel: 'Research', badge: showingWatchlist ? undefined : ticker },
     ];
+
+    useEffect(() => {
+        if (!showBriefTooltip) return;
+        function dismissOnEscape(event: KeyboardEvent) {
+            if (event.key === 'Escape') setBriefTooltipDismissed(true);
+        }
+        window.addEventListener('keydown', dismissOnEscape, true);
+        return () => window.removeEventListener('keydown', dismissOnEscape, true);
+    }, [showBriefTooltip]);
 
     const dueReviewByKey = useMemo(() => {
         const map = new Map<string, ReturnType<typeof watchlistReview>>();
@@ -123,6 +150,11 @@ export function V9WorkspaceFrame({
         : showingWatchlist ? 'Watchlist' : showingCompare ? 'Compare stocks' : 'Stock Research';
     const section = showingWatchlist ? 'watchlist' : showingCompare ? 'compare' : view;
     const compareHref = href('research', { market, ticker, tab: 'compare' });
+    const themeIcon = <svg viewBox="0 0 24 24" aria-hidden="true">
+        {isDark
+            ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>
+            : <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />}
+    </svg>;
     const context = view === 'market' ? market : view === 'research' && !showingWatchlist ? ticker : null;
 
     return (
@@ -170,23 +202,23 @@ export function V9WorkspaceFrame({
                     <button type="button" className={styles.navBtn} aria-label="Watchlist"
                         title={collapsed ? 'Watchlist' : undefined} aria-current={showingWatchlist ? 'page' : undefined}
                         onClick={() => switchView('watchlist')}>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-5-7 5Z" /></svg>
+                        {watchlistIcon}
                         <span className={styles.navText}>Watchlist</span>
                         {!!records?.length && <span className={styles.navBadge}>{records.length}</span>}
                     </button>
                     <Link className={styles.navBtn} aria-label="Compare stocks" title={collapsed ? 'Compare stocks' : undefined}
                         aria-current={showingCompare ? 'page' : undefined} href={compareHref} prefetch={false}>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h4l8-10h6m-4-4 4 4-4 4M3 7h4l2 2.5m6 7.5h6m-4-4 4 4-4 4" /></svg>
+                        {compareIcon}
                         <span className={styles.navText}>Compare stocks</span>
                     </Link>
                 </nav>
 
                 <div className={styles.sideSection} data-offline={!online}>
                     <div className={styles.sideSectionHead}>
-                        <span>{records?.length ? `Watchlist (${records.length})` : 'Quick Stocks'}</span>
+                        <span>{records?.length ? 'Saved stocks' : 'Quick Stocks'}</span>
                         {records?.length
-                            ? <Link className={styles.textLink} href={href('research', { tab: 'watchlist' })}>Open watchlist</Link>
-                            : <button type="button" className={styles.textLink} onClick={findStock}>Find stocks</button>}
+                            ? <Link className={styles.textLink} aria-label="View all saved stocks" href={href('research', { tab: 'watchlist' })}>View all</Link>
+                            : <button type="button" className={styles.textLink} aria-label="Search stocks" onClick={findStock}>Search</button>}
                     </div>
                     {!!records?.length && (!online || quoteStatus === 'error' || hasMissingQuote) &&
                         <div className={styles.quoteNotice} role="status">
@@ -241,11 +273,10 @@ export function V9WorkspaceFrame({
                 </div>
 
                 <div className={styles.sideFooter}>
-                    <Link className={styles.sideFootLink} aria-current={view === 'learn' ? 'page' : undefined} href={href('learn')}>
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                            <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14" />
-                        </svg>
-                        Learn &amp; Glossary
+                    <Link className={styles.sideFootLink} aria-label="Learn & Glossary" title={collapsed ? 'Learn & Glossary' : undefined}
+                        aria-current={view === 'learn' ? 'page' : undefined} href={href('learn')}>
+                        {learnIcon}
+                        <span className={styles.navText}>Learn &amp; Glossary</span>
                     </Link>
                 </div>
             </aside>
@@ -270,13 +301,28 @@ export function V9WorkspaceFrame({
 
                     <div className={styles.topActions}>
                         <V9KeyboardShortcuts navigate={switchView} />
-                        <button type="button" aria-label="Open daily market brief" title="Today’s market brief"
-                            aria-haspopup="dialog" onClick={onOpenBrief}>
-                            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="M5 20a2 2 0 0 1-2-2V8h4m-2 12h14a2 2 0 0 0 2-2V4H7v14a2 2 0 0 1-2 2Z"/>
-                                <path d="M10.5 8h7m-7 4h7m-7 4h4"/>
-                            </svg>
-                            <span className={styles.briefLabel}>Brief</span>
+                        <button type="button" className={brief.trigger} aria-label="Open daily market brief" aria-haspopup="dialog"
+                            aria-describedby={showBriefTooltip ? briefTooltipId : undefined}
+                            onPointerEnter={event => {
+                                if (event.pointerType !== 'mouse') return;
+                                setBriefHovered(true);
+                                setBriefTooltipDismissed(false);
+                            }}
+                            onPointerLeave={() => setBriefHovered(false)}
+                            onPointerDown={() => setBriefTooltipDismissed(true)}
+                            onFocus={event => {
+                                if (!event.currentTarget.matches(':focus-visible')) return;
+                                setBriefKeyboardFocused(true);
+                                setBriefTooltipDismissed(false);
+                            }}
+                            onBlur={() => setBriefKeyboardFocused(false)}
+                            onClick={event => {
+                                event.currentTarget.focus({ preventScroll: true });
+                                setBriefTooltipDismissed(true);
+                                onOpenBrief();
+                            }}>
+                            {briefIcon}
+                            {showBriefTooltip && <span id={briefTooltipId} role="tooltip" className={brief.tooltip}>Daily market brief</span>}
                         </button>
                         <V9AttentionPopover
                             records={records}
@@ -290,27 +336,33 @@ export function V9WorkspaceFrame({
                             onClick={() => setV8ThemeChoice(isDark ? 'light' : 'dark')}
                             aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
                         >
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                                {isDark
-                                    ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>
-                                    : <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />}
-                            </svg>
+                            {themeIcon}
                             <span>{isDark ? 'Light' : 'Dark'}</span>
                         </button>
                         {settings}
-                        <button type="button" className={styles.moreTrigger} aria-label="More workspace options" popoverTarget={moreId}>
+                        <button type="button" ref={moreTrigger} className={styles.moreTrigger} aria-label="More workspace options" popoverTarget={moreId}>
                             <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                 {[5, 12, 19].map(cx => <circle key={cx} cx={cx} cy="12" r="1.7" />)}
                             </svg>
                         </button>
-                        <div className={styles.mobileOptions} id={moreId} popover="auto" onClick={event => {
-                            if (event.target instanceof Element && event.target.closest('a,button')) event.currentTarget.hidePopover();
+                        <div ref={moreOptions} className={styles.mobileOptions} id={moreId} popover="auto" onClick={event => {
+                            if (event.target instanceof Element && event.target.closest('a,button') && event.currentTarget.matches(':popover-open')) {
+                                event.currentTarget.hidePopover();
+                            }
                         }}>
-                            <Link href={href('research', { tab: 'watchlist' })} aria-current={showingWatchlist ? 'page' : undefined}>Watchlist</Link>
-                            <Link href={compareHref} prefetch={false} aria-current={showingCompare ? 'page' : undefined}>Compare stocks</Link>
-                            <Link href={href('learn')} aria-current={view === 'learn' ? 'page' : undefined}>Learn &amp; Glossary</Link>
+                            <button type="button" aria-haspopup="dialog" onClick={() => {
+                                moreOptions.current?.hidePopover();
+                                moreTrigger.current?.focus({ preventScroll: true });
+                                setBriefTooltipDismissed(true);
+                                onOpenBrief();
+                            }}>
+                                {briefIcon} Daily market brief
+                            </button>
+                            <Link href={href('research', { tab: 'watchlist' })} aria-current={showingWatchlist ? 'page' : undefined}>{watchlistIcon} Watchlist</Link>
+                            <Link href={compareHref} prefetch={false} aria-current={showingCompare ? 'page' : undefined}>{compareIcon} Compare stocks</Link>
+                            <Link href={href('learn')} aria-current={view === 'learn' ? 'page' : undefined}>{learnIcon} Learn &amp; Glossary</Link>
                             <button type="button" onClick={() => setV8ThemeChoice(isDark ? 'light' : 'dark')}>
-                                Switch to {isDark ? 'light' : 'dark'} theme
+                                {themeIcon} Switch to {isDark ? 'light' : 'dark'} theme
                             </button>
                         </div>
                     </div>

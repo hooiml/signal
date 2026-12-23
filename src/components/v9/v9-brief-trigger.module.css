@@ -1,0 +1,19 @@
+.trigger { position: relative; }
+.trigger > svg { width: 20px; height: 20px; }
+
+.tooltip {
+    position: absolute;
+    z-index: 1;
+    inset: calc(100% - 1px) auto auto 50%;
+    translate: -50% 0;
+    padding: 5px 9px;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--shadow) 24%, transparent);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+}

@@ -142,10 +142,13 @@ export function ResearchHoldingsV8({
     const hasEntries = snapshot !== null && (snapshot.holdings.length > 0 || snapshot.cashBalances.length > 0);
     const emptyMessage = state.status === 'empty' ? 'No holdings have been imported in this browser.'
         : snapshot && !hasEntries && !unpricedOnly ? 'The saved snapshot contains no holdings or cash balances.' : null;
+    const showValueOverview = Boolean(v9Href && hasEntries && !unpricedOnly);
     const importLink = v9Href
-        ? <Link className={emptyMessage ? portfolio.holdingsEmptyAction : styles.action}
-            href={v9Href('portfolio', { tab: 'manage' }) + (emptyMessage ? '#portfolio-import-title' : '')}
-            scroll={!emptyMessage}>{emptyMessage ? 'Import holdings' : 'Import or update holdings'}</Link>
+        ? <Link className={emptyMessage ? portfolio.holdingsEmptyAction : showValueOverview ? styles.textAction : styles.action}
+            href={v9Href('portfolio', { tab: 'manage' }) + '#portfolio-import-title'}>
+            {emptyMessage ? 'Import holdings' : 'Import or update holdings'}
+            {showValueOverview && <span aria-hidden="true"> →</span>}
+        </Link>
         : <a className={styles.action} href={importHref} target="_blank" rel="noreferrer">Import or update holdings</a>;
     const pricingStatus = records === null ? 'Saved listings unavailable for pricing'
         : quoteStatus === 'loading' ? 'Loading quotes…'
@@ -154,40 +157,51 @@ export function ResearchHoldingsV8({
                     : hasAnyPriced ? 'Quote observation dates unavailable'
                         : 'No eligible quotes for these holdings';
 
+    const snapshotDetails = <>
+        {snapshot && <p>Snapshot updated {formatDate(snapshot.updatedAt)}{sharedSource ? ` · ${sharedSource}` : ''}{showValueOverview ? '' : ' · Saved on this device'}{showPricing ? '' : ' · Prices not loaded'}</p>}
+        {showPricing && snapshot && snapshot.holdings.length > 0 && <>
+            <p role="status">{pricingStatus}</p>
+            {quoteStatus === 'error' && onRetryQuotes && <button type="button" className={styles.action} onClick={onRetryQuotes}>Retry quotes</button>}
+        </>}
+    </>;
+
     return <section className={styles.root} data-workspace={v9Href ? 'v9' : undefined} aria-labelledby="research-holdings-title">
-        <header className={styles.header}>
+        {showValueOverview ? <header className={`${styles.header} ${styles.valueHeader}`}>
+            <h2 id="research-holdings-title">Value by currency</h2>
+            {importLink}
+            <div className={styles.valueMetadata}>{snapshotDetails}</div>
+        </header> : !(v9Href && emptyMessage) && <header className={styles.header}>
             <div>
                 <h2 id="research-holdings-title">{unpricedOnly ? 'Unpriced holdings' : 'Holdings'}</h2>
                 {v9Href && unpricedOnly && <Link className={styles.action} href={v9Href('portfolio')}>Show all holdings</Link>}
-                {snapshot && <p>Snapshot updated {formatDate(snapshot.updatedAt)}{sharedSource ? ` · ${sharedSource}` : ''} · Saved on this device{showPricing ? '' : ' · Prices not loaded'}</p>}
-                {showPricing && snapshot && snapshot.holdings.length > 0 && <>
-                    <p role="status">{pricingStatus}</p>
-                    {quoteStatus === 'error' && onRetryQuotes && <button type="button" className={styles.action} onClick={onRetryQuotes}>Retry quotes</button>}
-                </>}
+                {snapshotDetails}
             </div>
             {hasEntries ? importLink : null}
-        </header>
+        </header>}
         {state.status === 'loading' ? v9Href
             ? <V9PortfolioLoading message="Loading saved holdings…" />
             : <p role="status" className={styles.state}>Loading saved holdings…</p> : null}
-        {emptyMessage && (v9Href ? <div className={portfolio.holdingsEmpty}>
-            <div>
-                <h3>{emptyMessage}</h3>
-                <p>Replace the example rows with your account label, symbol, market, quantity, average cost and currency. Preview the CSV before saving it in this browser.</p>
-                <p>Price scenarios need priced holdings. Factor exposure needs matching saved stocks with factor assumptions.</p>
-            </div>
-            <div className={portfolio.importActions}>
+        {emptyMessage && (v9Href ? <div className={styles.emptyOverview}>
+            <h2 id="research-holdings-title">No holdings yet</h2>
+            {snapshot && <>{snapshotDetails}<p>{emptyMessage}</p></>}
+            <p>Start with a CSV of your holdings. Preview the rows before saving them in this browser.</p>
+            <div className={styles.emptyActions}>
                 {importLink}
-                <button type="button" className={styles.action} onClick={downloadPortfolioTemplate}>Download CSV template</button>
+                <button type="button" className={styles.textAction} onClick={downloadPortfolioTemplate}>Download CSV template</button>
             </div>
+            <details className={styles.emptyPrerequisites}>
+                <summary>What do I need?</summary>
+                <p>Replace the example rows with your account label, symbol, market, quantity, average cost and currency.</p>
+                <p>Price scenarios need priced holdings. Factor exposure needs matching saved stocks with factor assumptions.</p>
+            </details>
         </div> : <V8EmptyState className={styles.state} message={emptyMessage} action={importLink} />)}
         {state.status === 'invalid' || state.status === 'unavailable' ? <p className={styles.state} role="alert">{state.message} {importLink}</p> : null}
         {snapshot && !(v9Href && emptyMessage) ? <>
             {unpricedPending ? <V9PortfolioLoading message="Checking which holdings are unpriced…" layout="matrix" />
                 : unpricedOnly && !visibleRows.length && <p role="status">No unpriced positions in this snapshot.</p>}
             {records === null ? <p className={styles.note}>Research matches are unavailable until the watchlist is loaded.</p> : null}
-            <div className={v9Href && !unpricedOnly ? styles.metricsDeck : undefined}>
-                {!unpricedOnly && summaries.length > 0 ? <section className={styles.summaries} aria-label="Totals by currency">
+            <div className={showValueOverview ? styles.metricsDeck : undefined}>
+                {!unpricedOnly && summaries.length > 0 ? <section className={showValueOverview ? styles.currencyTotals : styles.summaries} aria-label="Totals by currency">
                     {summaries.map(summary => {
                         const pricedRows = showPricing
                             ? reconciled.filter(row => row.holding.currency === summary.currency && row.marketValue !== null)
@@ -195,6 +209,36 @@ export function ResearchHoldingsV8({
                         const pricedCostBasis = pricedRows.reduce((total, row) => total + row.costBasis, 0);
                         const unrealizedPl = Number((summary.knownMarketValue - pricedCostBasis).toFixed(2));
                         const unrealizedPct = pricedCostBasis > 0 ? (unrealizedPl / pricedCostBasis) * 100 : null;
+                        const profitLoss = <b className={styles.plValue} data-tone={unrealizedPl >= 0 ? 'up' : 'down'}>
+                            {formatSignedMoney(unrealizedPl, summary.currency)}
+                            {unrealizedPct !== null ? ` (${unrealizedPct >= 0 ? '+' : '−'}${Math.abs(unrealizedPct).toFixed(1)}%)` : ''}
+                        </b>;
+                        if (showValueOverview) {
+                            const unpriced = summary.missingMarketValues;
+                            const total = pricedRows.length + unpriced;
+                            const loadingPrices = quoteStatus === 'loading' || readiness?.recordsStatus === 'loading';
+                            const money = (value: number) => formatMoney(value, summary.currency);
+                            return <section className={styles.currencyValue} key={summary.currency} data-testid={`holdings-currency-${summary.currency}`}>
+                                <header>
+                                    <h3>{summary.currency}</h3>
+                                    <span className={styles.priceCoverage} data-partial={(unpriced > 0 && !loadingPrices) || undefined}>
+                                        {total === 0 ? 'Cash only' : loadingPrices ? 'Checking prices…'
+                                            : quoteStatus === 'error' || readiness?.recordsStatus === 'error' || records === null ? 'Prices unavailable'
+                                            : `${unpriced > 0 ? `${unpriced} unpriced · ` : ''}${pricedRows.length} of ${total} priced`}
+                                    </span>
+                                </header>
+                                {pricedRows.length > 0 ? <>
+                                    <p className={styles.valuation}><span>Value of priced holdings</span><b>{money(summary.knownMarketValue)}</b></p>
+                                    <p><span>Cost of priced holdings</span><b>{money(pricedCostBasis)}</b></p>
+                                    <p><span>Unrealized P/L (priced)</span>{profitLoss}</p>
+                                </> : total > 0 && <p><span>Cost of all holdings</span><b>{money(summary.costBasis)}</b></p>}
+                                <p><span>Cash</span><b>{money(summary.cashBalance)}</b></p>
+                                {pricedRows.length > 0 && unpriced > 0 && <details className={styles.unpricedCost}>
+                                    <summary>Cost of all holdings · {money(summary.costBasis)}</summary>
+                                    <p><span>Cost of unpriced holdings</span><b>{money(summary.costBasis - pricedCostBasis)}</b></p>
+                                </details>}
+                            </section>;
+                        }
                         return <section className={styles.summary} key={summary.currency}>
                             <h3>{summary.currency} totals</h3>
                             {showPricing && pricedRows.length > 0 ? <>
@@ -203,10 +247,7 @@ export function ResearchHoldingsV8({
                                 <p><span>Cash</span><b>{formatMoney(summary.cashBalance, summary.currency)}</b></p>
                                 <p>
                                     <span>{summary.missingMarketValues > 0 ? 'Unrealized P/L (priced)' : 'Unrealized P/L'}</span>
-                                    <b className={styles.plValue} data-tone={unrealizedPl >= 0 ? 'up' : 'down'}>
-                                        {formatSignedMoney(unrealizedPl, summary.currency)}
-                                        {unrealizedPct !== null ? ` (${unrealizedPct >= 0 ? '+' : '−'}${Math.abs(unrealizedPct).toFixed(1)}%)` : ''}
-                                    </b>
+                                    {profitLoss}
                                 </p>
                                 {summary.missingMarketValues > 0 ? <p><span>Holdings without current price</span><b>{summary.missingMarketValues}</b></p> : null}
                             </> : <>

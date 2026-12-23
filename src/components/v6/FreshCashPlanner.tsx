@@ -9,12 +9,13 @@ import type { InvestmentPolicy } from '@/lib/research/investment-policy';
 import type { PortfolioCurrency, PortfolioHoldingsSnapshot } from '@/lib/types/portfolio-holdings';
 import { PortfolioWhatIfPreviewV6 } from './PortfolioWhatIfPreviewV6';
 import { getThemeV6, type ResearchThemeV6 } from './research-v6';
+import v9Styles from './portfolio-what-if-v9.module.css';
 
 const blankRow = (): CashAllocation => ({ listing: '', amount: '', price: '' });
 
-export function FreshCashPlanner({ snapshot, accounts, research, recordsAvailable, policy, theme }: {
+export function FreshCashPlanner({ snapshot, accounts, research, recordsAvailable, policy, theme, presentation }: {
     snapshot: PortfolioHoldingsSnapshot; accounts: readonly string[]; research: readonly PortfolioSimulationResearchInput[];
-    recordsAvailable: boolean; policy: InvestmentPolicy; theme: ResearchThemeV6;
+    recordsAvailable: boolean; policy: InvestmentPolicy; theme: ResearchThemeV6; presentation?: 'v9';
 }) {
     const [account, setAccount] = useState('');
     const [currency, setCurrency] = useState<PortfolioCurrency>('USD');
@@ -40,8 +41,8 @@ export function FreshCashPlanner({ snapshot, accounts, research, recordsAvailabl
     const before = plan.result?.before.buckets.find(b => b.accountLabel === account && b.currency === currency);
     const after = plan.result?.after.buckets.find(b => b.accountLabel === account && b.currency === currency);
     return (
-        <details className={'mt-4 rounded-md border p-3 text-sm ' + styles.panelUtility}>
-            <summary className="cursor-pointer font-semibold">Fresh-cash deployment planner</summary>
+        <details className={presentation === 'v9' ? v9Styles.option : 'mt-4 rounded-md border p-3 text-sm ' + styles.panelUtility}>
+            <summary className="cursor-pointer font-semibold">{presentation === 'v9' ? 'Plan new cash' : 'Fresh-cash deployment planner'}</summary>
             <p className={'my-2 ' + styles.textMuted}>Illustrate a deposit and purchases in one currency. Amounts buy fractional quantities at your assumed prices.</p>
             <div className="grid gap-3 sm:grid-cols-3">
                 <label>Funding account<select className={field} value={account} onChange={e => setAccount(e.target.value)}>

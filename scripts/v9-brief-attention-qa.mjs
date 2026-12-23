@@ -70,6 +70,8 @@ export async function runBriefAttention({ setup, scenario, base, output, load, c
                 assert.match(text, /SEC/i);
                 assert.match(text, /Nasdaq/i);
                 assert.match(text, /Held/i);
+                assert.match(text, /Holdings updated \d{4}-\d{2}-\d{2}/);
+                assert.match(text, /US highlights · Checks both markets/);
                 assert.ok(text.includes(date(-1)) && text.includes(date(3)), 'filing and earnings dates shown');
                 assert.equal(await page.locator('html').getAttribute('data-v8-theme'), theme, 'requested theme applied');
                 if (width >= 768) {

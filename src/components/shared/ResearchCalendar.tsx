@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { V9Navigation } from '@/components/v9/v9-navigation';
 import { V9CalendarDownload } from '@/components/v9/V9CalendarDownload';
@@ -40,6 +40,7 @@ const kindOrder: readonly Kind[] = ['earnings', 'trending', 'review', 'stale', '
 // Six weeks hold any 30-day window from today; a 90-day window pages in six-week blocks.
 const weeksPerPage = 6;
 
+const subscribeOnce = () => () => {};
 const weekday = (value: string) => new Date(`${value}T00:00:00Z`).getUTCDay();
 const shortDate = (value: string, year = false) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`));
 const dayLabel = (value: string) => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`));
@@ -123,7 +124,9 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
     const end = addDays(today, range);
     const firstWeek = addDays(today, -weekday(today));
     const pageCount = Math.ceil((weekday(today) + range + 1) / 7 / weeksPerPage);
-    const sessionContext = useMemo(() => isV9 ? getHomeSessionContext(new Date(now)) : null, [isV9, now]);
+    // The browser and server can be on opposite sides of a market session boundary.
+    const hydrated = useSyncExternalStore(subscribeOnce, () => true, () => false);
+    const sessionContext = useMemo(() => isV9 && hydrated ? getHomeSessionContext(new Date(now)) : null, [isV9, hydrated, now]);
 
     const allItems: Item[] = [];
     const savedEarnings = (earnings.data?.events ?? []).filter(event => event.type === 'earnings' && event.market === 'US'
@@ -197,6 +200,8 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
 
     const listings = new Set((records ?? []).map(record => researchListingKey(record.market, record.symbol)));
     const savedListingCount = listings.size;
+    const hasPortfolioOnlyListings = isV9 && !target && !!portfolioHoldings?.snapshot?.holdings.some(({ market, symbol }) =>
+        !listings.has(researchListingKey(market, symbol)));
     for (const { symbol, market } of allItems) {
         if (symbol && market) listings.add(researchListingKey(market, symbol));
     }
@@ -248,6 +253,8 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
     if (linkedEvent && discoveryEarnings?.warning) exportWarnings.push(discoveryEarnings.warning);
     if (earnings.pending) exportWarnings.push('Earnings check in progress.');
     if (earnings.error) exportWarnings.push('Earnings coverage is unavailable.');
+    const showDownload = isV9 && (target ? !!earnings.data || !!linkedEvent
+        : records !== null && (listingScope.scope === 'all' || listingScope.available));
 
     function resetSelection() {
         setPage(null);
@@ -267,7 +274,12 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
     return <div className={styles.calendar}>
         <div className={styles.resultHead}>
             <div className={styles.calendarLead}>
-                <p className={styles.meta} data-testid="calendar-count" aria-live="polite">{target ? `${target.symbol} · ${target.market} earnings` : 'Earnings, reviews and macro releases'} · {count}{items.length > 0 && (incomplete || loading) ? ' · Partial coverage' : ''} · Next {range} days (UTC window)</p>
+                <p className={styles.meta} data-testid="calendar-count" aria-live="polite">
+                    {target ? `${target.symbol} · ${target.market} earnings · ` : !isV9 && 'Earnings, reviews and macro releases · '}
+                    {isV9 && !target ? <strong>{count}</strong> : count}
+                    {items.length > 0 && (incomplete || loading) ? ' · Partial coverage' : ''}
+                    {' · '}Next {range} days ({isV9 && !target ? 'UTC' : 'UTC window'})
+                </p>
                 {isV9 && !target && sessionContext && (
                     <span className={styles.sessionPill} data-weekend={sessionContext.isWeekend ? 'true' : undefined} data-testid="calendar-session-rhythm">
                         {sessionContext.sessionLabel} · {sessionContext.secondaryLabel}
@@ -297,12 +309,12 @@ export function ResearchCalendarV8({ records, watchlistUnavailable, trending, tr
                     <span><b>{item.title}</b><small>{item.detail}{item.source ? ` · ${item.source}` : ''}{item.href && <> · <a href={item.href} target="_blank" rel="noopener noreferrer">Source ↗</a></>}</small></span>
                 </li>)}</ul>}
         </section>}
-        {showScope && <SavedListingScope {...listingScope} setScope={value => { resetSelection(); listingScope.setScope(value); }} holdings={portfolioHoldings} calendar />}
-        {isV9 && (target ? !!earnings.data || !!linkedEvent : records !== null && (listingScope.scope === 'all' || listingScope.available)) && (
+        {showScope && <SavedListingScope {...listingScope} setScope={value => { resetSelection(); listingScope.setScope(value); }} holdings={portfolioHoldings} calendar compact={showDownload} />}
+        {showDownload && (
             <V9CalendarDownload events={scopedEvents} generatedAt={earnings.data?.generatedAt ?? (linkedEvent && discoveryEarnings?.checkedAt) ?? new Date(now).toISOString()}
                 warnings={exportWarnings} today={today} end={end} range={range}
                 target={target} scopeLabel={listingScope.scopeLabel} checkedCount={checkedRecords.length}
-                savedCount={savedListingCount} scopedRecords={listingScope.scopedRecords} />
+                savedCount={savedListingCount} scopedRecords={listingScope.scopedRecords} hasPortfolioOnlyListings={hasPortfolioOnlyListings} />
         )}
         {showScope && records && listingScope.scope !== 'all' && listingScope.available && listingScope.scopedRecords.length === 0
             && <p className={styles.meta}>No saved listings in this scope.</p>}

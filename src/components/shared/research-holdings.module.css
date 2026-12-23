@@ -8,40 +8,65 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
     align-items: start;
-    gap: 12px;
+    gap: 28px;
     margin-block: 20px;
 }
 .metricsDeck > .readiness {
     min-width: 0;
     margin: 0;
-    padding: 15px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: radial-gradient(ellipse at top right, color-mix(in srgb, var(--benchmark-line) 9%, transparent), transparent 70%), var(--surface);
-}
-.metricsDeck > .readiness .summaries { gap: 0; margin-top: 8px; }
-.metricsDeck > .readiness .summary {
-    padding: 10px 0 0;
+    padding-top: 14px;
     border: 0;
-    border-top: 1px solid var(--line);
-    border-radius: 0;
-    background: none;
 }
-.metricsDeck > .summaries { align-self: stretch; margin: 0; }
-.root[data-workspace=v9] .metricsDeck .valuation {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 2px;
-    margin: 14px 0 10px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--line);
+.root[data-workspace=v9] .metricsDeck > .readiness .summaries { grid-template-columns: minmax(0, 1fr); margin-top: 8px; }
+.valueHeader.header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 16px; }
+.valueMetadata { grid-column: 1 / -1; }
+.textAction {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    width: fit-content;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--link);
+    font: inherit;
+    font-size: var(--text-sm);
+    text-decoration: none;
+    cursor: pointer;
 }
-.root[data-workspace=v9] .metricsDeck .summary .valuation b {
-    margin: 0;
-    font-size: clamp(1.65rem, 3vw, 2.4rem);
-    line-height: 1.1;
-    text-align: start;
+.textAction:hover { text-decoration: underline; text-underline-offset: 3px; }
+.currencyTotals { min-width: 0; }
+.currencyValue { border-top: 1px solid var(--line); padding-block: 13px 15px; }
+.currencyValue header, .currencyValue p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 8px;
 }
+.currencyValue h3 { margin: 0; font-size: var(--text-base); font-weight: 650; }
+.currencyValue p { margin: 4px 0 0; }
+.currencyValue p, .priceCoverage, .unpricedCost { color: var(--muted); font-size: var(--text-sm); }
+.priceCoverage[data-partial] { color: var(--caution); }
+.currencyValue b {
+    margin-inline-start: auto;
+    color: var(--ink);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    overflow-wrap: anywhere;
+}
+.currencyValue .valuation b { font-size: clamp(1.35rem, 2vw, 1.55rem); letter-spacing: -.025em; }
+.currencyValue .plValue[data-tone="up"] { color: var(--up); }
+.currencyValue .plValue[data-tone="down"] { color: var(--down); }
+.unpricedCost { margin-top: 8px; }
+.unpricedCost summary, .emptyPrerequisites summary { min-height: 44px; align-content: center; color: var(--link); cursor: pointer; }
+.root :is(.unpricedCost, .emptyPrerequisites) summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.root .emptyOverview h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.03em; }
+.emptyOverview p { max-width: 60ch; margin: 4px 0 0; color: var(--muted); font-size: var(--text-sm); }
+.emptyActions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-block: 12px 10px; }
+.emptyPrerequisites { border-top: 1px solid var(--line); color: var(--muted); font-size: var(--text-sm); }
 .weightTrack {
     display: block;
     width: 60px;
@@ -119,6 +144,8 @@
     .root[data-workspace=v9] { padding: 16px; }
     .root[data-workspace=v9] .summary { padding: 14px; }
     .root[data-workspace=v9] .header > div { min-width: 0; overflow-wrap: anywhere; }
+    .valueHeader.header { grid-template-columns: minmax(0, 1fr); }
+    .metricsDeck > .readiness { padding-top: 0; }
 }
 .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .header h2 { margin: 0 0 4px; font-family: var(--font-display); font-size: var(--text-lg); font-weight: 600; line-height: 1.3; letter-spacing: -.02em; }

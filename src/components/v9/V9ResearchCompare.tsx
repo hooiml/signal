@@ -231,7 +231,7 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
                     })}
                 </select></label>
                 {param === 'comparePeer' && <button type="button" className={styles.findPeer} ref={findButton} aria-expanded={finding}
-                    onClick={() => finding ? closeLookup() : setFinding(true)}>Find another ticker</button>}
+                    onClick={() => finding ? closeLookup() : setFinding(true)}>Search for another stock</button>}
                 {reading.loading && <ResearchLoadingStatus>Loading {listing?.symbol} ({listing?.market})…</ResearchLoadingStatus>}
                 {reading.error && <p className={styles.meta} role="status">{reading.error} <button type="button" onClick={reading.onRetry}>Retry</button></p>}
                 {reading.snapshot && !reading.loading && !reading.error && reading.instrument !== 'EQUITY' && <p className={styles.meta}>
@@ -239,7 +239,7 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
                 </p>}
             </div>)}
         </div>
-        {finding && <div ref={lookup} className={workspace.securityLookup} role="group" aria-label="Find a second stock"
+        {finding && <div ref={lookup} className={workspace.securityLookup} role="group" aria-label="Search for a second stock"
             onChange={() => setDuplicate('')}
             onKeyDown={event => { if (event.key === 'Escape') closeLookup(); }}>
             <ResearchSecurityLookup initialMarket={firstListing.market} inferBursaTicker onSelect={(symbol, market) => {
@@ -252,7 +252,7 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
             }} />
             {duplicate && <p role="alert" className={styles.meta}>{duplicate}</p>}
         </div>}
-        {!secondListing && !finding && <p className={styles.meta}>Choose a saved or suggested listing, or find another ticker by market.</p>}
+        {!secondListing && !finding && <p className={styles.meta}>Choose a saved or suggested listing, or search for another stock by market.</p>}
         {records && !savedNames.has(subjectIdentity) && <p className={styles.meta}><Link href={overviewHref}>Save {subject.symbol} from Overview</Link></p>}
         <V9ComparisonPins pair={secondListing ? [firstListing, secondListing] : undefined} />
         {secondListing && <div className={styles.tableScroll} role="region" aria-label="Stock comparison table" tabIndex={0}>

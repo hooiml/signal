@@ -184,7 +184,7 @@ async function verifyFreshCash(width) {
     const { page, context, requests, errors } = await setup(true, width, 'USD', false, fixture);
     try {
         await page.goto(`${base}/v9?view=portfolio&tab=what-if`, { waitUntil: 'domcontentloaded' });
-        const planner = page.locator('details').filter({ has: page.getByText('Fresh-cash deployment planner', { exact: true }) });
+        const planner = page.locator('details').filter({ has: page.getByText('Plan new cash', { exact: true }) });
         await planner.locator('summary').click();
         await planner.getByLabel('Funding account').selectOption(holdingBase.accountLabel);
         await planner.getByLabel('Hypothetical new cash').fill('1000');
@@ -328,10 +328,10 @@ async function verifyExistingPlanning() {
             const { page, requests, errors } = preview;
             await page.goto(`${base}/v9?view=portfolio&tab=what-if`, { waitUntil: 'domcontentloaded' });
             const sandbox = page.getByTestId('portfolio-what-if');
-            await sandbox.getByText('No hypothetical legs').waitFor();
+            await sandbox.getByTestId('portfolio-what-if-empty').waitFor();
             const addLeg = async (index, symbol, side, quantity, price) => {
-                await sandbox.getByRole('button', { name: 'Add leg' }).click();
-                const field = name => sandbox.getByLabel(`Leg ${index} ${name}`);
+                await sandbox.getByRole('button', { name: 'Add test trade' }).click();
+                const field = name => sandbox.getByLabel(`Test trade ${index} ${name}`);
                 await field('account').selectOption(holdingBase.accountLabel);
                 await field('symbol').fill(symbol);
                 await field('market').selectOption('US');
@@ -379,7 +379,7 @@ async function verifyExistingPlanning() {
             console.log(`What-if layout ${width}px: ${layout.page}px document; ${layout.tableWidth}px table inside ${layout.scrollerWidth}px scroll area`);
             await usd.screenshot({ path: `.tmp/v9-portfolio-qa/preview-${width}.png` });
             await page.reload({ waitUntil: 'domcontentloaded' });
-            await sandbox.getByText('No hypothetical legs').waitFor();
+            await sandbox.getByTestId('portfolio-what-if-empty').waitFor();
             assert.equal(await summary.count(), 0);
             assert.deepEqual(errors, []);
         });
@@ -390,9 +390,12 @@ async function verifyExistingPlanning() {
         const { context, page, requests, errors } = await setup(owner, width);
         await check(`${role} ${width}px sandbox and planning`, async () => {
             await page.goto(`${base}/v9?view=portfolio&tab=what-if`, { waitUntil: 'domcontentloaded' });
-            assert.equal(await page.getByRole('navigation', { name: 'Portfolio views' }).getByRole('link', { name: 'What-if & Scenarios' }).getAttribute('aria-current'), 'page');
+            assert.equal(await page.getByRole('navigation', { name: 'Portfolio views' }).getByRole('link', { name: 'What-if' }).getAttribute('aria-current'), 'page');
             const sandbox = page.getByTestId('portfolio-what-if');
-            await sandbox.getByText('No hypothetical legs').waitFor();
+            await sandbox.getByTestId('portfolio-what-if-empty').waitFor();
+            const warnings = sandbox.getByTestId('portfolio-what-if-warnings');
+            await warnings.getByText('1 holding has no value estimate. Excluded from concentration totals.').waitFor();
+            assert.doesNotMatch(await warnings.innerText(), /simulated position/);
             const stress = page.getByTestId('v9-portfolio-stress');
             await stress.getByText('1 of 2 holdings priced').waitFor();
             await page.getByRole('region', { name: 'Factor stress test' }).getByText('No factors declared for these holdings.').waitFor();
@@ -403,14 +406,40 @@ async function verifyExistingPlanning() {
             assert.match(stressBefore, /120\.00/);
             assert.match(stressBefore, /240\.00/);
             assert.equal(await sandbox.count(), 1);
-            await sandbox.getByRole('button', { name: 'Add leg' }).click();
-            await sandbox.getByLabel('Leg 1 account').selectOption('Private QA account');
-            await sandbox.getByLabel('Leg 1 symbol').fill('MSFT');
-            await sandbox.getByLabel('Leg 1 market').selectOption('US');
-            await sandbox.getByLabel('Leg 1 currency').selectOption('USD');
-            await sandbox.getByLabel('Leg 1 side').selectOption('buy');
-            await sandbox.getByLabel('Leg 1 quantity').fill('5');
-            await sandbox.getByLabel('Leg 1 assumed price').fill('110');
+            await sandbox.getByRole('button', { name: 'Add test trade' }).press('Enter');
+            await sandbox.getByText('Trade incomplete', { exact: true }).waitFor();
+            const field = name => sandbox.getByLabel(`Test trade 1 ${name}`);
+            const account = field('account');
+            assert.ok(await account.evaluate(el => {
+                const nav = document.querySelector('nav[aria-label="Mobile navigation"]')?.getBoundingClientRect();
+                const rect = el.getBoundingClientRect();
+                return document.activeElement === el && rect.top >= 0 && rect.bottom <= (nav?.height ? nav.top : innerHeight);
+            }), 'New trade focuses a visible Account control');
+            assert.equal(await sandbox.locator('[aria-invalid="true"]').count(), 0);
+            assert.equal(await sandbox.getByTestId('portfolio-what-if-summary').count(), 0);
+            await page.keyboard.press('Tab');
+            assert.ok(await field('symbol').evaluate(el => el === document.activeElement));
+            await sandbox.locator('[aria-invalid="true"]').first().waitFor();
+            assert.equal(await account.getAttribute('aria-invalid'), 'true');
+            assert.equal(await sandbox.locator('[aria-invalid="true"]').count(), 1);
+            await account.selectOption('Private QA account');
+            await field('symbol').fill('MSFT');
+            await field('market').selectOption('US');
+            await field('currency').selectOption('USD');
+            await field('side').selectOption('buy');
+            await field('quantity').fill('5');
+            const price = field('assumed price');
+            await price.fill('0');
+            const priceError = sandbox.getByText('Enter a price above zero.', { exact: true });
+            await priceError.waitFor();
+            await sandbox.getByRole('status').filter({ hasText: 'Check trade details' }).waitFor();
+            assert.equal(await sandbox.getByText('Trade incomplete', { exact: true }).count(), 0);
+            await sandbox.getByText('Resolve the errors to see the result.').waitFor();
+            assert.ok(await price.evaluate(el => el === document.activeElement), 'Price error appears while the input is focused');
+            assert.equal(await price.getAttribute('aria-invalid'), 'true');
+            assert.equal(await price.getAttribute('aria-describedby'), await priceError.getAttribute('id'));
+            assert.equal(await sandbox.getByTestId('portfolio-what-if-summary').count(), 0);
+            await price.fill('110');
             await sandbox.getByText(/Buy effect: quantity 10 → 15/).waitFor();
             await sandbox.getByText(/1 unmatched · 1 missing value/).waitFor();
             const preview = sandbox.getByRole('region', { name: 'Private QA account · USD preview' });
@@ -420,19 +449,26 @@ async function verifyExistingPlanning() {
             assert.equal(await stress.innerText(), stressBefore, 'hypothetical basket changed accepted-holdings stress');
             assert.equal(await page.evaluate(() => localStorage.getItem('signal-portfolio-holdings-v1')), JSON.stringify(holdings));
             await page.reload({ waitUntil: 'domcontentloaded' });
-            await sandbox.getByText('No hypothetical legs').waitFor();
+            await sandbox.getByTestId('portfolio-what-if-empty').waitFor();
             await stress.getByText('1 of 2 holdings priced').waitFor();
             assert.equal(await stress.innerText(), stressBefore, 'stress illustration changed on reload');
-            await sandbox.getByRole('button', { name: 'Add leg' }).click();
+            await sandbox.getByRole('button', { name: 'Add test trade' }).click();
             await sandbox.getByRole('button', { name: 'Reset' }).click();
-            await sandbox.getByText('No hypothetical legs').waitFor();
+            await sandbox.getByTestId('portfolio-what-if-empty').waitFor();
+            assert.ok(await sandbox.getByRole('button', { name: 'Add test trade' }).evaluate(el => el === document.activeElement));
+            await sandbox.getByText('Name this scenario for export').click();
+            for (const name of ['Trial A', 'Trial B']) {
+                await sandbox.getByLabel('Scenario label (optional, export only)').fill(name);
+                await sandbox.getByRole('button', { name: 'Reset' }).press('Enter');
+                await page.waitForFunction(() => document.activeElement?.textContent === 'Add test trade');
+            }
             await page.goto(`${base}/v9?view=portfolio&tab=manage`, { waitUntil: 'domcontentloaded' });
             await page.getByRole('navigation', { name: 'Portfolio planning views' }).waitFor();
             if (owner) await page.getByRole('region', { name: /portfolio exposure and risk cockpit/i }).waitFor();
-            else await page.getByRole('region', { name: /read-only holdings snapshot/i }).waitFor();
+            else await page.getByRole('region', { name: /import holdings/i }).waitFor();
             assert.equal(await page.getByTestId('portfolio-what-if').count(), 0);
             const nav = page.getByRole('navigation', { name: 'Portfolio planning views' });
-            for (const [label, testId] of [['Dividends & Cash Flow', 'dividend-cashflow-calendar'], ['FX Impact', 'currency-performance'], ['Policy Checks', 'investment-policy-guardrails']]) {
+            for (const [label, testId] of [['Dividends & cash', 'dividend-cashflow-calendar'], ['FX impact', 'currency-performance'], ['Policy checks', 'investment-policy-guardrails']]) {
                 await nav.getByRole('link', { name: label }).click();
                 const region = page.getByTestId(testId); await region.waitFor();
                 assert.equal(await nav.getByRole('link', { name: label }).getAttribute('aria-current'), 'page');
@@ -483,8 +519,8 @@ async function verifyExistingPlanning() {
                 assert.ok(overflow <= 1, `${label} overflows ${overflow}px`);
                 await page.screenshot({ path: `.tmp/v9-portfolio-qa/${role}-${width}-${testId}.png`, fullPage: true });
             }
-            await page.getByRole('navigation', { name: 'Portfolio views' }).getByRole('link', { name: 'What-if & Scenarios' }).click();
-            await sandbox.getByText('No hypothetical legs').waitFor();
+            await page.getByRole('navigation', { name: 'Portfolio views' }).getByRole('link', { name: 'What-if' }).click();
+            await sandbox.getByTestId('portfolio-what-if-empty').waitFor();
             const network = JSON.stringify(requests);
             assert.ok(!network.includes('UNMATCHED') && !network.includes('Private QA account') && !network.includes('private-qa-note'), 'private or unmatched data sent over network');
             assert.ok(!requests.some(r => r.path === '/api/research/watchlist' && r.method !== 'GET'), 'research mutation occurred');
@@ -527,7 +563,7 @@ async function verifyExistingPlanning() {
         const fx = unavailable.page.getByTestId('currency-performance');
         await fx.getByRole('button', { name: 'Save assumptions' }).click();
         await fx.getByText('Unable to save currency assumptions in this browser.').waitFor();
-        await unavailable.page.getByRole('link', { name: 'Policy Checks' }).click();
+        await unavailable.page.getByRole('link', { name: 'Policy checks' }).click();
         const policy = unavailable.page.getByTestId('investment-policy-guardrails');
         await policy.getByRole('button', { name: 'Save policy' }).click();
         await policy.getByText('Unable to save policy limits in this browser.').waitFor();

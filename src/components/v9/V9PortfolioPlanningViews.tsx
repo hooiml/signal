@@ -26,9 +26,9 @@ const InvestmentPolicyGuardrails = dynamic(() => import('@/components/v6/Investm
 
 const planningViews = [
     { value: 'overview', label: 'Overview' },
-    { value: 'dividends', label: 'Dividends & Cash Flow' },
-    { value: 'fx', label: 'FX Impact' },
-    { value: 'policy', label: 'Policy Checks' },
+    { value: 'dividends', label: 'Dividends & cash' },
+    { value: 'fx', label: 'FX impact' },
+    { value: 'policy', label: 'Policy checks' },
 ] as const;
 
 function DividendPlanning({ records, theme, manageHref }: {

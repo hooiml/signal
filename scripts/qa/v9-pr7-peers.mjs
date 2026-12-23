@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { chooseResearchSection } from './v9-research-sections.mjs';
 import { researchReadFixture, researchSnapshotFixture } from '../harness/research-read-fixture.mjs';
 import { annualCashFlowFacts, annualHistoryFixture } from './v9-pr21-annual-fixture.mjs';
 
@@ -117,7 +118,6 @@ export async function checkPeers({ page, base, records, output, width }) {
     });
 
     await page.goto(`${base}/v9?view=research&ticker=AAPL&market=US&tab=financials`, { waitUntil: 'domcontentloaded' });
-    const nav = page.getByRole('navigation', { name: 'Company research' });
     await page.getByRole('region', { name: 'Financials & valuation' }).getByText('22%', { exact: true }).first().waitFor();
     const financials = page.getByRole('table', { name: 'Profit and free cash flow' });
     await financials.waitFor();
@@ -154,7 +154,7 @@ export async function checkPeers({ page, base, records, output, width }) {
     assert.deepEqual(chartReads, []);
     assert.deepEqual(symbolReads, [{ symbol: 'AAPL', market: 'US', benchmark: 'defer' }]);
 
-    await nav.getByRole('link', { name: 'Overview', exact: true }).click();
+    await chooseResearchSection(page, 'Overview');
     const overlay = page.getByTestId('v9-peer-overlay-bar');
     await overlay.waitFor();
     await overlay.getByRole('button', { name: '+ MSFT' }).and(overlay.getByTitle('Same industry')).waitFor();
@@ -167,7 +167,7 @@ export async function checkPeers({ page, base, records, output, width }) {
     assert.equal(symbolReads.length, 1);
     assert.deepEqual(chartReads, []);
 
-    await nav.getByRole('link', { name: 'Peers', exact: true }).click();
+    await chooseResearchSection(page, 'Peers');
     const peers = page.getByTestId('research-peers');
     await peers.getByRole('link', { name: 'Overlay MSFT on chart' }).waitFor();
     await peers.getByText('Industry or sector information is missing for some saved peers.').waitFor();
@@ -184,16 +184,16 @@ export async function checkPeers({ page, base, records, output, width }) {
     assert.deepEqual(chartReads, [{ symbol: 'MSFT', market: 'US' }]);
     await overlay.getByRole('button', { name: '+ NVDA' }).click();
     await page.getByTestId('v9-peer-overlay-line-NVDA').waitFor();
-    await nav.getByRole('link', { name: 'Peers', exact: true }).click();
+    await chooseResearchSection(page, 'Peers');
     await peers.getByRole('link', { name: 'Remove MSFT chart overlay' }).click();
     await peers.getByRole('link', { name: 'Overlay MSFT on chart' }).waitFor();
-    await nav.getByRole('link', { name: 'Overview', exact: true }).click();
+    await chooseResearchSection(page, 'Overview');
     await page.getByTestId('v9-peer-overlay-line-NVDA').waitFor();
     assert.equal(await page.getByTestId('v9-peer-overlay-line-MSFT').count(), 0);
     assert.deepEqual(chartReads, [{ symbol: 'MSFT', market: 'US' }, { symbol: 'NVDA', market: 'US' }]);
     assert.equal(searches.length, 9);
 
-    await nav.getByRole('link', { name: 'Compare', exact: true }).click();
+    await chooseResearchSection(page, 'Compare');
     const compare = page.getByRole('region', { name: 'Compare stocks' });
     const second = compare.getByLabel('Second stock');
     await second.waitFor();

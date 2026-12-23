@@ -11,7 +11,7 @@ export type MarketBrief = {
     comparisonDate: string | null;
     conclusion: string;
     reasons: BriefReason[];
-    change: { code: string; text: string };
+    change: { code: string; text: string; shortText?: string };
     supportKey: string | null;
     conflictKey: string | null;
     watch: { text: string; key?: string }[];
@@ -63,7 +63,11 @@ function describeChange(signal: MarketSignal, referenceDate: string | null | und
     const prefix = `Compared with ${previousDay}: `;
     if (availability || weights) {
         const changes = [availability ? 'evidence coverage changed' : '', weights ? 'weights changed' : '', newer.length ? 'new observations also arrived' : '', unknown ? 'some observation dates are unknown' : '', older ? 'some observations moved to older dates' : '', sameDateChanged ? 'some values changed at the same observation date' : ''].filter(Boolean);
-        return change('coverage-or-weights', prefix + changes.join('; ') + '. The score movement is not solely an observation change.');
+        const explanation = change('coverage-or-weights', prefix + changes.join('; ') + '. The score movement is not solely an observation change.');
+        if (weights && newer.length && !availability && !unknown && !older && !sameDateChanged && !unitsChanged) {
+            return { ...explanation, shortText: `Since ${previousDay}, the weights changed and new data came in.` };
+        }
+        return explanation;
     }
     if (unknown || older || sameDateChanged || unitsChanged) {
         return change('observation-uncertain', prefix + (unitsChanged ? 'observation units changed; direct comparability is unverified.' : older ? 'some observations moved to older dates.' : sameDateChanged ? 'values changed at the same observation date; the cause is unverified.' : 'some observation dates are unknown.') + (newer.length ? ' New dated observations also arrived; the overall direction remains qualified.' : ' A new-observation explanation cannot be established.'));

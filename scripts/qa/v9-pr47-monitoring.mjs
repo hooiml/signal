@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { chooseResearchSection } from './v9-research-sections.mjs';
 import { researchSnapshotFixture } from '../harness/research-read-fixture.mjs';
 
 export async function checkMonitoringHandoff({ page, base, records, owner, requests }) {
@@ -38,7 +39,7 @@ export async function checkMonitoringHandoff({ page, base, records, owner, reque
         await page.goto(url, { waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { name: 'Fixture AAPL', exact: true }).waitFor();
         await page.getByRole('region', { name: 'Security price and key metrics' }).waitFor();
-        await page.getByRole('link', { name: 'Monitoring rules', exact: true }).first().click();
+        await chooseResearchSection(page, 'Monitoring rules');
     };
     if (!owner) {
         await page.goto(`${url}&tab=monitoring`, { waitUntil: 'domcontentloaded' });
@@ -71,7 +72,7 @@ export async function checkMonitoringHandoff({ page, base, records, owner, reque
     const switchListing = async market => {
         await page.getByRole('link', { name: 'Full watchlist' }).click();
         await page.locator(`[data-testid="watchlist-row"][data-symbol="AAPL"][data-market="${market}"]`).getByRole('button').first().click();
-        await page.getByRole('link', { name: 'Monitoring rules', exact: true }).first().click();
+        await chooseResearchSection(page, 'Monitoring rules');
     };
     await switchListing('MY');
     await page.getByRole('heading', { name: 'Monitoring rules for AAPL · MY' }).waitFor();

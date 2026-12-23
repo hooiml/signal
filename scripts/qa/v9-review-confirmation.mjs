@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { chooseResearchSection } from './v9-research-sections.mjs';
 
 export async function checkReviewConfirmation({ page, base, records, reviewFixture }) {
     await page.goto(`${base}/v9?view=research&ticker=AAPL&market=US&tab=review`);
@@ -32,7 +33,7 @@ export async function checkReviewConfirmation({ page, base, records, reviewFixtu
         await page.getByRole('link', { name: 'Full watchlist' }).click();
         await page.locator(`[data-testid="watchlist-row"][data-symbol="${symbol}"][data-market="${market}"] > button`).click();
         await page.waitForURL(url => url.searchParams.get('ticker') === symbol && url.searchParams.get('market') === market);
-        await page.getByRole('link', { name: 'Review', exact: true }).click();
+        await chooseResearchSection(page, 'Review');
         await journal.waitFor();
         assert.equal(await page.getByText('Review saved', { exact: true }).count(), 0, `No stale success for ${market}:${symbol}`);
     }

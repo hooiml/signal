@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { parseResearchAlertsResponse } from '@/components/v6/ResearchAlertsV6';
+import { parseResearchAlertsResponse, researchAlertsErrorMessage } from '@/components/v6/ResearchAlertsV6';
 import { buildResearchAlertRequest, monitoredAlertRecords, researchAlertLimit } from '@/lib/research/alert-request';
 import { researchListingKey } from '@/lib/research/listing-identity';
 import { V9FindStock, V9Navigation } from '@/components/v9/v9-navigation';
@@ -18,7 +18,7 @@ const severityLabel: Record<ResearchAlert['severity'], string> = { risk: 'Risk',
 const severityOrder: Record<ResearchAlert['severity'], number> = { risk: 0, watch: 1, opportunity: 2 };
 
 // Current market conditions and explicit review triggers across saved securities. Review prompts, not trade signals.
-export function ResearchAlertsV8({ records, portfolioHoldings, workspace, onSelect }: { records: readonly ResearchRecord[] | null; portfolioHoldings?: PortfolioHoldingsLoadResult | null; workspace: 'checking' | 'guest' | 'owner'; onSelect: (symbol: string, market: ResearchMarket) => void }) {
+export function ResearchAlertsV8({ records, portfolioHoldings, workspace, onSelect, mobile = false }: { records: readonly ResearchRecord[] | null; portfolioHoldings?: PortfolioHoldingsLoadResult | null; workspace: 'checking' | 'guest' | 'owner'; onSelect: (symbol: string, market: ResearchMarket) => void; mobile?: boolean }) {
     const v9Href = useContext(V9Navigation);
     const findStock = useContext(V9FindStock);
     const monitored = useMemo(() => monitoredAlertRecords(records ?? []), [records]);
@@ -33,28 +33,44 @@ export function ResearchAlertsV8({ records, portfolioHoldings, workspace, onSele
         if (!hasRecords) return;
         const controller = new AbortController();
         fetch('/api/research/alerts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: controller.signal })
-            .then(async response => parseResearchAlertsResponse(await response.json()))
-            .then(data => setResult({ body, data, error: '' }))
-            .catch(cause => { if (!controller.signal.aborted) setResult({ body, data: null, error: cause instanceof Error ? cause.message : 'Alerts are unavailable.' }); });
+            .then(async response => {
+                if (!response.ok) throw new Error('Alert request failed.');
+                return parseResearchAlertsResponse(await response.json(), monitored.length);
+            })
+            .then(data => { if (!controller.signal.aborted) setResult({ body, data, error: '' }); })
+            .catch(cause => { if (!controller.signal.aborted) setResult({ body, data: null, error: researchAlertsErrorMessage(cause) }); });
         return () => controller.abort();
-    }, [hasRecords, body, attempt]);
+    }, [hasRecords, body, monitored.length, attempt]);
     const current = result?.body === body ? result : null;
     const inScope = ({ market, symbol }: { market: ResearchMarket; symbol: string }) => !showScope || listingKeys.has(researchListingKey(market, symbol));
     const alerts = (current?.data?.alerts ?? []).filter(inScope).sort((left, right) => severityOrder[left.severity] - severityOrder[right.severity] || left.symbol.localeCompare(right.symbol));
     const triggers = (current?.data?.triggerCoverage ?? []).filter(inScope);
     const partial = !!current?.data && current.data.monitoredCount < monitored.length;
+    const compact = !!v9Href && mobile && showScope;
+    const saved = new Set((records ?? []).map(({ market, symbol }) => researchListingKey(market, symbol)));
+    const excluded = portfolioHoldings?.snapshot?.holdings.some(({ market, symbol }) => !saved.has(researchListingKey(market, symbol)));
+    const counts = (['risk', 'watch', 'opportunity'] as const).map(severity => {
+        const count = alerts.filter(alert => alert.severity === severity).length;
+        const plural = { risk: 'risks', watch: 'watch alerts', opportunity: 'opportunities' };
+        return { count, label: `${count} ${compact && count > 1 ? plural[severity] : severity}` };
+    });
+    const monitoredCount = current?.data?.monitoredCount ?? 0;
+    const scopeCount = scope !== 'all' ? `${scopedRecords.length} saved in scope`
+        : compact ? `${monitoredCount} stock${monitoredCount === 1 ? '' : 's'} monitored` : `${monitoredCount} monitored`;
     const firstListing = showScope ? scopedRecords[0] : records?.[0];
     return <div className={styles.alerts}>
-        <p className={styles.meta}>Checks your saved securities for price, trend and earnings conditions{workspace === 'owner' ? ' and the numeric review triggers you set' : ''}. These are prompts to review, not buy or sell signals.</p>
-        {showScope && hasRecords && <SavedListingScope {...listingScope} holdings={portfolioHoldings} />}
+        {compact ? <p className={styles.meta}>Review price, trend and earnings alerts for saved stocks{workspace === 'owner' ? ' and your numeric review triggers' : ''}. Alerts aren’t buy or sell signals.</p>
+            : <p className={styles.meta}>Checks your saved securities for price, trend and earnings conditions{workspace === 'owner' ? ' and the numeric review triggers you set' : ''}. These are prompts to review, not buy or sell signals.</p>}
+        {showScope && hasRecords && <SavedListingScope {...listingScope} holdings={portfolioHoldings} compact={compact && !!current?.data} />}
         {!records ? <><p role="status">Loading saved securities…</p>{v9Href && <DiscoveryLoadingRows view="alerts" />}</>
             : !hasRecords ? v9Href && findStock ? <>
-                <p>Open a stock in Research and save it to your watchlist. Signal checks saved stocks when you open Alerts or run a scan.</p>
+                <p>{compact ? 'Save a stock in Research to start monitoring it. Alerts update when you open this tab or run a scan.'
+                    : 'Open a stock in Research and save it to your watchlist. Signal checks saved stocks when you open Alerts or run a scan.'}</p>
                 {!!portfolioHoldings?.snapshot?.holdings.length && <p className={styles.meta}>Portfolio-only listings are outside this check.</p>}
                 {(portfolioHoldings?.status === 'invalid' || portfolioHoldings?.status === 'unavailable') &&
                     <p className={styles.meta} role="status">Portfolio holdings could not be read on this device.</p>}
                 <div className={styles.filterBar}>
-                    <button type="button" className={styles.secondary} onClick={findStock}>Find a stock</button>
+                    <button type="button" className={styles.secondary} onClick={findStock}>Search stocks</button>
                     <Link className={styles.link} href={v9Href('discover', { market: 'US', discover: 'trending' })}>Browse Trending</Link>
                 </div>
             </> : <p className={styles.meta}>Save a security to start monitoring it here.</p>
@@ -62,7 +78,13 @@ export function ResearchAlertsV8({ records, portfolioHoldings, workspace, onSele
                     {v9Href && <DiscoveryLoadingRows view="alerts" />}</>
                     : current.error ? <p role="alert">{current.error} <button className={styles.secondary} onClick={() => { setResult(null); setAttempt(value => value + 1); }}>Retry</button></p>
                         : current.data && <>
-                            <div className={styles.resultHead}><p className={styles.meta}>{scope === 'all' ? `${current.data.monitoredCount} monitored` : `${scopedRecords.length} saved in scope`} · {alerts.filter(alert => alert.severity === 'risk').length} risk · {alerts.filter(alert => alert.severity === 'watch').length} watch · {alerts.filter(alert => alert.severity === 'opportunity').length} opportunity · checked {retrievedAt(current.data.generatedAt)}</p></div>
+                            {compact && saved.size > researchAlertLimit && <p className={styles.meta}>Only the first {researchAlertLimit} distinct saved listings are checked.</p>}
+                            {compact && excluded && <p className={styles.meta}>Portfolio-only listings are excluded.</p>}
+                            {compact && partial && <p className={styles.meta}>Partial results · {monitoredCount} of {monitored.length} saved listings checked across all scopes.</p>}
+                            <div className={styles.resultHead}><p className={styles.meta}>{compact
+                                ? <>{alerts.length > 0 && <><strong>{counts.filter(item => item.count).map(item => item.label).join(' · ')}</strong> · </>}{scopeCount}</>
+                                : <>{scopeCount} · {counts.map(item => item.label).join(' · ')} · checked {retrievedAt(current.data.generatedAt)}</>}</p></div>
+                            {compact && current.data.warnings.map(warning => <p key={warning} className={styles.meta}>{warning}</p>)}
                             {alerts.length === 0 ? scopedRecords.length === 0
                                 ? listingScope.available && <p className={styles.meta}>No saved listings in this scope.</p>
                                 : showScope && (partial || current.data.warnings.length > 0)
@@ -73,6 +95,11 @@ export function ResearchAlertsV8({ records, portfolioHoldings, workspace, onSele
                                     <button className={styles.link} onClick={() => onSelect(alert.symbol, alert.market)}>{alert.symbol} ({alert.market})</button>
                                     <span><b>{alert.title}</b><small>{alert.detail}</small></span>
                                 </li>)}</ul>}
+                            {compact && <details className={styles.small} data-alert-details="">
+                                <summary>Check details</summary>
+                                <p>Checked {retrievedAt(current.data.generatedAt)} · {counts.map(item => item.label).join(' · ')}</p>
+                                <p>Checks the first {researchAlertLimit} distinct saved listings. Portfolio-only listings are excluded.</p>
+                            </details>}
                             {workspace === 'owner' && firstListing && <details className={styles.small}><summary>Your review triggers · {triggers.filter(trigger => trigger.status === 'matched').length} matched of {triggers.length}</summary>
                                 {triggers.length === 0 ? (
                                     <>
@@ -103,7 +130,7 @@ export function ResearchAlertsV8({ records, portfolioHoldings, workspace, onSele
                                     <a href={researchHref(firstListing.symbol, 'alerts', firstListing.market)} target="_blank" rel="noopener noreferrer">Manage triggers in the Research workspace (new tab) ↗</a>
                                 )}
                             </details>}
-                            {current.data.warnings.map(warning => <p key={warning} className={styles.meta}>{warning}</p>)}
+                            {!compact && current.data.warnings.map(warning => <p key={warning} className={styles.meta}>{warning}</p>)}
                         </>}
         {!showScope && !!records && records.length > researchAlertLimit && <p className={styles.meta}>Monitoring the first {monitored.length} saved securities.</p>}
     </div>;

@@ -20,7 +20,7 @@ const definitions = {
         </span>
         Only completed checks count. Missing data can still affect the score.
     </>],
-    profile: ['Stock profile', 'A description of the current mix of price trend and financial results. Open Peek for the rule behind this stock’s profile and the financial data that was available.'],
+    profile: ['Stock profile', 'A description of the current mix of price trend and financial results. Open Preview for the rule behind this stock’s profile and the financial data that was available.'],
 } as const;
 
 export function ScanProfileHelp({ symbol, category }: { symbol: string; category: keyof typeof stockProfiles }) {
@@ -29,21 +29,28 @@ export function ScanProfileHelp({ symbol, category }: { symbol: string; category
         buttonProps={{ className: styles.cellHelp, 'aria-label': `${symbol} · ${profile}` }}>{profile}</MetricGlossary>;
 }
 
-export function ScanRiskHelp({ symbol, evidence, summary }: {
+export function ScanRiskHelp({ symbol, evidence }: {
     symbol: string;
     evidence: ReturnType<typeof discoveryTechnicalRiskEvidence>;
-    summary: string;
 }) {
     const warnings = evidence.checks.filter(check => check.status === 'flagged');
     const missing = evidence.checks.filter(check => check.status === 'missing');
-    if (!warnings.length && !missing.length) return <>{summary}</>;
+    const completed = evidence.checks.length - missing.length;
+    const outcome = !completed ? 'No data' : warnings.length
+        ? `${warnings.length} warning${warnings.length === 1 ? '' : 's'}` : 'No warnings';
+    const coverage = missing.length && completed
+        ? `${missing.length} check${missing.length === 1 ? '' : 's'} missing` : `${completed} checks run`;
+    const detail = evidence.coverageRecorded ? coverage : `${coverage} (estimated)`;
+    const result = <span className={styles.riskResult}><span>{outcome}</span><span>{detail}</span></span>;
+    if (!warnings.length && !missing.length) return result;
     const definition = <>
+        {completed} of {evidence.checks.length} checks completed.
         {warnings.length > 0 && <span role="list" className={styles.riskRules}>
             {warnings.map(check => <span role="listitem" key={check.key}>
                 {check.label} <strong>{check.value}</strong>, {inlineRule(check.rule)}.
             </span>)}
         </span>}
-        {missing.length > 0 && <>Missing data
+        {missing.length > 0 && <> Missing data
             <span role="list" className={styles.riskRules}>{missing.map(check => <span role="listitem" key={check.key}>
                 {check.label}{check.countedAsFlag && ' (included in the risk score)'}
             </span>)}</span>
@@ -51,7 +58,7 @@ export function ScanRiskHelp({ symbol, evidence, summary }: {
         {!evidence.coverageRecorded && 'Check coverage is estimated for this scan.'}
     </>;
     return <MetricGlossary explanation={{ id: 'discover-risk-' + symbol, label: `${symbol} · Trading risk checks`, definition }}
-        buttonProps={{ className: styles.cellHelp, 'aria-label': `${symbol} · ${summary}` }}>{summary}</MetricGlossary>;
+        buttonProps={{ className: styles.cellHelp, 'aria-label': `${symbol} · ${outcome} · ${detail}` }}>{result}</MetricGlossary>;
 }
 
 export function ScanHelp({ term, children }: { term: keyof typeof definitions; children: string }) {
@@ -59,8 +66,8 @@ export function ScanHelp({ term, children }: { term: keyof typeof definitions; c
     return <MetricGlossary explanation={{ id: `discover-${term}`, label, definition }}>{children}</MetricGlossary>;
 }
 
-export function DiscoveryScanHeader({ early = false }: { early?: boolean }) {
-    return <li data-scan-header="" className={`${styles.head} ${early ? styles.earlyRow : ''}`}>
+export function DiscoveryScanHeader({ early = false, mobile = false }: { early?: boolean; mobile?: boolean }) {
+    const terms = <>
         <span><ScanHelp term="rank">Rank</ScanHelp></span><span>Stock</span>
         {early && <span><ScanHelp term="stage">Stage</ScanHelp></span>}
         <span><ScanHelp term="score">Score</ScanHelp></span>
@@ -69,5 +76,9 @@ export function DiscoveryScanHeader({ early = false }: { early?: boolean }) {
         <span><ScanHelp term="risk">Trading risk checks</ScanHelp></span>
         {!early && <span><ScanHelp term="profile">Stock profile</ScanHelp></span>}
         <span />
-    </li>;
+    </>;
+    return mobile ? <details className={styles.method}>
+        <summary>How scores work</summary>
+        <div data-scan-header="">{terms}</div>
+    </details> : <li data-scan-header="" className={`${styles.head} ${early ? styles.earlyRow : ''}`}>{terms}</li>;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useContext, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { Fragment, useCallback, useContext, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { V9Navigation, type V9Href } from '@/components/v9/v9-navigation';
 import { readRecentTickers, RECENT_TICKERS_STORAGE_KEY, searchLocalResearchRecords, type RecentTicker } from '@/lib/research/command-search';
 import type { ResearchRecord } from '@/lib/types/research';
@@ -38,7 +38,7 @@ const V9_STATIC_ITEMS = (v9: V9Href): readonly CommandItem[] => [
     { id: 'disc-alerts', title: 'Discover · Alerts', subtitle: 'On-demand conditions & structured trigger coverage', tag: 'Alerts', href: v9('discover', { discover: 'alerts' }) },
     { id: 'learn', title: 'Learn · Metrics & Methodology', subtitle: 'Plain-English lessons for market indicators', tag: 'Learn', href: v9('learn') },
     { id: 'glossary', title: 'Glossary', subtitle: 'Search Market, Research and Portfolio terms', tag: 'Learn', href: v9('learn', { tab: 'glossary' }) },
-    { id: 'port-scenarios', title: 'Portfolio · What-if & Scenarios', subtitle: 'Explore changes in portfolio value and factor exposure', tag: 'Portfolio', href: v9('portfolio', { tab: 'what-if' }) },
+    { id: 'port-scenarios', title: 'Portfolio · What-if & Scenarios', subtitle: 'Test a trade and see how it changes portfolio value and factor exposure', tag: 'Portfolio', href: v9('portfolio', { tab: 'what-if' }) },
     { id: 'port-manage', title: 'Manage portfolio', subtitle: 'Holdings, transaction imports and reconciliation', tag: 'Portfolio', href: v9('portfolio', { tab: 'manage' }) },
     { id: 'port-dividends', title: 'Dividends & Cash Flow', subtitle: 'Income calendar and upcoming distributions', tag: 'Portfolio', href: v9('portfolio', { tab: 'manage', planning: 'dividends' }) },
     { id: 'port-fx', title: 'FX Impact', subtitle: 'Currency performance', tag: 'Portfolio', href: v9('portfolio', { tab: 'manage', planning: 'fx' }) },
@@ -214,25 +214,26 @@ export function V8CommandPalette({
 
     const choosePair = items.filter(item => item.tag === 'Compare').length > 1;
     const boundedIndex = activeIndex < 0 && !choosePair ? 0 : Math.min(activeIndex, items.length - 1);
+    const browsing = !query.trim();
 
     return <>
         <button
             ref={triggerRef}
             type="button"
             className={styles.trigger}
-            aria-label="Quick jump (Ctrl+K)"
+            aria-label={v9 ? 'Search stocks or pages (Ctrl+K)' : 'Quick jump (Ctrl+K)'}
             aria-haspopup="dialog"
             aria-expanded={open}
             onClick={openPalette}
         >
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.35-4.35" /></svg>
-            <span className={styles.triggerText}>{v9 ? 'Search tickers or pages' : 'Quick jump…'}</span>
+            <span className={styles.triggerText}>{v9 ? 'Search stocks or pages' : 'Quick jump…'}</span>
             <kbd className={styles.kbd} aria-hidden="true">{v9 ? 'Ctrl / ⌘ K' : '⌘K'}</kbd>
         </button>
 
         <dialog
             ref={dialogRef}
-            className={styles.dialog}
+            className={v9 ? `${styles.dialog} ${styles.v9Dialog}` : styles.dialog}
             aria-labelledby={titleId}
             onClose={() => {
                 setOpen(false);
@@ -249,7 +250,7 @@ export function V8CommandPalette({
             <div className={styles.searchRow}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.35-4.35" /></svg>
                 <label id={titleId} htmlFor={`${titleId}-input`} style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}>
-                    Quick jump to market, research or ticker
+                    {v9 ? 'Search stocks or pages' : 'Quick jump to market, research or ticker'}
                 </label>
                 <input
                     ref={inputRef}
@@ -259,7 +260,7 @@ export function V8CommandPalette({
                     spellCheck={false}
                     className={styles.searchInput}
                     value={query}
-                    placeholder={v9 ? 'Search or type compare AAPL MSFT, due, unpriced, or stress…' : 'Jump to US, Malaysia, Discover, or type AAPL / 1155…'}
+                    placeholder={v9 ? 'Search stocks or pages…' : 'Jump to US, Malaysia, Discover, or type AAPL / 1155…'}
                     onChange={event => { setQuery(event.target.value); setActiveIndex(-1); }}
                     onKeyDown={event => {
                         if (event.key === 'Escape') {
@@ -271,19 +272,20 @@ export function V8CommandPalette({
                             const step = event.key === 'ArrowDown' ? 1 : -1;
                             const next = boundedIndex < 0 && step < 0 ? items.length - 1 : (boundedIndex + step + items.length) % items.length;
                             setActiveIndex(next);
-                            resultListRef.current?.children[next]?.scrollIntoView({ block: 'nearest' });
+                            resultListRef.current?.querySelectorAll('a')[next]?.scrollIntoView({ block: 'nearest' });
                         } else if (event.key === 'Enter' && items[boundedIndex]) {
                             event.preventDefault();
                             navigateTo(items[boundedIndex].href);
                         }
                     }}
                 />
-                <button type="button" className={styles.closeBtn} onClick={closePalette} aria-label="Close quick jump">Esc</button>
+                <button type="button" className={styles.closeBtn} onClick={closePalette} aria-label={v9 ? 'Close search' : 'Close quick jump'}>{v9 ? 'Close' : 'Esc'}</button>
             </div>
             <div className={styles.visuallyHidden} role="status">
-                {open && (items[boundedIndex] ? `${items[boundedIndex].title}, ${boundedIndex + 1} of ${items.length}` : choosePair ? 'Choose a market-qualified comparison with the arrow keys.' : 'No matching destinations')}
+                {open && (items[boundedIndex] ? `${items[boundedIndex].title}, ${boundedIndex + 1} of ${items.length}` : choosePair ? 'Choose which listings to compare with the arrow keys.' : v9 ? 'No matches found' : 'No matching destinations')}
             </div>
-            {v9 && !query.trim() && <div className={styles.examples} role="group" aria-label="Try a command">
+            {v9 && browsing && <div className={styles.examples} role="group" aria-label="Try a command">
+                <span className={styles.exampleLabel}>Try a command</span>
                 {['Compare AAPL MSFT', 'unpriced', guest || !records?.length ? 'stress' : 'due'].map(command =>
                     <button key={command} type="button" onClick={() => {
                         setQuery(command);
@@ -291,11 +293,13 @@ export function V8CommandPalette({
                         inputRef.current?.focus();
                     }}>{command}</button>)}
             </div>}
-            {choosePair && <p className={styles.privacyNote}>Multiple listings match. Choose a market-qualified pair.</p>}
+            {choosePair && <p className={styles.comparePrompt}>Multiple listings match. Choose which listings to compare.</p>}
             <div ref={resultListRef} className={styles.list}>
-                {items.length > 0 ? items.map((item, index) => (
+                {v9 && !browsing && items.length > 0 && <h2 className={styles.resultHeading}>Results</h2>}
+                {items.length > 0 ? items.map((item, index) => <Fragment key={item.id}>
+                    {v9 && browsing && (index === 0 || (items[index - 1].tag === 'Recent' && item.tag !== 'Recent')) &&
+                        <h2 className={styles.resultHeading}>{item.tag === 'Recent' ? 'Recently viewed' : 'Pages'}</h2>}
                     <a
-                        key={item.id}
                         href={item.href}
                         className={styles.item}
                         data-active={index === boundedIndex}
@@ -315,12 +319,15 @@ export function V8CommandPalette({
                         </span>
                         <span className={styles.itemTag}>{item.tag}</span>
                     </a>
-                )) : <div className={styles.empty}>No matching destinations. Try a ticker like AAPL or 1155.</div>}
+                </Fragment>) : <div className={styles.empty}>{v9 ? <>
+                    <strong>No matches found</strong>
+                    <span>Try a stock symbol like AAPL or a page name like Calendar.</span>
+                </> : 'No matching destinations. Try a ticker like AAPL or 1155.'}</div>}
             </div>
             {v9 && (
                 <div className={styles.privacyNote}>
-                    <span>100% browser-local search · notes &amp; citations stay on this device</span>
-                    <span>↑↓ navigate · Enter open</span>
+                    <span>Search stays in this browser.</span>
+                    {items.length > 0 && <span className={styles.keyHints}><kbd>↑</kbd> <kbd>↓</kbd> Select <kbd>Enter</kbd> Open</span>}
                 </div>
             )}
         </dialog>

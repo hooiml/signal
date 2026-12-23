@@ -58,7 +58,7 @@ export async function checkPortfolioIntelligence({ page, base, records, record, 
     }, { now, date });
     await page.goto(base + '/v9?view=portfolio&tab=manage');
     const importer = page.getByTestId('portfolio-import');
-    await importer.getByLabel('Canonical CSV').setInputFiles({ name: 'local.csv', mimeType: 'text/csv',
+    await importer.getByLabel('Holdings CSV').setInputFiles({ name: 'local.csv', mimeType: 'text/csv',
         buffer: Buffer.from('account_label,row_type,symbol,market,quantity,average_cost,currency,cash_balance\nCore US,holding,AAPL,US,22,195,USD,\nCore US,holding,PRIVATE,US,10,1,USD,') });
     await importer.getByText(/skip 1 matches/).waitFor();
     await importer.getByLabel('Replace exact matches').check();

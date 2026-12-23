@@ -604,8 +604,43 @@ async function runWorkspace() {
             await fngCard.waitFor();
             assert.match(await fngCard.innerText(), /31\s*\/\s*100/);
             await page.getByRole('heading', { name: 'Score history', exact: true }).waitFor();
-            assert.ok(await page.getByRole('slider', { name: /market condition score/i }).count(), 'score chart');
+            const scoreChart = page.getByRole('region', { name: 'Market score and history' });
+            const plot = scoreChart.getByRole('slider', { name: /market condition score/i });
+            await plot.waitFor();
             await page.getByTestId('benchmark-overlay-path').waitFor();
+            const scoreCaption = scoreChart.getByTestId('score-axis-caption');
+            const benchmarkCaption = scoreChart.getByTestId('benchmark-axis-caption');
+            assert.equal(await scoreCaption.innerText(), 'Score');
+            assert.equal(await benchmarkCaption.innerText(), 'VOO change (%)');
+            const [plotBox, scoreCaptionBox, benchmarkCaptionBox] = await Promise.all([
+                plot.boundingBox(), scoreCaption.boundingBox(), benchmarkCaption.boundingBox(),
+            ]);
+            assert.ok(plotBox && scoreCaptionBox && benchmarkCaptionBox);
+            assert.ok(scoreCaptionBox.x < plotBox.x && benchmarkCaptionBox.x + benchmarkCaptionBox.width > plotBox.x + plotBox.width,
+                'axis captions flank the chart on their corresponding sides');
+            assert.equal(await scoreChart.getByTestId('score-history-axis').evaluate(axis => getComputedStyle(axis).fontSize), width === 375 ? '12px' : '13px');
+            assert.equal(await scoreChart.locator('output').evaluate(readout => getComputedStyle(readout).fontSize), width === 375 ? '13px' : '14px');
+            const plotDates = scoreChart.getByTestId('score-history-dates').locator('span:visible');
+            assert.equal(await plotDates.count(), width === 375 ? 2 : 3, 'phone dates keep the plotted endpoints');
+            assert.match(await scoreChart.locator('output time').innerText(), /^\d{1,2} [A-Z][a-z]+ \d{4}$/, 'the readout keeps the selected point’s full date');
+            if (width === 1280) {
+                const legendBox = await scoreChart.getByLabel('Score ranges').boundingBox();
+                const historyBox = await scoreChart.getByText('History and comparison details', { exact: true }).boundingBox();
+                assert.ok(legendBox && historyBox && plotBox.height <= 282 && (plotBox.height >= 281
+                    || historyBox.y - legendBox.y - legendBox.height < 24), 'desktop plot uses the available space up to 282px');
+            }
+            if (width === 375) {
+                assert.equal(plotBox.height, 168, 'phone plot stays compact');
+                const range = scoreChart.getByRole('group', { name: 'Chart range' });
+                assert.equal(await range.getByRole('button').count(), 7);
+                assert.ok(await range.evaluate(group => {
+                    const bounds = group.getBoundingClientRect();
+                    return [...group.querySelectorAll('button')].every(button => {
+                        const rect = button.getBoundingClientRect();
+                        return rect.width >= 44 && rect.height >= 44 && rect.right <= bounds.right && rect.bottom <= bounds.bottom;
+                    });
+                }), 'phone range controls retain their tap targets within the group');
+            }
             const benchmarkColour = theme === 'dark' ? 'rgb(128, 175, 240)' : 'rgb(56, 107, 176)';
             const benchmarkAppearance = await page.evaluate(() => {
                 const line = document.querySelector('[data-testid="benchmark-overlay-path"]');
@@ -682,6 +717,13 @@ async function runWorkspace() {
                 await overlayToggle.uncheck();
                 assert.equal(await page.getByTestId('benchmark-overlay-path').count(), 0, 'overlay hidden when unchecked');
                 assert.equal(await page.getByTestId('benchmark-overlay-zero').count(), 0, 'zero guide follows the benchmark toggle');
+                assert.equal(await benchmarkCaption.count(), 0, 'benchmark caption follows its overlay');
+                const [scoreOnlyPlot, scoreOnlyCaption, scoreOnlyAxis] = await Promise.all([
+                    plot.boundingBox(), scoreCaption.boundingBox(), scoreChart.getByTestId('score-history-axis').boundingBox(),
+                ]);
+                assert.ok(scoreOnlyPlot && scoreOnlyCaption && scoreOnlyAxis && scoreOnlyAxis.x > scoreOnlyPlot.x
+                    && Math.abs(scoreOnlyCaption.x + scoreOnlyCaption.width - scoreOnlyAxis.x - scoreOnlyAxis.width) < 1,
+                    'the score caption follows the score-only right axis');
                 await overlayToggle.check();
                 await page.getByTestId('benchmark-overlay-path').waitFor();
                 await page.getByTestId('benchmark-overlay-zero').waitFor({ state: 'attached' });
@@ -1063,10 +1105,11 @@ async function runWorkspace() {
         await page.goto(start, { waitUntil: 'domcontentloaded' });
         await page.getByRole('button', { name: 'Collapse sidebar' }).click();
         const expand = page.getByRole('button', { name: 'Expand sidebar' });
+        await page.locator('aside').getByRole('link', { name: 'Learn & Glossary' }).waitFor();
         const primary = page.getByRole('navigation', { name: 'Primary navigation' });
         const portfolio = primary.getByRole('button').filter({ hasText: 'Portfolio' });
         await portfolio.press('Enter');
-        await page.getByRole('heading', { name: 'Holdings', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Portfolio', exact: true }).waitFor();
         assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams),
             { view: 'portfolio', market: 'MY', mode: 'contrarian', enableSocial: 'false' });
         assert.equal(await expand.getAttribute('aria-expanded'), 'false');
@@ -1108,6 +1151,7 @@ async function runWorkspace() {
     await scenario('Market Pulse landing respects market selection and preserves URL', async () => {
         await page.goto(`${base}/v9?market=MY`, { waitUntil: 'domcontentloaded' });
         await page.getByRole('heading', { level: 1, name: /Malaysia · Bursa/i }).waitFor();
+        await page.getByTestId('benchmark-axis-caption').filter({ hasText: /^KLCI change \(%\)$/ }).waitFor();
         assert.equal(new URL(page.url()).searchParams.get('market'), 'MY');
         await page.getByRole('button', { name: 'US Market', exact: true }).click();
         await page.waitForURL(url => url.searchParams.get('market') === 'US');
@@ -1118,18 +1162,18 @@ async function runWorkspace() {
         await page.goto(`${base}/v9?market=US`, { waitUntil: 'domcontentloaded' });
         await hydrated;
         await page.getByRole('heading', { level: 1 }).waitFor();
-        await page.getByLabel('Quick jump (Ctrl+K)').click();
+        await page.getByLabel('Search stocks or pages (Ctrl+K)').click();
         await page.getByRole('dialog').waitFor();
         await page.keyboard.press('Escape');
         await page.getByRole('dialog').waitFor({ state: 'hidden' });
-        await page.getByLabel('Quick jump (Ctrl+K)').focus();
+        await page.getByLabel('Search stocks or pages (Ctrl+K)').focus();
         await page.keyboard.press('Control+k');
         await page.locator('dialog:modal').waitFor();
         await page.getByRole('link', { name: /Discover · Stock Picker/i }).click();
         assert.equal(new URL(page.url()).pathname, '/v9');
         assert.equal(new URL(page.url()).searchParams.get('view'), 'discover');
-        await page.getByLabel('Quick jump (Ctrl+K)').click();
-        await page.getByRole('dialog', { name: /Quick jump/ }).getByRole('textbox').fill('MSFT');
+        await page.getByLabel('Search stocks or pages (Ctrl+K)').click();
+        await page.getByRole('dialog', { name: /Search stocks or pages/ }).getByRole('textbox').fill('MSFT');
         await page.getByRole('link', { name: /MSFT/i }).first().click();
         assert.equal(new URL(page.url()).pathname, '/v9');
         assert.equal(new URL(page.url()).searchParams.get('ticker'), 'MSFT');
@@ -1168,11 +1212,10 @@ async function runWorkspace() {
             assert.deepEqual(legacy, [], `${view} global navigation contains legacy destinations`);
         }
         await page.goto(`${base}/v9?market=US&view=portfolio`, { waitUntil: 'domcontentloaded' });
-        await page.getByRole('heading', { name: 'Holdings', exact: true }).waitFor();
-        await page.getByText('No holdings have been imported in this browser.').waitFor();
+        await page.getByRole('heading', { name: 'No holdings yet', exact: true }).waitFor();
         assert.equal(await page.getByRole('link', { name: 'Import holdings', exact: true }).count(), 1, 'empty portfolio view renders a single import CTA');
         await page.screenshot({ path: `${output}/portfolio-1280-dark.png` });
-        await page.getByRole('link', { name: 'Manage portfolio' }).click();
+        await page.getByRole('link', { name: 'Manage', exact: true }).click();
         await page.waitForURL(url => url.searchParams.get('tab') === 'manage');
         assert.equal(new URL(page.url()).pathname, '/v9');
         await page.getByRole('link', { name: 'Holdings', exact: true }).click();
@@ -1316,7 +1359,7 @@ async function runWorkspace() {
     });
     await scenario('portfolio manage exact match preserves ticker and market', async () => {
         await owned.page.goto(`${base}/v9?view=portfolio&market=MY&tab=manage`, { waitUntil: 'domcontentloaded' });
-        const region = owned.page.getByRole('region', { name: 'Read-only holdings snapshot' });
+        const region = owned.page.getByRole('region', { name: 'Import holdings' });
         await region.getByRole('button', { name: 'Exact match' }).click();
         await owned.page.waitForURL(url => url.searchParams.get('view') === 'research');
         const url = new URL(owned.page.url());
@@ -1409,7 +1452,25 @@ async function runDailyBrief() {
             page.on('request', request => { if (new URL(request.url()).pathname === '/api/signals/v2') signals.push(request); });
             await page.goto(`${base}/v9?view=portfolio&market=US&mode=standard&enableSocial=false`);
             const trigger = page.getByRole('button', { name: 'Open daily market brief' });
-            await trigger.getByText('Brief', { exact: true }).waitFor();
+            await trigger.waitFor();
+            assert.equal((await trigger.innerText()).trim(), '');
+            assert.equal(await trigger.getAttribute('title'), null);
+            assert.equal(signals.length, 0);
+            const more = page.getByRole('button', { name: 'More workspace options' });
+            await more.press('Enter');
+            await page.getByRole('button', { name: 'Daily market brief', exact: true }).press('Enter');
+            const briefDialog = page.getByRole('dialog', { name: 'Daily market brief' });
+            await briefDialog.getByRole('heading', { name: 'What changed' }).waitFor();
+            await page.keyboard.press('Escape');
+            await briefDialog.waitFor({ state: 'hidden' });
+            assert.ok(await more.evaluate(node => node === document.activeElement));
+            await trigger.press('Enter');
+            await briefDialog.getByRole('heading', { name: 'What changed' }).waitFor();
+            await briefDialog.getByRole('button', { name: 'Close', exact: true }).click();
+            await briefDialog.waitFor({ state: 'hidden' });
+            signals.length = 0;
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await trigger.waitFor();
             assert.equal(await page.getByRole('dialog', { name: 'Daily market brief' }).count(), 0);
             assert.equal(signals.length, 0);
             await trigger.press('Enter');

@@ -195,3 +195,140 @@
     color: var(--subtle);
     font-size: 11px;
 }
+.v9Dialog[open] {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+}
+.v9Dialog .searchRow,
+.v9Dialog .examples,
+.v9Dialog .privacyNote,
+.comparePrompt {
+    flex-shrink: 0;
+}
+.v9Dialog .closeBtn {
+    min-height: 44px;
+    min-width: 44px;
+    background: transparent;
+}
+.v9Dialog .examples {
+    align-items: center;
+    gap: 4px 6px;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--line);
+}
+.exampleLabel {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    margin-inline-end: 2px;
+}
+.v9Dialog .examples button {
+    min-height: 44px;
+    border-color: transparent;
+    background: transparent;
+}
+.v9Dialog .examples button:hover {
+    background: var(--surface-muted);
+    color: var(--ink);
+}
+.v9Dialog .list {
+    min-height: 0;
+    grid-auto-rows: max-content;
+    align-content: start;
+    overscroll-behavior: contain;
+    padding: 8px 12px 12px;
+    gap: 2px;
+}
+.v9Dialog .resultHeading {
+    margin: 6px 10px 2px;
+    color: var(--muted);
+    font-size: var(--text-xs);
+    letter-spacing: normal;
+}
+.v9Dialog .item {
+    margin-inline: 0;
+    min-height: 52px;
+    padding: 9px 10px;
+    border-radius: 6px;
+}
+.v9Dialog .item:hover,
+.v9Dialog .item[data-active=true] {
+    background: var(--surface-muted);
+}
+.v9Dialog .itemText {
+    overflow-wrap: anywhere;
+}
+.v9Dialog .itemTag {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-weight: 500;
+}
+.v9Dialog .empty {
+    display: grid;
+    gap: 4px;
+    padding-block: 24px;
+}
+.v9Dialog .empty strong {
+    color: var(--ink);
+}
+.comparePrompt {
+    padding: 10px 16px;
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+}
+.v9Dialog .privacyNote {
+    flex-wrap: wrap;
+    color: var(--muted);
+    padding: 10px 16px;
+    font-size: var(--text-xs);
+}
+.keyHints {
+    white-space: nowrap;
+}
+.keyHints kbd {
+    padding: 1px 4px;
+    font: inherit;
+}
+@media (max-width: 480px) {
+    .v9Dialog {
+        margin-block-start: 12px;
+        max-height: calc(100dvh - 24px);
+    }
+    .v9Dialog .searchInput {
+        font-size: max(16px, var(--text-base));
+    }
+    .v9Dialog .examples {
+        padding-block: 6px;
+    }
+    .exampleLabel {
+        flex-basis: 100%;
+    }
+    .v9Dialog .list {
+        max-height: none;
+    }
+}
+@media (max-width: 360px) {
+    .v9Dialog .searchRow { gap: 8px; padding-inline: 12px; }
+    .v9Dialog .searchRow svg { display: none; }
+    .v9Dialog .examples { gap: 0 4px; padding-inline: 8px; }
+    .v9Dialog .examples button { padding-inline: 5px; }
+    .v9Dialog .exampleLabel { padding-inline-start: 6px; }
+}
+@media (max-height: 480px) {
+    .v9Dialog[open] {
+        display: block;
+        margin-block-start: 8px;
+        max-height: calc(100dvh - 16px);
+        overflow-y: auto;
+        scroll-padding-top: 76px;
+    }
+    .v9Dialog .searchRow {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: var(--surface);
+    }
+    .v9Dialog .list { max-height: none; overflow: visible; }
+}

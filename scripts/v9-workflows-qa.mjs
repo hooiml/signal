@@ -22,16 +22,16 @@ export async function runWorkflows({ setup, scenario, base, output }) {
                     }));
                 });
                 await page.goto(`${base}/v9?view=discover&discover=alerts`);
-                const find = page.getByRole('button', { name: 'Find a stock', exact: true });
+                const find = page.getByRole('tabpanel').getByRole('button', { name: 'Search stocks', exact: true });
                 await find.waitFor();
                 if (width === 768) await page.getByText(/Portfolio-only listings are outside this check/).waitFor();
                 assert.equal(await page.getByRole('group', { name: 'Saved listing scope' }).count(), 0);
                 assert.equal(reads.includes('/api/research/alerts'), false);
                 assert.match(await page.getByRole('link', { name: 'Browse Trending' }).getAttribute('href'), /discover=trending/);
                 await page.screenshot({ path: `${output}/empty-alerts-${width}-${theme}.png` });
-                const search = page.getByRole('dialog', { name: /Quick jump/ });
+                const search = page.getByRole('dialog', { name: /Search stocks or pages/ });
                 if (width > 860) {
-                    const quick = page.getByRole('button', { name: 'Find stocks', exact: true });
+                    const quick = page.getByRole('button', { name: 'Search stocks', exact: true }).filter({ hasText: /^Search$/ });
                     await quick.click();
                     await search.waitFor();
                     await page.keyboard.press('Escape');
@@ -40,6 +40,10 @@ export async function runWorkflows({ setup, scenario, base, output }) {
                 }
                 await find.click();
                 const input = search.getByRole('textbox');
+                await input.fill('Test a trade');
+                const trade = search.getByRole('link', { name: /Portfolio · What-if/ });
+                await trade.waitFor();
+                assert.equal(new URL(await trade.getAttribute('href'), base).searchParams.get('tab'), 'what-if');
                 await input.fill('1155');
                 await search.getByRole('link', { name: /Open 1155 in Research \(MY\)/ }).waitFor();
                 await input.fill('');
@@ -49,11 +53,14 @@ export async function runWorkflows({ setup, scenario, base, output }) {
                 assert.equal(reads.includes('/api/research/search'), false);
                 await input.press('Enter');
                 const compare = page.getByRole('region', { name: 'Compare stocks' });
-                const trigger = compare.getByRole('button', { name: 'Find another ticker' });
+                const trigger = compare.getByRole('button', { name: 'Search for another stock' });
                 await trigger.press('Enter');
-                const lookup = compare.getByRole('group', { name: 'Find a second stock' });
+                const lookup = compare.getByRole('group', { name: 'Search for a second stock' });
                 const ticker = lookup.getByRole('searchbox');
-                await page.waitForFunction(() => document.activeElement?.closest('[aria-label="Find a second stock"]'));
+                const searchButton = lookup.getByRole('button', { name: 'Search stocks', exact: true });
+                await searchButton.waitFor();
+                assert.equal(await searchButton.locator('svg').isVisible(), width <= 600);
+                await page.waitForFunction(() => document.activeElement?.closest('[aria-label="Search for a second stock"]'));
                 await ticker.fill('AAPL');
                 await lookup.getByRole('button', { name: /Read ticker directly/ }).click();
                 await lookup.getByText(/already the first stock/).waitFor();
@@ -75,15 +82,26 @@ export async function runWorkflows({ setup, scenario, base, output }) {
                     assert.equal(await mobile.getByRole('button').count(), 4);
                     assert.equal(await mobile.locator('[aria-current]').count(), 0);
                     await page.locator('header span[aria-current="page"]').filter({ hasText: /^Compare$/ }).waitFor();
-                    const tab = page.locator('nav[aria-label$="research"] a[aria-current="page"]');
+                    const research = page.locator('nav[aria-label$="research"]');
+                    const sections = research.getByRole('button', { name: 'More research sections' });
+                    const compact = await sections.isVisible();
+                    if (compact) await sections.click();
+                    const tab = research.getByRole('link', { name: 'Compare', exact: true });
+                    assert.equal(await tab.getAttribute('aria-current'), 'page');
                     assert.ok(await tab.evaluate(node => {
                         const bounds = node.parentElement.getBoundingClientRect(), link = node.getBoundingClientRect();
                         return link.left >= bounds.left - 1 && link.right <= bounds.right + 1;
                     }));
+                    if (compact) await page.keyboard.press('Escape');
                     await page.getByRole('button', { name: 'More workspace options' }).click();
                     await page.locator('header [popover]').getByRole('link', { name: 'Watchlist', exact: true }).click();
                     await page.getByRole('heading', { name: 'Watchlist', exact: true }).waitFor();
-                    await find.waitFor();
+                    const watchlistSearch = page.getByRole('region', { name: 'Watchlist', exact: true })
+                        .getByRole('button', { name: 'Search stocks', exact: true });
+                    await watchlistSearch.press('Enter');
+                    await search.waitFor();
+                    await page.keyboard.press('Escape');
+                    await search.waitFor({ state: 'hidden' });
                     assert.equal(await page.getByRole('combobox', { name: 'Sort watchlist' }).count(), 0);
                     await page.goBack();
                     await trigger.waitFor();
@@ -104,14 +122,19 @@ export async function runWorkflows({ setup, scenario, base, output }) {
             const csv = await readFile(await file.path(), 'utf8');
             await page.getByRole('link', { name: 'Import holdings', exact: true }).click();
             await page.waitForFunction(() => document.activeElement?.id === 'portfolio-import-title');
-            await page.getByLabel('Canonical CSV').setInputFiles({ name: 'test.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+            await page.getByLabel('Holdings CSV').setInputFiles({ name: 'test.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
             await page.getByTestId('portfolio-import-preview').waitFor();
             assert.equal(await page.evaluate(() => localStorage.getItem('signal-portfolio-holdings-v1')), null);
             await page.getByRole('button', { name: 'Settings', exact: true }).click();
             const dialog = page.getByRole('dialog', { name: 'Settings' });
             assert.deepEqual(await dialog.locator('section > h3').evaluateAll(nodes => nodes.slice(0, 2).map(n => n.textContent)), ['Appearance', 'Market defaults']);
+            await dialog.getByRole('button', { name: 'Quick tour' }).click();
+            assert.ok(await dialog.getByRole('heading', { name: 'Quick tour' }).evaluate(el => el === document.activeElement));
             await dialog.getByRole('button', { name: 'Go to data and export' }).click();
             const data = dialog.getByRole('region', { name: 'Data and export' });
+            const close = await dialog.getByRole('button', { name: 'Close settings' }).boundingBox();
+            const heading = await data.getByRole('heading', { name: 'Data and export' }).boundingBox();
+            assert.ok(close && heading && close.y >= 0 && close.y + close.height < heading.y, 'Close and the data heading stay visible together');
             await data.getByRole('button', { name: 'Export guest research' }).waitFor();
             await data.getByTestId('device-storage-holdings').getByText('0 saved snapshots').waitFor();
             assert.equal(await data.getByTestId('device-storage-holdings').getByRole('button').count(), 0);

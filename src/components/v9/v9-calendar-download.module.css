@@ -1,0 +1,31 @@
+.download {
+    margin: 0 10px 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-size: var(--text-sm);
+}
+
+.download p {
+    margin: 0;
+}
+
+.title {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.download .button[type='button'] {
+    margin: 8px 0 0;
+}
+
+.details {
+    color: var(--muted);
+}
+
+.details > summary {
+    align-content: center;
+    min-height: 44px;
+    padding-left: 4px;
+    color: var(--link);
+    cursor: pointer;
+}

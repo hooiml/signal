@@ -33,6 +33,7 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const dataHeading = useRef<HTMLHeadingElement>(null);
+    const tourHeading = useRef<HTMLHeadingElement>(null);
     const v9 = useContext(V9Navigation);
     const trigger = useRef<HTMLButtonElement>(null);
     const title = useId();
@@ -77,6 +78,11 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
         trigger.current?.focus({ preventScroll: true });
     }
 
+    function jumpTo(heading: HTMLHeadingElement | null) {
+        heading?.focus({ preventScroll: true });
+        heading?.scrollIntoView({ block: 'start' });
+    }
+
     function saveDefaults() {
         try {
             writeSignalConfig(config); setPreferenceError('');
@@ -111,7 +117,7 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
                 <path d="M4 7h5m4 0h7M4 17h9m4 0h3" /><circle cx="11" cy="7" r="2.5" /><circle cx="15" cy="17" r="2.5" />
             </svg> : 'Settings'}
         </button>
-        <dialog ref={dialog} className={styles.dialog} data-backup={showBackup && !!ownerBackup} aria-labelledby={title}
+        <dialog ref={dialog} className={styles.dialog} data-v9={!!v9} data-backup={showBackup && !!ownerBackup} aria-labelledby={title}
             onKeyDown={event => {
                 if (event.key !== 'Tab') return;
                 const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], select:not(:disabled), textarea:not(:disabled), input:not([type="radio"]):not(:disabled), input[type="radio"]:checked:not(:disabled)'));
@@ -128,16 +134,16 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
                 if (!busy && !restoring && !importing) close();
             }}>
             <div className={styles.heading}><h2 id={title}>Settings</h2><ActionIconButton icon="close" label="Close settings" disabled={busy || restoring || importing} onClick={close} /></div>
-            {v9 && <button type="button" onClick={() => {
-                dataHeading.current?.focus();
-                dataHeading.current?.scrollIntoView({ block: 'start' });
-            }}>Go to data and export</button>}
+            {v9 && <div className={styles.jumpLinks}>
+                <button type="button" onClick={() => jumpTo(tourHeading.current)}>Quick tour</button>
+                <button type="button" aria-label="Go to data and export" onClick={() => jumpTo(dataHeading.current)}>Data and export</button>
+            </div>}
             <section className={styles.section} aria-label="Appearance">
                 <h3>Appearance</h3><p>Auto follows your device.</p>
                 <V8ThemeControl />
             </section>
             <section className={styles.section} aria-label="Market defaults">
-                <h3>Market defaults</h3><p>Used when Market opens in this browser. A market in the link takes priority.</p>
+                <h3>Market defaults</h3><p>{v9 ? 'These apply in this browser. Links can override them.' : 'Used when Market opens in this browser. A market in the link takes priority.'}</p>
                 <div className={styles.fields}>
                     <div><label htmlFor={`${title}-market`}>Default market</label><select id={`${title}-market`} value={config.market} onChange={event => { setConfig({ ...config, market: event.target.value === 'MY' ? 'MY' : 'US' }); setSaved(''); }}><option value="US">United States</option><option value="MY">Malaysia</option></select></div>
                     <div><label htmlFor={`${title}-mode`}>Default mode</label><select id={`${title}-mode`} value={config.mode} onChange={event => { setConfig({ ...config, mode: event.target.value === 'contrarian' ? 'contrarian' : 'standard' }); setSaved(''); }}><option value="standard">Momentum</option><option value="contrarian">Contrarian</option></select></div>
@@ -149,7 +155,8 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
             </section>
             {open && workspacePreferences}
             <section className={styles.section} aria-label="First visit">
-                <h3>First visit</h3><p>Three steps: the Market score, reading a stock and saving it.</p>
+                <h3 ref={tourHeading} tabIndex={v9 ? -1 : undefined}>{v9 ? 'Quick tour' : 'First visit'}</h3>
+                <p>{v9 ? 'Read the market score, open a stock and save it.' : 'Three steps: the Market score, reading a stock and saving it.'}</p>
                 <div><button type="button" disabled={tourBusy} onClick={() => void restartTour()}>{tourBusy ? 'Restarting…' : 'Restart tour'}</button></div>
                 {tourError && <p role="alert">{tourError}</p>}
                 {tourStatus && <><p role="status">{tourStatus}</p><a href={v9?.('market', { tour: '1' }) ?? '/main-v8'} target="_blank" rel="noopener noreferrer">Open Market (new tab)</a></>}

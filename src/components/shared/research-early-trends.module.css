@@ -1,0 +1,16 @@
+[data-testid="research-early-trends"][data-v9-peek] > li > .phoneRow[data-scan-row]:first-child {
+    grid-template-areas: "rank name score" "rank stage stage" "rank risk risk" "rank a b";
+    align-items: start;
+}
+
+.phoneRow > :first-child { align-self: center; }
+
+[data-v9-peek] .phoneRow [data-early-stage] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 3px 12px;
+}
+
+[data-testid="research-early-trends"][data-v9-peek] .phoneRow [data-early-return="short"] { grid-area: a; text-align: left; }
+[data-testid="research-early-trends"][data-v9-peek] .phoneRow [data-early-return="long"] { grid-area: b; text-align: right; }

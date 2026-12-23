@@ -78,7 +78,7 @@ export function V9FactorExposureView({
     if (!loaded || (loaded.status === 'ready' && recordsStatus === 'loading')) {
         return (
             <section className={`${styles.card} ${portfolio.panel}`} data-tone="indigo" aria-label="Portfolio factor exposure" data-testid="v9-factor-exposure">
-                <div className={styles.factorHead}><h2>Factor Exposure Matrix</h2></div>
+                <div className={styles.factorHead}><h2>Factor exposure</h2></div>
                 <V9PortfolioLoading message={loaded ? 'Loading saved factor assumptions…' : 'Loading local holdings snapshot…'} layout="matrix" />
             </section>
         );
@@ -89,12 +89,12 @@ export function V9FactorExposureView({
             <section className={styles.card} aria-label="Portfolio factor exposure" data-testid="v9-factor-exposure">
                 <div className={styles.sectionHead}>
                     <div>
-                        <h2>Factor Exposure Matrix</h2>
-                        <p>Maps user-declared macro &amp; cycle assumptions onto your local holdings by account and currency.</p>
+                        <h2>Factor exposure</h2>
+                        <p>See your saved factors by account and currency.</p>
                     </div>
                 </div>
                 <p className={styles.factorEmpty}>
-                    No local holdings snapshot has been imported in this browser yet. Import holdings first to map your declared factor exposures.
+                    Import holdings to match them with your saved research.
                 </p>
                 <div style={{ marginTop: 12 }}>
                     <Link className={styles.primaryBtn} href={manageHref}>Import holdings →</Link>
@@ -108,7 +108,7 @@ export function V9FactorExposureView({
             <section className={styles.card} aria-label="Portfolio factor exposure" data-testid="v9-factor-exposure">
                 <div className={styles.sectionHead}>
                     <div>
-                        <h2>Factor Exposure Matrix</h2>
+                        <h2>Factor exposure</h2>
                         <p>Local holdings snapshot could not be read.</p>
                     </div>
                 </div>
@@ -125,9 +125,9 @@ export function V9FactorExposureView({
         <section className={`${styles.card} ${portfolio.panel}`} data-tone="indigo" aria-label="Portfolio factor exposure" data-testid="v9-factor-exposure">
             <div className={styles.factorHead}>
                 <div>
-                    <h2>Factor Exposure Matrix</h2>
+                    <h2>Factor exposure</h2>
                     <p>
-                        User-declared exposures joined by exact market + symbol · Accounts and currencies stay separate · Never inferred from sector or price.
+                        Uses your saved assumptions for exact market and symbol matches. Accounts and currencies stay separate.
                         {quoteStatus === 'loading' ? ' · Loading live prices…' : ''}
                     </p>
                 </div>
@@ -153,11 +153,13 @@ export function V9FactorExposureView({
                 )}
             </div>
 
-            {records !== null && <dl className={portfolio.factorCoverage} aria-label="Factor assessment coverage">
-                <div><dt>Local positions</dt><dd>{loaded.snapshot.holdings.length}</dd></div>
-                <div><dt>Positions assessed</dt><dd>{assessedPositions}</dd></div>
-                <div><dt>Factors declared</dt><dd>{declaredFactors.size}<small> / {researchFactorIds.length}</small></dd></div>
-            </dl>}
+            {records !== null && (
+                <div className={portfolio.factorCoverage} role="group" aria-label="Factor assessment coverage">
+                    {materialityFilter === 'high' && <span>Across all levels</span>}
+                    <span><b>{assessedPositions} of {loaded.snapshot.holdings.length}</b> {loaded.snapshot.holdings.length === 1 ? 'position has' : 'positions have'} factors</span>
+                    <span><b>{declaredFactors.size}</b> {declaredFactors.size === 1 ? 'factor' : 'factors'} used</span>
+                </div>
+            )}
             {!anyDeclaredFactors ? (
                 <div className={styles.factorTaxonomyEmpty}>
                     {records === null ? <p className={styles.factorEmpty} role="status">Factor assumptions are unavailable until saved research loads.</p> : <p className={styles.factorEmpty}>
@@ -191,10 +193,10 @@ export function V9FactorExposureView({
                                         <h3>{group.accountLabel} · {group.currency}</h3>
                                         <p>
                                             {group.rows.length} {group.rows.length === 1 ? 'holding' : 'holdings'}
-                                            {valueWeighted ? ` · Value-weighted (${formatMoney(group.knownValue, group.currency)} priced)` : ''}
+                                            {valueWeighted ? ` · ${formatMoney(group.knownValue, group.currency)} priced · By value` : ' · By count'}
                                             {group.unmatchedCount > 0 ? ` · ${group.unmatchedCount} unmatched` : ''}
                                             {group.noAssumptionCount > 0 ? ` · ${group.noAssumptionCount} without factors` : ''}
-                                            {group.missingPriceCount > 0 ? ` · ${group.missingPriceCount} without live price${valueWeighted ? '' : ' (count-only view)'}` : ''}
+                                            {group.missingPriceCount > 0 ? ` · ${group.missingPriceCount} without a live price` : ''}
                                         </p>
                                     </div>
                                 </div>

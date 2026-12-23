@@ -203,7 +203,7 @@ try {
     console.log('PASS empty saved list and zero-valued quote');
 
     for (const [entries, message] of [
-        [null, 'No holdings have been imported in this browser.'],
+        [null, 'No holdings yet'],
         [emptySnapshot, 'The saved snapshot contains no holdings or cash balances.'],
     ]) {
         await scenario(375, { entries }, async ({ page, region }) => {

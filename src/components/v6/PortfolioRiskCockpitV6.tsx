@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
+import { V9Navigation } from '@/components/v9/v9-navigation';
 import { portfolioQuoteFromItem } from './research-snapshot-v6';
 import {
     buildPortfolioMarketAnalytics,
@@ -90,6 +91,7 @@ export const PortfolioRiskCockpitV6 = ({ records, items, theme, saving, saveErro
     readonly onOpen: (symbol: string, market: ResearchMarket) => void;
     readonly showWhatIfSandbox?: boolean;
 }) => {
+    const isV9 = Boolean(useContext(V9Navigation));
     const [customShock, setCustomShock] = useState(-10);
     const [savedScenarios, setSavedScenarios] = useState<readonly SavedPortfolioScenario[]>([]);
     const [scenarioName, setScenarioName] = useState('');
@@ -191,16 +193,17 @@ export const PortfolioRiskCockpitV6 = ({ records, items, theme, saving, saveErro
 
     return (
         <section className="min-w-0 flex-1" aria-labelledby="portfolio-cockpit-title">
-            <div className="flex flex-wrap items-end justify-between gap-3">
+            {isV9 && <PortfolioHoldingsImportV6 records={records} items={items} theme={theme} onOpen={onOpen} plannedCount={summary.holdings.length} />}
+            <div className={'flex flex-wrap items-end justify-between gap-3' + (isV9 ? ' mt-5' : '')}>
                 <div>
                     <p className={'text-xs font-semibold uppercase tracking-[0.12em] ' + styles.positive}>Portfolio guardrails</p>
                     <h1 id="portfolio-cockpit-title" className={'mt-1 text-xl font-bold ' + styles.textPrimary}>Portfolio exposure and risk cockpit</h1>
                     <p className={'mt-1 max-w-3xl text-sm leading-6 ' + styles.textMuted}>Compare a local read-only holdings snapshot with saved position plans before acting on another ticker. Actual holdings and planned allocations remain separate, and this workspace never places orders.</p>
                 </div>
-                <span className={'text-xs ' + styles.textMuted}>{summary.holdings.length} planned position{summary.holdings.length === 1 ? '' : 's'}</span>
+                {!isV9 && <span className={'text-xs ' + styles.textMuted}>{summary.holdings.length} planned position{summary.holdings.length === 1 ? '' : 's'}</span>}
             </div>
 
-            <PortfolioHoldingsImportV6 records={records} items={items} theme={theme} onOpen={onOpen} />
+            {!isV9 && <PortfolioHoldingsImportV6 records={records} items={items} theme={theme} onOpen={onOpen} />}
             <PortfolioTransactionImportV6 theme={theme} />
             <PortfolioTransactionReconciliationV6 items={items} theme={theme} />
             <PortfolioCoveredAttributionV6 items={items} theme={theme} />

@@ -1,19 +1,21 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useState, type RefObject } from 'react';
 import type { DiscoveryFilterState } from '@/lib/research/discover-v9';
 import { coverageLabels, describeRules, parseScreenRules, ranges, stageLabels, valuationLabels } from '@/lib/research/discovery-screen';
 import styles from '@/components/shared/research-discover.module.css';
 import discover from './v9-discover.module.css';
 
-export function DiscoveryScreenRules({ filters, setFilters }: {
+export function DiscoveryScreenRules({ filters, setFilters, opener, mobileCount }: {
     filters: DiscoveryFilterState;
     setFilters: (filters: DiscoveryFilterState) => void;
+    opener: RefObject<HTMLButtonElement | null>;
+    mobileCount?: number;
 }) {
     const [open, setOpen] = useState(false);
     const [error, setError] = useState('');
     const id = useId();
-    const opener = useRef<HTMLButtonElement>(null);
+    const mobile = mobileCount !== undefined;
     const { rules } = filters;
-    const labels = describeRules(rules);
+    const count = mobileCount ?? describeRules(rules).length;
     function close() {
         setOpen(false);
         setError('');
@@ -36,26 +38,35 @@ export function DiscoveryScreenRules({ filters, setFilters }: {
     }
     return <>
         <button ref={opener} type="button" className={styles.filterChip} aria-expanded={open} aria-controls={id}
-            onClick={() => open ? close() : setOpen(true)}>More filters{labels.length > 0 && ` (${labels.length})`}</button>
+            onClick={() => open ? close() : setOpen(true)}>{mobile ? 'Filters' : 'More filters'}{count > 0 && ` (${count})`}</button>
         {open && <form key={JSON.stringify(rules)} id={id} className={discover.rules} aria-label="Screen criteria"
             onInput={() => { if (error) setError(''); }}
             onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } }}
             onSubmit={event => {
                 event.preventDefault();
                 const raw: Record<string, number | string> = {};
-                for (const [key, value] of new FormData(event.currentTarget)) {
+                const fields = new FormData(event.currentTarget);
+                // These inputs stay mounted across rotation, including pending phone edits.
+                const toggles = { lowRiskOnly: fields.has('lowRiskOnly'), hideSaved: fields.has('hideSaved') };
+                fields.delete('lowRiskOnly');
+                fields.delete('hideSaved');
+                for (const [key, value] of fields) {
                     if (typeof value === 'string' && value) raw[key] = Object.hasOwn(ranges, key) ? Number(value) : value;
                 }
                 const next = parseScreenRules(raw);
                 if (!next) return setError('Each minimum price change must be at or below its maximum.');
-                setFilters({ ...filters, rules: Object.keys(next).length ? next : undefined });
+                setFilters({ ...filters, ...toggles, rules: Object.keys(next).length ? next : undefined });
                 close();
             }}>
+            <div className={discover.quickFilters} hidden={!mobile}>
+                <label><input key={String(filters.lowRiskOnly)} name="lowRiskOnly" type="checkbox" defaultChecked={filters.lowRiskOnly} />No risk warnings</label>
+                <label><input key={String(filters.hideSaved)} name="hideSaved" type="checkbox" defaultChecked={filters.hideSaved} />Hide saved stocks</label>
+            </div>
             {number('minScore')}{number('minQuality')}
-            {choice('stage', 'Trend stage', stageLabels)}{choice('coverage', 'Evidence coverage', coverageLabels)}
+            {choice('stage', 'Trend stage', stageLabels)}{choice('coverage', 'Trading checks & financial data', coverageLabels)}
             {choice('valuation', 'Valuation screen', valuationLabels)}{number('earningsDays')}
             {number('min3m')}{number('max3m')}{number('min6m')}{number('max6m')}
-            <p>Full checks require five trading checks and seven financial inputs with comparable cash and debt.
+            <p>Complete coverage requires all five trading checks and seven financial inputs with comparable cash and debt.
                 The earnings filter checks up to 20 days from the UTC scan day. Results show estimates through day 90. Missing inputs cannot satisfy a rule.</p>
             {error && <p role="alert">{error}</p>}
             <div>

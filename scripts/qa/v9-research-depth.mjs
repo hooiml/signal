@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { chooseResearchSection } from './v9-research-sections.mjs';
 import { researchSnapshotFixture } from '../harness/research-read-fixture.mjs';
 import { isolatedSnapshot } from '../harness/research-improvements-regression.mjs';
 
@@ -150,9 +151,8 @@ export async function checkResearchDepth({ page, base, records, owner, requests,
         }
         if (!owner && theme === 'dark') {
             await note.fill('Unsaved synthetic guest draft.');
-            const nav = page.getByRole('navigation', { name: 'Company research' });
-            await nav.getByRole('link', { name: 'Financials & valuation', exact: true }).click();
-            await nav.getByRole('link', { name: 'Overview', exact: true }).click();
+            await chooseResearchSection(page, 'Financials & valuation');
+            await chooseResearchSection(page, 'Overview');
             assert.equal(await note.inputValue(), 'Unsaved synthetic guest draft.');
         }
     }

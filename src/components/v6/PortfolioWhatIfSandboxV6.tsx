@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
 import { portfolioQuoteFromItem } from './research-snapshot-v6';
 import {
@@ -27,6 +27,7 @@ import type { ResearchRecord } from '@/lib/types/research';
 import { FreshCashPlanner } from './FreshCashPlanner';
 import { PortfolioWhatIfPreviewV6 } from './PortfolioWhatIfPreviewV6';
 import { getThemeV6, type ResearchThemeV6 } from './research-v6';
+import v9Styles from './portfolio-what-if-v9.module.css';
 
 type RestoreState =
     | { readonly status: 'loading'; readonly snapshot: null }
@@ -62,23 +63,45 @@ const downloadText = (name: string, text: string, type: string) => {
 
 const bucketKey = (accountLabel: string, currency: string) => `${accountLabel}\u0000${currency}`;
 
-export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, items, holdingsState, theme, loadingFallback }: {
+const fieldErrors = {
+    accountLabel: /^(Account label |Select an exact account )/,
+    symbol: /^Symbol /,
+    market: /^Market /,
+    currency: /^Currency (?:must be USD|is invalid)/,
+    side: /^Side /,
+    quantity: /^Quantity /,
+    assumedPrice: /^Assumed price /,
+} satisfies Record<Exclude<keyof PortfolioSimulationLegInput, 'id'>, RegExp>;
+type TradeField = keyof typeof fieldErrors;
+const tradeFields = Object.keys(fieldErrors) as TradeField[];
+
+export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, items, holdingsState, theme, loadingFallback, presentation }: {
     readonly records: readonly ResearchRecord[];
     readonly recordsAvailable?: boolean;
     readonly items: readonly ResearchWatchlistItem[];
     readonly holdingsState?: PortfolioHoldingsLoadResult | null;
     readonly theme: ResearchThemeV6;
     readonly loadingFallback?: ReactNode;
+    readonly presentation?: 'v9';
 }) => {
+    const v9 = presentation === 'v9';
+    const errorPrefix = useId();
     const [localHoldings, setLocalHoldings] = useState<RestoreState>(loadingHoldings);
     const [policy, setPolicy] = useState<InvestmentPolicy>(defaultInvestmentPolicy);
     const [legs, setLegs] = useState<readonly PortfolioSimulationLegInput[]>([]);
     const [nextId, setNextId] = useState(1);
     const [scenarioName, setScenarioName] = useState('');
     const [resetMessage, setResetMessage] = useState('');
+    const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
+    const pendingAccount = useRef<string | null>(null);
+    const addButton = useRef<HTMLButtonElement>(null);
     const styles = getThemeV6(theme);
     const restoreLocally = holdingsState === undefined;
     const restore = restoreLocally ? localHoldings : holdingsState ?? loadingHoldings;
+
+    useEffect(() => {
+        if (v9 && resetMessage) addButton.current?.focus();
+    }, [resetMessage, v9]);
 
     useEffect(() => {
         const refresh = () => {
@@ -140,7 +163,12 @@ export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, ite
 
     const addLeg = () => {
         if (legs.length >= portfolioSimulationLimits.maxLegs) return;
-        setLegs((current) => [...current, blankLeg(nextId)]);
+        const leg = blankLeg(nextId);
+        if (v9) {
+            pendingAccount.current = leg.id;
+            if (legs.length) setTouched(new Set(legs.flatMap(row => tradeFields.map(field => `${errorPrefix}-${row.id}-${field}`))));
+        }
+        setLegs((current) => [...current, leg]);
         setNextId((current) => current + 1);
         setResetMessage('');
     };
@@ -148,7 +176,18 @@ export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, ite
     const reset = () => {
         setLegs([]);
         setScenarioName('');
+        setTouched(new Set());
         setResetMessage('Scenario reset. The accepted holdings snapshot and research records were not changed.');
+    };
+
+    const focusNewAccount = (id: string, control: HTMLSelectElement | null) => {
+        if (pendingAccount.current !== id || !control) return;
+        pendingAccount.current = null;
+        control.focus({ preventScroll: true });
+        const nav = document.querySelector('nav[aria-label="Mobile navigation"]')?.getBoundingClientRect();
+        const bottom = nav?.height ? nav.top : window.innerHeight;
+        const box = control.getBoundingClientRect();
+        if (box.top < 80 || box.bottom > bottom - 12) control.scrollIntoView({ block: 'center', behavior: 'instant' });
     };
 
     const exportScenario = (format: 'csv' | 'markdown') => {
@@ -160,14 +199,48 @@ export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, ite
             format === 'csv' ? 'text/csv;charset=utf-8' : 'text/markdown;charset=utf-8',
         );
     };
+    const scenarioLabel = <label className={'block w-full max-w-sm text-xs font-semibold ' + styles.textMuted}>Scenario label (optional, export only)
+        <input value={scenarioName} maxLength={80} onChange={(event) => {
+            if (v9) setResetMessage('');
+            setScenarioName(event.target.value);
+        }}
+            className={'mt-1 min-h-10 w-full rounded-md border px-3 ' + styles.panelSolid} />
+    </label>;
+    const resetButton = <button type="button" onClick={reset} disabled={legs.length === 0 && !scenarioName}
+        className={v9 ? v9Styles.quietAction : 'min-h-10 rounded-md border px-3 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ' + styles.panelSolid}>
+        Reset
+    </button>;
+    const incompleteTrades = new Set(v9 ? legs.filter(leg =>
+        tradeFields.some(field => !String(leg[field]).trim()),
+    ).map(leg => leg.id) : []);
+    const baselineMissing = v9 && result && result.status !== 'ready'
+        ? result.before.buckets.reduce((sum, bucket) => sum + bucket.missingMarketValues, 0) : 0;
+    const simulationWarnings = v9 && result?.status === 'empty' ? [] : result?.warnings;
+    const warnings = (baselineMissing > 0 || !!simulationWarnings?.length) && (
+        <div className={v9 ? v9Styles.warnings : 'mt-4 rounded-md border p-3 text-xs ' + styles.risk}
+            role="alert" data-testid="portfolio-what-if-warnings">
+            {!v9 && <p className="font-bold">Scenario warnings</p>}
+            <ul className={v9 ? undefined : 'mt-2 list-disc space-y-1 pl-5'}>
+                {baselineMissing > 0 && <li>{baselineMissing === 1 ? '1 holding has' : `${baselineMissing} holdings have`} no value estimate. Excluded from concentration totals.</li>}
+                {simulationWarnings?.map((warning) => <li key={warning}>{warning}</li>)}
+            </ul>
+        </div>
+    );
+    const cashPlanner = snapshot && holdingsState !== undefined && <FreshCashPlanner snapshot={snapshot} accounts={accounts} research={researchInputs}
+        recordsAvailable={recordsAvailable} policy={policy} theme={theme} presentation={presentation} />;
 
     return (
         <section
             className={'mt-5 min-w-0 rounded-lg border p-4 ' + styles.panelSecondary}
             aria-labelledby="portfolio-what-if-title"
             data-testid="portfolio-what-if"
+            data-presentation={presentation}
         >
-            <div className="flex flex-wrap items-start justify-between gap-3">
+            {v9 ? <div className={v9Styles.header}>
+                <h2 id="portfolio-what-if-title">Test a trade</h2>
+                <span>{legs.length} of {portfolioSimulationLimits.maxLegs} trades</span>
+                <p>Simulate buys and sells without changing your holdings. No orders are sent. Drafts don’t reopen automatically.</p>
+            </div> : <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <p className={'text-xs font-semibold uppercase tracking-[0.12em] ' + styles.positive}>Pre-trade illustration · session only</p>
                     <h2 id="portfolio-what-if-title" className={'mt-1 text-base font-bold ' + styles.textPrimary}>What-if and rebalancing sandbox</h2>
@@ -176,7 +249,7 @@ export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, ite
                     </p>
                 </div>
                 <span className={'rounded-md border px-3 py-2 text-xs ' + styles.panelUtility}>{legs.length}/{portfolioSimulationLimits.maxLegs} legs · drafts never auto-resume</span>
-            </div>
+            </div>}
 
             {restore.status === 'loading' ? (
                 loadingFallback ?? <p className={'mt-4 text-sm ' + styles.textMuted} role="status">Loading the accepted local holdings snapshot…</p>
@@ -192,53 +265,88 @@ export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, ite
                 </div>
             ) : (
                 <>
-                    {holdingsState !== undefined && <FreshCashPlanner snapshot={snapshot} accounts={accounts} research={researchInputs}
-                        recordsAvailable={recordsAvailable} policy={policy} theme={theme} />}
-                    <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
-                        <label className={'w-full max-w-sm text-xs font-semibold ' + styles.textMuted}>Scenario label (optional, export only)
-                            <input
-                                value={scenarioName}
-                                maxLength={80}
-                                onChange={(event) => setScenarioName(event.target.value)}
-                                className={'mt-1 min-h-10 w-full rounded-md border px-3 ' + styles.panelSolid}
-                            />
-                        </label>
+                    {v9 ? warnings : cashPlanner}
+                    <div className={v9 ? v9Styles.tradeActions : 'mt-4 flex flex-wrap items-end justify-between gap-3'}
+                        data-testid={v9 && legs.length === 0 ? 'portfolio-what-if-empty' : undefined}>
+                        {!v9 && scenarioLabel}
                         <div className="flex flex-wrap gap-2">
                             <button
                                 type="button"
+                                ref={v9 ? addButton : undefined}
                                 onClick={addLeg}
                                 disabled={legs.length >= portfolioSimulationLimits.maxLegs}
-                                className={'min-h-10 rounded-md border px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50 ' + styles.panelAction}
+                                className={v9 ? v9Styles.addTrade : 'min-h-10 rounded-md border px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50 ' + styles.panelAction}
                             >
-                                Add leg
+                                {v9 ? 'Add test trade' : 'Add leg'}
                             </button>
-                            <button
-                                type="button"
-                                onClick={reset}
-                                disabled={legs.length === 0 && !scenarioName}
-                                className={'min-h-10 rounded-md border px-3 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ' + styles.panelSolid}
-                            >
-                                Reset
-                            </button>
+                            {(!v9 || legs.length === 0) && resetButton}
                         </div>
+                        {v9 && result?.status === 'invalid' && (
+                            <p role="status">{incompleteTrades.size ? 'Trade incomplete' : 'Check trade details'}</p>
+                        )}
                     </div>
 
                     {legs.length === 0 ? (
-                        <div className={'mt-4 rounded-md border p-5 text-center ' + styles.panelUtility} data-testid="portfolio-what-if-empty">
+                        !v9 && <div className={'mt-4 rounded-md border p-5 text-center ' + styles.panelUtility} data-testid="portfolio-what-if-empty">
                             <p className={'text-sm font-semibold ' + styles.textPrimary}>No hypothetical legs</p>
                             <p className={'mt-1 text-xs ' + styles.textMuted}>Add a leg to begin. The imported snapshot remains read-only.</p>
                         </div>
                     ) : (
-                        <div className="mt-4 space-y-3" aria-label="Hypothetical portfolio legs">
+                        <div className="mt-4 space-y-3" aria-label={v9 ? 'Test trades' : 'Hypothetical portfolio legs'}>
                             {legs.map((leg, index) => {
                                 const effect = result?.legs.find((candidate) => candidate.id === leg.id);
+                                const errors = effect?.errors ?? [];
+                                const tradeNumber = index + 1;
+                                const tradeLabel = `${v9 ? 'Test trade' : 'Leg'} ${tradeNumber}`;
+                                const incomplete = incompleteTrades.has(leg.id);
+                                const fieldId = (field: TradeField) => `${errorPrefix}-${leg.id}-${field}`;
+                                const visibleFieldError = (field: TradeField) => v9 && (!incomplete || touched.has(fieldId(field)))
+                                    ? errors.find(message => fieldErrors[field].test(message))
+                                    : undefined;
+                                const fieldProps = (field: TradeField) => v9 ? {
+                                    onBlur: () => setTouched(current => new Set(current).add(fieldId(field))),
+                                    'aria-invalid': !!visibleFieldError(field),
+                                    'aria-describedby': visibleFieldError(field) ? fieldId(field) : undefined,
+                                } : {};
+                                const fieldMessage = (field: TradeField) => {
+                                    const message = visibleFieldError(field);
+                                    return message && <small id={fieldId(field)} className={v9Styles.fieldError} role="alert">
+                                        {message === 'Assumed price must be greater than zero.' ? 'Enter a price above zero.' : message}
+                                    </small>;
+                                };
+                                const visibleErrors = v9 ? errors.filter(message => !Object.values(fieldErrors).some(pattern => pattern.test(message))) : errors;
+                                const removeButton = <button
+                                    type="button"
+                                    aria-label={v9 ? `Remove test trade ${tradeNumber}` : `Remove leg ${tradeNumber}`}
+                                    onClick={() => {
+                                        setLegs(current => current.filter(candidate => candidate.id !== leg.id));
+                                        if (v9) setTouched(current => new Set([...current].filter(id => !id.startsWith(`${errorPrefix}-${leg.id}-`))));
+                                    }}
+                                    className={v9 ? v9Styles.quietAction : 'min-h-10 self-end rounded-md border px-3 text-xs font-semibold ' + styles.panelSolid}
+                                >
+                                    Remove
+                                </button>;
                                 return (
-                                    <fieldset key={leg.id} className={'rounded-md border p-3 ' + styles.panelUtility}>
-                                        <legend className={'px-1 text-xs font-bold ' + styles.textPrimary}>Leg {index + 1}</legend>
-                                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.2fr_1fr_0.8fr_0.8fr_0.7fr_0.8fr_0.9fr_auto]">
+                                    <fieldset key={leg.id} className={v9 ? v9Styles.trade : 'rounded-md border p-3 ' + styles.panelUtility}
+                                        onKeyDown={v9 ? event => {
+                                            if (event.key === 'Enter' && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) {
+                                                setTouched(current => new Set([...current, ...tradeFields.map(fieldId)]));
+                                            }
+                                        } : undefined}>
+                                        <legend className={v9 ? v9Styles.tradeLegend : 'px-1 text-xs font-bold ' + styles.textPrimary}>
+                                            {tradeLabel}
+                                        </legend>
+                                        {v9 && removeButton}
+                                        {v9 && errors.length > 0 && <p className={v9Styles.tradeHint}>
+                                            {incomplete
+                                                ? 'Complete all seven fields to see the result.' : 'Resolve the errors to see the result.'}
+                                        </p>}
+                                        <div className={v9 ? v9Styles.fields : 'grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.2fr_1fr_0.8fr_0.8fr_0.7fr_0.8fr_0.9fr_auto]'}>
                                             <label className={'text-[11px] font-semibold ' + styles.textMuted}>Account
                                                 <select
-                                                    aria-label={`Leg ${index + 1} account`}
+                                                    aria-label={`${tradeLabel} account`}
+                                                    ref={v9 ? control => focusNewAccount(leg.id, control) : undefined}
+                                                    {...fieldProps('accountLabel')}
                                                     value={leg.accountLabel}
                                                     onChange={(event) => updateLeg(leg.id, { accountLabel: event.target.value })}
                                                     className={'mt-1 min-h-10 w-full rounded-md border px-2 ' + styles.panelSolid}
@@ -246,49 +354,59 @@ export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, ite
                                                     <option value="">Select account</option>
                                                     {accounts.map((account) => <option key={account} value={account}>{account}</option>)}
                                                 </select>
+                                                {fieldMessage('accountLabel')}
                                             </label>
                                             <label className={'text-[11px] font-semibold ' + styles.textMuted}>Symbol
                                                 <input
-                                                    aria-label={`Leg ${index + 1} symbol`}
+                                                    aria-label={`${tradeLabel} symbol`}
+                                                    {...fieldProps('symbol')}
                                                     value={leg.symbol}
                                                     maxLength={20}
                                                     onChange={(event) => updateLeg(leg.id, { symbol: event.target.value })}
                                                     className={'mt-1 min-h-10 w-full rounded-md border px-2 font-mono uppercase ' + styles.panelSolid}
                                                 />
+                                                {fieldMessage('symbol')}
                                             </label>
                                             <label className={'text-[11px] font-semibold ' + styles.textMuted}>Market
                                                 <select
-                                                    aria-label={`Leg ${index + 1} market`}
+                                                    aria-label={`${tradeLabel} market`}
+                                                    {...fieldProps('market')}
                                                     value={leg.market}
                                                     onChange={(event) => updateLeg(leg.id, { market: event.target.value })}
                                                     className={'mt-1 min-h-10 w-full rounded-md border px-2 ' + styles.panelSolid}
                                                 >
                                                     <option value="">Select</option><option value="US">US</option><option value="MY">MY</option>
                                                 </select>
+                                                {fieldMessage('market')}
                                             </label>
                                             <label className={'text-[11px] font-semibold ' + styles.textMuted}>Currency
                                                 <select
-                                                    aria-label={`Leg ${index + 1} currency`}
+                                                    aria-label={`${tradeLabel} currency`}
+                                                    {...fieldProps('currency')}
                                                     value={leg.currency}
                                                     onChange={(event) => updateLeg(leg.id, { currency: event.target.value })}
                                                     className={'mt-1 min-h-10 w-full rounded-md border px-2 ' + styles.panelSolid}
                                                 >
                                                     <option value="">Select</option><option value="USD">USD</option><option value="MYR">MYR</option>
                                                 </select>
+                                                {fieldMessage('currency')}
                                             </label>
                                             <label className={'text-[11px] font-semibold ' + styles.textMuted}>Side
                                                 <select
-                                                    aria-label={`Leg ${index + 1} side`}
+                                                    aria-label={`${tradeLabel} side`}
+                                                    {...fieldProps('side')}
                                                     value={leg.side}
                                                     onChange={(event) => updateLeg(leg.id, { side: event.target.value })}
                                                     className={'mt-1 min-h-10 w-full rounded-md border px-2 ' + styles.panelSolid}
                                                 >
                                                     <option value="">Select</option><option value="buy">Buy</option><option value="sell">Sell</option>
                                                 </select>
+                                                {fieldMessage('side')}
                                             </label>
                                             <label className={'text-[11px] font-semibold ' + styles.textMuted}>Quantity
                                                 <input
-                                                    aria-label={`Leg ${index + 1} quantity`}
+                                                    aria-label={`${tradeLabel} quantity`}
+                                                    {...fieldProps('quantity')}
                                                     type="number"
                                                     min="0"
                                                     step="any"
@@ -296,10 +414,12 @@ export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, ite
                                                     onChange={(event) => updateLeg(leg.id, { quantity: event.target.value })}
                                                     className={'mt-1 min-h-10 w-full rounded-md border px-2 font-mono ' + styles.panelSolid}
                                                 />
+                                                {fieldMessage('quantity')}
                                             </label>
                                             <label className={'text-[11px] font-semibold ' + styles.textMuted}>Assumed price
                                                 <input
-                                                    aria-label={`Leg ${index + 1} assumed price`}
+                                                    aria-label={`${tradeLabel} assumed price`}
+                                                    {...fieldProps('assumedPrice')}
                                                     type="number"
                                                     min="0"
                                                     step="any"
@@ -307,21 +427,15 @@ export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, ite
                                                     onChange={(event) => updateLeg(leg.id, { assumedPrice: event.target.value })}
                                                     className={'mt-1 min-h-10 w-full rounded-md border px-2 font-mono ' + styles.panelSolid}
                                                 />
+                                                {fieldMessage('assumedPrice')}
                                             </label>
-                                            <button
-                                                type="button"
-                                                aria-label={`Remove leg ${index + 1}`}
-                                                onClick={() => setLegs((current) => current.filter((candidate) => candidate.id !== leg.id))}
-                                                className={'min-h-10 self-end rounded-md border px-3 text-xs font-semibold ' + styles.panelSolid}
-                                            >
-                                                Remove
-                                            </button>
+                                            {!v9 && removeButton}
                                         </div>
-                                        {effect && effect.errors.length > 0 ? (
+                                        {visibleErrors.length > 0 ? (
                                             <ul className={'mt-2 list-disc space-y-1 pl-5 text-xs ' + styles.risk} role="alert">
-                                                {effect.errors.map((error) => <li key={error}>{error}</li>)}
+                                                {visibleErrors.map((error) => <li key={error}>{error}</li>)}
                                             </ul>
-                                        ) : effect ? (
+                                        ) : effect && (!v9 || result?.status === 'ready') ? (
                                             <p className={'mt-2 text-xs ' + (effect.researchMatched ? styles.textSecondary : styles.risk)}>
                                                 {effect.side === 'buy' ? 'Buy' : 'Sell'} effect: quantity {effect.quantityBefore ?? 0} → {effect.quantityAfter ?? 'unavailable'};
                                                 {' '}cash {effect.cashEffect === null || !effect.currency ? 'unavailable' : formatDelta(effect.cashEffect, effect.currency)};
@@ -334,20 +448,23 @@ export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, ite
                         </div>
                     )}
 
-                    {result?.warnings.length ? (
-                        <div className={'mt-4 rounded-md border p-3 text-xs ' + styles.risk} role="alert" data-testid="portfolio-what-if-warnings">
-                            <p className="font-bold">Scenario warnings</p>
-                            <ul className="mt-2 list-disc space-y-1 pl-5">
-                                {result.warnings.map((warning) => <li key={warning}>{warning}</li>)}
-                            </ul>
+                    {v9 ? <>
+                        {legs.length > 0 && resetButton}
+                        <div className={v9Styles.options}>
+                            {cashPlanner}
+                            <details className={v9Styles.option}>
+                                <summary>Name this scenario for export</summary>
+                                {scenarioLabel}
+                            </details>
                         </div>
-                    ) : null}
+                        <p className={v9Styles.caveat}>Illustration only. No forecast or recommendation.</p>
+                    </> : warnings}
 
                     {result?.status === 'ready' ? (
                         <SimulationSummary result={result} beforeByBucket={beforeByBucket} previews={previews} theme={theme} />
                     ) : null}
 
-                    <div className={'mt-4 rounded-md border p-3 ' + styles.panelUtility}>
+                    <div className={v9 ? v9Styles.assumptions : 'mt-4 rounded-md border p-3 ' + styles.panelUtility}>
                         <h3 className={'text-xs font-bold ' + styles.textPrimary}>Assumptions and coverage</h3>
                         <ul className={'mt-2 list-disc space-y-1 pl-5 text-xs leading-5 ' + styles.textMuted}>
                             {(result?.assumptions ?? [

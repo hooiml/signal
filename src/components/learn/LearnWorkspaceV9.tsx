@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { findGlossaryTerm, glossaryTerms, type GlossaryTerm } from '@/lib/learn/glossary';
@@ -14,6 +14,7 @@ import styles from './learn-v8.module.css';
 const categories = [...new Set(glossaryTerms.map(term => term.category))];
 const destinationNames = { market: 'Market Pulse', research: 'Stock Research', portfolio: 'Portfolio' } as const;
 const focusHeading = (element: HTMLHeadingElement | null) => element?.focus({ preventScroll: true });
+const searchText = (text: string) => text.toLowerCase().replace(/\s*\/\s*/g, '/').replace(/\bpe\b/g, 'p/e').replace(/-/g, ' ');
 
 function researchReading(entry: GlossaryTerm | undefined, single: (key: string) => string | null, href: V9Href) {
     if (!entry || !['pe', 'fcf-yield', 'operating-margin'].includes(entry.id)) return null;
@@ -48,6 +49,7 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
     const term = findGlossaryTerm(single('term'));
     const glossary = params.get('tab') === 'glossary' || params.has('term');
     const [query, setQuery] = useState('');
+    const searchInput = useRef<HTMLInputElement>(null);
     const learnHref = (options: Record<string, string> = {}) => href('learn', { ...(ticker && { ticker }), ...options });
     const courseParams: Record<string, string> = concept ? { concept } : track
         ? { track: learnTrackFor(undefined, track), ...(practice && { exercise: 'practice' }) } : {};
@@ -59,8 +61,13 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
     );
     const lesson = findGlossaryTerm(concept);
     const reading = researchReading(glossary ? term : lesson, single, href);
-    const needle = query.trim().toLowerCase();
-    const matches = glossaryTerms.filter(entry => [entry.label, entry.category, entry.definition, entry.id].some(text => text.toLowerCase().includes(needle)));
+    const keywords = searchText(query).trim().split(/\s+/).filter(Boolean);
+    const matches = glossaryTerms.filter(entry => {
+        const text = searchText(`${entry.label} ${entry.category} ${entry.definition} ${entry.id}`);
+        return keywords.every(keyword => keyword.includes('/')
+            ? text.split(/[^a-z0-9/]+/).includes(keyword)
+            : text.includes(keyword));
+    });
 
     return <div className={`${styles.shell} ${styles.embedded}`}>
         <nav aria-label="Learn sections" className={styles.sections}>
@@ -69,10 +76,10 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
         </nav>
         {glossary ? term ? (
             <section className={styles.term} aria-labelledby="glossary-term">
-                <Link href={indexHref} prefetch={false}>All terms</Link>
+                <Link className={styles.allTerms} href={indexHref} prefetch={false}>All terms</Link>
                 <p className={styles.category}>{term.category}</p>
                 <h1 key={term.id} id="glossary-term" tabIndex={-1} ref={focusHeading}>{term.label}</h1>
-                <p>{term.definition}</p>
+                <p className={styles.definition}>{term.definition}</p>
                 {reading ?? <div className={styles.termLinks}>
                     {openScreen(term)}
                     {parseLearnMetric(term.id) && <Link href={learnHref({ concept: term.id })} prefetch={false}>Open lesson</Link>}
@@ -80,31 +87,40 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
             </section>
         ) : (
             <section className={styles.index} aria-labelledby="glossary-title">
-                <div className={styles.glossaryHead}>
-                    <h1 id="glossary-title">Glossary</h1>
-                    <span role="status">{matches.length} of {glossaryTerms.length} terms</span>
+                <h1 id="glossary-title">Glossary</h1>
+                {params.has('term') && <p className={styles.missingTerm}>This term couldn’t be found. Search or browse all terms below.</p>}
+                <div className={styles.search}>
+                    <label htmlFor="glossary-search">Search glossary</label>
+                    <div className={styles.searchControls}>
+                        <input id="glossary-search" ref={searchInput} type="search" placeholder="Try RSI or operating margin"
+                            value={query} onChange={event => setQuery(event.target.value)} />
+                        {query && <button type="button" onClick={() => {
+                            setQuery('');
+                            searchInput.current?.focus();
+                        }}>Clear search</button>}
+                    </div>
                 </div>
-                <label className={styles.search}>Search glossary
-                    <input type="search" value={query} onChange={event => setQuery(event.target.value)} />
-                </label>
-                {matches.length === 0 && <p role="status">No matching terms.</p>}
-                <div className={styles.groups}>
+                <div className={styles.searchStatus} role="status">
+                    {matches.length ? `${matches.length} of ${glossaryTerms.length} terms` : 'No matching terms. Try a shorter search or clear it to see all terms.'}
+                </div>
+                {matches.length > 0 && <div className={styles.groups}>
                     {categories.map(category => {
                         const entries = matches.filter(entry => entry.category === category);
                         if (!entries.length) return null;
                         return <section key={category} className={styles.group}>
-                            <h2>{category}<span aria-hidden="true">{entries.length}</span></h2>
+                            <h2>{category}</h2>
                             <ul>{entries.map(entry => <li key={entry.id}>
                                 <Link href={learnHref({ ...courseParams, term: entry.id })} prefetch={false}>{entry.label}</Link>
                             </li>)}</ul>
                         </section>;
                     })}
-                </div>
+                </div>}
             </section>
         ) : (
             <>
                 {reading ?? (lesson && <div className={styles.lessonReturn}>{openScreen(lesson)}</div>)}
                 {!concept && !track && <nav className={styles.tasks} aria-label="Start learning">
+                    <p>Start with a task</p>
                     <Link href={learnHref({ term: 'market-score' })} prefetch={false}>Understand a score</Link>
                     <Link href={learnHref({ track: 'v0.2' })} prefetch={false}>Read a company report</Link>
                     <Link href={learnHref({ track: 'v0.4', exercise: 'practice' })} prefetch={false}>Practice a trade</Link>

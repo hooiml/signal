@@ -8,7 +8,7 @@ export const valuationLabels = {
     attractive: 'Attractive', fair: 'Fair', expensive: 'Expensive', extreme: 'Extreme',
 } satisfies Record<Exclude<ValuationGuardrail, 'unavailable'>, string>;
 
-export const coverageLabels = { full: 'Full checks', partial: 'Partial checks' };
+export const coverageLabels = { full: 'Complete', partial: 'Incomplete' };
 export const ranges = {
     minScore: ['Minimum score', 0, 100],
     minQuality: ['Minimum business quality', 0, 100],
@@ -53,7 +53,9 @@ export function describeRules(rules?: ScreenRules) {
         : `${label} ${min === undefined ? '' : `≥ ${min}%`}${min !== undefined && max !== undefined ? ' and ' : ''}${max === undefined ? '' : `≤ ${max}%`}`;
     return [
         minScore !== undefined && `Score ≥ ${minScore}`, minQuality !== undefined && `Quality ≥ ${minQuality}`,
-        stage && stageLabels[stage], coverage && coverageLabels[coverage], valuation && `${valuationLabels[valuation]} valuation`,
+        stage && stageLabels[stage],
+        coverage && (coverage === 'full' ? 'Trading checks & financial data complete' : 'Trading checks or financial data incomplete'),
+        valuation && `${valuationLabels[valuation]} valuation`,
         earningsDays !== undefined && (earningsDays ? `Earnings within ${earningsDays} days` : 'Earnings on scan day'),
         move('3M', rules.min3m, rules.max3m), move('6M', rules.min6m, rules.max6m),
     ].filter(Boolean);

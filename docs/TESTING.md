@@ -19,6 +19,12 @@ The portfolio check downloads the existing template and previews it without savi
 Check Settings with both empty and populated data using `node scripts/v9-pr55-qa.mjs`
 for cancel, confirmed clear, import and access changes. Use `node scripts/v9-pr49-scope-qa.mjs`
 for saved-listing filters, exclusions and partial coverage.
+For invalid alert counts, run that scope suite and `node scripts/v9-pr3-qa.mjs`.
+The bell and Discover must reject counts outside the request size and allow retry.
+Check the What-if form with every field filled and the price still focused at zero.
+Check that Search finds What-if from “Test a trade”, P/E and PE find only the P/E
+entry in Learn, and P/S and P/B return no results while those entries are absent.
+Open Valuation for an ETF by URL and check the unavailable section indicator.
 
 For Discovery and upcoming events, run the research harness for scan deadlines,
 classification, partial calendar responses, release timing and historical comparisons.
@@ -41,8 +47,19 @@ In the same events suite, check recovery from a partial scan, a day-44 Fizland e
 Trending, Early trends, Picker and Quick Peek, and the linked Calendar date. A failed earnings
 refresh should retain the date. Only explicit refresh and retry should repeat the public read.
 Verify no extra ranking request and no saved symbols in the anonymous request body.
+Check the price ring against scanned and total counts before and after filtering.
+At 390px, choose Hide saved stocks inside Filters, rotate to 844px and apply there.
+The desktop toggle must be active. Return to portrait and check the selection.
+Selecting only a sector must leave the Filters button without a count.
+Compare complete, partial and unknown coverage separately from trading warnings and
+financial inputs. At 320px, 390px, 435px and desktop widths, check Preview focus
+above the footer and the line break between earnings timing and source. In Market
+Pulse, check all seven ranges, the selected date and the benchmark axis with the
+benchmark on and off. Check both themes and repeat keyboard navigation at 200% zoom.
 Run `node scripts/v9-calendar-download-qa.mjs`
 for saved versus Discovery events, overlapping listings and personal download scope.
+Compare zero, one and several eligible events with the file contents. Confirm that the Macro filter leaves the export count alone and that applicable coverage warnings stay outside **Export details**.
+At 390px and desktop, check Picker and Calendar with **Scan details** closed and open. Verify the separate price and earnings refresh controls, partial scan notices, keyboard focus when saving a preset, and the missing check in **Why [ticker] was picked**. Compare the risk and return order on phones and open **Ranking rules** in Preview. Verify active and empty Alerts on both sides of the 600px breakpoint and open **Search stocks** from both empty states.
 Check the same-day GDP and PCE agenda, MYT and ET labels, filters, and the 30-to-90-day switch.
 During the delayed earnings read, verify that macro events and saved reviews remain available
 and that retry leaves the macro request count unchanged. Run `node scripts/v9-pr2-overview-qa.mjs`
@@ -131,6 +148,26 @@ with synthetic watchlists and local holdings at 1280, 768 and 375 pixels in both
 Verify listing-specific destinations, owner and guest isolation, manual alert scans,
 bounded earnings and SEC reads, and stale or unavailable evidence. Inspect the
 `brief-attention-*.png` captures in `.tmp/v9-workspace/`.
+
+For Phase 8, run `node scripts/v9-pr3-qa.mjs` as well. Check the icon-only
+Daily market brief trigger with hover, Tab and Escape. Open the brief from
+More at phone width, close it with Escape and reopen immediately from the
+icon. Check that focus returns to each opening control. Confirm that the
+brief identifies which market is shown and which stocks are checked. In
+Reviews and alerts, verify separate alert and stock counts, a matched rule
+reported twice, missing quotes, unavailable rules, failed requests and
+retry. Verify the price count against the request size. Keep partial
+results visible and limit zero-alert claims to available data.
+
+For V9 phases 9–11, check Search with empty, recent, matched and unmatched
+queries. Use the arrow keys through the first and last results. Confirm
+Learn stays reachable with the sidebar collapsed and More still opens the
+daily brief on mobile. In Settings, jump to Quick tour and Data and export,
+checking that the heading and Close remain visible. Open `/v9?tour=1` in
+a fresh browser profile. Verify the first two steps, skip and restart,
+then clear an empty glossary search and check focus. Inspect the market
+score, event link and evidence notices at 320px and 375px. Check both
+themes and keyboard navigation at 200% zoom with the suites below.
 
 For PR-50, run `node scripts/v9-workspace-qa.mjs --shortcuts-only` with
 `SIGNAL_QA_URL` pointing to the local production server. Check all six module
@@ -311,10 +348,19 @@ leaves both listings intact.
 
 For V9 Portfolio PR-6, run `node scripts/v9-portfolio-planning-qa.mjs` against the
 local production server at `SIGNAL_QA_URL`. The combined owner and guest fixtures
-exercise the What-if & Scenarios deep link, draft reset and reload, stress coverage,
-and the dividend, FX and advisory policy views under Manage portfolio. Run
+exercise the What-if deep link, draft reset and reload, stress coverage,
+and the dividend, FX and advisory policy views under Manage. Run
 `node scripts/v9-pr1-quotes-qa.mjs` on the same build for the existing Portfolio
 and Watchlist quote contracts.
+
+For the Phase 7 Portfolio layout, check both import links with a keyboard. The
+Import holdings heading should receive focus below the sticky header without
+opening the file picker. Check that the CSV controls precede saved rows. Confirm
+that priced cost and gain use the same holdings and that all costs remain
+available when quotes are missing. Add a test trade at phone width and check
+Account focus, Tab to Symbol, validation on blur, and Reset after the fields.
+In Factor exposure, compare positions with assumptions to unique factors across
+all levels and verify the per-account pricing basis and missing-price counts.
 
 The Portfolio planning suite also covers the V9-E33 factor stress test. Check the
 decline against each currency's priced beneficiaries, duplicate positions across
@@ -564,9 +610,23 @@ The 200% keyboard retest confirmed that Quick Peek contains focus and restores i
 
 After integrating the parallel roadmap changes, repeat the zero-score request checks on PR-6's Portfolio planning tabs, PR-7's Research Compare and Watchlist outcomes, and PR-9's embedded Learn tracks and glossary index. Recheck PR-7 peer returns and PR-9 palette-to-glossary keyboard focus at 200% zoom.
 
+Run `node scripts/v9-pr2-overview-qa.mjs` to check responsive Research navigation.
+Check the full desktop strip and the sticky compact row after scrolling.
+Keep More available in the single-column layout through 1023px, including for guests.
+At 320px check Overview and Technicals, and at 375px check Financials too for
+equities. Open **More** and verify the active section, owner links, ETF exclusions,
+keyboard selection, Escape, focus return and unchanged scroll position. Rotate
+with the sheet open and check that the scroll position holds in landscape and
+back in portrait. Reload Valuation and check its name with the sheet closed.
+At 320px switch all three Annual Financials modes without horizontal page scrolling.
+Only Quick Tickers should scroll sideways above the cards.
+
 Run `node scripts/v9-research-ports-qa.mjs` against the same local server for the
 Research ports. Check the six-stock sidebar preview against a larger watchlist, owner
-review links, guest filters, company-name search and direct ticker entry. Selecting
+review links, guest filters, company-name search and direct ticker entry. Check
+the **Search** button on desktop and the **Search stocks** icon through 600px.
+Confirm Enter and the button use the selected market, and that the quote,
+earnings and refresh action remain readable on a 320px phone. Selecting
 a result must retain its market and stay in V9. Check guest note recovery after
 switching stock and reloading, including a stock that has never been saved. Confirm
 that a guest can keep a draft after a second tab saves the stock, and that a later

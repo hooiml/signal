@@ -106,9 +106,8 @@ export const LearnDashboardV1 = ({ initialConcept, embedded }: { initialConcept?
                     {embedded ? (
                         <div className={styles.courseTools}>
                             <label className="flex items-center gap-2.5 text-sm font-semibold text-[var(--v7-text)]">
-                                <span>Track</span>
+                                <span>Learn track</span>
                                 <select
-                                    aria-label="Learn track"
                                     value={release}
                                     onChange={event => window.history.pushState(null, '', embedded.href({ track: event.target.value }))}
                                     className="min-h-10 rounded-[7px] border border-[var(--v7-border)] bg-[var(--v7-surface)] px-3 text-sm font-medium text-[var(--v7-text)]"
@@ -121,7 +120,7 @@ export const LearnDashboardV1 = ({ initialConcept, embedded }: { initialConcept?
                                 </select>
                             </label>
                             <details open={!!initialConcept} className="text-sm">
-                                <summary className="cursor-pointer font-semibold text-[var(--v7-accent)]">Metric quick-links</summary>
+                                <summary className="cursor-pointer font-semibold text-[var(--v7-accent)]">Metric lessons</summary>
                                 <nav className={`${styles.metrics} mt-2 mb-0`} aria-label="Metric lessons">
                                     {metricLessons.map(lesson => <Link key={lesson.id} href={lessonHref(lesson.id)} prefetch={false} aria-current={initialConcept === lesson.id ? 'page' : undefined}>{lesson.label}</Link>)}
                                 </nav>

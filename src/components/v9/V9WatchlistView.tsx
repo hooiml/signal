@@ -202,7 +202,7 @@ export function V9WatchlistView({
                 {records && <p>{owner ? 'Owner workspace · Saved research' : 'Guest workspace · Saved on this device'}</p>}
             </div>
             {!health && empty && findStock &&
-                <button type="button" className={styles.ghostBtn} onClick={findStock}>Find a stock</button>}
+                <button type="button" className={styles.ghostBtn} onClick={findStock}>Search stocks</button>}
             {!health && records && records.length > 0 && (
                 <div className={styles.watchlistFilterBar}>
                     <button type="button" className={styles.watchlistFilterBtn} aria-pressed={heldOnly}

@@ -24,9 +24,14 @@ export const LearnTradingWorkspaceV4 = ({ initialModule = 'price-structure', emb
     const completed = progress.completedModules; const completedWorkspaces = progress.completedWorkspaces; const nextModule = useMemo(() => learnModulesV04.find((module) => !completed.includes(module.id)) ?? learnModulesV04.at(-1)!, [completed]); const toggleModule = () => setProgress((current) => ({ ...current, completedModules: current.completedModules.includes(moduleId) ? current.completedModules.filter((id) => id !== moduleId) : [...current.completedModules, moduleId] })); const complete = (id: string) => setProgress((current) => ({ ...current, completedWorkspaces: current.completedWorkspaces.includes(id) ? current.completedWorkspaces : [...current.completedWorkspaces, id] }));
     return <div data-testid="learn-v0-4">
         {embedded ? <section className="grid gap-3 border-b border-[var(--v7-border)] pb-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-end">
-            <h1 className="text-2xl font-bold text-[var(--v7-text)]">
-                {workspace === 'practice' ? 'Practice a trade' : 'Learn to read price changes'}
-            </h1>
+            <div>
+                <h1 className="text-2xl font-bold text-[var(--v7-text)]">
+                    {workspace === 'practice' ? 'Practice a trade' : 'Learn to read price changes'}
+                </h1>
+                <p className="mt-2 text-sm text-[var(--v7-text-secondary)]">
+                    {workspace === 'practice' ? 'Plan a simulated trade and review how you managed risk.' : 'Read price charts, plan trades, and practice managing risk.'}
+                </p>
+            </div>
             <div data-testid="trading-mastery" className="text-sm text-[var(--v7-text)]">
                 <button type="button" onClick={() => { setWorkspace('concepts'); setModuleId(nextModule.id); }}
                     className="min-h-11 font-semibold underline">{completed.length === learnModulesV04.length ? 'Review' : 'Next lesson'} · {nextModule.title}</button>

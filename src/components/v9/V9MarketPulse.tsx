@@ -5,16 +5,14 @@ import { useRef, useState, type ReactNode } from 'react';
 import { computeVixStress } from '@/components/shared/MarketStressTest';
 import { indexName } from '@/components/shared/MarketContextSummary';
 import { signed } from '@/components/shared/market-display';
-import type { buildMarketBrief } from '@/lib/market-brief';
 import { marketReadingLabel, marketTimestampLabel } from '@/lib/market-display';
 import { getIndicatorBaseWeights } from '@/lib/indicator-registry';
-import { marketEvidenceCoverage, marketEvidenceDay } from '@/lib/market-evidence-coverage';
+import { marketEvidenceDay } from '@/lib/market-evidence-coverage';
 import { computeScoreAnatomy } from '@/lib/market-score-anatomy';
 import { MARKET_SCORE_TIER_THRESHOLDS } from '@/lib/market-score-thresholds';
 import { tierForMarketScore } from '@/lib/market-sensitivity';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { getLivePulseSnapshot } from '@/lib/v9-live-market-pulse';
-import { pulseConflict, pulseScoreChange } from '@/lib/v9-pulse-context';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import { V9MarketGauge } from './V9MarketGauge';
 import loading from './v9-loading.module.css';
@@ -181,31 +179,14 @@ export function pulseHeadlines(signal: MarketSignal, receivedAt?: string) {
     }).sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
 }
 
-export function pulseBriefSummary(signal: MarketSignal, brief: ReturnType<typeof buildMarketBrief>) {
-    if (brief.status === 'unavailable') return { headline: 'Assessment unavailable', text: brief.conclusion };
-
+export function briefIndexMoves(signal: MarketSignal) {
     const moves = indexMoves(signal).sort((a, b) => b.changePercent - a.changePercent);
     const gain = moves.find(item => item.changePercent >= .005);
     const loss = moves.findLast(item => item.changePercent <= -.005);
-    const market = signal.metadata.market === 'MY' ? 'Malaysian' : 'US';
-    const headline = `${marketReadingLabel(signal.tier)} sentiment${gain && loss ? ` as ${market} indexes diverge` : ''}`;
-    const score = `${signal.composite_score}/100`;
-    const change = pulseScoreChange(signal, brief);
-    let reading = `Signal’s score is ${score}.`;
-    if (change) {
-        const { delta } = change;
-        const movement = delta === 0 ? 'unchanged'
-            : `${delta > 0 ? 'up' : 'down'} ${Math.abs(delta)} ${Math.abs(delta) === 1 ? 'point' : 'points'}`;
-        reading = `Signal’s score is ${score}, ${movement} since ${marketTimestampLabel(change.previous_date)}.`;
-    }
-    const context = [
+    return [
         gain && `${indexName(gain.symbol)} rose ${gain.changePercent.toFixed(2)}%`,
         loss && `${indexName(loss.symbol)} fell ${Math.abs(loss.changePercent).toFixed(2)}%`,
     ].filter(Boolean).join(', while ');
-    const coverage = marketEvidenceCoverage(signal, brief.referenceDate);
-    const evidence = brief.status === 'limited' ? `Limited evidence. ${brief.reasons[0].text}`
-        : `${coverage.freshKeys.length} of ${coverage.configuredCount} inputs were fresh at capture.`;
-    return { headline, text: [reading, pulseConflict(signal, brief), context && context + '.', evidence].filter(Boolean).join(' ') };
 }
 
 export function V9PulseFooter({ signal, verified, social, loading, error, onRetry, onScenarios }: {

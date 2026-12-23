@@ -16,3 +16,11 @@
     border: 1px solid var(--line);
     border-radius: 8px;
 }
+
+dialog[data-v9=true] .categories { gap: 0; }
+dialog[data-v9=true] .categories li {
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    padding: 12px 0;
+}

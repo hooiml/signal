@@ -273,6 +273,14 @@
 .scanRow .deltaBadge { position: relative; z-index: 1; }
 .cellHelp { position: relative; z-index: 1; max-width: 100%; text-decoration: underline dotted; text-underline-offset: 3px; }
 .cellHelp:hover { text-decoration-style: solid; }
+.riskResult { display: flex; flex-direction: column; gap: 2px; }
+.riskResult > span:last-child { color: var(--muted); font-size: var(--text-xs); font-weight: 400; }
+.risk .cellHelp { text-decoration: none; }
+.cellHelp .riskResult > span:first-child { text-decoration: underline dotted; text-underline-offset: 3px; }
+.cellHelp:hover .riskResult > span:first-child { text-decoration-style: solid; }
+@media (max-width: 600px) {
+    .riskResult { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
+}
 .scanRow .titleLine:focus-visible::after, .cellHelp:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .riskRules { display: block; margin: 8px 0; padding-inline-start: 18px; list-style: disc outside; }
 .riskRules > * { display: list-item; margin-block: 5px; }
@@ -315,7 +323,8 @@
         --trending-columns: 32px minmax(130px, 1fr) 122px 64px 64px 130px minmax(150px, 1.4fr);
         --early-columns: 32px minmax(140px, 1.3fr) minmax(120px, 1fr) minmax(100px, 0.9fr) 64px 64px 130px;
     }
-    /* The Peek control occupies 72px outside the row grid. Allow for the extra header gap. */
+    /* The Preview control occupies 72px outside the row grid. Allow for the extra header gap. */
+    .list[data-v9-peek="true"] .peekBtn { padding-inline: 3px; }
     .list[data-v9-peek="true"] .head { grid-template-columns: var(--trending-columns) 60px; }
     .list[data-v9-peek="true"] > li > .scanRow:first-child { grid-template-columns: var(--trending-columns); }
     .list[data-v9-peek="true"] .head.earlyRow { grid-template-columns: var(--early-columns) 60px; }
@@ -362,10 +371,6 @@
 .sessionPill[data-weekend="true"] { border-color: var(--caution-line); background: var(--caution-soft); color: var(--caution); }
 .calendarToolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 10px 16px 0; }
 .calendarToolbar .filterBar { margin: 0; }
-.calendarDownload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 16px; }
-.calendarDownload p { flex: 1 1 22rem; margin: 0; }
-.calendarDownload .secondary { margin: 0; }
-.calendarDownload .secondary:disabled { cursor: default; opacity: .65; }
 .weekday[data-weekend="true"] { background: color-mix(in srgb, var(--surface-muted) 80%, var(--surface)); }
 .monthGrid .dayCell[data-weekend="true"] { background: color-mix(in srgb, var(--surface-subtle) 65%, var(--surface)); }
 .monthGrid .dayCell[data-in-range="false"][data-weekend="true"] { background: var(--surface-muted); }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -66,6 +66,168 @@ const ownerPreview = {
 const panels = [...readingPanels.map(([id]) => id), 'valuation', 'sources', ...ownerPanels.map(([id]) => id)] as const;
 const detailPanels = ['technicals', 'financials', 'valuation', 'sources'] as const satisfies readonly V9ResearchDetail[];
 
+type PanelId = typeof panels[number];
+type Section = readonly [PanelId, string];
+
+function ResearchSections({ panel, href, equity, showFinancials, savedOwner }: {
+    panel: PanelId;
+    href: (tab: PanelId) => string;
+    equity: boolean;
+    showFinancials: boolean;
+    savedOwner: boolean;
+}) {
+    const nav = useRef<HTMLElement>(null);
+    const strip = useRef<HTMLDivElement>(null);
+    const sizing = useRef<HTMLDivElement>(null);
+    const trigger = useRef<HTMLButtonElement>(null);
+    const sheet = useRef<HTMLDialogElement>(null);
+    const readingPosition = useRef<number | null>(null);
+    const restoreFocus = useRef(false);
+    const id = useId();
+    // null means the full desktop strip fits.
+    const [directCount, setDirectCount] = useState<number | null>(null);
+    const [open, setOpen] = useState(false);
+    const compact = directCount !== null;
+
+    useLayoutEffect(() => {
+        const container = nav.current!;
+        const row = strip.current!;
+        const labels = sizing.current!;
+        const header = container.closest('main')?.parentElement?.querySelector('header');
+        function measure() {
+            const width = container.clientWidth;
+            if (header) container.style.setProperty('--research-top', header.getBoundingClientRect().height + 'px');
+            let count: number | null = null;
+            // Keep More available in the single-column layout, even for shorter guest menus.
+            if (window.matchMedia('(max-width: 1023px)').matches || row.getBoundingClientRect().width > width) {
+                // Reserve More first, then fill the remaining space in reading order.
+                const [more, ...tabs] = Array.from(labels.children);
+                let used = more.getBoundingClientRect().width;
+                count = 0;
+                for (const tab of tabs) {
+                    used += tab.getBoundingClientRect().width;
+                    if (used > width) break;
+                    count++;
+                }
+            }
+            if (directCount === count) return;
+            const focused = document.activeElement;
+            restoreFocus.current = container.contains(focused) && !sheet.current?.contains(focused);
+            if (count === null && sheet.current?.open) {
+                restoreFocus.current = true;
+                sheet.current.close();
+                setOpen(false);
+            }
+            setDirectCount(count);
+        }
+        const observer = new ResizeObserver(measure);
+        for (const node of [container, row, labels, header]) if (node) observer.observe(node);
+        measure();
+        if (restoreFocus.current) {
+            restoreFocus.current = false;
+            if (!container.contains(document.activeElement)) {
+                (trigger.current ?? row.querySelector<HTMLAnchorElement>('a[aria-current]') ?? row.querySelector('a'))?.focus({ preventScroll: true });
+            }
+        }
+        return () => observer.disconnect();
+    }, [directCount]);
+
+    function closeForNavigation() {
+        readingPosition.current = null;
+        if (sheet.current?.open) sheet.current.close();
+    }
+
+    useLayoutEffect(closeForNavigation, [panel]);
+
+    function preservePosition() {
+        const top = readingPosition.current;
+        if (top !== null && top !== window.scrollY) window.scrollTo({ top, behavior: 'instant' });
+    }
+
+    useLayoutEffect(() => {
+        if (!open) return;
+        // Mobile Chrome can move the page behind a focused dialog on rotation.
+        window.addEventListener('resize', preservePosition);
+        return () => window.removeEventListener('resize', preservePosition);
+    }, [open]);
+
+    const sources = ['sources', 'Sources & coverage'] as const;
+    const row: Section[] = [];
+    const sections: Section[] = [];
+    const unavailable = !showFinancials && (panel === 'financials' || panel === 'valuation');
+    for (const item of readingPanels) {
+        if (item[0] !== 'financials') {
+            row.push(item);
+            sections.push(item);
+        } else if (showFinancials) {
+            row.push(item);
+            sections.push(['financials', 'Financials'], ['valuation', 'Valuation']);
+        } else {
+            if (unavailable) {
+                const disabled: Section = [panel, panel === 'valuation' ? 'Valuation unavailable' : 'Financials unavailable'];
+                row.push(disabled);
+                sections.push(disabled);
+            }
+            row.push(sources);
+            sections.push(sources);
+        }
+    }
+    if (showFinancials) sections.push(sources);
+    if (savedOwner) {
+        row.push(...ownerPanels);
+        sections.push(...ownerPanels);
+    }
+    const primary = sections.slice(0, showFinancials ? 3 : 2);
+    const direct = primary.slice(0, directCount ?? 0);
+    const current = sections.find(([key]) => key === panel)?.[1] ?? ownerPanels.find(([key]) => key === panel)?.[1];
+    const inMore = !direct.some(([key]) => key === panel);
+    const active = panel === 'valuation' && showFinancials ? 'financials' : panel;
+    return <nav ref={nav} className={researchStyles.sections} aria-label={equity ? 'Company research' : 'Security research'}>
+        <div ref={strip} className={researchStyles.tabs} aria-hidden={compact || undefined}>
+            {row.map(([key, label]) => compact || (unavailable && key === panel)
+                ? <span key={key} aria-current={!compact && key === panel ? 'page' : undefined}>{label}</span> :
+                <Link key={key} href={href(key)} aria-current={active === key ? 'page' : undefined}>{label}</Link>)}
+        </div>
+        <div ref={sizing} className={researchStyles.sizing} aria-hidden="true">
+            <span>More</span>{primary.map(([key, label]) => <span key={key}>{label}</span>)}
+        </div>
+        {compact && <>
+            <div className={researchStyles.directTabs}>
+                {direct.map(([key, label]) => <Link key={key} href={href(key)}
+                    aria-current={panel === key ? 'page' : undefined}>{label}</Link>)}
+                <button ref={trigger} type="button" aria-label="More research sections" aria-haspopup="dialog"
+                    aria-expanded={open} aria-controls={id} data-active={inMore} onClick={() => {
+                        readingPosition.current = window.scrollY;
+                        sheet.current?.showModal();
+                        setOpen(true);
+                    }}>More</button>
+            </div>
+            {inMore && current && <strong className={researchStyles.currentSection}>{current}</strong>}
+            <dialog ref={sheet} id={id} aria-labelledby={id + '-heading'} className={researchStyles.sectionSheet}
+                onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
+                onClose={event => {
+                    if (event.currentTarget.open) return;
+                    preservePosition();
+                    readingPosition.current = null;
+                    setOpen(false);
+                    trigger.current?.focus({ preventScroll: true });
+                }}>
+                <div className={researchStyles.sheetHead}>
+                    <h2 id={id + '-heading'}>Research sections</h2>
+                    <button type="button" aria-label="Close research sections" onClick={() => sheet.current?.close()}>×</button>
+                </div>
+                <div className={researchStyles.sectionLinks}>
+                    {sections.map(([key, label]) => unavailable && key === panel
+                        ? <span key={key} aria-current="page">{label}</span>
+                        : <Link key={key} href={href(key)} aria-current={panel === key ? 'page' : undefined}
+                            data-owner-start={key === 'review' || undefined}
+                            onNavigate={closeForNavigation}>{label}</Link>)}
+                </div>
+            </dialog>
+        </>}
+    </nav>;
+}
+
 function compareListing(value: string | null): { readonly market: ResearchMarket; readonly symbol: string } | undefined {
     const [market, symbol, extra] = value?.split(':', 3) ?? [];
     if ((market === 'US' || market === 'MY') && symbol && extra === undefined && /^[A-Z0-9.-]{1,20}$/.test(symbol)) {
@@ -123,7 +285,6 @@ export function V9ResearchView({
     const showTour = searchParams.get('tour') === '1';
     const panel = panels.find(id => id === searchParams.get('tab')) ?? 'overview';
     const detail = detailPanels.find(value => value === panel);
-    const activeReadingPanel = panel === 'valuation' ? 'financials' : panel;
     const overlayParam = searchParams.get('overlay');
     const selectedPeers = useMemo(() => researchOverlaySymbols(overlayParam, market, symbol), [market, overlayParam, symbol]);
     const compareFirst = compareListing(searchParams.get('compareFirst'));
@@ -298,16 +459,6 @@ export function V9ResearchView({
         : `${panelHref('overview', [...selectedPeers.slice(-1), peer])}#research-price-chart`;
 
     const ownerRecord = owner ? savedRecord : null;
-    const tabStrip = useRef<HTMLElement>(null);
-    useEffect(() => {
-        const strip = tabStrip.current;
-        const selected = strip?.querySelector('[aria-current="page"]');
-        if (!strip || !selected) return;
-        const bounds = strip.getBoundingClientRect();
-        const tab = selected.getBoundingClientRect();
-        if (tab.left < bounds.left) strip.scrollLeft += tab.left - bounds.left;
-        else if (tab.right > bounds.right) strip.scrollLeft += tab.right - bounds.right;
-    }, [activeReadingPanel, equity, ownerRecord, snapshot]);
     const ownerPanel = ownerPanels.some(([id]) => id === panel);
     const todayUtc = useReviewDay();
     const latestSession = displayedChart?.provenance?.regularSession;
@@ -344,12 +495,8 @@ export function V9ResearchView({
                 ))}
             </div>
 
-            <nav ref={tabStrip} className={researchStyles.tabs} aria-label={equity ? 'Company research' : 'Security research'}>
-                {[...readingPanels, ...(ownerRecord ? ownerPanels : [])].map(([id, label]) => {
-                    if (id === 'financials' && snapshot && !equity) return <Link key="sources" href={panelHref('sources')} aria-current={panel === 'sources' ? 'page' : undefined}>Sources &amp; coverage</Link>;
-                    return <Link key={id} href={panelHref(id)} aria-current={activeReadingPanel === id ? 'page' : undefined}>{label}</Link>;
-                })}
-            </nav>
+            <ResearchSections panel={panel} href={panelHref} equity={equity}
+                showFinancials={!snapshot || equity} savedOwner={!!ownerRecord} />
 
             {showTour && <FirstVisitCallout tour={tour} surface="research" ready={ready} saved={!!savedRecord}
                 marketHref={v9Href('market', { market, tour: '1' })} researchHref={panelHref('overview')} />}

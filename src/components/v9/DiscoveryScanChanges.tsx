@@ -64,7 +64,7 @@ function ScanChanges({ data, list, rows, filters, savedSymbols }: ChangesProps) 
         <p>{listName} · Current scan <time dateTime={data.generatedAt}>{retrievedAt(data.generatedAt)}</time>
             {comparison && <> · Previous scan <time dateTime={comparison.previousGeneratedAt}>{retrievedAt(comparison.previousGeneratedAt)}</time></>}
         </p>
-        {filters.rules ? <p>Rank history lacks the extra screen inputs. Open Saved filters for changes since your last visit. Quick Peek and Compare show earlier ranks without these extra rules.</p>
+        {filters.rules ? <p>Rank history lacks the extra screen inputs. Open Saved filters for changes since your last visit. Preview and Compare candidates show earlier ranks without these extra rules.</p>
             : changes === null ? <p>{comparison ? 'The previous scan has incomplete rank or filter data for this list.' : 'No previous comparable scan is available for this list.'}</p> : <>
             {comparison?.partialCoverage && <p>Scan coverage was partial. Exits are hidden.</p>}
             {changes.length === 0 ? <p>No confirmed changes match the current filters.</p> :

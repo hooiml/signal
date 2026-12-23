@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { v9PlatformReadFixture } from './harness/v9-platform-fixture.mjs';
+import { fulfillPulseCalendarRead } from './qa-pulse-calendar-fixture.mjs';
 
 const base = new URL(process.env.SIGNAL_QA_URL || 'http://127.0.0.1:3000');
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(base.hostname), 'Use a local production server for fixture QA.');
@@ -18,7 +19,11 @@ async function scenario(name, exercise, { width = 1280, offline = false, onScore
     const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce', serviceWorkers: offline ? 'allow' : 'block' });
     const result = { name, scores: [], errors: [], expectedErrors: [], passed: false };
     report.scenarios.push(result);
-    await context.route('**/*', v9PlatformReadFixture(base.origin, { onScore }));
+    const fixture = v9PlatformReadFixture(base.origin, { onScore });
+    await context.route('**/*', async route => {
+        if (new URL(route.request().url()).origin === base.origin && await fulfillPulseCalendarRead(route)) return;
+        return fixture(route);
+    });
     const page = await context.newPage();
     page.setDefaultTimeout(12_000);
     page.on('request', request => {
@@ -63,7 +68,7 @@ async function scenario(name, exercise, { width = 1280, offline = false, onScore
 try {
     const directRoutes = [
         ['Stock Research', '/v9?view=research&ticker=AAPL&market=US', page => page.getByRole('heading', { name: 'Fixture Apple' }), 1280],
-        ['Portfolio', '/v9?view=portfolio', page => page.getByText('No holdings have been imported in this browser.'), 1280],
+        ['Portfolio', '/v9?view=portfolio', page => page.getByText('No holdings yet'), 1280],
         ['Discover', '/v9?view=discover', page => page.getByRole('heading', { name: 'Discover Ideas' }), 1280],
         ['Learn', '/v9?view=learn', page => page.locator('#learn-content'), 375],
         ['Watchlist', '/v9?view=research&tab=watchlist', page => page.getByRole('heading', { name: 'Watchlist' }), 375],
@@ -162,7 +167,7 @@ try {
         await context.setOffline(true);
         const offlineReading = page.getByRole('status').filter({ hasText: 'Offline reading' });
         await offlineReading.waitFor();
-        await offlineReading.locator('time[datetime="2026-09-12"]').waitFor();
+        await offlineReading.filter({ hasText: /Snapshot 12 Sept? 2026/ }).waitFor();
         assert.equal(await marketScore(page).innerText(), score);
         await verifyScores(['US']);
 
@@ -174,7 +179,7 @@ try {
         await verifyScores(['US']);
         await selectMarket.getByRole('button', { name: 'US Market' }).click();
         await page.waitForURL(url => url.searchParams.get('market') === 'US');
-        await offlineReading.locator('time[datetime="2026-09-12"]').waitFor();
+        await offlineReading.filter({ hasText: /Snapshot 12 Sept? 2026/ }).waitFor();
         await marketScore(page).waitFor();
         assert.equal(await marketScore(page).innerText(), score);
         await verifyScores(['US']);

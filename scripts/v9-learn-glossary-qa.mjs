@@ -142,12 +142,26 @@ for (const theme of ['light', 'dark']) for (const width of [1280, 768, 375]) {
             await search.waitFor(); await search.focus(); await page.keyboard.type('operating margin');
             const searchBounds = await search.boundingBox(); assert.ok(searchBounds && searchBounds.x >= 0 && searchBounds.x + searchBounds.width <= width);
             await page.getByRole('link', { name: 'Operating margin', exact: true }).waitFor();
+            await search.fill('margin operating');
+            await page.getByRole('link', { name: 'Operating margin', exact: true }).waitFor();
+            for (const query of ['P/E', 'pe', 'P / E']) {
+                await search.fill(query);
+                await page.getByRole('status').filter({ hasText: /^1 of \d+ terms$/ }).waitFor();
+                await page.getByRole('link', { name: 'P/E', exact: true }).waitFor();
+            }
+            for (const query of ['P/S', 'P/B']) {
+                await search.fill(query);
+                await page.getByRole('status').filter({ hasText: /^No matching terms\./ }).waitFor();
+            }
             await search.fill('no-such-term-xyz');
             assert.equal(await page.getByRole('link', { name: 'Operating margin', exact: true }).count(), 0);
             const statuses = page.getByRole('status');
-            await statuses.filter({ hasText: /^0 of \d+ terms$/ }).waitFor();
-            await statuses.filter({ hasText: /^No matching terms\.$/ }).waitFor();
-            await search.fill(''); await page.screenshot({ path: `${output}/index-${width}-${theme}.png`, fullPage: true });
+            await statuses.filter({ hasText: /^No matching terms\./ }).waitFor();
+            await page.getByRole('button', { name: 'Clear search' }).click();
+            assert.equal(await search.inputValue(), '');
+            assert.ok(await search.evaluate(node => node === document.activeElement));
+            await statuses.filter({ hasText: /^\d+ of \d+ terms$/ }).waitFor();
+            await page.screenshot({ path: `${output}/index-${width}-${theme}.png`, fullPage: true });
             await page.getByRole('link', { name: 'Operating margin', exact: true }).click();
             await page.waitForURL(url => url.searchParams.get('term') === 'operating-margin');
             assert.equal(new URL(page.url()).searchParams.get('term'), 'operating-margin');
@@ -283,18 +297,18 @@ await scenario('embedded and standalone command palettes', async () => {
     const { context, page } = await setup(1280, 'light');
     try {
         await page.goto(`${base}/v9?view=learn`, { waitUntil: 'domcontentloaded' });
-        await page.getByLabel('Quick jump (Ctrl+K)').click();
+        await page.getByLabel('Search stocks or pages (Ctrl+K)').click();
         const v9Link = page.getByRole('link', { name: /US Market Pulse/i });
         const embeddedHref = new URL(await v9Link.getAttribute('href'), base);
         assert.equal(embeddedHref.pathname, '/v9'); assert.equal(embeddedHref.searchParams.get('view') || 'market', 'market');
         await v9Link.click(); await page.waitForURL(url => url.pathname === '/v9' && (url.searchParams.get('view') || 'market') === 'market');
         await page.goto(`${base}/v9?view=learn`, { waitUntil: 'domcontentloaded' });
-        await page.getByLabel('Quick jump (Ctrl+K)').click();
+        await page.getByLabel('Search stocks or pages (Ctrl+K)').click();
         await page.getByRole('link', { name: /Stock Research · Watchlist/i }).click();
         await page.waitForURL(url => url.pathname === '/v9' && url.searchParams.get('view') === 'research');
         await page.goto(`${base}/v9?view=learn`, { waitUntil: 'domcontentloaded' });
-        await page.getByLabel('Quick jump (Ctrl+K)').click();
-        await page.getByRole('textbox', { name: 'Quick jump to market, research or ticker' }).fill('Glossary');
+        await page.getByLabel('Search stocks or pages (Ctrl+K)').click();
+        await page.getByRole('textbox', { name: 'Search stocks or pages' }).fill('Glossary');
         await page.getByRole('link', { name: /Glossary.*Search Market/ }).click();
         await page.getByRole('heading', { name: 'Glossary', exact: true }).waitFor();
         assert.equal(new URL(page.url()).searchParams.get('tab'), 'glossary');

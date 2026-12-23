@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useResearchPhone } from './use-research-phone';
 import { ActionIconButton } from '@/components/ActionIconButton';
 import { DISCOVERY_NDJSON_TYPE, type DiscoveryResponse, type QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
@@ -20,6 +21,8 @@ import { DiscoveryScanLoading, DiscoveryScanSummary, ScanCacheNote } from '@/com
 import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
 
 const labels: Record<DiscoverView, string> = { trending: 'Trending', early: 'Early trends', picker: 'Stock Picker', calendar: 'Calendar', alerts: 'Alerts' };
+
+export type ScanLayout = 'standard' | 'compact' | 'expanded';
 
 export type DiscoveryScan = { data: DiscoveryResponse | null; enrichmentPending: boolean; earningsPending?: boolean; retainedAt?: ReadonlyMap<string, string>; watchlistStatus?: 'loading' | 'error' | 'ready'; error: string; retry: () => void };
 
@@ -114,6 +117,11 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
     const open = embedded || expanded;
     const [localView, setView] = useState<DiscoverView>(initialView ?? 'trending');
     const view = activeView ?? localView;
+    const phone = useResearchPhone();
+    const [detailsFor, setDetailsFor] = useState<DiscoverView | null>(null);
+    const briefScan = embedded && progressive && (view === 'picker' || (view === 'calendar' && !calendarTarget));
+    const layout: ScanLayout = briefScan || (phone && embedded && progressive && (view === 'trending' || view === 'early'))
+        ? (detailsFor === view ? 'expanded' : 'compact') : 'standard';
     const [focusedTab, setFocusedTab] = useState<DiscoverView | null>(null);
     const scanEnabled = open && view !== 'alerts' && !(view === 'calendar' && calendarTarget);
     const { ranked, data: completed, status, error, retry } = useDiscoveryScan(scanEnabled, progressive);
@@ -161,25 +169,30 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
                 }}>{labels[value]}</button>)}
         </div>
         <div id="discover-panel" role="tabpanel" data-scan-view={embedded ? view : undefined} aria-labelledby={`discover-tab-${view}`} className={styles.body}>
-            {scanEnabled && completed && <div className={styles.scanRefresh} data-discover-scan-status={progressive ? status : undefined}>
+            {scanEnabled && completed && <div className={styles.scanRefresh} data-discover-scan-status={progressive ? status : undefined} data-scan-layout={layout} data-scan-brief={briefScan || undefined}>
                 <div>
-                    <span>Scan from <time dateTime={completed.generatedAt}>{retrievedAt(completed.generatedAt)}</time></span>
-                    <ScanCacheNote key={completed.generatedAt} generatedAt={completed.generatedAt} />
+                    <span data-scan-timestamp="">{briefScan ? <strong>Price scan </strong> : layout === 'standard' ? 'Scan from ' : 'Scan · '}
+                        <time dateTime={completed.generatedAt}>{retrievedAt(completed.generatedAt).replace(', ', ',\n')}</time>
+                    </span>
+                    <ScanCacheNote key={completed.generatedAt} generatedAt={completed.generatedAt} compact={layout === 'compact'} />
                     <span role={status === 'failed' ? 'alert' : 'status'}>{status === 'checking' && 'Checking for a newer scan…'}
                         {status === 'unchanged' && 'No newer scan is available.'}
                         {status === 'newer' && 'Showing a newer scan.'}
-                        {progressive && status === 'ready' && completed.scannedCount === completed.universeSize && 'Price scan complete.'}
+                        {progressive && layout !== 'compact' && view !== 'trending' && view !== 'early' && status === 'ready' && completed.universeSize > 0 && completed.scannedCount === completed.universeSize && 'Price scan complete.'}
                         {status === 'failed' && <>Could not check for a newer scan. <span>{error}</span></>}
                     </span>
-                    {completed.scannedCount < completed.universeSize && <small>Partial scan · {completed.universeSize - completed.scannedCount} missing. Rankings may change.</small>}
+                    {briefScan && !completed.universeSize && <small data-incomplete-scan="">Price coverage unknown.</small>}
+                    {completed.scannedCount < completed.universeSize && <small data-incomplete-scan="">Partial scan · {completed.universeSize - completed.scannedCount} missing. Rankings may change.</small>}
                     {(!embedded || (view !== 'trending' && view !== 'early')) && !!completed.scanCoverage?.partialSymbols?.length &&
                         <small>Incomplete financial evidence for {completed.scanCoverage.partialSymbols.length} shortlisted stocks</small>}
                 </div>
-                {embedded && (view === 'trending' || view === 'early') && <DiscoveryScanSummary data={completed} early={view === 'early'} />}
+                {layout !== 'standard' && <button type="button" data-scan-toggle="" aria-expanded={layout === 'expanded'}
+                    onClick={() => setDetailsFor(layout === 'expanded' ? null : view)}>{briefScan ? 'Scan details' : 'Details'}</button>}
+                {embedded && (view === 'trending' || view === 'early') && <DiscoveryScanSummary data={completed} early={view === 'early'} compact={layout === 'compact'} />}
                 <ActionIconButton icon="refresh" label="Check for a newer scan" className={styles.secondary}
                     disabled={status === 'checking'} busy={status === 'checking'} onClick={retry} />
             </div>}
-            {scanEnabled && earnings && <div className={styles.earningsStatus} data-testid="discovery-earnings">
+            {scanEnabled && earnings && (layout !== 'compact' || earnings.warning || earnings.retainedAt.size > 0 || earnings.pending) && <div className={styles.earningsStatus} data-testid="discovery-earnings">
                 <EarningsCoverage earnings={earnings} />
                 {earnings.retainedAt.size > 0 && <details>
                     <summary>{earnings.retainedAt.size} earlier {earnings.retainedAt.size === 1 ? 'estimate' : 'estimates'} may be stale</summary>
@@ -196,14 +209,14 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
                     scan.enrichmentPending && <p role="status" className={styles.meta}>Ranked results are ready. Holder filings and earnings are loading.</p>
             )}
             {scanEnabled && view === 'calendar' && !completed && scan.error && <ScanStatus scan={scan} />}
-            {view === 'trending' && <ResearchTrendingV8 key={listKey} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
-            {view === 'early' && <ResearchEarlyTrendsV8 key={listKey} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
+            {view === 'trending' && <ResearchTrendingV8 key={listKey} layout={layout} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
+            {view === 'early' && <ResearchEarlyTrendsV8 key={listKey} layout={layout} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'picker' && <ResearchPickerV8 scan={scan} savedSymbols={records === null ? undefined : savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'calendar' && <ResearchCalendarV8 key={calendarTarget ? `${calendarTarget.market}:${calendarTarget.symbol}:${calendarTarget.date}` : 'watchlist'} target={calendarTarget} records={records} trending={scan.data}
                 discoveryEarnings={earnings}
                 watchlistUnavailable={watchlistUnavailable}
                 trendingPending={progressive && scanEnabled && !completed && !scan.error} portfolioHoldings={portfolioHoldings} onSelect={select} />}
-            {view === 'alerts' && <ResearchAlertsV8 records={records} portfolioHoldings={portfolioHoldings} workspace={workspace} onSelect={select} />}
+            {view === 'alerts' && <ResearchAlertsV8 mobile={phone && embedded && progressive} records={records} portfolioHoldings={portfolioHoldings} workspace={workspace} onSelect={select} />}
         </div>
     </>;
     if (embedded) return <div id="discover" className={`${styles.discover} ${styles.embedded}`} data-testid="research-discover">{content}</div>;
