@@ -1,18 +1,18 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { findGlossaryTerm, glossaryTerms, type GlossaryTerm } from '@/lib/learn/glossary';
+import { findGlossaryTerm, glossaryTerms, v10GlossaryTerms, type GlossaryTerm } from '@/lib/learn/glossary';
 import { parseLearnMetric } from '@/lib/learn/metric-links';
 import { isResearchCalendarDate, isResearchCalendarSymbol } from '@/lib/research/calendar-input';
 import { financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
-import type { V9Href } from '@/components/v9/v9-navigation';
+import { useV10, type V9Href } from '@/components/v9/v9-navigation';
 import { LearnDashboardV1, learnTrackFor } from './LearnDashboardV1';
+import { rememberV10Course, V10CourseOverview } from './V10CourseOverview';
 import styles from './learn-v8.module.css';
 
-const categories = [...new Set(glossaryTerms.map(term => term.category))];
-const destinationNames = { market: 'Market Pulse', research: 'Stock Research', portfolio: 'Portfolio' } as const;
+const destinationNames = { market: 'Market Pulse', research: 'Stock Research', portfolio: 'Portfolio', discover: 'Discover' } as const;
 const focusHeading = (element: HTMLHeadingElement | null) => element?.focus({ preventScroll: true });
 const searchText = (text: string) => text.toLowerCase().replace(/\s*\/\s*/g, '/').replace(/\bpe\b/g, 'p/e').replace(/-/g, ' ');
 
@@ -41,18 +41,20 @@ function researchReading(entry: GlossaryTerm | undefined, single: (key: string) 
 
 export function LearnWorkspaceV9({ href }: { href: V9Href }) {
     const params = useSearchParams();
+    const v10 = useV10();
     const single = (key: string) => params.getAll(key).length === 1 ? params.get(key) : null;
     const ticker = single('ticker');
     const track = single('track');
+    const lessonId = v10 ? single('lesson') : null;
     const practice = track === 'v0.4' && single('exercise') === 'practice';
     const concept = parseLearnMetric(single('concept') ?? undefined);
-    const term = findGlossaryTerm(single('term'));
+    const term = findGlossaryTerm(single('term'), v10);
     const glossary = params.get('tab') === 'glossary' || params.has('term');
     const [query, setQuery] = useState('');
     const searchInput = useRef<HTMLInputElement>(null);
     const learnHref = (options: Record<string, string> = {}) => href('learn', { ...(ticker && { ticker }), ...options });
     const courseParams: Record<string, string> = concept ? { concept } : track
-        ? { track: learnTrackFor(undefined, track), ...(practice && { exercise: 'practice' }) } : {};
+        ? { track: learnTrackFor(undefined, track), ...(practice && { exercise: 'practice' }), ...(lessonId && { lesson: lessonId }) } : {};
     const indexHref = learnHref({ ...courseParams, tab: 'glossary' });
     const openScreen = (entry: GlossaryTerm) => (
         <Link href={href(entry.view, { ...(ticker && entry.view === 'research' && { ticker }), ...entry.params })} prefetch={false}>
@@ -62,16 +64,21 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
     const lesson = findGlossaryTerm(concept);
     const reading = researchReading(glossary ? term : lesson, single, href);
     const keywords = searchText(query).trim().split(/\s+/).filter(Boolean);
-    const matches = glossaryTerms.filter(entry => {
+    const terms = v10 ? v10GlossaryTerms : glossaryTerms;
+    const categories = [...new Set(terms.map(entry => entry.category))];
+    const matches = terms.filter(entry => {
         const text = searchText(`${entry.label} ${entry.category} ${entry.definition} ${entry.id}`);
         return keywords.every(keyword => keyword.includes('/')
             ? text.split(/[^a-z0-9/]+/).includes(keyword)
             : text.includes(keyword));
     });
+    useEffect(() => {
+        if (v10 && !glossary && (track || concept)) rememberV10Course(learnTrackFor(concept, track));
+    }, [concept, glossary, track, v10]);
 
     return <div className={`${styles.shell} ${styles.embedded}`}>
         <nav aria-label="Learn sections" className={styles.sections}>
-            <Link href={learnHref(courseParams)} prefetch={false} aria-current={!glossary ? 'page' : undefined}>Courses</Link>
+            <Link href={learnHref(v10 ? {} : courseParams)} prefetch={false} aria-current={!glossary ? 'page' : undefined}>Courses</Link>
             <Link href={indexHref} prefetch={false} aria-current={glossary ? 'page' : undefined}>Glossary</Link>
         </nav>
         {glossary ? term ? (
@@ -101,7 +108,7 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
                     </div>
                 </div>
                 <div className={styles.searchStatus} role="status">
-                    {matches.length ? `${matches.length} of ${glossaryTerms.length} terms` : 'No matching terms. Try a shorter search or clear it to see all terms.'}
+                    {matches.length ? `${matches.length} of ${terms.length} terms` : 'No matching terms. Try a shorter search or clear it to see all terms.'}
                 </div>
                 {matches.length > 0 && <div className={styles.groups}>
                     {categories.map(category => {
@@ -116,7 +123,7 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
                     })}
                 </div>}
             </section>
-        ) : (
+        ) : v10 && !concept && !track ? <V10CourseOverview href={learnHref} /> : (
             <>
                 {reading ?? (lesson && <div className={styles.lessonReturn}>{openScreen(lesson)}</div>)}
                 {!concept && !track && <nav className={styles.tasks} aria-label="Start learning">
@@ -125,8 +132,8 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
                     <Link href={learnHref({ track: 'v0.2' })} prefetch={false}>Read a company report</Link>
                     <Link href={learnHref({ track: 'v0.4', exercise: 'practice' })} prefetch={false}>Practice a trade</Link>
                 </nav>}
-                <LearnDashboardV1 key={concept ?? (practice ? 'practice' : 'courses')} initialConcept={concept}
-                    embedded={{ href: learnHref, track, practice: !concept && practice }} />
+                <LearnDashboardV1 key={concept ?? (practice ? 'practice' : lessonId ? `${track}:${lessonId}` : 'courses')} initialConcept={concept}
+                    embedded={{ href: learnHref, track, lessonId, practice: !concept && practice }} />
             </>
         )}
     </div>;

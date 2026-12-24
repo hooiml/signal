@@ -4,7 +4,7 @@ import { clearGuestWorkspace, GUEST_WORKSPACE_CLEAR_STORAGE_KEY, isGuestResearch
 import { parsePickerRuns } from './research/picker';
 import { clearPickerRuns, PICKER_RUNS_STORAGE_KEY } from './research/picker-client';
 import { clearPickerPresets, loadPickerPresets, PICKER_PRESETS_STORAGE_KEY } from './research/picker-presets';
-import { clearSignalConfig, isSignalConfig, SIGNAL_CONFIG_KEY } from './signal-config';
+import { clearSignalConfig, isSignalConfig, SIGNAL_CONFIG_KEY, NEWS_DEFAULT_KEY } from './signal-config';
 
 type Summary = { empty: boolean; counts: string; latest?: { label: string; timestamp: string } };
 
@@ -106,5 +106,5 @@ export function readDeviceStorage() {
 export function isDeviceStorageEvent(key: string | null): boolean {
     return isGuestResearchStorageEvent(key) || key === GUEST_WORKSPACE_CLEAR_STORAGE_KEY
         || key === PORTFOLIO_HOLDINGS_STORAGE_KEY || key === PICKER_PRESETS_STORAGE_KEY
-        || key === PICKER_RUNS_STORAGE_KEY || key === RECENT_TICKERS_STORAGE_KEY || key === SIGNAL_CONFIG_KEY;
+        || key === PICKER_RUNS_STORAGE_KEY || key === RECENT_TICKERS_STORAGE_KEY || key === SIGNAL_CONFIG_KEY || key === NEWS_DEFAULT_KEY;
 }

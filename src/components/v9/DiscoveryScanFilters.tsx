@@ -5,6 +5,7 @@ import { compareScreen, nextVisits, readVisits, screenKey, screenVisit, type Pre
 import type { QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { DiscoveryScan } from '@/components/shared/ResearchDiscover';
 import { retrievedAt } from '@/components/shared/research-connected-data';
+import { useV10 } from './v9-navigation';
 import { DiscoveryScreenRules } from './DiscoveryScreenRules';
 import type { ScanList } from './discover-scan-navigation';
 import styles from '@/components/shared/research-discover.module.css';
@@ -75,6 +76,7 @@ function pruneVisits(presets: readonly Preset[]) {
 }
 
 function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSymbols }: Controls) {
+    const v10 = useV10();
     const id = useId();
     const [saved, setSaved] = useState<Saved | null>(null);
     const [name, setName] = useState('');
@@ -151,7 +153,7 @@ function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSym
 
     return <>
         <button type="button" className={styles.filterChip} aria-expanded={saved !== null} aria-controls={id}
-            onClick={() => { setSaved(saved === null ? readPresets() : null); setMessage(''); }}>Saved filters</button>
+            onClick={() => { setSaved(saved === null ? readPresets() : null); setMessage(''); }}>{v10 ? <>Saved<span className={discover.filterSuffix}> filters</span></> : 'Saved filters'}</button>
         <div className={discover.presets} id={id} hidden={saved === null}>
             {saved === 'blocked' ? <p role="alert">Device storage is unavailable. You can still filter this scan.</p>
                 : saved === 'invalid' ? <>

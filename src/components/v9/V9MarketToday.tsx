@@ -35,15 +35,18 @@ function ScoreTransition({ entry }: { entry: SignalIntradayEntry }) {
     </span>;
 }
 
-export function V9MarketTodayPanel({ market, state }: { market: Market; state: V9MarketTodayState }) {
-    return <section className={`${styles.todayPanel} ${pulse.today}`} aria-label="Intraday market timeline" aria-busy={state.status === 'loading'}>
+export function V9MarketTodayPanel({ market, state, v10 = false, online = true }: { market: Market; state: V9MarketTodayState; v10?: boolean; online?: boolean }) {
+    const offline = v10 && !online && state.status !== 'ready';
+    return <section className={`${styles.todayPanel} ${pulse.today}`} aria-label="Intraday market timeline" aria-busy={!offline && state.status === 'loading'}>
         <div className={styles.sectionHead}>
             <div>
-                <h2>What changed today?</h2>
+                <h2>{v10 ? 'Intraday archive' : 'What changed today?'}</h2>
                 <p>{marketName(market)} · UTC day {marketTimestampLabel(state.day)} · Capture times in MYT</p>
             </div>
         </div>
-        {state.status === 'loading' ? <p className={pulse.trustNotice} data-state="loading" role="status">Loading today’s captures…</p>
+        {v10 && <p>Intraday captures are available for the current UTC day.</p>}
+        {offline ? <p className={pulse.trustNotice} data-state="offline" role="status">Intraday captures need a connection.</p>
+            : state.status === 'loading' ? <p className={pulse.trustNotice} data-state="loading" role="status">Loading today’s captures…</p>
             : state.status === 'error' ? <div className={`${styles.todayLoad} ${pulse.trustNotice}`} data-state="error">
                 <p role="alert">Today’s capture history could not be loaded.</p>
                 <button type="button" className={styles.textLink} onClick={state.retry}>Retry today’s captures</button>

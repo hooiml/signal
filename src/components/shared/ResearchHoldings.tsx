@@ -2,18 +2,22 @@
 
 import { useContext, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { buildPortfolioActualSummary, groupPortfolioHoldingsByStock, portfolioActualWeightPercent, reconcilePortfolioHoldings, type PortfolioReconciledHolding } from '@/lib/portfolio/holdings';
+import { buildPortfolioActualSummary, groupPortfolioHoldingsByStock, parsePortfolioFiniteNumber, portfolioActualWeightPercent,
+    portfolioHoldingIdentity, reconcilePortfolioHoldings, type PortfolioReconciledHolding } from '@/lib/portfolio/holdings';
 import {
     downloadPortfolioTemplate,
     loadPortfolioHoldingsSnapshot,
     PORTFOLIO_HOLDINGS_CHANGE_EVENT,
+    savePortfolioHoldingsSnapshot,
     type PortfolioHoldingsLoadResult,
 } from '@/lib/portfolio/holdings-client';
 import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { V9QuoteBatchStatus } from '@/components/v9/useV9QuoteBatch';
-import { V9Navigation } from '@/components/v9/v9-navigation';
+import { useV10, V9Navigation } from '@/components/v9/v9-navigation';
+import { V10Holdings } from '@/components/v9/V10Holdings';
+import type { MatchHolding, SaveHolding } from '@/components/v9/V10HoldingDetails';
 import { V9HoldingsEarnings } from '@/components/v9/V9HoldingsEarnings';
 import { V9ImportHealth } from '@/components/v9/V9ImportHealth';
 import type { V9AlertsScanState } from '@/components/v9/useV9AlertsScan';
@@ -23,6 +27,7 @@ import styles from './research-holdings.module.css';
 import { V9PortfolioLoading } from '../v9/V9PortfolioLoading';
 import portfolio from '../v9/v9-portfolio.module.css';
 import { V8EmptyState } from './Primitives';
+import type { ReactNode } from 'react';
 
 type HoldingsState = { readonly status: 'loading' } | PortfolioHoldingsLoadResult;
 const importHref = '/research?workspace=portfolio';
@@ -78,6 +83,8 @@ export function ResearchHoldingsV8({
     quotes,
     quoteStatus,
     onRetryQuotes,
+    editDeviceHoldings = false,
+    onMatchHolding,
     readiness,
     unpricedOnly = false,
 }: {
@@ -87,10 +94,13 @@ export function ResearchHoldingsV8({
     readonly quotes?: ReadonlyMap<string, ResearchSnapshot['quote']>;
     readonly quoteStatus?: V9QuoteBatchStatus;
     readonly onRetryQuotes?: () => void;
+    readonly editDeviceHoldings?: boolean;
+    readonly onMatchHolding?: MatchHolding;
     readonly unpricedOnly?: boolean;
     readonly readiness?: HoldingsResearchReadinessContext;
 }) {
     const v9Href = useContext(V9Navigation);
+    const v10 = useV10();
     const [state, setState] = useState<HoldingsState>({ status: 'loading' });
     const [groupBy, setGroupBy] = useState<'account' | 'stock'>('account');
     const [now, setNow] = useState(() => Date.now());
@@ -143,7 +153,9 @@ export function ResearchHoldingsV8({
     const emptyMessage = state.status === 'empty' ? 'No holdings have been imported in this browser.'
         : snapshot && !hasEntries && !unpricedOnly ? 'The saved snapshot contains no holdings or cash balances.' : null;
     const showValueOverview = Boolean(v9Href && hasEntries && !unpricedOnly);
-    const importLink = v9Href
+    const importLink = v10 && v9Href && !editDeviceHoldings
+        ? <Link className={styles.action} href={v9Href('portfolio', { tab: 'manage' })}>Manage portfolio</Link>
+        : v9Href
         ? <Link className={emptyMessage ? portfolio.holdingsEmptyAction : showValueOverview ? styles.textAction : styles.action}
             href={v9Href('portfolio', { tab: 'manage' }) + '#portfolio-import-title'}>
             {emptyMessage ? 'Import holdings' : 'Import or update holdings'}
@@ -164,6 +176,30 @@ export function ResearchHoldingsV8({
             {quoteStatus === 'error' && onRetryQuotes && <button type="button" className={styles.action} onClick={onRetryQuotes}>Retry quotes</button>}
         </>}
     </>;
+
+    if (v10 && v9Href && snapshot && state.status === 'ready' && hasEntries) {
+        const evidence = (row: PortfolioReconciledHolding) =>
+            <HoldingQuoteEvidence row={row} recordsAvailable={records !== null} quoteStatus={quoteStatus} />;
+        return <V10Holdings key={String(editDeviceHoldings)} rows={reconciled} summaries={summaries} readiness={readiness}
+            cashBalances={snapshot.cashBalances} onEdit={editDeviceHoldings ? editHolding : undefined}
+            onMatch={readiness?.recordsStatus === 'ready' ? onMatchHolding : undefined}
+            quotes={quotes} quoteStatus={quoteStatus} unpricedOnly={unpricedOnly} href={v9Href} onOpen={onOpen}
+            evidence={evidence} byStock={(positions, positionAction) => <HoldingsByStock rows={positions}
+                recordsAvailable={records !== null} quoteStatus={quoteStatus} positionAction={positionAction} />}>
+            <div className={styles.valueMetadata}>{snapshotDetails}</div>
+            {!unpricedOnly && <>
+                {readiness && <V9HoldingsResearchReadiness rows={reconciled} quoteStatus={quoteStatus} {...readiness} />}
+                <V9ImportHealth snapshot={snapshot} previous={state.previous} invalidPrevious={state.invalidPrevious} rows={reconciled} now={now}
+                    pricing={readiness?.recordsStatus === 'error' || quoteStatus === 'error' ? 'error'
+                        : !records || quoteStatus === 'loading' ? 'loading' : 'ready'} />
+                {snapshot.holdings.length > 0 && records && quoteStatus !== 'loading' &&
+                    <V9HoldingContributors rows={reconciled} quoteEvidence={evidence} />}
+                {snapshot.holdings.length > 0 && <V9HoldingsEarnings records={records} rows={reconciled} summaries={summaries}
+                    href={v9Href} alerts={alerts} quotes={quotes} quotesLoading={quoteStatus === 'loading'}
+                    recordsFailed={readiness?.recordsStatus === 'error'} />}
+            </>}
+        </V10Holdings>;
+    }
 
     return <section className={styles.root} data-workspace={v9Href ? 'v9' : undefined} aria-labelledby="research-holdings-title">
         {showValueOverview ? <header className={`${styles.header} ${styles.valueHeader}`}>
@@ -317,10 +353,31 @@ export function ResearchHoldingsV8({
     </section>;
 }
 
-function HoldingsByStock({ rows, recordsAvailable, quoteStatus }: {
+const editHolding: SaveHolding = (original, quantity, averageCost) => {
+    const latest = loadPortfolioHoldingsSnapshot();
+    const identity = portfolioHoldingIdentity(original);
+    const holding = latest.snapshot?.holdings.find(row => portfolioHoldingIdentity(row) === identity);
+    if (latest.status !== 'ready' || !holding || holding.quantity !== original.quantity || holding.averageCost !== original.averageCost
+        || holding.importedAt !== original.importedAt || holding.currency !== original.currency || holding.provenanceLabel !== original.provenanceLabel) {
+        throw new Error('This holding changed after you opened it. Reopen the position and try again.');
+    }
+    const edited = { ...holding, quantity: parsePortfolioFiniteNumber(quantity, 'Shares', { positive: true }),
+        averageCost: parsePortfolioFiniteNumber(averageCost, 'Average cost') };
+    if (edited.quantity === holding.quantity && edited.averageCost === holding.averageCost) return;
+    if (latest.invalidPrevious) throw new Error('Import history could not be read. Check Import health before editing this position.');
+    const { snapshot } = latest;
+    // Correct the imported values in place. Only an actual import advances
+    // the comparison window used to reconcile cash flows.
+    savePortfolioHoldingsSnapshot({ ...snapshot,
+        holdings: snapshot.holdings.map(row => row === holding ? edited : row),
+    }, latest.previous);
+};
+
+function HoldingsByStock({ rows, recordsAvailable, quoteStatus, positionAction }: {
     readonly rows: readonly PortfolioReconciledHolding[];
     readonly recordsAvailable: boolean;
     readonly quoteStatus?: V9QuoteBatchStatus;
+    readonly positionAction?: (row: PortfolioReconciledHolding) => ReactNode;
 }) {
     const groups = groupPortfolioHoldingsByStock(rows);
     return <section className={styles.stockGroups} aria-label="Holdings by stock">
@@ -338,12 +395,14 @@ function HoldingsByStock({ rows, recordsAvailable, quoteStatus }: {
                 </summary>
                 <table>
                     <caption className={styles.visuallyHidden}>Accounts holding {listing}</caption>
-                    <thead><tr><th scope="col">Account</th><th scope="col">Quantity</th><th scope="col">Priced value</th><th scope="col">Quote observation</th></tr></thead>
+                    <thead><tr><th scope="col">Account</th><th scope="col">Quantity</th><th scope="col">Priced value</th><th scope="col">Quote observation</th>
+                        {positionAction && <th scope="col"><span className={styles.visuallyHidden}>Details</span></th>}</tr></thead>
                     <tbody>{positions.map(row => <tr key={row.holding.accountLabel}>
                         <th scope="row">{row.holding.accountLabel}</th>
                         <td>{row.holding.quantity}</td>
                         <td>{row.marketValue === null ? 'Price unavailable' : formatMoney(row.marketValue, currency)}</td>
                         <td><HoldingQuoteEvidence row={row} recordsAvailable={recordsAvailable} quoteStatus={quoteStatus} /></td>
+                        {positionAction && <td>{positionAction(row)}</td>}
                     </tr>)}</tbody>
                 </table>
             </details>;

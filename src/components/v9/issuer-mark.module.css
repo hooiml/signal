@@ -1,0 +1,14 @@
+.issuer {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    border-radius: 28%;
+    background: var(--avatar-us-bg);
+    color: var(--avatar-us-ink);
+    font-weight: 680;
+    line-height: 1;
+    letter-spacing: -.02em;
+}
+.issuer:has(svg) { background: var(--surface); border: 1px solid var(--line); }
+.issuer svg { display: block; width: 68%; height: 68%; }
+.issuer svg[fill="#16191d"] { fill: var(--ink); }

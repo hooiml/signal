@@ -17,6 +17,7 @@ import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import { V9MarketGauge } from './V9MarketGauge';
 import loading from './v9-loading.module.css';
 import styles from './v9-market-pulse.module.css';
+import v10Styles from './v10-market.module.css';
 
 const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
@@ -30,10 +31,37 @@ export function pulseMetricKey(market: MarketSignal['metadata']['market'], key: 
     return unit === 'scaled model points' ? 'fx' : undefined;
 }
 
-export function V9PulseTicker({ market, signal, pending = false }: { market: 'US' | 'MY'; signal?: MarketSignal | null; pending?: boolean }) {
+export function V9PulseTicker({ market, signal, pending = false, v10 = false, savedPulse, actions }: {
+    market: 'US' | 'MY'; signal?: MarketSignal | null; pending?: boolean; v10?: boolean; savedPulse?: SavedMarketPulse | null; actions?: ReactNode;
+}) {
     const indices = signal ? indexMoves(signal) : [];
     const snapshot = signal && getLivePulseSnapshot(signal);
-    const displayDate = snapshot?.snapshotDate;
+    const displayDate = snapshot?.snapshotDate ?? savedPulse?.snapshotDate;
+    const savedAt = snapshot?.savedAt ?? savedPulse?.savedAt;
+    if (v10) {
+        const indexNameForTicker = (symbol: string) => symbol === '^IXIC' ? 'Nasdaq' : symbol === '^DJI' ? 'Dow' : indexName(symbol);
+        return <div className={`${styles.ticker} ${v10Styles.ticker}`}>
+            {pending ? <span role="status">Loading index moves…</span> : indices.length > 0 ? <ul aria-label="Index moves">
+                {indices.map(({ symbol, price, changePercent }) => <li key={symbol}>
+                    <span>{indexNameForTicker(symbol)}</span>
+                    {Number.isFinite(price) && <b>{number.format(price)}</b>}
+                    <span data-direction={direction(changePercent)}>{signed(changePercent)}%</span>
+                </li>)}
+            </ul> : <span>Index moves unavailable</span>}
+            <details className={v10Styles.tickerDetail}>
+                <summary><span className={v10Styles.snapshotDot} aria-hidden="true" />{displayDate ? <>{!snapshot && savedPulse ? 'Saved' : 'Snapshot'} · <time dateTime={displayDate}>{shortDate.format(new Date(displayDate))}</time></> : 'Snapshot'}<span aria-hidden="true">⌄</span></summary>
+                <div>
+                    <p>{displayDate ? <>Observed <time dateTime={displayDate}>{marketTimestampLabel(displayDate)}</time> UTC</> : 'Snapshot date unavailable'}</p>
+                    {!indices.length && <p>{pending ? 'Loading index moves…' : 'Index moves unavailable'}</p>}
+                    {savedAt && <p>Saved <time dateTime={savedAt}>{marketTimestampLabel(savedAt)}</time></p>}
+                    {indices.length > 0 && <dl>{indices.map(({ symbol, price, changePercent }) => <div key={symbol}>
+                        <dt>{indexNameForTicker(symbol)}</dt><dd>{Number.isFinite(price) && `${number.format(price)} · `}<span data-direction={direction(changePercent)}>{signed(changePercent)}%</span></dd>
+                    </div>)}</dl>}
+                    {actions}
+                </div>
+            </details>
+        </div>;
+    }
     return <div className={styles.ticker}>
         <span className={styles.kicker}>{market === 'US' ? 'US markets' : 'Malaysia markets'}</span>
         {pending ? <ul className={styles.tickerPlaceholder} aria-hidden="true">
@@ -46,7 +74,7 @@ export function V9PulseTicker({ market, signal, pending = false }: { market: 'US
         </ul> : <span>Index moves unavailable</span>}
         <span className={styles.tickerDate}>{pending && !displayDate ? <span className={placeholder} aria-hidden="true" /> : displayDate
             ? <>Snapshot · <time dateTime={displayDate}>{shortDate.format(new Date(displayDate))}</time>
-                {snapshot.savedAt && <> · Saved <time dateTime={snapshot.savedAt}>{snapshot.savedAt.slice(0, 10) !== displayDate && shortDate.format(new Date(snapshot.savedAt)) + ' '}{time.format(new Date(snapshot.savedAt))} UTC</time></>}</>
+                {snapshot?.savedAt && <> · Saved <time dateTime={snapshot.savedAt}>{snapshot.savedAt.slice(0, 10) !== displayDate && shortDate.format(new Date(snapshot.savedAt)) + ' '}{time.format(new Date(snapshot.savedAt))} UTC</time></>}</>
             : 'Snapshot date unavailable'}</span>
     </div>;
 }
@@ -189,8 +217,8 @@ export function briefIndexMoves(signal: MarketSignal) {
     ].filter(Boolean).join(', while ');
 }
 
-export function V9PulseFooter({ signal, verified, social, loading, error, onRetry, onScenarios }: {
-    signal: MarketSignal; verified: boolean; social: boolean; loading: boolean; error: string; onRetry: () => void; onScenarios: () => void;
+export function V9PulseFooter({ signal, verified, social, loading, error, onRetry, onScenarios, v10 = false }: {
+    signal: MarketSignal; verified: boolean; social: boolean; loading: boolean; error: string; onRetry: () => void; onScenarios: () => void; v10?: boolean;
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const openButton = useRef<HTMLButtonElement>(null);
@@ -207,12 +235,13 @@ export function V9PulseFooter({ signal, verified, social, loading, error, onRetr
     }) : null;
     const tier = simulation ? tierForMarketScore(simulation.score, signal.mode) : 'neutral';
     const tone = tier.includes('buy') ? 'up' : tier.includes('sell') ? 'down' : 'neutral';
-    return <div className={styles.stageFoot}>
+    return <div className={`${styles.stageFoot} ${v10 ? v10Styles.stageFoot : ''}`}>
         {loading ? <p className={styles.refreshNote} role="status">Refreshing market data. The previous reading remains visible with its original date.</p>
             : error ? <div className={styles.refreshNote} role="alert"><p><b>Refresh failed.</b> {error} Displaying the previous reading.</p><button type="button" className={styles.link} onClick={onRetry}>Retry</button></div>
             : <p>{threshold !== null && verified && <b>{threshold} {threshold === 1 ? 'point' : 'points'} to the constructive range. </b>}
             {leading && Math.abs(leading.impact) >= 0.005
-                ? <span>{leading.name} contributed {signed(leading.impact, 2)} points relative to the neutral baseline of 50.</span>
+                ? v10 ? <><b>{leading.name}</b> <strong data-direction={direction(leading.impact)}>{signed(leading.impact, 2)} pts</strong> vs neutral 50</>
+                    : <span>{leading.name} contributed {signed(leading.impact, 2)} points relative to the neutral baseline of 50.</span>
                 : <span>{verified ? 'Review input contributions in Breakdown.' : 'Review the evidence for this assessment.'}</span>}</p>}
         {simulation && <button ref={openButton} type="button" className={styles.coverage} onClick={() => { setAssumption(null); dialog.current?.showModal(); }}>Simulate VIX</button>}
         {simulation && <dialog ref={dialog} className={styles.scenarioDialog} aria-labelledby="pulse-simulate-vix" onClose={() => openButton.current?.focus()}>

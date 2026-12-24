@@ -7,10 +7,11 @@ import {
     updateComparisonPin, type ComparisonPair,
 } from '@/lib/research/comparison-pins';
 import { researchListingKey } from '@/lib/research/listing-identity';
-import { V9Navigation } from './v9-navigation';
+import { useV10, V9Navigation } from './v9-navigation';
 import styles from './v9-research-compare.module.css';
 
 export function V9ComparisonPins({ pair }: { readonly pair?: ComparisonPair }) {
+    const v10 = useV10();
     const href = useContext(V9Navigation)!;
     const region = useRef<HTMLElement>(null);
     const raw = useSyncExternalStore(subscribeComparisonPins, readComparisonPinDocument, () => undefined);
@@ -29,7 +30,8 @@ export function V9ComparisonPins({ pair }: { readonly pair?: ComparisonPair }) {
         setFeedback(undefined);
         try {
             await updateComparisonPin(selected, action);
-            if (action === 'remove' && (document.activeElement === control || document.activeElement === document.body)) {
+            if (action === 'remove' && (!v10 || !control.hasAttribute('aria-pressed'))
+                && (document.activeElement === control || document.activeElement === document.body)) {
                 region.current?.focus();
             }
             setFeedback(action === 'remove' ? { text: 'Pinned pair removed.' } : { text: 'Pair pinned.', announceOnly: true });
@@ -40,13 +42,7 @@ export function V9ComparisonPins({ pair }: { readonly pair?: ComparisonPair }) {
         }
     }
 
-    return <section ref={region} className={styles.pins} aria-label="Pinned pairs" tabIndex={-1}>
-        {pair && <button type="button" aria-disabled={pinned || pending} disabled={raw === undefined || Boolean(error)}
-            onClick={event => { if (!pinned) void update(pair, 'pin', event.currentTarget); }}>
-            {pinned ? 'Pair pinned' : 'Pin pair'}
-        </button>}
-        <p className={!error && feedback?.announceOnly ? 'sr-only' : styles.pinStatus} role="status">{error || feedback?.text}</p>
-        {pairs.length > 0 && <>
+    const list = pairs.length > 0 && <>
             <div className={styles.pinHeading}><h3>Pinned pairs</h3><span>Saved on this device</span></div>
             <ul>{pairs.map(saved => {
                 const [first, second] = saved;
@@ -61,6 +57,14 @@ export function V9ComparisonPins({ pair }: { readonly pair?: ComparisonPair }) {
                         onClick={event => void update(saved, 'remove', event.currentTarget)}>Remove</button>
                 </li>;
             })}</ul>
-        </>}
+    </>;
+    return <section ref={region} className={styles.pins} aria-label="Pinned pairs" tabIndex={-1}>
+        {pair && <button type="button" aria-disabled={(!v10 && pinned) || pending} disabled={raw === undefined || Boolean(error)}
+            aria-pressed={v10 ? pinned : undefined}
+            onClick={event => { if (v10 || !pinned) void update(pair, pinned ? 'remove' : 'pin', event.currentTarget); }}>
+            {pinned ? v10 ? 'Unpin pair' : 'Pair pinned' : 'Pin pair'}
+        </button>}
+        <p className={!error && feedback?.announceOnly ? 'sr-only' : styles.pinStatus} role="status">{error || feedback?.text}</p>
+        {v10 && list ? <details className={styles.pinnedPairs}><summary>Pinned pairs ({pairs.length})</summary>{list}</details> : list}
     </section>;
 }

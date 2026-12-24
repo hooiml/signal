@@ -4,6 +4,27 @@ import { parseScreenRules } from '@/lib/research/discovery-screen';
 export type ScanList = 'trending' | 'early';
 export type ScanParams = Pick<URLSearchParams, 'get'>;
 
+export type ScanGroup = 'leaders' | 'contenders' | 'recovery' | 'emerging' | 'confirmed';
+
+export function selectedGroup(list: ScanList, params?: ScanParams): ScanGroup {
+    if (list === 'early') return params?.get('earlyStage') === 'confirmed' ? 'confirmed' : 'emerging';
+    if (params?.get('tier') === 'recovery') return 'recovery';
+    return params?.get('contenders') === '1' ? 'contenders' : 'leaders';
+}
+
+export function writeGroup(params: URLSearchParams, group: ScanGroup) {
+    if (group === 'emerging' || group === 'confirmed') {
+        if (group === 'confirmed') params.set('earlyStage', group);
+        else params.delete('earlyStage');
+    } else {
+        params.delete('contenders');
+        params.delete('tier');
+        if (group === 'recovery') params.set('tier', group);
+        if (group === 'contenders') params.set('contenders', '1');
+    }
+    params.delete('scanRow');
+}
+
 const filterKeys = {
     trending: ['sector', 'lowRisk', 'hideSaved', 'screen'],
     early: ['earlySector', 'earlyLowRisk', 'earlyHideSaved', 'earlyScreen'],
@@ -46,23 +67,31 @@ export function scanControls(params: ScanParams): Record<string, string> {
     const controls = new URLSearchParams();
     writeScanFilters(controls, 'trending', readScanFilters(params, 'trending'));
     writeScanFilters(controls, 'early', readScanFilters(params, 'early'));
-    if (params.get('contenders') === '1') controls.set('contenders', '1');
+    writeGroup(controls, selectedGroup('trending', params));
+    writeGroup(controls, selectedGroup('early', params));
     return Object.fromEntries(controls);
 }
 
-export function scanReturn(params: ScanParams, market: string, ticker: string) {
+export function scanReturn(params: ScanParams, market: string, ticker: string, allowAlerts = false) {
     const list = params.get('fromScan');
     const scanMarket = params.get('scanMarket');
     const row = params.get('scanRow');
-    if ((list !== 'trending' && list !== 'early') || (scanMarket !== 'US' && scanMarket !== 'MY')
+    const alerts = allowAlerts && list === 'alerts';
+    if ((!alerts && list !== 'trending' && list !== 'early') || (scanMarket !== 'US' && scanMarket !== 'MY')
         || !/^[A-Z0-9.-]{1,15}$/.test(ticker)) return null;
     // A ranked row is always US. A shell tab switch may open Research in either market.
     const subject = `${market}:${ticker}`;
+    if (alerts && row !== null) return null;
     if (row !== null ? market !== 'US' || row !== ticker : params.get('scanFor') !== subject) return null;
     const controls = scanControls(params);
     const selected: Record<string, string> = row ? { scanRow: row } : {};
+    const rule = params.get('alertRule');
+    if (alerts && rule && /^[\w.-]{1,100}$/.test(rule)) {
+        selected.alertRule = rule;
+        selected.scanFor = subject;
+    }
     return {
         discover: { ...controls, discover: list, market: scanMarket, ...selected },
-        research: { ...controls, fromScan: list, scanMarket, ...(row ? selected : { scanFor: subject }) },
+        research: { ...controls, fromScan: list, scanMarket, ...selected, ...(!row && { scanFor: subject }) },
     };
 }

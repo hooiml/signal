@@ -2,6 +2,7 @@
 
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { watchlistReview } from '@/lib/research/watchlist-review';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { V8CommandPalette } from '@/components/shared/CommandPalette';
@@ -10,7 +11,8 @@ import { V9AttentionPopover } from './V9AttentionPopover';
 import { V9KeyboardShortcuts } from './V9KeyboardShortcuts';
 import type { V9AlertsScanState } from './useV9AlertsScan';
 import type { V9QuoteBatchState } from './useV9QuoteBatch';
-import { V9FindStock, V9Navigation, type V9View } from './v9-navigation';
+import { V9FindStock, V9Navigation, useV10, type V9View } from './v9-navigation';
+import { listingMarks } from './V10IssuerMark';
 import base from '@/components/shared/market.module.css';
 import styles from './v9-workspace.module.css';
 import brief from './v9-brief-trigger.module.css';
@@ -64,14 +66,6 @@ function SignalMark() {
 
 const dailyChange = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const listingMarks: Record<string, ReactNode> = {
-    AAPL:<svg viewBox="0 0 24 24" fill="#16191d"><path d="M17.4 12.7c0-2 1-3.5 2.9-4.6-1.2-1.7-2.9-2.6-5-2.4-1.3.1-2.7 1-3.5 1-1 0-2.2-1-3.8-.9C5 6 2.5 8.5 2.6 12.5c0 4.6 3.4 10.2 5.8 10.2 1.3 0 2.1-.9 3.8-.9 1.9 0 2.4.9 3.9.9 1.8 0 4.1-3.4 5-6-2.3-.9-3.7-2.4-3.7-4zM16.4.5c-2.5.3-4.8 2.5-4.7 5 2.7 0 4.9-2.5 4.7-5z"/></svg>,
-    MSFT:<svg viewBox="0 0 21 21"><path fill="#ed5630" d="M0 0h10v10H0z"/><path fill="#80b91b" d="M11 0h10v10H11z"/><path fill="#06a5ef" d="M0 11h10v10H0z"/><path fill="#fbbc09" d="M11 11h10v10H11z"/></svg>,
-    'CSPX.L': 'iS','VWRA.L': 'V',VOO: 'V',
-    NET:<svg viewBox="0 0 26 18"><path fill="#ed7822" d="M0 15h25a6 6 0 0 0-6-6A7.1 7.1 0 0 0 5 9a4 4 0 0 0-4 4Z"/><path d="M2 12h16m-6-3 6 3-5 3" stroke="white" fill="none"/></svg>,
-    NVDA:<svg viewBox="0 0 25 20"><path fill="#68a40c" d="M9 1h16v18H9V1ZM0 10Q4 4 9 4v2q-4 0-6 4 3 4 6 4v2q-5 0-9-6Z"/><path fill="none" stroke="white" strokeWidth="1.9" d="M9 5q8-1 13 5-6 7-13 5m0-7q5-1 8 2-4 4-8 2"/></svg>
-};
-
 function ClosingPrices({ closes }: { closes: readonly number[] }) {
     const min = Math.min(...closes);
     const span = Math.max(...closes) - min;
@@ -93,10 +87,26 @@ export function V9WorkspaceFrame({
     utcDay, alertsScan, isDark, switchView, openStock, onOpenBrief, settings, children,
 }: WorkspaceFrameProps) {
     const href = useContext(V9Navigation)!;
+    const v10 = useV10();
+    const topbar = useRef<HTMLElement>(null);
+    useEffect(() => {
+        const header = topbar.current;
+        const column = header?.parentElement;
+        if (!v10 || !header || !column) return;
+        const observer = new ResizeObserver(() => {
+            column.style.setProperty('--v10-topbar-height', header.offsetHeight + 'px');
+        });
+        observer.observe(header);
+        return () => {
+            observer.disconnect();
+            column.style.removeProperty('--v10-topbar-height');
+        };
+    }, [v10]);
     const [collapsed, setCollapsed] = useState(false);
     const moreId = useId();
     const briefTooltipId = useId();
     const moreTrigger = useRef<HTMLButtonElement>(null);
+    const shortcuts = useRef<((source: Element | null) => void) | null>(null);
     const moreOptions = useRef<HTMLDivElement>(null);
     const [briefHovered, setBriefHovered] = useState(false);
     const [briefKeyboardFocused, setBriefKeyboardFocused] = useState(false);
@@ -149,16 +159,25 @@ export function V9WorkspaceFrame({
         : view === 'learn' ? 'Learn'
         : showingWatchlist ? 'Watchlist' : showingCompare ? 'Compare stocks' : 'Stock Research';
     const section = showingWatchlist ? 'watchlist' : showingCompare ? 'compare' : view;
-    const compareHref = href('research', { market, ticker, tab: 'compare' });
+    const params = useSearchParams();
+    const pair: Record<string, string> = {};
+    if (v10 && view === 'research') {
+        for (const key of ['compareFirst', 'comparePeer']) {
+            const value = params.get(key);
+            if (value && /^(US|MY):[A-Z0-9.-]{1,20}$/.test(value)) pair[key] = value;
+        }
+    }
+    const compareHref = href('research', { market, ticker, tab: 'compare', ...pair });
     const themeIcon = <svg viewBox="0 0 24 24" aria-hidden="true">
         {isDark
             ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>
             : <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />}
     </svg>;
-    const context = view === 'market' ? market : view === 'research' && !showingWatchlist ? ticker : null;
+    const context = showingCompare && v10 ? [pair.compareFirst?.slice(3) ?? ticker, pair.comparePeer?.slice(3)].filter(Boolean).join(' / ')
+        : view === 'market' ? market : view === 'research' && !showingWatchlist ? ticker : null;
 
     return (
-        <div className={`${base.tokens} ${styles.shell}`} data-collapsed={collapsed} data-section={section} data-testid="v9-workspace">
+        <div className={`${base.tokens} ${styles.shell}`} data-signal-version={v10 ? '10' : undefined} data-collapsed={collapsed} data-section={section} data-testid="v9-workspace">
             <aside className={styles.sidebar} aria-label="Workspace sidebar">
                 <div className={styles.brandRow}>
                     <button
@@ -177,7 +196,7 @@ export function V9WorkspaceFrame({
                     <button type="button" className={styles.brandBtn} onClick={() => switchView('market')}>
                         <SignalMark />
                         <span className={styles.brandTitle}>
-                            <strong>Signal <span className={styles.versionTag} aria-hidden="true">V9</span></strong>
+                            <strong>Signal <span className={styles.versionTag} aria-hidden="true">{v10 ? 'V10.1' : 'V9'}</span></strong>
                         </span>
                     </button>
                 </div>
@@ -282,13 +301,13 @@ export function V9WorkspaceFrame({
             </aside>
 
             <div className={styles.mainCol}>
-                <header className={styles.topbar}>
+                <header ref={topbar} className={styles.topbar}>
                     <div className={styles.topLead}>
                         <button type="button" className={styles.mobileBrand} aria-label="Signal" onClick={() => switchView('market')}>
                             <SignalMark />
                         </button>
                         <span className={styles.mobileTitle} aria-current="page" aria-live="polite">
-                            {showingCompare ? 'Compare' : breadcrumbLabel}
+                            {showingCompare ? 'Compare' : v10 && !showingWatchlist && view === 'research' ? 'Research' : breadcrumbLabel}
                         </span>
                         <span className={styles.breadcrumb} aria-label="Current location">
                             {breadcrumbLabel}{context && <span>{context}</span>}
@@ -300,7 +319,10 @@ export function V9WorkspaceFrame({
                     </div>
 
                     <div className={styles.topActions}>
-                        <V9KeyboardShortcuts navigate={switchView} />
+                        {v10 && <Link className={styles.quickSaved} href={href('research', { tab: 'watchlist' })} aria-label={'Watchlist' + (records ? ', '+records.length+' saved' : '')}>
+                            {watchlistIcon}{!!records?.length && <span>{records.length}</span>}
+                        </Link>}
+                        <V9KeyboardShortcuts navigate={switchView} openRef={shortcuts} />
                         <button type="button" className={brief.trigger} aria-label="Open daily market brief" aria-haspopup="dialog"
                             aria-describedby={showBriefTooltip ? briefTooltipId : undefined}
                             onPointerEnter={event => {
@@ -361,6 +383,13 @@ export function V9WorkspaceFrame({
                             <Link href={href('research', { tab: 'watchlist' })} aria-current={showingWatchlist ? 'page' : undefined}>{watchlistIcon} Watchlist</Link>
                             <Link href={compareHref} prefetch={false} aria-current={showingCompare ? 'page' : undefined}>{compareIcon} Compare stocks</Link>
                             <Link href={href('learn')} aria-current={view === 'learn' ? 'page' : undefined}>{learnIcon} Learn &amp; Glossary</Link>
+                            {v10 && <button type="button" aria-haspopup="dialog" onClick={() => {
+                                moreOptions.current?.hidePopover();
+                                shortcuts.current?.(moreTrigger.current);
+                            }}>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M6 10h2m3 0h2m3 0h2M7 14h10" /></svg>
+                                Keyboard shortcuts
+                            </button>}
                             <button type="button" onClick={() => setV8ThemeChoice(isDark ? 'light' : 'dark')}>
                                 {themeIcon} Switch to {isDark ? 'light' : 'dark'} theme
                             </button>

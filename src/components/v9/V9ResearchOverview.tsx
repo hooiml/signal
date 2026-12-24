@@ -1,10 +1,12 @@
 import { ActionIconButton } from '@/components/ActionIconButton';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ResearchEarningsTicketView } from '@/components/shared/ResearchEarningsTicket';
 import { useResearchPhone } from '@/components/shared/use-research-phone';
 import { researchInstrumentLabel, type ResearchInstrument } from '@/lib/research/instrument-classification';
 import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
+import { positionPlanPriceContext, entryGuardrailDistances } from '@/lib/research/financial-display';
+import { researchPriceCurrency } from '@/lib/research/price-format';
 import type { ListingEarnings } from '@/lib/research/use-listing-earnings';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
@@ -16,6 +18,8 @@ import { V9SinceReview } from './V9SinceReview';
 import { V9BusinessQuality, V9ResearchProgress } from './V9ResearchDepth';
 import { V9AnnualFinancialsCard, V9EntryGuardrailCard } from './V9ResearchOverviewCards';
 import { fmtPrice } from './V9ResearchReview';
+import { useV10 } from './v9-navigation';
+import { V10IssuerMark } from './V10IssuerMark';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
 
@@ -31,7 +35,7 @@ const fmtCompact = (value: number | null, currency?: string | null): string => {
 };
 
 export function V9SecurityHeading({
-    symbol, market, snapshot, instrument, sourcesHref, watchlistHref, tourSave, earnings, loading, refreshError, onRefresh,
+    symbol, market, snapshot, instrument, sourcesHref, watchlistHref, tourSave, earnings, loading, refreshError, onRefresh, researchActions, saved,
 }: {
     readonly symbol: string;
     readonly market: ResearchMarket;
@@ -44,7 +48,10 @@ export function V9SecurityHeading({
     readonly loading: boolean;
     readonly refreshError: string;
     readonly onRefresh?: () => void;
+    readonly researchActions?: ReactNode;
+    readonly saved?: boolean;
 }) {
+    const v10 = useV10();
     const quote = snapshot?.quote;
     const equity = instrument === 'EQUITY';
     const dailyChange = quote?.dailyChangePercent;
@@ -54,12 +61,75 @@ export function V9SecurityHeading({
         ? `Mkt Cap ${fmtCompact(snapshot.valuation.marketCap, quote?.currency)}` : null].filter(Boolean).join(' · ') : '';
     const refresh = onRefresh && <ActionIconButton icon="refresh" label={loading && snapshot ? 'Refreshing…' : 'Refresh snapshot'}
         className={researchStyles.snapshotRefresh} disabled={loading || !snapshot} busy={loading && !!snapshot} onClick={onRefresh} />;
-    const detail = equity && snapshot && <div id="v9-company-and-earnings" className={researchStyles.companyDetail}>
-        {!phone && facts && <p>{facts}</p>}
-        {earnings && (earnings.supported
+    const detail = equity && snapshot && <div id={v10 ? undefined : 'v9-company-and-earnings'} className={researchStyles.companyDetail}>
+        {(v10 || !phone) && facts && <p>{facts}</p>}
+        {earnings && (v10 ? <a className={styles.textLink} href="#v9-company-and-earnings">Earnings and activity</a> : earnings.supported
             ? <ResearchEarningsTicketView symbol={snapshot.symbol} market={snapshot.market} earnings={earnings} />
             : <p data-testid="v9-earnings-coverage-note">Earnings · Unavailable for Malaysia listings (US calendar only)</p>)}
     </div>;
+
+    if (v10) {
+        const currency = researchPriceCurrency(quote?.currency);
+        const observed = formatResearchTimestamp(quote?.observedAt);
+        const percent = typeof dailyChange === 'number' && Number.isFinite(dailyChange)
+            ? dailyChange.toLocaleString('en-US', { signDisplay: 'exceptZero', minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%'
+            : null;
+        const dailyMove = currency && quote?.price != null && Number.isFinite(quote.price) && quote.price > 0
+            && typeof dailyChange === 'number' && Number.isFinite(dailyChange) && dailyChange > -100
+            ? quote.price * dailyChange / (100 + dailyChange) : null;
+        return <header className={researchStyles.v10Security}>
+            <div className={researchStyles.v10Identity}>
+                <span className={researchStyles.listingMark}><V10IssuerMark symbol={symbol} size={26} /></span>
+                <div>
+                    <h1>{quote?.name || symbol}</h1>
+                    <p>{snapshot?.symbol ?? symbol} · {market === 'MY' ? 'Bursa Malaysia' : 'US'}{snapshot && ` · ${researchInstrumentLabel[instrument]}`}</p>
+                </div>
+            </div>
+            <div className={researchStyles.v10Quote}>
+                {cold ? <ResearchSkeletonLine className={researchStyles.skeletonQuote} /> : (
+                    <span><strong>{quote?.price == null ? 'Unavailable' : quote.price.toLocaleString('en-US', {
+                        minimumFractionDigits: 2, maximumFractionDigits: Math.abs(quote.price) < 1 ? 6 : 2,
+                    })}</strong>{quote?.price != null && (currency ?? 'Currency not supplied')}</span>
+                )}
+                {percent && typeof dailyChange === 'number' && <span className={researchStyles.quoteChange} data-direction={dailyChange >= 0 ? 'up' : 'down'}>
+                    {dailyMove !== null && Number.isFinite(dailyMove) && <span title="Estimated from the reported daily percentage">≈ {dailyMove.toLocaleString('en-US', {
+                        signDisplay: 'exceptZero', minimumFractionDigits: 2, maximumFractionDigits: Math.abs(dailyMove) < 0.01 ? 6 : 2,
+                    })} {currency}</span>}
+                    <span>{percent}</span>
+                </span>}
+            </div>
+            <div className={researchStyles.v10SecurityActions}>
+                {saved && <span className={researchStyles.savedStock} role="img" aria-label="Saved to watchlist" title="Saved to watchlist">★</span>}
+                <Link href={watchlistHref} className={researchStyles.watchlistShortcut} aria-label="Full watchlist" title="Full watchlist">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3.5 6.5h6l2 2h9v10a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z" /></svg>
+                </Link>
+                <details className={researchStyles.listingDetails}>
+                    <summary>Details</summary>
+                    <div>
+                        {snapshot && <p>Retrieved {formatResearchTimestamp(snapshot.fetchedAt)}</p>}
+                        {detail}
+                        <Link className={styles.textLink} href={sourcesHref}>Sources &amp; coverage</Link>
+                        <Link className={styles.textLink} href={watchlistHref}>Full watchlist</Link>
+                        {refresh}
+                        {tourSave}
+                    </div>
+                </details>
+                {researchActions}
+            </div>
+            <div className={researchStyles.v10QuoteMeta}>
+                {cold ? <ResearchLoadingStatus>Loading {symbol} research…</ResearchLoadingStatus> : (
+                    <>
+                        <span>{observed === 'Unavailable' ? 'Quote date unavailable' : observed}</span>
+                        <Link href={sourcesHref}>{snapshot?.warnings.length ? 'Coverage warnings' : 'Sources & coverage'}</Link>
+                    </>
+                )}
+            </div>
+            {loading && snapshot && <ResearchLoadingStatus>Refreshing research. The previous snapshot is still shown.</ResearchLoadingStatus>}
+            {refreshError && <p className={researchStyles.refreshNotice} role="alert">
+                Could not refresh. Showing the previous snapshot. {refreshError}
+            </p>}
+        </header>;
+    }
 
     return <header className={researchStyles.security}>
         <div className={researchStyles.identity}>
@@ -108,7 +178,7 @@ export function V9SecurityHeading({
 }
 
 export function V9ResearchOverview({
-    snapshot, instrument, assessmentTime, earnings, ownerRecord, panelHref, chart, children, splitChart, workspace,
+    snapshot, instrument, assessmentTime, earnings, ownerRecord, savedRecord, panelHref, chart, children, splitChart, workspace, reviewCue, reviewDetail,
 }: {
     readonly snapshot: ResearchSnapshot;
     readonly splitChart: ResearchSnapshot['chart'];
@@ -117,14 +187,22 @@ export function V9ResearchOverview({
     readonly assessmentTime: number;
     readonly earnings: ListingEarnings;
     readonly ownerRecord: ResearchRecord | null;
+    readonly savedRecord?: ResearchRecord | null;
     readonly panelHref: (tab: 'sources' | 'financials' | 'technicals' | 'valuation' | 'filings' | 'review') => string;
     readonly chart: ReactNode;
     readonly children: ReactNode;
+    readonly reviewCue?: ReactNode;
+    readonly reviewDetail?: ReactNode;
 }) {
+    const v10 = useV10();
     const equity = instrument === 'EQUITY';
+    const position = positionPlanPriceContext(ownerRecord?.positionPlan, snapshot.quote, snapshot.technicals);
+    const entry = position?.markers.find(marker => marker.id === 'entry')?.price ?? null;
+    const entryGap = entryGuardrailDistances(entry, snapshot.quote.price, null, null, null).quoteToTargetPercent;
+    const reviewHref = panelHref('review');
 
     return (
-        <div className={researchStyles.overview}>
+        <div className={`${researchStyles.overview} ${v10 ? researchStyles.v10Overview : ''}`}>
             <div className={researchStyles.assessmentColumn}>
                 <V9ResearchEvidenceSummary
                     key={snapshot.fetchedAt}
@@ -137,19 +215,35 @@ export function V9ResearchOverview({
                     valuationHref={panelHref('valuation')}
                     sourcesHref={panelHref('sources')}
                     filingsHref={panelHref('filings')}
+                    reviewCue={reviewCue}
                 />
-                <V9ResearchPriceLadder snapshot={snapshot} technicalsHref={panelHref('technicals')} />
+                {!v10 && <V9ResearchPriceLadder snapshot={snapshot} technicalsHref={panelHref('technicals')} />}
             </div>
             <section className={`${styles.card} ${researchStyles.chartPanel}`} aria-label="Security price and key metrics">
                 <div className={researchStyles.chartContent}>
-                    <div className={researchStyles.panelHeading}>
+                    {!v10 && <div className={researchStyles.panelHeading}>
                         <h2>Share Price</h2>
                         <span>Daily prices</span>
-                    </div>
+                    </div>}
                     {chart}
                 </div>
-                <V9ResearchKeyMetrics snapshot={snapshot} instrument={instrument} />
+                {v10 && entryGap !== null && entry !== null && <a className={researchStyles.entrySummary} href="#v10-entry-guardrail">
+                    <span><strong>{entryGap === 0 ? 'At target' : `${Math.abs(entryGap).toFixed(1)}% ${entryGap >= 0 ? 'above' : 'below'} target`}</strong>
+                        <small>Current price vs entry</small></span>
+                    <span><strong>{fmtPrice(entry, snapshot.quote.currency)}</strong><small>Saved entry target →</small></span>
+                </a>}
+                {!v10 && <V9ResearchKeyMetrics snapshot={snapshot} instrument={instrument} />}
             </section>
+            {v10 && <>
+                {children}
+                <V10ResearchActivity instrument={instrument} snapshot={snapshot} earnings={earnings} record={savedRecord ?? null}
+                    ownerRecord={ownerRecord} reviewHref={reviewHref} />
+                <V9ResearchPriceLadder snapshot={snapshot} technicalsHref={panelHref('technicals')} />
+                {reviewDetail && <div id="v10-due-review" className={researchStyles.fullResearchRow}>{reviewDetail}</div>}
+                <div className={researchStyles.fullResearchRow}>
+                    <V9ResearchKeyMetrics snapshot={snapshot} instrument={instrument} />
+                </div>
+            </>}
             {equity && <V9AnnualFinancialsCard
                 snapshot={snapshot}
                 financialsHref={panelHref('financials')}
@@ -161,10 +255,56 @@ export function V9ResearchOverview({
                     snapshot={snapshot} equity={equity} record={ownerRecord} />}
             </div>}
             {ownerRecord && <V9SinceReview record={ownerRecord} snapshot={snapshot} now={assessmentTime} equity={equity} splitChart={splitChart} />}
-            <div className={researchStyles.planning}>
-                <V9EntryGuardrailCard snapshot={snapshot} ownerRecord={ownerRecord} reviewHref={panelHref('review')} fmtPrice={fmtPrice} />
+            {v10 ? <div id="v10-entry-guardrail" className={researchStyles.fullResearchRow}>
+                <V9EntryGuardrailCard snapshot={snapshot} ownerRecord={ownerRecord} reviewHref={reviewHref} fmtPrice={fmtPrice} />
+            </div> : <div className={researchStyles.planning}>
+                <V9EntryGuardrailCard snapshot={snapshot} ownerRecord={ownerRecord} reviewHref={reviewHref} fmtPrice={fmtPrice} />
                 {children}
-            </div>
+            </div>}
         </div>
     );
+}
+
+const activityFilters = ['All', 'Events', 'Plan', 'Notes'] as const;
+
+function V10ResearchActivity({ instrument, snapshot, earnings, record, ownerRecord, reviewHref }: {
+    readonly instrument: ResearchInstrument;
+    readonly snapshot: ResearchSnapshot;
+    readonly earnings: ListingEarnings;
+    readonly record: ResearchRecord | null;
+    readonly ownerRecord: ResearchRecord | null;
+    readonly reviewHref: string;
+}) {
+    const [filter, setFilter] = useState<(typeof activityFilters)[number]>('All');
+    const note = record?.notes.trim();
+    const plan = ownerRecord?.positionPlan;
+    const planPrice = plan?.plannedEntryPrice;
+    const invalidation = plan?.invalidationPrice;
+    const show = (category: typeof filter) => filter === 'All' || filter === category;
+    return <section id="v9-company-and-earnings" className={`${styles.card} ${researchStyles.activity}`}>
+        <div className={researchStyles.activityHead}>
+            <h2>Activity</h2>
+            <a href="#v10-my-research">All notes <span aria-hidden="true">→</span></a>
+        </div>
+        <div className={researchStyles.activityFilters} role="group" aria-label="Filter research activity">
+            {activityFilters.map(item => <button type="button" key={item} aria-pressed={item === filter} onClick={() => setFilter(item)}>{item}</button>)}
+        </div>
+        {show('Events') && <div className={researchStyles.activityRow}>
+            <h3>Quarterly earnings</h3>
+            {earnings.supported && instrument === 'EQUITY'
+                ? <ResearchEarningsTicketView symbol={snapshot.symbol} market={snapshot.market} earnings={earnings} />
+                : <p>{earnings.supported ? 'Earnings dates are available for verified equities.' : 'Earnings dates unavailable for Malaysia listings (US calendar only)'}</p>}
+        </div>}
+        {show('Plan') && <div className={researchStyles.activityRow}>
+            <h3>Position plan</h3>
+            {planPrice != null || invalidation != null ? <Link href={reviewHref}>
+                {planPrice != null && `Entry ${fmtPrice(planPrice, plan?.currency)}`}{planPrice != null && invalidation != null && ' · '}
+                {invalidation != null && `Invalidation ${fmtPrice(invalidation, plan?.currency)}`}
+            </Link> : <p>No entry or invalidation price saved.</p>}
+        </div>}
+        {show('Notes') && <div className={researchStyles.activityRow}>
+            <h3>Research note</h3>
+            {note ? <a href="#v10-my-research" className={researchStyles.activityExcerpt}>{note}</a> : <p>No research note saved.</p>}
+        </div>}
+    </section>;
 }

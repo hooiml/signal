@@ -13,6 +13,8 @@ import { pulseConflict, pulseScoreChange } from '@/lib/v9-pulse-context';
 import { briefIndexMoves, pulseHeadlines } from './V9MarketPulse';
 import { useV9MarketSignal, type SignalSlot } from './useV9MarketSignal';
 import { BriefAttention } from './BriefAttention';
+import { V9SettingsSourceHealth } from './V9SettingsSourceHealth';
+import { SavedQuoteSummary, saveBrief, type BriefEnhancements } from './V10BriefTools';
 import { useBriefEvidence, type BriefWorkspace } from './useBriefEvidence';
 import styles from './v9-daily-brief.module.css';
 
@@ -104,6 +106,7 @@ function BriefHeadlines({ signal, receivedAt, day }: { signal: MarketSignal; rec
 }
 
 type Props = BriefWorkspace & {
+    enhancements?: BriefEnhancements;
     market: MarketRegion | null;
     onChange: (market: MarketRegion | null) => void;
     config: SignalConfig;
@@ -113,13 +116,15 @@ type Props = BriefWorkspace & {
     onRetryPulse: () => void;
 };
 
-export function V9DailyBrief({ market, onChange, config, ready, online, pulse, onRetryPulse, ...workspace }: Props) {
+export function V9DailyBrief({ market, onChange, config, ready, online, pulse, onRetryPulse, enhancements, ...workspace }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
+    const content = useRef<HTMLDivElement>(null);
     const [day, setDay] = useState('');
     const [revision, setRevision] = useState(0);
     const selected = market ?? config.market;
     const shared = selected === config.market ? pulse : null;
-    const other = useV9MarketSignal({ ...config, market: selected },
+    const other = useV9MarketSignal({ ...config, market: selected,
+        enableSocial: enhancements && selected !== config.market ? enhancements.otherSource : config.enableSocial },
         ready && online && !shared && !!market, revision);
     const { signal, receivedAt, loading, error } = shared ?? other;
     const viewingPulse = pulse !== null;
@@ -178,7 +183,7 @@ export function V9DailyBrief({ market, onChange, config, ready, online, pulse, o
                         onClick={() => onChange(value)}>{value === 'US' ? 'US Market' : 'Malaysia · Bursa'}</button>)}
                 </div>
             </header>
-            <div className={styles.body} key={market} tabIndex={0}>
+            <div ref={content} className={styles.body} key={market} tabIndex={0}>
                 {!online ? <p role="status">You’re offline. Reconnect to load the latest brief.</p>
                     : !ready || !day || loading ? <p role="status">Loading market brief…</p>
                         : reading && brief ? <BriefSummary signal={reading.signal} brief={brief} snapshotDate={snapshotDate} />
@@ -186,10 +191,14 @@ export function V9DailyBrief({ market, onChange, config, ready, online, pulse, o
                                 <button type="button" onClick={shared ? onRetryPulse : () => setRevision(value => value + 1)}>Try again</button></div>}
                 {online && <BriefAttention {...workspace} market={market} day={day} evidence={evidence}
                     close={closeBrief} />}
+                {online && enhancements && (workspace.access === 'guest' || workspace.access === 'owner') &&
+                    <SavedQuoteSummary records={workspace.records} market={market} batch={enhancements.quoteBatch} />}
                 {reading && brief && <BriefMarketContext signal={reading.signal} brief={brief} />}
+                {enhancements && <V9SettingsSourceHealth theme={enhancements.isDark ? 'dark' : 'light'} />}
                 {reading && <BriefHeadlines {...reading} day={day} />}
             </div>
-            <footer><span>Today starts at midnight MYT</span>
+            <footer>{enhancements ? <button type="button" disabled={!reading || !brief}
+                onClick={() => content.current && saveBrief(content.current, market, day)}>Save brief (.md)</button> : <span>Today starts at midnight MYT</span>}
                 <button type="button" onClick={closeBrief}>Close</button>
             </footer>
         </div>}

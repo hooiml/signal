@@ -1,7 +1,8 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
 import { PortfolioWhatIfSandboxV6 } from '@/components/v6/PortfolioWhatIfSandboxV6';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
@@ -19,6 +20,8 @@ import styles from './v9-workspace.module.css';
 import portfolio from './v9-portfolio.module.css';
 import { V9PortfolioLoading } from './V9PortfolioLoading';
 import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadiness';
+import { useV10, V9Navigation } from './v9-navigation';
+import portfolioV10 from './v10-portfolio.module.css';
 
 const emptyRecords: readonly ResearchRecord[] = [];
 const priceDrops = [10, 20] as const;
@@ -170,7 +173,11 @@ export function V9PortfolioScenarios({ records, recordsStatus, items, quoteBatch
     readonly quoteBatch: V9QuoteBatchState;
     readonly theme: ResearchThemeV6;
 }) {
-    const stressRequested = useSearchParams().get('scenario') === 'factor-stress';
+    const requestedScenario = useSearchParams().get('scenario');
+    const stressRequested = requestedScenario === 'factor-stress';
+    const scenario = stressRequested ? 'factor-stress' : requestedScenario === 'price' ? 'price' : 'trade';
+    const v10 = useV10();
+    const href = useContext(V9Navigation)!;
     const stressRef = useRef<HTMLDivElement>(null);
     const [holdingsState, setHoldingsState] = useState<PortfolioHoldingsLoadResult | null>(null);
 
@@ -190,8 +197,8 @@ export function V9PortfolioScenarios({ records, recordsStatus, items, quoteBatch
     }, []);
 
     useEffect(() => {
-        if (stressRequested && holdingsState) stressRef.current?.scrollIntoView({ block: 'start' });
-    }, [stressRequested, holdingsState]);
+        if (!v10 && stressRequested && holdingsState) stressRef.current?.scrollIntoView({ block: 'start' });
+    }, [v10, stressRequested, holdingsState]);
 
     const snapshot = holdingsState?.status === 'ready' ? holdingsState.snapshot : null;
     const savedRecords = records ?? emptyRecords;
@@ -213,11 +220,9 @@ export function V9PortfolioScenarios({ records, recordsStatus, items, quoteBatch
         : quoteBatch.status === 'loading' ? 'Loading live prices…'
             : quoteBatch.status === 'error' ? quoteBatch.error : '';
 
-    return (
-        <div className={`grid min-w-0 gap-[18px] [&>section]:mt-0 ${portfolio.sandbox}`}>
-            <PortfolioWhatIfSandboxV6 records={savedRecords} recordsAvailable={records !== null} items={items} holdingsState={holdingsState} theme={theme} presentation="v9"
-                loadingFallback={<V9PortfolioLoading message="Loading the accepted local holdings snapshot…" layout="form" />} />
-            {(snapshot || stressRequested) && <div ref={stressRef} id="factor-stress" className="scroll-mt-20">
+    const trade = <PortfolioWhatIfSandboxV6 records={savedRecords} recordsAvailable={records !== null} items={items} holdingsState={holdingsState} theme={theme} presentation="v9"
+        loadingFallback={<V9PortfolioLoading message="Loading the accepted local holdings snapshot…" layout="form" />} />;
+    const factor = (snapshot || stressRequested) && <div ref={stressRef} id="factor-stress" className="scroll-mt-20">
                 {snapshot ? <V9FactorStressScenario groups={stressGroups} recordsAvailable={records !== null} pricingStatus={pricingStatus}
                     pricingPending={pricingPending && stressGroups.length > 0} />
                     : <section className={`${styles.card} ${portfolio.panel}`} data-tone="amber" aria-labelledby="factor-stress-title">
@@ -226,8 +231,8 @@ export function V9PortfolioScenarios({ records, recordsStatus, items, quoteBatch
                             : <p role="status">{holdingsState.status === 'empty'
                                 ? 'Import a holdings snapshot to run the factor stress test.' : 'message' in holdingsState ? holdingsState.message : 'Holdings unavailable.'}</p>}
                     </section>}
-            </div>}
-            {snapshot && (
+            </div>;
+    const prices = snapshot && (
                 <section className={`${styles.card} ${portfolio.panel}`} data-tone="amber" aria-labelledby="v9-portfolio-stress-title" data-testid="v9-portfolio-stress">
                     <div className={styles.sectionHead}>
                         <div>
@@ -269,7 +274,23 @@ export function V9PortfolioScenarios({ records, recordsStatus, items, quoteBatch
                         </div>
                     )}
                 </section>
+            );
+
+    if (v10) return <>
+        <nav className={`${portfolioV10.nav} ${portfolioV10.subnav}`} aria-label="What-if views">
+            {([['price', 'Price scenario'], ['trade', 'Trade preview'], ['factor-stress', 'Factor stress']] as const).map(([id, label]) =>
+                <Link className={styles.segLink} key={id} href={href('portfolio', { tab: 'what-if', scenario: id })}
+                    aria-current={scenario === id ? 'page' : undefined} scroll={false}>{label}</Link>
             )}
-        </div>
-    );
+        </nav>
+        <div className={portfolio.sandbox} hidden={scenario !== 'trade'}>{trade}</div>
+        <div hidden={scenario !== 'factor-stress'}>{factor}</div>
+        {scenario === 'price' && (prices ?? <section className={`${styles.card} ${portfolio.panel}`} aria-labelledby="v9-portfolio-stress-title">
+            <h2 id="v9-portfolio-stress-title">Portfolio stress scenarios</h2>
+            {!holdingsState ? <V9PortfolioLoading message="Loading holdings…" layout="cards" />
+                : <p role="status">{'message' in holdingsState ? holdingsState.message : 'Import a holdings snapshot to run price scenarios.'}</p>}
+        </section>)}
+    </>;
+
+    return <div className={`grid min-w-0 gap-[18px] [&>section]:mt-0 ${portfolio.sandbox}`}>{trade}{factor}{prices}</div>;
 }

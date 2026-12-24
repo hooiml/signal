@@ -1,5 +1,9 @@
 'use client';
 
+import { useV10 } from '../v9/v9-navigation';
+import { V10Alerts } from '../v9/V10Alerts';
+import { V10Rankings } from '../v9/V10Rankings';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useResearchPhone } from './use-research-phone';
 import { ActionIconButton } from '@/components/ActionIconButton';
@@ -118,6 +122,8 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
     const [localView, setView] = useState<DiscoverView>(initialView ?? 'trending');
     const view = activeView ?? localView;
     const phone = useResearchPhone();
+    const v10 = useV10() && embedded && progressive;
+    const v10Ranked = v10 && (view === 'trending' || view === 'early');
     const [detailsFor, setDetailsFor] = useState<DiscoverView | null>(null);
     const briefScan = embedded && progressive && (view === 'picker' || (view === 'calendar' && !calendarTarget));
     const layout: ScanLayout = briefScan || (phone && embedded && progressive && (view === 'trending' || view === 'early'))
@@ -149,26 +155,7 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
         onSelect(symbol, market);
     }
     const savedSymbols = (records ?? []).filter(record => record.market === 'US').map(record => record.symbol);
-    const content = <>
-        <div className={styles.views} role="tablist" aria-label="Discover views"
-            onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null); }}>
-            {discoverViews.map((value, index) => <button key={value} role="tab" id={`discover-tab-${value}`}
-                tabIndex={(focusedTab ?? view) === value ? 0 : -1} aria-selected={view === value} aria-controls="discover-panel"
-                onFocus={() => setFocusedTab(value)}
-                onClick={() => changeView(value)}
-                onKeyDown={event => {
-                    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-                    const count = discoverViews.length;
-                    const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1
-                        : event.key === 'ArrowRight' ? (index + 1) % count
-                            : event.key === 'ArrowLeft' ? (index + count - 1) % count : null;
-                    if (next === null) return;
-                    event.preventDefault();
-                    // Manual activation keeps arrow navigation from triggering requests or history entries.
-                    document.getElementById(`discover-tab-${discoverViews[next]}`)?.focus();
-                }}>{labels[value]}</button>)}
-        </div>
-        <div id="discover-panel" role="tabpanel" data-scan-view={embedded ? view : undefined} aria-labelledby={`discover-tab-${view}`} className={styles.body}>
+    const scanInfo = <>
             {scanEnabled && completed && <div className={styles.scanRefresh} data-discover-scan-status={progressive ? status : undefined} data-scan-layout={layout} data-scan-brief={briefScan || undefined}>
                 <div>
                     <span data-scan-timestamp="">{briefScan ? <strong>Price scan </strong> : layout === 'standard' ? 'Scan from ' : 'Scan · '}
@@ -186,13 +173,13 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
                     {(!embedded || (view !== 'trending' && view !== 'early')) && !!completed.scanCoverage?.partialSymbols?.length &&
                         <small>Incomplete financial evidence for {completed.scanCoverage.partialSymbols.length} shortlisted stocks</small>}
                 </div>
-                {layout !== 'standard' && <button type="button" data-scan-toggle="" aria-expanded={layout === 'expanded'}
+                {!v10Ranked && layout !== 'standard' && <button type="button" data-scan-toggle="" aria-expanded={layout === 'expanded'}
                     onClick={() => setDetailsFor(layout === 'expanded' ? null : view)}>{briefScan ? 'Scan details' : 'Details'}</button>}
-                {embedded && (view === 'trending' || view === 'early') && <DiscoveryScanSummary data={completed} early={view === 'early'} compact={layout === 'compact'} />}
+                {!v10Ranked && embedded && (view === 'trending' || view === 'early') && <DiscoveryScanSummary data={completed} early={view === 'early'} compact={layout === 'compact'} />}
                 <ActionIconButton icon="refresh" label="Check for a newer scan" className={styles.secondary}
                     disabled={status === 'checking'} busy={status === 'checking'} onClick={retry} />
             </div>}
-            {scanEnabled && earnings && (layout !== 'compact' || earnings.warning || earnings.retainedAt.size > 0 || earnings.pending) && <div className={styles.earningsStatus} data-testid="discovery-earnings">
+            {scanEnabled && earnings && (v10Ranked || layout !== 'compact' || earnings.warning || earnings.retainedAt.size > 0 || earnings.pending) && <div className={styles.earningsStatus} data-testid="discovery-earnings">
                 <EarningsCoverage earnings={earnings} />
                 {earnings.retainedAt.size > 0 && <details>
                     <summary>{earnings.retainedAt.size} earlier {earnings.retainedAt.size === 1 ? 'estimate' : 'estimates'} may be stale</summary>
@@ -203,20 +190,50 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
                     {earnings.warning ? 'Retry Discovery earnings' : 'Refresh earnings'}
                 </button>}
             </div>}
+    </>;
+    const content = <>
+        <div className={styles.views} role="tablist" aria-label="Discover views"
+            onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null); }}>
+            {discoverViews.map((value, index) => <button key={value} role="tab" aria-label={v10 ? labels[value] : undefined} id={`discover-tab-${value}`}
+                tabIndex={(focusedTab ?? view) === value ? 0 : -1} aria-selected={view === value} aria-controls="discover-panel"
+                onFocus={() => setFocusedTab(value)}
+                onClick={() => changeView(value)}
+                onKeyDown={event => {
+                    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                    const count = discoverViews.length;
+                    const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1
+                        : event.key === 'ArrowRight' ? (index + 1) % count
+                            : event.key === 'ArrowLeft' ? (index + count - 1) % count : null;
+                    if (next === null) return;
+                    event.preventDefault();
+                    // Manual activation keeps arrow navigation from triggering requests or history entries.
+                    document.getElementById(`discover-tab-${discoverViews[next]}`)?.focus();
+                }}>{v10 && phone ? ({ early: 'Early', trending: 'Trending', picker: 'Picker', calendar: 'Calendar', alerts: 'Alerts' })[value] : labels[value]}</button>)}
+        </div>
+        <div id="discover-panel" role="tabpanel" data-scan-view={embedded ? view : undefined} aria-labelledby={`discover-tab-${view}`} className={styles.body}>
+            {!v10Ranked && scanInfo}
             {scanEnabled && completed && ranked && (view === 'trending' || view === 'early') && <RankedRefreshPreview scan={ranked} view={view} />}
             {scanEnabled && !completed && !error && (view === 'trending' || view === 'early') && (
                 embedded && progressive ? <DiscoveryScanLoading ranked={ranked} early={view === 'early'} /> :
                     scan.enrichmentPending && <p role="status" className={styles.meta}>Ranked results are ready. Holder filings and earnings are loading.</p>
             )}
             {scanEnabled && view === 'calendar' && !completed && scan.error && <ScanStatus scan={scan} />}
-            {view === 'trending' && <ResearchTrendingV8 key={listKey} layout={layout} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
-            {view === 'early' && <ResearchEarlyTrendsV8 key={listKey} layout={layout} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
+            {v10Ranked && scan.data && (view === 'trending' || view === 'early') ?
+                <V10Rankings key={view} list={view} params={scanParams} data={scan.data} scan={scan} checking={status === 'checking'}
+                    mobile={phone} saved={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSave={onSaveToWatchlist}>
+                    {scanInfo}
+                </V10Rankings> : <>
+                {view === 'trending' && <ResearchTrendingV8 key={listKey} layout={layout} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
+                {view === 'early' && <ResearchEarlyTrendsV8 key={listKey} layout={layout} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
+            </>}
             {view === 'picker' && <ResearchPickerV8 scan={scan} savedSymbols={records === null ? undefined : savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             {view === 'calendar' && <ResearchCalendarV8 key={calendarTarget ? `${calendarTarget.market}:${calendarTarget.symbol}:${calendarTarget.date}` : 'watchlist'} target={calendarTarget} records={records} trending={scan.data}
                 discoveryEarnings={earnings}
                 watchlistUnavailable={watchlistUnavailable}
                 trendingPending={progressive && scanEnabled && !completed && !scan.error} portfolioHoldings={portfolioHoldings} onSelect={select} />}
-            {view === 'alerts' && <ResearchAlertsV8 mobile={phone && embedded && progressive} records={records} portfolioHoldings={portfolioHoldings} workspace={workspace} onSelect={select} />}
+            {view === 'alerts' && (v10
+                ? <V10Alerts records={records} watchlistUnavailable={watchlistUnavailable} portfolioHoldings={portfolioHoldings} workspace={workspace} onSelect={select} />
+                : <ResearchAlertsV8 mobile={phone && embedded && progressive} records={records} portfolioHoldings={portfolioHoldings} workspace={workspace} onSelect={select} />)}
         </div>
     </>;
     if (embedded) return <div id="discover" className={`${styles.discover} ${styles.embedded}`} data-testid="research-discover">{content}</div>;

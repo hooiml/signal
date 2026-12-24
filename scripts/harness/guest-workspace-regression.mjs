@@ -235,6 +235,10 @@ assert.equal(values.has(storageKey), false, 'failed storage writes leave workspa
 await saveGuestSecurity('CLEAR', 'US', 'Clear Test');
 const clearId = JSON.parse(values.get(storageKey)).guestId;
 await writeGuestDraftBackup(clearId, { ...draftA, symbol: 'CLEAR' });
+const guestListsKey = 'signal.v10.watchlist-lists.guest';
+const ownerListsKey = 'signal.v10.watchlist-lists.owner';
+values.set(guestListsKey, '{"favorites":["US:CLEAR"]}');
+values.set(ownerListsKey, '{"favorites":["US:OWNER"]}');
 const beforeFailedClear = new Map(values);
 const beforeFailedEvents = events.length;
 blockPrimaryRemove = true;
@@ -245,6 +249,8 @@ assert.equal(events.length, beforeFailedEvents, 'failed clear never publishes a 
 await clearGuestWorkspace();
 assert.equal(events.at(-1), 'signal:guest-workspace-cleared', 'successful clear notifies this tab');
 assert.deepEqual(readGuestRecords(), []);
+assert.equal(values.has(guestListsKey), false, 'clear removes guest favorites and named lists');
+assert.equal(values.get(ownerListsKey), '{"favorites":["US:OWNER"]}', 'guest clear preserves owner list metadata');
 assert.equal([...values.keys()].some(key => key.startsWith(`${storageKey}.draft.`)), false, 'clear removes all draft backups');
 
 const [firstAdd, secondAdd] = await Promise.all([

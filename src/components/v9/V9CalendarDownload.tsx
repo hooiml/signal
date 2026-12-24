@@ -6,7 +6,7 @@ import type { ResearchCalendarEvent, ResearchCalendarRange } from '@/lib/types/r
 import styles from '../shared/research-discover.module.css';
 import exportStyles from './v9-calendar-download.module.css';
 
-export function V9CalendarDownload({ events, generatedAt, warnings, today, end, range, target, scopeLabel, checkedCount, savedCount, scopedRecords, hasPortfolioOnlyListings }: {
+export function V9CalendarDownload({ events, generatedAt, warnings, today, end, range, target, scopeLabel, checkedCount, savedCount, scopedRecords, hasPortfolioOnlyListings, expandedScope = false }: {
     events: readonly ResearchCalendarEvent[];
     generatedAt: string;
     warnings: readonly string[];
@@ -19,6 +19,7 @@ export function V9CalendarDownload({ events, generatedAt, warnings, today, end, 
     savedCount: number;
     scopedRecords: readonly ResearchRecord[];
     hasPortfolioOnlyListings: boolean;
+    expandedScope?: boolean;
 }) {
     const dates = calendarDownloadEvents(events, today, end);
     const earnings = new Set(dates.filter(event => event.type === 'earnings').map(event => event.symbol));
@@ -48,7 +49,7 @@ export function V9CalendarDownload({ events, generatedAt, warnings, today, end, 
         missingEstimates && supplied,
     ].filter(Boolean).join(' ');
     const eventsLabel = `${dates.length} ${dates.length === 1 ? 'event' : 'events'}`;
-    const summary = target ? `${target.symbol} (${target.market}) earnings only` : 'Saved earnings and reviews only';
+    const summary = target ? `${target.symbol} (${target.market}) earnings only` : expandedScope ? 'Saved earnings and reviews' : 'Saved earnings and reviews only';
     const scopeCount = scopedRecords.length === checkedCount
         ? `${checkedCount} ${checkedCount === 1 ? 'listing' : 'listings'} checked`
         : `${scopedRecords.length} of ${checkedCount} checked ${checkedCount === 1 ? 'listing' : 'listings'} in scope`;
@@ -67,6 +68,7 @@ export function V9CalendarDownload({ events, generatedAt, warnings, today, end, 
 
     return <div className={exportStyles.download} data-testid="calendar-export">
         <p className={exportStyles.title}>{summary}</p>
+        {expandedScope && <p className={styles.meta}>{eventsLabel} · <time dateTime={today}>{today}</time> to <time dateTime={end}>{end}</time> (UTC)</p>}
         {!target && <p className={styles.meta}>{scopeLabel} · {scopeCount}</p>}
         {visibleCoverage && <p className={styles.meta} data-testid="calendar-export-coverage">{visibleCoverage}</p>}
         {dates.length > 0
@@ -76,7 +78,9 @@ export function V9CalendarDownload({ events, generatedAt, warnings, today, end, 
             <summary>Export details</summary>
             {target ? <p>Includes estimated earnings for {target.symbol} ({target.market}) in this range.</p>
                 : <>
-                    <p>Includes estimated earnings and scheduled reviews in the selected saved listing scope and date range. Event type filters only change the calendar view.</p>
+                    <p>Includes estimated earnings and scheduled reviews in the selected saved listing scope and date range. {expandedScope
+                        ? 'The selected day and event type only change the calendar view. Macro releases, Trending, Tracked and local dividends are outside this download.'
+                        : 'Event type filters only change the calendar view.'}</p>
                     <p>Checks the first {researchSavedListingLimit} distinct saved listings. Portfolio-only listings are excluded.</p>
                 </>}
             {supplied && !missingEstimates && <p>{supplied}</p>}

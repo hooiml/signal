@@ -1,7 +1,7 @@
 'use client';
 
 import { ActionIconButton } from '@/components/ActionIconButton';
-import { useCallback, useEffect, useId, useRef } from 'react';
+import { useCallback, useEffect, useId, useImperativeHandle, useRef, type Ref } from 'react';
 import { useCharacterShortcuts } from './V9ShortcutPreference';
 import type { V9View } from './v9-navigation';
 import modal from '@/components/shared/settings.module.css';
@@ -24,7 +24,10 @@ function ownsKeyboard(target: EventTarget) {
     );
 }
 
-export function V9KeyboardShortcuts({ navigate }: { navigate: (view: V9View | 'watchlist') => void }) {
+export function V9KeyboardShortcuts({ navigate, openRef }: {
+    navigate: (view: V9View | 'watchlist') => void;
+    openRef?: Ref<(source: Element | null) => void>;
+}) {
     const enabled = useCharacterShortcuts();
     const dialog = useRef<HTMLDialogElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);
@@ -35,6 +38,7 @@ export function V9KeyboardShortcuts({ navigate }: { navigate: (view: V9View | 'w
         opener.current = source instanceof HTMLElement && source !== document.body ? source : trigger.current;
         dialog.current.showModal();
     }, []);
+    useImperativeHandle(openRef, () => show, [show]);
 
     useEffect(() => {
         if (!enabled) return;

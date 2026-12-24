@@ -1,0 +1,100 @@
+.tools { display: grid; gap: 12px; margin-inline: 12px; }
+.panel, .pickerRules, .pickerResults { min-width: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.panel { padding: 12px 14px; }
+.panel .panelHead { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; margin: 0 0 4px; }
+.panel :is(h3, p) { margin: 0; }
+.panel h3 { font-size: 1rem; }
+.panel h3 small { color: var(--muted); font-size: .78rem; font-weight: 500; }
+.panel p { color: var(--muted); font-size: .8125rem; margin-block: 4px 8px; }
+.panel a { color: var(--link); }
+.panelHead a { display: inline-flex; align-items: center; min-height: 36px; font-size: .8125rem; font-weight: 600; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: min(100%, 28rem); }
+.fields label { display: grid; gap: 4px; min-width: 0; font-size: .75rem; color: var(--muted); }
+.fields select { width: 100%; min-height: 40px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--surface); font: inherit; font-size: .8125rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-block: 2px; }
+.chips button, .week button { min-height: 38px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--surface); cursor: pointer; font: inherit; }
+.chips button { flex: 0 0 auto; padding-inline: 9px; font-size: .75rem; }
+.chips button[aria-pressed="true"], .week button[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--selected-ink, var(--brand)) 42%, var(--line));
+    background: var(--selected-bg, var(--brand-soft));
+    color: var(--selected-ink, var(--ink));
+}
+.coverage { margin-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: .8125rem; }
+.coverage summary { min-height: 40px; padding-block: 8px; list-style: none; cursor: pointer; }
+.coverage summary span { margin-inline-start: 7px; color: var(--link); font-weight: 600; }
+.coverage summary span::before { content: '▸ '; }
+.coverage[open] summary span::before { content: '▾ '; }
+.waiting { padding-inline-start: 18px; margin-block: 0 8px; }
+.waiting li + li { margin-top: 4px; }
+.queue { list-style: none; margin: 0; padding: 0; }
+.queue li { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: start; gap: 10px; padding-block: 9px; border-top: 1px solid var(--line); }
+.queue li > span { justify-self: start; margin-top: 2px; }
+.queue :is(button, a) { display: grid; gap: 2px; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: start; font: inherit; font-size: .875rem; cursor: pointer; overflow-wrap: anywhere; }
+.queue :is(button, a):hover b { text-decoration: underline; }
+.queue small { color: var(--muted); font-size: .75rem; }
+.trackedRow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; padding-block: 5px; border-top: 1px solid var(--line); }
+
+.calendar { min-width: 0; }
+.calendarFilters { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin: 12px 16px; }
+.week { display: none; }
+.calendar [data-type="tracked"] { border-color: var(--up-line); color: var(--up); }
+.calendar [data-kind="tracked"] { color: var(--up); }
+.calendar span[data-kind="tracked"], .calendar li[data-kind="tracked"] i { border: 1px solid var(--up-line); background: var(--up-soft); }
+
+.pickerLayout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, .42fr); align-items: start; gap: 12px; margin-inline: 12px; }
+.pickerResults { grid-area: 1 / 1; }
+.pickerRules { grid-area: 1 / 2; padding-block: 12px; }
+.pickerRules [data-picker-controls] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.pickerRules [data-picker-controls] label { min-width: 0; }
+.pickerRules [data-picker-controls] select { min-width: 0; width: 100%; font-size: .8125rem; }
+.pickerRules [data-picker-controls] label:last-child { grid-column: 1 / -1; }
+.pickerSummary { display: none; }
+.shortlist { padding-block: 10px 4px; }
+.shortlist small { color: var(--muted); font-weight: 450; }
+.shortlist p > small { display: block; font-size: .75rem; }
+.shortlist ol { margin-top: 6px; }
+.shortlist .picks > li > button:first-child { grid-template-columns: 24px minmax(0, 1fr) 52px 66px minmax(93px, .56fr); grid-template-areas: none; gap: 7px; padding-block: 7px; }
+.shortlist .picks > li > button:first-child > span { grid-area: auto; }
+.pickSummary { display: grid; gap: 1px; color: var(--muted); font-size: .75rem; }
+.pickSummary > span:first-child { text-transform: capitalize; }
+.pickSummary > span + span { color: var(--caution); }
+.picks details { margin-bottom: 3px; }
+.picks details > summary { min-height: 32px; font-size: .75rem; }
+.pickDetail { display: block; margin-bottom: 5px; color: var(--muted); font-size: .75rem; }
+
+@container (max-width: 700px) {
+    .pickerLayout { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .pickerLayout > * { grid-area: auto; }
+    .pickerSummary { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: .75rem; min-width: 0; }
+    .pickerSummary > button { flex: none; }
+    .pickerRules:not([data-open]) { display: none; }
+    .pickerRules [data-picker-controls] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .shortlist .picks > li > button:first-child { grid-template-columns: 20px minmax(0, 1fr) auto auto; grid-template-areas: "rank name score move" ". summary summary summary"; gap: 2px 6px; }
+    .shortlist .picks > li > button:first-child > span:nth-child(1) { grid-area: rank; }
+    .shortlist .picks > li > button:first-child > span:nth-child(2) { grid-area: name; }
+    .shortlist .picks > li > button:first-child > span:nth-child(3) { grid-area: score; }
+    .shortlist .picks > li > button:first-child > span:nth-child(4) { grid-area: move; }
+    .shortlist .picks > li > button:first-child > .pickSummary { grid-area: summary; display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: .6875rem; }
+    .shortlist [data-score-meter] { display: none; }
+
+    .calendarFilters { margin-inline: 12px; }
+    .week { display: grid; gap: 6px; margin: 8px 12px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+    .weekNav { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: .8125rem; }
+    .weekNav button { width: 38px; font-size: 1.2rem; }
+    .weekDays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+    .weekDays button { display: grid; justify-items: center; gap: 2px; min-height: 48px; padding: 3px 0; font-size: .75rem; }
+    .weekDays button span { font-size: .625rem; }
+    .weekDays i { width: 5px; height: 5px; border-radius: 50%; }
+    .weekDays i[data-event] { background: currentColor; }
+    .week button:disabled { opacity: .48; cursor: default; }
+    .weekActions { display: flex; justify-content: space-between; gap: 6px; padding-inline: 4px; font-size: .75rem; }
+    .fullCalendar:not([data-open]) { display: none; }
+}
+
+@media (max-width: 500px) {
+    .chips button { flex: 1 0 auto; padding-inline: 7px; }
+    .panel h3 small { display: inline; margin-left: 4px; }
+    .panel { padding: 9px 10px; }
+    .queue li { grid-template-columns: 72px minmax(0, 1fr); gap: 7px; }
+    .queue li > span { max-width: 100%; font-size: .625rem; }
+}

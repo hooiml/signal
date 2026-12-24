@@ -2033,6 +2033,11 @@ a.ghostBtn { color: var(--link); }
 }
 .quickPill:hover { border-color: var(--line-strong); color: var(--ink); }
 .quickPill[aria-pressed=true] { background: var(--cta); color: var(--on-cta); border-color: var(--cta); }
+.shell[data-signal-version="10"] .quickPill { gap: 5px; justify-content: center; }
+.shell[data-signal-version="10"] .quickPill small { font-size: .625rem; }
+.shell[data-signal-version="10"] .quickPill[aria-pressed=true] {
+    background: var(--selected-bg); color: var(--selected-ink); border-color: var(--selected-ink);
+}
 
 .researchLayout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .researchStack { display: grid; gap: 18px; min-width: 0; }
@@ -3375,3 +3380,55 @@ a.ghostBtn { color: var(--link); }
 
 .topbar dialog[data-backup=true] :is(fieldset,details) { border-radius: 10px; border-color: var(--line-strong); }
 .topbar dialog[data-backup=true] [role=alert] { background: var(--caution-soft); color: var(--caution); padding: 10px; border-radius: 8px; }
+
+.shell[data-signal-version="10"] .topbar::before { display: none; }
+.lookupPanel { scroll-margin-top: 84px; width: 100%; }
+.lookupPanel summary { cursor: pointer; font-size: 13px; font-weight: 580; color: var(--link); padding: 10px 0; }
+.lookupPanel:target { outline: 2px solid var(--brand); border-radius: 8px; padding-inline: 10px; }
+.quickSaved { width: 40px; min-height: 40px; display: grid; place-items: center; position: relative; color: var(--muted); border-radius: 10px; }
+.quickSaved:hover { background: var(--surface-muted); color: var(--ink); }
+@media (min-width: 901px) {
+    .shell[data-signal-version="10"] .quickSaved { display: none; }
+}
+.quickSaved svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.quickSaved span, .dueCount { position: absolute; top: 1px; right: 0; padding-inline: 4px; min-width: 16px; line-height: 16px; text-align: center; font-size: 10px; border-radius: 10px; background: var(--current-bg); color: var(--current-ink); }
+@media (max-width: 860px) {
+    .quickSaved { min-height: 44px; width: 44px; }
+    .shell[data-signal-version="10"] .topActions > button:is([aria-label="Keyboard shortcuts"],[aria-label="Open daily market brief"]) { display: none; }
+    .shell[data-signal-version="10"][data-section] .topbar { flex-wrap: nowrap; gap: 0; }
+    .shell[data-signal-version="10"][data-section] .topLead { display: flex; }
+    .shell[data-signal-version="10"][data-section] .mobileTitle { display: block; max-width: 110px; flex-basis: auto; padding: 0; }
+}
+@media (max-width: 353px) {
+    .shell[data-signal-version="10"][data-section] .mobileTitle { display: none; }
+}
+
+.shell[data-signal-version="10"] .mobileNavBtn[aria-current=page] { background: var(--current-bg); color: var(--current-ink); }
+:global(html[data-v8-theme=dark]) .shell[data-signal-version="10"] {
+    --current-bg: #163d36;
+    --current-ink: #85ead0;
+    --selected-bg: #153931;
+    --selected-ink: #85ead0;
+}
+.shell[data-signal-version="10"] :is(button, a, select, summary):focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
+}
+.shell[data-signal-version="10"] .quickSaved span, .shell[data-signal-version="10"] .dueCount { background: var(--brand); color: var(--surface); font-weight: 650; }
+@media (max-width: 860px) {
+    .shell[data-signal-version="10"][data-section] .mobileTitle { max-width: none; font-size: 14px; white-space: nowrap; }
+}
+
+@media (min-width: 861px) and (max-width: 900px) {
+    .shell[data-signal-version="10"][data-collapsed] { grid-template-columns: minmax(0, 1fr); }
+    .shell[data-signal-version="10"] .sidebar { display: none; }
+    .shell[data-signal-version="10"] .pageContent { padding: 16px 18px 90px; }
+    .shell[data-signal-version="10"] .topbar { padding: 8px 18px; min-height: 61px; }
+    .shell[data-signal-version="10"] .topActions > .moreTrigger { display: grid; }
+    .shell[data-signal-version="10"] .mobileNav {
+        display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; padding: 6px;
+        position: fixed; inset: auto 0 0; z-index: 40; border-top: 1px solid var(--line); background: var(--sidebar-bg);
+    }
+    .shell[data-signal-version="10"] .mobileNavBtn { display: grid; justify-items: center; align-content: center; gap: 4px; font-size: 12px; font-weight: 600; border-radius: 10px; min-height: 52px; }
+    .shell[data-signal-version="10"] .mobileNavBtn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; }
+}

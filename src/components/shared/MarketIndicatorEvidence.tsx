@@ -18,6 +18,7 @@ import { signed } from './market-display';
 import { smoothSplinePath } from '@/components/v9/V9Primitives';
 import { pulseMetricKey } from '@/components/v9/V9MarketPulse';
 import pulse from '@/components/v9/v9-market-pulse.module.css';
+import v10Styles from '@/components/v9/v10-market.module.css';
 
 export type IndicatorSeriesPoint = {
     readonly date: string;
@@ -171,7 +172,7 @@ function IndicatorMiniSpark({
     );
 }
 
-export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshnessReference, referenceLabel, sourceEnabled, seriesByKey, compactCards, neutralFallbackScore, historyLoading = false, onMethodology, onSelect }: {
+export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshnessReference, referenceLabel, sourceEnabled, seriesByKey, compactCards, neutralFallbackScore, historyLoading = false, onMethodology, onReviewEvidence, onSelect }: {
     signal: MarketSignal; inputKeys: string[]; configured: Record<string, number>; freshnessReference: string;
     referenceLabel?: string;
     sourceEnabled: boolean;
@@ -180,6 +181,7 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
     neutralFallbackScore?: number;
     historyLoading?: boolean;
     onMethodology?: () => void;
+    onReviewEvidence?: () => void;
     onSelect: (key: string, trigger: HTMLButtonElement) => void;
 }) {
     const [expanded, setExpanded] = useState(false);
@@ -215,6 +217,11 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
     const missing = ordered.filter(key => !signal.components[key]);
     const changeComponents = signal.metadata.change_reconciliation?.components ?? [];
     const canExploreAnatomy = Boolean(compactCards && anatomy && anatomy.items.length >= 2);
+    const anatomyActions = <>
+        {canExploreAnatomy && <button type="button" className={styles.v9AnatomyToggle} aria-expanded={anatomyOpen}
+            onClick={() => setAnatomyOpen(value => !value)}>{anatomyOpen ? 'Hide score anatomy' : 'Explore score anatomy'}</button>}
+        {onMethodology && <button type="button" className={pulse.link} onClick={onMethodology}>How scoring works ›</button>}
+    </>;
     return <section className={compactCards ? pulse.indicators : styles.evidence} aria-label="Explore indicators">
         <div className={compactCards ? pulse.panelHead : base.sectionHeading}>
             <div>
@@ -222,19 +229,10 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                 {!compactCards && <p>{referenceLabel ?? (date ? fullDate(date) : 'Snapshot date unavailable')} · select an observation for details</p>}
             </div>
             {compactCards && <div className={pulse.anatomyAction}>
-                {canExploreAnatomy && (
-                <button
-                    type="button"
-                    className={styles.v9AnatomyToggle}
-                    aria-expanded={anatomyOpen}
-                    onClick={() => setAnatomyOpen(value => !value)}
-                >
-                    {anatomyOpen ? 'Hide score anatomy' : 'Explore score anatomy'}
-                </button>
-                )}
-                {onMethodology && <button type="button" className={pulse.link} onClick={onMethodology}>How scoring works ›</button>}
+                {onReviewEvidence ? <button type="button" className={pulse.link} onClick={onReviewEvidence}>Review evidence ›</button> : anatomyActions}
             </div>}
         </div>
+        {onReviewEvidence && anatomyOpen && <div className={v10Styles.indicatorActions}>{anatomyActions}</div>}
         {canExploreAnatomy && anatomyOpen && anatomy && (
             <div className={styles.v9AnatomyPanel} data-testid="market-score-anatomy" aria-label="Interactive score anatomy">
                 <div className={styles.v9AnatomyHead}>
@@ -339,15 +337,18 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                             <b>{item?.display_name ?? getIndicatorDisplayName(key)}</b>
                             <span aria-hidden="true">↗</span>
                         </span>
-                        <span className={pulse.indicatorValue}><strong>{pulseValue}</strong>{key === 'aaii' && item && <span>bullish</span>}{threshold && <small>{threshold.label}</small>}</span>
+                        <span className={pulse.indicatorValue}><strong>{pulseValue}</strong>{onReviewEvidence && scored ? <small className={v10Styles.indicatorImpact}
+                            data-direction={impact > 0 ? 'up' : impact < 0 ? 'down' : 'neutral'} title="Points contributed relative to the neutral baseline">{signed(impact, 2)} pts</small>
+                            : <>{key === 'aaii' && item && <span>bullish</span>}{threshold && <small>{threshold.label}</small>}</>}</span>
+                        {onReviewEvidence && scored && <span className={v10Styles.indicatorStats}><span>Score <b>{Number(item.score.toFixed(1))}</b></span><span>Weight <b>{weight.toFixed(1)}%</b></span></span>}
                         <small className={pulse.indicatorDate}>{observedAt ? <time dateTime={observedAt} title={fullDate(marketEvidenceDay(observedAt))}>{observationDate.format(new Date(observedAt))}</time> : 'Undated'}{frequency && ` · ${frequency[0].toUpperCase()}${frequency.slice(1)}`}</small>
                         {hasPlot ? <IndicatorMiniSpark indicatorKey={key} series={series} unit={item?.metadata?.unit} showThreshold={showThreshold} descriptionId={plotDescriptionId} />
                             : <span className={pulse.noIndicatorPlot}>{hasDeltaHint && changeRow
                                 ? `Prior ${changeRow.previous_raw_value} → ${changeRow.current_raw_value}${changeRow.current_unit ? ` ${changeRow.current_unit}` : ''}`
                                 : historyLoading ? 'Loading indicator history…' : 'Indicator history unavailable'}</span>}
-                        <span className={pulse.indicatorFoot}>
+                        {(!onReviewEvidence || !scored) && <span className={pulse.indicatorFoot}>
                             {scored ? <><span aria-hidden="true" className={pulse.weightTicks}><span style={{ width: `${weight}%` }} /></span><span>{weight.toFixed(1)}% weight</span><b data-direction={impact > 0 ? 'up' : impact < 0 ? 'down' : 'neutral'} title="Points contributed relative to the neutral baseline"><span>Score </span>{signed(impact, 2)} pts</b></> : <span>{disabled ? 'Disabled' : 'Unscored'}</span>}
-                        </span>
+                        </span>}
                         <span className={pulse.indicatorFreshness}>
                             <small>{freshness}{observedAt && ' · Observed'}{conflict && ' · Disagrees with composite'}</small>
                             {scored && <b className={pulse.indicatorDirection} data-direction={direction.endsWith('positive') ? 'up' : direction.endsWith('negative') ? 'down' : 'neutral'}>{marketReadingLabel(item.signal)}</b>}
@@ -414,6 +415,7 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
             <span className={styles.missingList}>{missing.map(key => <MetricGlossary key={key} metric={metricForIndicator(key)} onInspect={element => onSelect(key, element)} buttonProps={{ type: 'button', 'data-indicator': key, 'data-available': false, 'aria-label': getIndicatorDisplayName(key), className: styles.missingChip }}><span>{getIndicatorDisplayName(key)}</span><small>{(configured[key] ?? 0) > 0 ? `${((configured[key] ?? 0) * 100).toFixed(1)}% configured weight · neutral reserve` : 'No configured scoring weight'}</small></MetricGlossary>)}</span>
         </div>}
         {observed.length > (compactCards ? 4 : 3) && <button className={`${base.textButton} ${styles.expandEvidence}`} aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? 'Show fewer inputs' : `Show all ${observed.length} observed inputs`} {expanded ? '↑' : '↓'}</button>}
+        {onReviewEvidence && !anatomyOpen && <div className={v10Styles.indicatorActions}>{anatomyActions}</div>}
         {!compactCards && <p className={styles.evidenceNote}>Unavailable observations are not neutral sentiment. Configured missing weight may use neutral fallback.</p>}
     </section>;
 }

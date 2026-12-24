@@ -12,7 +12,7 @@ type ChangesProps = {
     savedSymbols: ReadonlySet<string>;
 };
 
-function RankChanges({ label, changes }: { label: string; changes: NonNullable<ReturnType<typeof discoveryRankChanges>> }) {
+export function RankChanges({ label, changes }: { label: string; changes: NonNullable<ReturnType<typeof discoveryRankChanges>> }) {
     return <table aria-label={label}>
         <thead><tr><th scope="col">Stock</th><th scope="col">Change</th><th scope="col">Previous rank</th><th scope="col">Current rank</th></tr></thead>
         <tbody>{changes.map(({ symbol, change, previousRank, currentRank }) =>

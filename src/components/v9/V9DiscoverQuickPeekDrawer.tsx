@@ -3,6 +3,7 @@
 import { ActionIconButton } from '@/components/ActionIconButton';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
+import { TrackButton } from './V10Tracking';
 import { V9Navigation } from './v9-navigation';
 import { retrievedAt } from '../shared/research-connected-data';
 import { formatDiscoveryBadges } from '@/lib/research/discover-v9';
@@ -55,8 +56,9 @@ export function V9DiscoverQuickPeekDrawer({
     canSave,
     onClose,
     onOpenResearch,
-    onSaveToWatchlist,
+    onSaveToWatchlist, recovery = false,
 }: {
+    readonly recovery?: boolean;
     readonly list: DiscoveryRankedList;
     readonly generatedAt?: string;
     readonly row: QualityDiscoveryResult | DiscoveryContender | null;
@@ -99,7 +101,7 @@ export function V9DiscoverQuickPeekDrawer({
     const earnings = !enrichmentPending && row.nextEarnings ? earningsDisplay(row.nextEarnings) : null;
     const { warnings, gaps } = previewExceptions(row, enrichmentPending || !!earningsPending, earningsUnavailable);
     const exceptionTitle = warnings.length ? (gaps.length ? 'Warnings and missing data' : 'Warnings') : 'Missing data';
-    const stage = list === 'earlyCandidates' ? stageLabels[row.earlyTrendStage] : 'Trending';
+    const stage = recovery ? 'Recovery · Unranked' : list === 'earlyCandidates' ? stageLabels[row.earlyTrendStage] : 'Trending';
     const growth = row.qualityCoverage?.checks.find(check => check.key === 'revenueGrowthPercent')?.value;
 
     return (
@@ -154,7 +156,7 @@ export function V9DiscoverQuickPeekDrawer({
                     </div>
 
                     <section className={styles.quickPeekSection} aria-label="Candidate summary">
-                        <h3>{contender ? 'Why it’s a contender' : 'Why it stands out'}</h3>
+                        <h3>{recovery ? 'Short-term rebound' : contender ? 'Why it’s a contender' : 'Why it stands out'}</h3>
                         {contender ? <p>{row.contenderReason}</p> : <p>{stage}
                             {row.qualityScore !== null && (growth != null
                                 ? ` · Revenue growth ${signedPercent(growth)}` : ` · Business quality ${row.qualityScore}/100`)}
@@ -164,13 +166,13 @@ export function V9DiscoverQuickPeekDrawer({
                             {warnings.length > 0 && <ul aria-label="Warnings">{warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
                             {gaps.length > 0 && <ul aria-label="Missing data">{gaps.map(gap => <li key={gap}>{gap}</li>)}</ul>}
                         </div>}
-                        <ScreenChanges key={row.symbol} row={row} list={list} generatedAt={generatedAt}
-                            showEarnings={!enrichmentPending && !earningsPending && !retainedEarnings} />
+                        {!recovery && <ScreenChanges key={row.symbol} row={row} list={list} generatedAt={generatedAt}
+                            showEarnings={!enrichmentPending && !earningsPending && !retainedEarnings} />}
                     </section>
-                    <section className={styles.quickPeekSection} aria-label={rankingTitle}>
+                    {!recovery && <section className={styles.quickPeekSection} aria-label={rankingTitle}>
                         <h3>{rankingTitle}</h3>
                         <div className={styles.quickPeekEvidence}><PreviewRankingEvidence row={row} list={list} /></div>
-                    </section>
+                    </section>}
                     <section className={styles.quickPeekSection} aria-label="Score and quality breakdown">
                         <h3><ScanHelp term="score">Score</ScanHelp> · <ScanHelp term="trend">Trend</ScanHelp> · <ScanHelp term="quality">Quality</ScanHelp></h3>
                         <div className={styles.quickPeekEvidence}>
@@ -220,12 +222,13 @@ export function V9DiscoverQuickPeekDrawer({
                         </p>
                     </section>
 
-                    {!enrichmentPending && <DiscoveryRankHistory columns={[{ symbol: row.symbol, entries: history }]} />}
+                    {!recovery && !enrichmentPending && <DiscoveryRankHistory columns={[{ symbol: row.symbol, entries: history }]} />}
                 </div>
 
                 <div className={styles.quickPeekFooter}>
                     {saveError && <p className={styles.quickPeekError} role="alert">{saveError}</p>}
                     <div className={styles.quickPeekActions}>
+                        <TrackButton symbol={row.symbol} className={styles.quickPeekSecondary} />
                         {canSave && onSaveToWatchlist && (
                             <button
                                 type="button"

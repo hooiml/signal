@@ -998,6 +998,13 @@ async function checkResearchContinuity() {
 }
 
 try {
+    if (process.argv.includes('--v10')) {
+        const { checkV10Discover } = await import('./v10-discover-qa.mjs');
+        await checkV10Discover({ base, setupContext, assertNoOverflow, output });
+        assert.deepEqual(report.errors, []);
+        await browser.close();
+        process.exit(0);
+    }
     if (process.argv.includes('--icons-only')) {
         await runIconQA({ setupContext, runCheck, assertNoOverflow, base, output });
         await writeFile(output + '/icons-summary.json', JSON.stringify(report, null, 2));

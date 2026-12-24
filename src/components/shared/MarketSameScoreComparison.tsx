@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { compareSameScoreDates } from '@/lib/market-same-score';
 import type { SignalConfig } from '@/lib/signal-config';
+import type { MarketSignal } from '@/lib/types/signal-v2';
 import { parseMarketReplaySnapshot, type MarketReplaySnapshot, type MarketReplaySummary } from '@/lib/types/market-replay';
 import { formatMarketDates, fullDate } from './MarketConnectedData';
 import { signed, type Point } from './market-display';
@@ -15,6 +16,8 @@ type Props = {
     snapshot: MarketReplaySnapshot | null;
     loadingSnapshot: boolean;
     config: SignalConfig;
+    v10?: boolean;
+    calibration?: MarketSignal['metadata']['historical_validation'];
     summaries?: readonly MarketReplaySummary[];
     snapshots?: Readonly<Record<string, MarketReplaySnapshot>>;
     states?: Readonly<Record<string, 'pending' | 'loaded' | 'failed' | 'unavailable'>>;
@@ -22,7 +25,7 @@ type Props = {
     retryIndex: () => void;
 };
 
-export function MarketSameScoreComparison({ point, snapshot, loadingSnapshot, config, summaries, snapshots, states, indexError, retryIndex }: Props) {
+export function MarketSameScoreComparison({ point, snapshot, loadingSnapshot, config, v10, calibration, summaries, snapshots, states, indexError, retryIndex }: Props) {
     const [choice, setChoice] = useState('');
     const rounded = Math.round(point.value);
     const matches = summaries?.filter(row => row.date !== point.date && Math.round(row.score) === rounded)
@@ -43,8 +46,9 @@ export function MarketSameScoreComparison({ point, snapshot, loadingSnapshot, co
         notice = `${fullDate(selected.date)} has no recorded indicator components.`;
     }
 
-    return <section aria-label="Same score, different drivers" className={`${styles.sameScore} ${pulse.sameScore}`}>
-        <h2>Same score, different drivers</h2>
+    return <section aria-label={v10 ? 'Same-score outcomes' : 'Same score, different drivers'} className={`${styles.sameScore} ${pulse.sameScore}`}
+        id={v10 ? 'v10-same-score' : undefined} tabIndex={v10 ? -1 : undefined}>
+        <h2>{v10 ? 'Same-score outcomes' : 'Same score, different drivers'}</h2>
         {selected && <label>Compare with archived date
             <select value={selected.date} onChange={event => setChoice(event.target.value)}>
                 {matches?.map(row => <option key={row.date} value={row.date}>{fullDate(row.date)} · {rounded}/100</option>)}
@@ -55,6 +59,23 @@ export function MarketSameScoreComparison({ point, snapshot, loadingSnapshot, co
         </div> : snapshot && selected && <RecordedPair key={`${selected.date}:${selected.score}:${selected.updatedAt}`}
             primary={snapshot} selected={selected} cached={snapshots?.[selected.date]} pending={states?.[selected.date] === 'pending'}
             config={config} />}
+        {v10 && !notice && selected && <>
+            <h3>Subsequent benchmark returns</h3>
+            {calibration?.horizons.length ? <>
+                <p>{calibration.benchmark_name} · Calibration model {calibration.model_version}. Returns are shown where the recorded date and score match.</p>
+                <table className={styles.zoneTable}>
+                    <thead><tr><th scope="col">Horizon</th><th scope="col">{fullDate(point.date)}</th><th scope="col">{fullDate(selected.date)}</th></tr></thead>
+                    <tbody>{calibration.horizons.map(horizon => <tr key={horizon.days}>
+                        <th scope="row">{horizon.days} days</th>
+                        {[indexedPoint, selected].map((summary, index) => {
+                            const observation = summary && horizon.observations.find(row =>
+                                row.date === summary.date && row.score === summary.score && row.origin === 'observed');
+                            return <td key={index}>{observation ? `${signed(observation.forward_return_pct)}%` : 'Unavailable'}</td>;
+                        })}
+                    </tr>)}</tbody>
+                </table>
+            </> : <p>Benchmark returns are unavailable for this configuration.</p>}
+        </>}
     </section>;
 }
 

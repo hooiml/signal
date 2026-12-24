@@ -13,12 +13,14 @@ import styles from './v9-workspace.module.css';
 import watchlist from './v9-watchlist.module.css';
 import { V9WatchlistLoading } from './V9WatchlistLoading';
 
-export function V9WeeklyReview({ listing: { symbol, market }, record, position, total, theme, onSaved, onSkip, onFinish }: {
+export function V9WeeklyReview({ listing: { symbol, market }, record, position, total, theme, active = true, onPause, onSaved, onSkip, onFinish }: {
     listing: Pick<ResearchRecord, 'symbol' | 'market'>;
     record?: ResearchRecord;
     position: number;
     total: number;
     theme: ResearchThemeV6;
+    active?: boolean;
+    onPause?: () => void;
     onSaved: (saved: ResearchRecord) => void;
     onSkip: () => void;
     onFinish: () => void;
@@ -35,8 +37,8 @@ export function V9WeeklyReview({ listing: { symbol, market }, record, position, 
     const completesSchedule = !!(scheduled && weekEnd && scheduled <= weekEnd);
 
     useEffect(() => {
-        heading.current?.focus();
-    }, []);
+        if (active) heading.current?.focus();
+    }, [active]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -52,6 +54,7 @@ export function V9WeeklyReview({ listing: { symbol, market }, record, position, 
             <div className={styles.dueHead}>
                 <h2 ref={heading} tabIndex={-1}>{market} · {symbol}{record?.companyName && ` · ${record.companyName}`}</h2>
                 <div className={styles.dueActions}>
+                    {onPause && <button type="button" className={styles.ghostBtn} disabled={writer.saving} onClick={onPause}>Pause review</button>}
                     <button type="button" className={styles.ghostBtn} disabled={writer.saving} onClick={onSkip}>Skip for now</button>
                     <button type="button" className={styles.ghostBtn} disabled={writer.saving} onClick={onFinish}>Finish</button>
                 </div>

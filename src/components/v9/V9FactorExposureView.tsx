@@ -38,6 +38,7 @@ export function V9FactorExposureView({
     quotes,
     quoteStatus,
     manageHref,
+    stressHref,
     onOpenStock,
 }: {
     readonly records: readonly ResearchRecord[] | null;
@@ -45,6 +46,7 @@ export function V9FactorExposureView({
     readonly quotes?: ReadonlyMap<string, ResearchSnapshot['quote']>;
     readonly quoteStatus?: V9QuoteBatchStatus;
     readonly manageHref: string;
+    readonly stressHref?: string;
     readonly onOpenStock: (symbol: string, market: ResearchMarket) => void;
 }) {
     const [materialityFilter, setMaterialityFilter] = useState<'all' | 'high'>('all');
@@ -131,6 +133,7 @@ export function V9FactorExposureView({
                         {quoteStatus === 'loading' ? ' · Loading live prices…' : ''}
                     </p>
                 </div>
+                {stressHref && <Link className={styles.ghostBtn} href={stressHref}>Open factor stress</Link>}
                 {anyDeclaredFactors && (
                     <div className={styles.segWrap} role="group" aria-label="Materiality filter">
                         <button

@@ -36,7 +36,7 @@ export function ScanStatus({ scan }: { scan: DiscoveryScan }) {
     return <p role="status">Scanning liquid US trend candidates… The first scan of the hour can take up to a minute.</p>;
 }
 
-function ScanUniverse({ coverage, rows, recoveries, early }: {
+export function ScanUniverse({ coverage, rows, recoveries, early }: {
     coverage: DiscoveryResponse['scanCoverage'];
     recoveries: readonly Row[];
     early: DiscoveryResponse['emergingCandidates'];

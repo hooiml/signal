@@ -80,8 +80,9 @@ export function useScoreHistoryTurningPoints(
     };
 }
 
-export function ScoreHistoryTurningPointCallouts({ turningPoints, onSelect, unavailable, retrying, onRetry, pulse = false }: {
+export function ScoreHistoryTurningPointCallouts({ turningPoints, onSelect, unavailable, retrying, onRetry, pulse = false, v10 = false }: {
     readonly pulse?: boolean;
+    readonly v10?: boolean;
     readonly turningPoints: readonly ScoreHistoryTurningPoint[];
     readonly onSelect: (date: string) => void;
     readonly unavailable?: boolean;
@@ -102,7 +103,7 @@ export function ScoreHistoryTurningPointCallouts({ turningPoints, onSelect, unav
                                 </svg>
                             </span>
                             <span className={styles.reading}>
-                                <span><time dateTime={point.date}>{marketTimestampLabel(point.date)}</time> <b>{signed(point.scoreDelta, 0)} score pts</b></span>
+                                <span><time dateTime={point.date}>{marketTimestampLabel(point.date)}</time> <b>{signed(point.scoreDelta, 0)} score pts{v10 && ' · Turning point'}</b></span>
                                 <span>{point.driverName} <span>contributed {signed(point.driverDelta)} pts</span></span>
                             </span>
                             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>

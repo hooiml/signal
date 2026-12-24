@@ -6,11 +6,12 @@ import Link from 'next/link';
 import { ownerUnlockHref } from '@/lib/owner-access-client';
 import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
-import { V9Navigation } from './v9-navigation';
+import { useV10, V9Navigation } from './v9-navigation';
 import { DecisionOutcomesEntry, V9SavedDecisionTimeline } from './V9SavedDecisionTimeline';
 import styles from './v9-workspace.module.css';
 import watchlist from './v9-watchlist.module.css';
 import { V9WatchlistLoading } from './V9WatchlistLoading';
+import v10Styles from './v10-watchlist.module.css';
 
 const loading = () => <V9WatchlistLoading message="Loading Watchlist Insights…" />;
 const evidencePending = <V9WatchlistLoading message="Checking for thesis changes…" />;
@@ -34,12 +35,13 @@ export function V9WatchlistInsights({ active, records, owner, theme, onStageEvid
     readonly onOpenStock: (symbol: string, market: ResearchMarket) => void;
 }) {
     const href = useContext(V9Navigation)!;
+    const v10 = useV10();
     const insightHref = (health: V9WatchlistInsight) => href('research', { tab: 'watchlist', health });
     const reviewHref = useCallback((ticker: string, market: ResearchMarket) => href('research', { ticker, market, tab: 'review' }), [href]);
     const evidenceHref = (ticker: string, market: ResearchMarket) => href('research', { ticker, market, tab: 'evidence' });
 
-    return <div data-testid="v9-watchlist-insights" className={`${styles.researchStack} ${watchlist.insights}`}>
-        <nav className={`${styles.underlineTabs} ${watchlist.insightNav}`} aria-label="Watchlist Insights">
+    return <div data-testid="v9-watchlist-insights" className={`${styles.researchStack} ${watchlist.insights} ${v10 ? v10Styles.insights : ''}`}>
+        <nav className={v10 ? v10Styles.nav : `${styles.underlineTabs} ${watchlist.insightNav}`} aria-label="Watchlist Insights">
             {insightTabs.map(([id, label]) => <Link key={id} className={styles.uTab} href={insightHref(id)} aria-current={active === id ? 'page' : undefined}>{label}</Link>)}
         </nav>
         <div className={watchlist.insightStage} data-insight={active}>

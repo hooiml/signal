@@ -155,9 +155,13 @@ const waitForRoute = (page, pathname, entries = {}, hash = undefined) => page.wa
 await mkdir(out, { recursive: true });
 try {
     // The raw table deliberately exercises every alias before a browser sees the route.
-    await rawRedirect('/', '/v9');
-    await rawRedirect('/?market=MY&market=US&ticker=AAPL&ticker=MSFT&unknown=safe', '/v9?market=MY&market=US&ticker=AAPL&ticker=MSFT&unknown=safe');
-    await rawRedirect('/?workspace=today&contextPanel=briefing&unknown=safe', '/v9?workspace=today&contextPanel=briefing&unknown=safe');
+    await rawRedirect('/', '/v10');
+    await rawRedirect('/?market=MY&market=US&ticker=AAPL&ticker=MSFT&unknown=safe', '/v10?market=MY&market=US&ticker=AAPL&ticker=MSFT&unknown=safe');
+    await rawRedirect('/?workspace=today&contextPanel=briefing&unknown=safe', '/v10?workspace=today&contextPanel=briefing&unknown=safe');
+    for (const pathname of ['/v10', '/v9']) {
+        const response = await fetch(url(pathname), { redirect: 'manual' });
+        check(`HTTP 200 ${pathname} opens directly`, response.status === 200);
+    }
     for (const pathname of marketAliases) {
         await rawRedirect(pathname, '/main-v8');
         await rawRedirect(`${pathname}?market=MY&market=US&ticker=AAPL&ticker=MSFT&unknown=safe`, '/main-v8?market=MY&market=US&ticker=AAPL&ticker=MSFT&unknown=safe');
@@ -294,12 +298,12 @@ try {
                 check(`${width}px Back to Today returns to canonical Research workspace`, true);
 
                 // This is the actual Today continuation control. Its client router push targets root,
-                // then the proxy changes only that pathname to V9 Workspace.
+                // then the proxy changes only that pathname to the default workspace.
                 const todayContinue = page.getByTestId('today-continue');
                 await todayContinue.waitFor({ state: 'visible', timeout });
-                await Promise.all([waitForRoute(page, '/v9', { returnTo: 'today' }), todayContinue.click()]);
+                await Promise.all([waitForRoute(page, '/v10', { returnTo: 'today' }), todayContinue.click()]);
                 await page.getByRole('link', { name: 'Back to Today', exact: true }).waitFor({ state: 'visible', timeout });
-                check(`${width}px Today continuation client-router chain reaches root then V9 Workspace`, true);
+                check(`${width}px Today continuation client-router chain reaches root then V10.1 Workspace`, true);
 
                 // Retirement must not strand advanced work: it remains available on canonical Research.
                 if (width === 1280) {

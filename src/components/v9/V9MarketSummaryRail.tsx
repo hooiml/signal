@@ -19,6 +19,7 @@ import { savedCoverageLabel } from './V9MarketPulse';
 import { V9PulseContextReading } from './V9PulseContextReading';
 import pulseStyles from './v9-market-pulse.module.css';
 import styles from './v9-workspace.module.css';
+import v10Styles from './v10-market.module.css';
 
 type Tone = 'up' | 'neutral' | 'down';
 
@@ -101,6 +102,7 @@ function overallCheckBadge(
 
 export function V9MarketSummaryRail({
     market,
+    v10 = false,
     mode,
     social,
     signal,
@@ -115,6 +117,7 @@ export function V9MarketSummaryRail({
     onReviewEvidence,
 }: {
     readonly market: 'US' | 'MY';
+    readonly v10?: boolean;
     readonly mode: 'standard' | 'contrarian';
     readonly social: boolean;
     readonly signal: MarketSignal;
@@ -188,10 +191,14 @@ export function V9MarketSummaryRail({
         ? `${Math.round(fallbackPct)}% fallback · Freshness breakdown unavailable` : null;
 
     return (
-        <section className={pulseStyles.sentiment} data-tone={tone} aria-label="Market assessment">
+        <section className={`${pulseStyles.sentiment} ${v10 ? v10Styles.sentiment : ''}`} data-tone={tone} aria-label="Market assessment">
             <h1 className={styles.visuallyHidden}>{market === 'MY' ? 'Malaysia · Bursa' : 'United States'}</h1>
             <header className={pulseStyles.sentimentHead}>
                 <h2>Market sentiment</h2>
+                {v10 && !unavailable && !comparisonNotice && change && <button type="button" className={v10Styles.delta}
+                    data-direction={change.delta < 0 ? 'down' : change.delta > 0 ? 'up' : undefined}
+                    aria-label={`Score ${signed(change.delta, 1)} points since ${marketTimestampLabel(change.previous_date)}. Review score drivers.`}
+                    onClick={onOpenDrivers}>{signed(change.delta, 0)} pts</button>}
                 <details className={pulseStyles.sentimentInfo}>
                     <summary aria-label="Model version info">ⓘ</summary>
                     <div>
@@ -208,21 +215,22 @@ export function V9MarketSummaryRail({
             ) : currentScore !== null && <>
                 <V9MarketGauge score={currentScore} mode={mode} tone={tone} label={marketReadingLabel(signal.tier)} testId="connected-score" />
             </>}
-            {!comparisonNotice && (
+            {!comparisonNotice && (!v10 || !change || unavailable) && (
                 <button type="button" className={pulseStyles.sentimentDelta} onClick={onOpenDrivers}>
                     {change ? `${unavailable ? 'Calculated score' : 'Score'} ${change.delta === 0 ? 'unchanged' : signed(change.delta, 1) + ' pts'} since ${marketTimestampLabel(change.previous_date)} ↗`
                         : 'Score comparison details ↗'}
                 </button>
             )}
             {comparisonNotice && <p className={pulseStyles.comparisonNotice}>{comparisonNotice}</p>}
-            {upcomingEvents}
+            {!v10 && upcomingEvents}
             {!unavailable && <V9PulseContextReading signal={signal} config={{ market, mode, enableSocial: social }}
-                brief={brief} freshVolatility={coverage.freshKeys.includes('vix')} />}
+                brief={brief} freshVolatility={coverage.freshKeys.includes('vix')} v10={v10} />}
             {limitedReason && <p className={pulseStyles.limitedReason}><b>Limited evidence · {marketReadingLabel(signal.tier)}</b> {limitedReason.text}</p>}
 
             {elevatedWeights && (
                 <p className={pulseStyles.weightNote}>
-                    VIX is above 25. Its weight in the US score rises from {(baselineUsVixWeight * 100).toFixed(0)}% to {(elevatedWeights.vix * 100).toFixed(0)}%.
+                    {v10 && vixComponent ? <>VIX is at <b>{vixComponent.value.toFixed(2)}</b>, above 25. Its weight rises from {(baselineUsVixWeight * 100).toFixed(0)}% to <b>{(elevatedWeights.vix * 100).toFixed(1)}%</b>.</>
+                        : <>VIX is above 25. Its weight in the US score rises from {(baselineUsVixWeight * 100).toFixed(0)}% to {(elevatedWeights.vix * 100).toFixed(0)}%.</>}
                 </p>
             )}
 
@@ -243,8 +251,8 @@ export function V9MarketSummaryRail({
                     aria-describedby={sourceStatus || fallbackLabel ? coverageNoteId : undefined} onClick={onReviewEvidence}>
                     <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.4" fill="none" aria-hidden="true"><path d="m2 6 8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/></svg>
                     <span className={pulseStyles.coverageTitle}>Evidence coverage</span>
-                    <small className={pulseStyles.coverageCount}>{inputCount}</small>
-                    <span className={pulseStyles.coverageWeight}>{weightLabel}</span>
+                    {!v10 && <small className={pulseStyles.coverageCount}>{inputCount}</small>}
+                    <span className={pulseStyles.coverageWeight}>{v10 && coverage.configuredWeightsVerified && observedPct !== null ? `${Math.round(observedPct)}%` : weightLabel}</span>
                     <span className={pulseStyles.coverageArrow} aria-hidden="true">›</span>
                 </button>
                 {partitionAvailable && (
@@ -254,13 +262,15 @@ export function V9MarketSummaryRail({
                         {fallbackPct > 0 && <span className={styles.v9CovSegMissing} style={{ flex: fallbackPct }} />}
                     </div>
                 )}
+                {v10 && <div className={v10Styles.coverageCopy}>{inputCount}{!sourceStatus && !fallbackLabel && coverage.configuredWeightsVerified && partitionAvailable && stalePct === 0 && fallbackPct === 0 && ' · All available'}</div>}
                 {(sourceStatus || fallbackLabel) && <div id={coverageNoteId} className={pulseStyles.coverageNotes}>
                     {sourceStatus && <p>{limitedByMissingInputs && <span>Limited evidence · </span>}<span data-missing={missingLabels.length > 0 || undefined}>{sourceStatus}</span></p>}
                     {fallbackLabel && <p>{fallbackLabel}</p>}
                 </div>}
             </div>
+            {v10 && upcomingEvents}
             <div className={pulseStyles.scoreActions}>
-                <button type="button" className={pulseStyles.link} onClick={onOpenToday}>What changed today?</button>
+                <button type="button" className={pulseStyles.link} onClick={v10 ? onOpenDrivers : onOpenToday}>{v10 ? 'What changed?' : 'What changed today?'}</button>
                 <button type="button" className={pulseStyles.link} onClick={onOpenScenarios}>Scenarios</button>
                 <a className={pulseStyles.settingsLink} href="#market-settings">Market settings</a>
                 {briefAction}

@@ -9,7 +9,7 @@ import { smoothSplinePath } from './V9Primitives';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
 
-export type ChartRange = '1M' | '3M' | '1Y' | '5Y';
+export type ChartRange = '1W' | '1M' | '3M' | '1Y' | '5Y';
 const axisPrice = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const axisDate = new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const axisMonth = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -52,10 +52,11 @@ export function useV9PriceChartPlot(
     choice: ReviewAnchorChoice | null,
     width: number,
     provisionalDay?: string,
+    expanded = false,
 ) {
     const windowPoints = useMemo(() => {
         if (!points.length) return [];
-        const counts: Record<ChartRange, number> = { '1M': 22, '3M': 66, '1Y': 252, '5Y': 1260 };
+        const counts: Record<ChartRange, number> = { '1W': 5, '1M': 22, '3M': 66, '1Y': 252, '5Y': 1260 };
         return points.slice(-counts[range]);
     }, [points, range]);
 
@@ -117,7 +118,7 @@ export function useV9PriceChartPlot(
 
     const hasPins = reviewPins.length > 0;
     const w = width;
-    const priceHeight = (w < 420 ? 176 : 230) + (hasPins ? 14 : 0);
+    const priceHeight = (expanded ? Math.max(295, Math.round(w * .38)) : w < 420 ? 176 : 230) + (hasPins ? 14 : 0);
     const padTop = hasPins ? 38 : 24;
     const padBottom = 24;
     const plotLeft = 7;

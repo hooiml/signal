@@ -5,8 +5,8 @@ import { useContext, useEffect, useId, useRef, useState, type ReactNode } from '
 import dynamic from 'next/dynamic';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
-import { V9Navigation } from '@/components/v9/v9-navigation';
-import { DEFAULT_SIGNAL_CONFIG, readSignalConfig, writeSignalConfig, type SignalConfig } from '@/lib/signal-config';
+import { useV10, V9Navigation } from '@/components/v9/v9-navigation';
+import { DEFAULT_SIGNAL_CONFIG, readNewsDefault, readSignalConfig, writeSignalConfig, type SignalConfig } from '@/lib/signal-config';
 import { exportGuestWorkspace, readGuestDraftRecovery } from '@/lib/research/guest-workspace';
 import { ownerUnlockHref } from '@/lib/owner-access-client';
 import { restartFirstVisit } from '@/lib/v8-first-visit';
@@ -35,6 +35,8 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
     const dataHeading = useRef<HTMLHeadingElement>(null);
     const tourHeading = useRef<HTMLHeadingElement>(null);
     const v9 = useContext(V9Navigation);
+    const v10 = useV10();
+    const [news, setNews] = useState(true);
     const trigger = useRef<HTMLButtonElement>(null);
     const title = useId();
     const [open, setOpen] = useState(false);
@@ -62,6 +64,7 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
 
     function show() {
         const defaults = readSignalConfig();
+        if (v10) setNews(readNewsDefault(defaults.config.enableSocial));
         setConfig(defaults.config); setPreferenceError(defaults.error); setSaved('');
         setGuestError(''); setGuestStatus('');
         setAccessError('');
@@ -85,7 +88,7 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
 
     function saveDefaults() {
         try {
-            writeSignalConfig(config); setPreferenceError('');
+            writeSignalConfig(config, v10 ? news : undefined); setPreferenceError('');
             onDefaultsSaved?.();
             setSaved('Defaults saved. They apply the next time Market opens.');
         } catch (cause) { setPreferenceError(cause instanceof Error ? cause.message : 'Could not save defaults.'); setSaved(''); }
@@ -148,7 +151,9 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
                     <div><label htmlFor={`${title}-market`}>Default market</label><select id={`${title}-market`} value={config.market} onChange={event => { setConfig({ ...config, market: event.target.value === 'MY' ? 'MY' : 'US' }); setSaved(''); }}><option value="US">United States</option><option value="MY">Malaysia</option></select></div>
                     <div><label htmlFor={`${title}-mode`}>Default mode</label><select id={`${title}-mode`} value={config.mode} onChange={event => { setConfig({ ...config, mode: event.target.value === 'contrarian' ? 'contrarian' : 'standard' }); setSaved(''); }}><option value="standard">Momentum</option><option value="contrarian">Contrarian</option></select></div>
                 </div>
-                <label className={styles.check}><input type="checkbox" checked={config.enableSocial} onChange={event => { setConfig({ ...config, enableSocial: event.target.checked }); setSaved(''); }} />Include social in score</label>
+                <label className={styles.check}><input type="checkbox" checked={config.enableSocial} onChange={event => { setConfig({ ...config, enableSocial: event.target.checked }); setSaved(''); }} />{v10 ? 'Include social in the US score' : 'Include social in score'}</label>
+                {v10 && <label className={styles.check}><input type="checkbox" checked={news}
+                    onChange={event => { setNews(event.target.checked); setSaved(''); }} />Include news in the Malaysia score</label>}
                 {preferenceError && <p role="alert">{preferenceError}</p>}
                 <div><button className={styles.primary} type="button" onClick={saveDefaults}>Save defaults</button></div>
                 {saved && <p role="status">{saved}</p>}
@@ -166,6 +171,7 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
                 <section className={styles.section} aria-label="Guest data">
                     <h3>Guest data on this device</h3><p>Saved only in this browser. Anyone using this browser profile can read it.</p>
                     <p>Export includes saved notes only. Save drafts in Research first.</p>
+                    {v10 && <p>Lists, favourites and portfolio imports stay in this browser.</p>}
                     <div><button type="button" disabled={busy} onClick={exportGuest}>Export guest research</button></div>
                     {guestError && <p role="alert">{guestError}</p>}{guestStatus && <p role="status">{guestStatus}</p>}
                 </section>

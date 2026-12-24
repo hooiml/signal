@@ -33,3 +33,100 @@
 .profitHistory .tableScroll { margin-top: 8px; }
 .profitHistory td, .profitHistory thead th:not(:first-child) { text-align: right; }
 .profitHistory .periodDetail a { color: var(--link); text-decoration: underline; }
+
+.v10Compare { color: var(--ink); min-width: 0; }
+.v10Compare h2, .v10Compare h3 { margin: 0; letter-spacing: -.025em; }
+.compareHead, .pairHeading, .pairFooter {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+.compareHead h2 { font-size: .95rem; font-weight: 650; }
+.compareHead a, .pairFooter a { color: var(--link); font-size: .8125rem; text-decoration: none; }
+.compareHead a:hover, .pairFooter a:hover { text-decoration: underline; }
+.v10Compare .pickers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 10px 0; }
+.pairCard, .emptyPair, .v10Compare .tableScroll {
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: var(--card-shadow);
+}
+.pairCard { display: grid; align-content: start; gap: 11px; padding: 14px 16px; }
+.pairHeading h3 { font-size: .9375rem; }
+.pairHeading .findPeer { margin: 0; min-height: 37px; font-size: .8125rem; cursor: pointer; }
+.pairIdentity {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 7px;
+    overflow-wrap: anywhere;
+    font-size: .875rem;
+}
+.pairIdentity :is(strong, small) { display: block; }
+.pairIdentity small { color: var(--muted); font-size: .75rem; }
+.pairPrice { text-align: end; font-variant-numeric: tabular-nums; }
+.v10Compare [data-direction="up"] { color: var(--up); }
+.v10Compare [data-direction="down"] { color: var(--down); }
+.pairFooter { border-top: 1px solid var(--line); padding-top: 7px; color: var(--muted); font-size: .75rem; }
+.pairFooter small { font-size: inherit; }
+.compareLookup { padding: 13px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
+.emptyPair { padding: clamp(15px, 2vw, 24px); text-align: center; }
+.emptyPair h3 { font-size: 1.0625rem; }
+.emptyPair p { margin: 4px 0 11px; color: var(--muted); font-size: .8125rem; }
+.emptyPair button, .pairTools button {
+    min-height: 40px;
+    padding-inline: 9px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    font: inherit;
+    font-size: .8125rem;
+    color: var(--ink);
+    background: var(--surface);
+    cursor: pointer;
+}
+.pairTools { display: flex; align-items: start; gap: 8px; flex-wrap: wrap; margin-block: 9px; }
+.pairTools > div { display: flex; gap: 6px; flex-wrap: wrap; }
+.pairTools .pins { display: flex; align-items: start; gap: 7px; flex-wrap: wrap; margin: 0; }
+.pinnedPairs > summary { display: flex; align-items: center; min-height: 40px; color: var(--link); cursor: pointer; font-size: .8125rem; }
+.pinnedPairs > summary::after { content: ' ⌄' / ''; padding-inline-start: 5px; }
+.pinnedPairs[open] { flex-basis: 100%; }
+.pinnedPairs[open] > summary::after { content: ' ⌃' / ''; }
+.comparisonNotice {
+    border: 1px solid color-mix(in srgb, var(--brand) 24%, var(--line));
+    border-radius: 10px;
+    padding: 10px 13px;
+    background: color-mix(in srgb, var(--brand) 5%, var(--surface));
+    font-size: .8125rem;
+}
+.comparisonNotice p, .tableHeading p { margin: 3px 0 0; color: var(--muted); }
+.tableHeading { padding: 12px 15px; font-size: .8125rem; }
+.tableHeading h3 { font-size: 1.05rem; }
+.v10Compare .tableScroll { margin-top: 12px; overflow: visible; }
+.v10Compare .tableScroll table { min-width: 0; }
+.v10Compare .tableScroll :is(th, td) { padding: 10px 14px; }
+.v10Compare .tableScroll :is(thead th, th[scope="rowgroup"]) { background: var(--surface-subtle); }
+.v10Compare .tableScroll thead th { position: sticky; top: var(--v10-topbar-height, 68px); z-index: 2; }
+.v10Compare .tableScroll th[scope="row"] { font-weight: 550; }
+
+@media (max-width: 620px) {
+    .compareHead h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .v10Compare .compareHead:first-of-type { padding: 0; border: 0; background: transparent; }
+    .compareHead a { display: none; }
+    .v10Compare .pickers { gap: 6px; }
+    .pairCard { gap: 5px; padding: 7px 8px; }
+    .pairHeading { gap: 2px; flex-wrap: nowrap; }
+    .pairHeading h3 { font-size: .75rem; }
+    .pairHeading .findPeer { min-height: 44px; padding-inline: 5px; font-size: .75rem; }
+    .pairIdentity { grid-template-columns: auto minmax(0, 1fr); }
+    .pairPrice { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; grid-column: 1 / -1; text-align: start; }
+    .pairFooter { padding-top: 3px; gap: 2px 6px; }
+    .pairFooter a { min-height: 32px; display: inline-flex; align-items: center; }
+    .tableHeading { padding: 7px 8px; }
+    .tableHeading p { display: none; }
+    .v10Compare .tableScroll thead th { top: var(--v10-topbar-height, 61px); }
+    .v10Compare .tableScroll :is(th, td) { padding: 8px 6px; }
+    .v10Compare .tableScroll table { font-size: .75rem; }
+}

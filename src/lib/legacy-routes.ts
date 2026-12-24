@@ -1,5 +1,7 @@
 import type { SignalConfig } from './signal-config';
 
+export const defaultWorkspacePath = '/v10';
+
 // These are the aliases that actually shipped. There has never been a V3 route.
 export const legacyMarketPaths = ['/main-v2', '/main-v4', '/main-v5', '/main-v6', '/main-v7', '/backup/main'] as const;
 export const legacyResearchPaths = ['/research-v2', '/research-v4', '/research-v5', '/research-v6', '/research-v7', '/backup/research'] as const;
@@ -11,7 +13,7 @@ export function hasResearchTask(params: URLSearchParams): boolean {
 
 /** Choose a local pathname only. The caller retains the original query and hash. */
 export function legacyRouteDestination(pathname: string, params: URLSearchParams): string | null {
-    if (pathname === '/') return '/v9';
+    if (pathname === '/') return defaultWorkspacePath;
     if (legacyMarketPaths.some(path => path === pathname)) return '/main-v8';
     if (pathname === '/research' || legacyResearchPaths.some(path => path === pathname)) {
         const destination = hasResearchTask(params) ? '/research' : '/research-v8';

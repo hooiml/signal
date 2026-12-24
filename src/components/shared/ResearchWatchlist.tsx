@@ -1,13 +1,18 @@
 'use client';
 
 import { ActionIconButton } from '@/components/ActionIconButton';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useReviewDay } from '@/lib/research/use-review-day';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
+import { personalReviewDate } from '@/lib/research/review-lifecycle';
+import { isResearchCalendarDate } from '@/lib/research/calendar-input';
 import { reviewWeekEnd, sortWatchlist, watchlistHighProximity, watchlistReview, type WatchlistSort } from '@/lib/research/watchlist-review';
 import type { V9QuoteBatchStatus } from '@/components/v9/useV9QuoteBatch';
 import { V9WatchlistLoading } from '@/components/v9/V9WatchlistLoading';
+import { V10IssuerMark } from '@/components/v9/V10IssuerMark';
+import { V10WatchlistIcon, V10WatchlistReviewBadge, v10ReviewDate } from '@/components/v9/V10WatchlistPanels';
+import watchlistV10 from '@/components/v9/v10-watchlist.module.css';
 import { researchHref } from './research-connected-data';
 import styles from './research-connected.module.css';
 import loadingStyles from '../v9/v9-loading.module.css';
@@ -36,7 +41,7 @@ export function ResearchWatchlistV8({
     actionClassName = styles.actionButton,
     quotes, quoteStatus, quoteError,
     extraFilter, onClearExtraFilter, extraEmptyMessage, onStartWeeklyReview,
-    listAction, rowAction, workspace,
+    listAction, rowAction, workspace, v10,
 }: WatchlistProps & {
     sort: WatchlistSort;
     onSort: (sort: WatchlistSort) => void;
@@ -55,7 +60,15 @@ export function ResearchWatchlistV8({
     listAction?: ReactNode;
     rowAction?: (record: ResearchRecord) => ReactNode;
     workspace?: 'v9';
+    v10?: {
+        readonly filterActions?: ReactNode;
+        readonly listId: string;
+        readonly lists: readonly { id: string; name: string }[];
+        readonly onList: (id: string) => void;
+        readonly activeFilters: number;
+    };
 }) {
+    const [filtersOpen, setFiltersOpen] = useState(false);
     const today = useReviewDay();
     const liveQuotes = quotes !== undefined;
     const matches = (records ?? []).filter(record =>
@@ -90,6 +103,108 @@ export function ResearchWatchlistV8({
                 : hasMoveQuotes || hasHighQuotes
                     ? 'Price sorts use live quotes; missing values sort last. Currencies are not combined.'
                     : 'Live quotes returned no price-change or 52-week-high figures for these stocks.';
+
+    if (v10) return <section className={watchlistV10.listCard} aria-labelledby="v10-saved-listings">
+        <div className={watchlistV10.controls}>
+            <h2 id="v10-saved-listings">{queue ? 'Scheduled reviews' : 'Saved listings'}</h2>
+            {status}
+            <div className={watchlistV10.fields}>
+                <label>Filter saved listings<span className={watchlistV10.searchField}><V10WatchlistIcon name="search" />
+                    <input type="search" value={query} onChange={event => onQuery(event.target.value)} placeholder="Ticker or name" />
+                </span></label>
+                <label>List<select value={queue ? 'due' : v10.listId} onChange={event => v10.onList(event.target.value)}>
+                    <option value="all">All saved</option>
+                    <option value="favorites">Favorites</option>
+                    {owner && <option value="due">Due this week</option>}
+                    {v10.lists.map(list => <option key={list.id} value={list.id}>{list.name}</option>)}
+                </select></label>
+            </div>
+            <button type="button" className={`${watchlistV10.outlined} ${watchlistV10.filterToggle}`} aria-expanded={filtersOpen}
+                aria-controls="v10-watchlist-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+                Filters{v10.activeFilters > 0 ? ` (${v10.activeFilters})` : ''}
+            </button>
+            <div className={watchlistV10.secondaryFilters} id="v10-watchlist-filters" data-open={filtersOpen}>
+                <div className={watchlistV10.fields}>
+                <label>Market<select value={market} onChange={event => onMarket(event.target.value)}>
+                    <option value="All">All markets</option><option>US</option><option>MY</option>
+                </select></label>
+                <label>Sort by<select value={effectiveSort} disabled={queue} onChange={event => onSort(event.target.value as WatchlistSort)}
+                    aria-describedby={records?.length ? 'v10-watchlist-sort-note' : undefined}>
+                    <option value="saved">Saved order</option><option value="symbol">Symbol A–Z</option>
+                    {owner && <option value="review">Review due · oldest first</option>}
+                    <option value="high" disabled={!hasHighQuotes}>Closest to 52-week high</option>
+                    <option value="move" disabled={!hasMoveQuotes}>Biggest daily % move</option>
+                </select></label>
+                </div>
+                {v10.filterActions}
+            </div>
+            {queue && <p className={watchlistV10.listNote}>Overdue and scheduled reviews through {reviewWeekEnd(today)} (Sunday, UTC). Review-age deadlines enter after they pass.</p>}
+            {queue && ordered.length > 0 && onStartWeeklyReview && <button type="button" className={watchlistV10.solid}
+                onClick={() => onStartWeeklyReview(ordered)}>Start weekly review</button>}
+        </div>
+        {records ? <>
+            <div className={watchlistV10.caption}>
+                <span role="status">{ordered.length} of {records.length} listings{queue && ordered.length > 0 && ' · Oldest due first'}</span>
+                {!queue && <span>Quote currency · Daily move</span>}
+            </div>
+            {ordered.length > 0 ? <ul className={watchlistV10.list} data-queue={queue || undefined}>
+                {ordered.map(record => {
+                    const key = record.market + ':' + record.symbol;
+                    const review = owner ? watchlistReview(record, today) : null;
+                    const quote = quotes?.get(key);
+                    const move = quote?.dailyChangePercent;
+                    const highProximity = watchlistHighProximity(quote);
+                    const reviewedOn = owner ? personalReviewDate(record) : null;
+                    const reviewDate = review?.date ?? (reviewedOn && isResearchCalendarDate(reviewedOn) ? reviewedOn : null);
+                    return <li key={key} data-testid="watchlist-row" data-symbol={record.symbol} data-market={record.market}>
+                        <button type="button" className={watchlistV10.listing} onClick={() => onOpen(record.symbol, record.market)}>
+                            <V10IssuerMark symbol={record.symbol} size={34} />
+                            <span><strong>{record.symbol} <small>{record.market}</small> <span className={watchlistV10.openCue} aria-hidden="true">›</span></strong>
+                                <span>{record.companyName || record.symbol}{isUnsaved?.(record) && ' · Unsaved note'}</span></span>
+                        </button>
+                        {!queue && <div className={watchlistV10.price} data-testid={quote?.price != null ? 'watchlist-row-quote' : undefined}
+                            title={highProximity !== null ? highProximity.toFixed(1) + '% vs 52W high' : quote?.observedAt ?? undefined}>
+                            {quote?.price != null ? <>
+                                <strong>{quote.currency && quote.currency + ' '}{quote.price.toFixed(2)}</strong>
+                                {typeof move === 'number' && Number.isFinite(move)
+                                    ? <span data-tone={move > 0 ? 'up' : move < 0 ? 'down' : undefined}>{move >= 0 ? '+' : '−'}{Math.abs(move).toFixed(2)}%</span>
+                                    : <span>Move unavailable</span>}
+                                <span>{quote.observedAt ? <time dateTime={quote.observedAt}>{quote.observedAt.slice(0, 10)}</time> : 'Date unavailable'}</span>
+                            </> : <span>{quoteStatus === 'loading' ? 'Loading quote…' : 'Price unavailable'}</span>}
+                        </div>}
+                        <div className={watchlistV10.review}>
+                            <V10WatchlistReviewBadge review={review} reviewed={Boolean(reviewedOn)} />
+                            {reviewDate && <time dateTime={reviewDate} title={review?.kind === 'stale' ? 'Review age deadline'
+                                : review?.date ? 'Scheduled review (UTC)' : 'Last personal review (UTC)'}>
+                                {v10ReviewDate.format(new Date(reviewDate + 'T00:00:00Z'))}</time>}
+                        </div>
+                        <div className={watchlistV10.rowActions}>
+                            {owner && <a className={watchlistV10.iconAction} href={reviewHref(record.symbol, record.market)} target="_blank" rel="noopener noreferrer"
+                                data-attention={review?.status === 'overdue' || review?.status === 'today' || undefined}
+                                title="Open review" aria-label={`Start review for ${record.symbol} · ${record.market} (new tab)`}>
+                                {queue ? 'Open review' : <V10WatchlistIcon name="review" />}
+                            </a>}
+                            {!queue && rowAction?.(record)}
+                        </div>
+                    </li>;
+                })}
+            </ul> : <div className={watchlistV10.empty}>
+                {records.length === 0 ? <>
+                    <b>Your watchlist is empty.</b>
+                    <p>Find a stock in Discover or search for a ticker and save it to your watchlist.</p>
+                    <button type="button" className={watchlistV10.outlined} onClick={onOpenDiscover}>Open Discover</button>
+                </> : <>
+                    <b>{extraEmptyMessage ?? (queue ? 'No reviews due this week match these filters.' : 'No watchlist stocks match these filters.')}</b>
+                    <button type="button" className={watchlistV10.outlined} onClick={() => {
+                        onQuery(''); onMarket('All'); onView('all'); onClearExtraFilter?.();
+                    }}>Show all saved stocks</button>
+                </>}
+            </div>}
+        </> : status ? <div className={watchlistV10.empty}>
+            <ActionIconButton icon="refresh" label="Reload watchlist" className={watchlistV10.outlined} disabled={loading} busy={loading} onClick={onReload} />
+        </div> : <V9WatchlistLoading message="Loading your watchlist…" layout="list" />}
+        {!!records?.length && <p id="v10-watchlist-sort-note" className={quoteStatus === 'error' ? watchlistV10.listNote : watchlistV10.visuallyHidden}>{sortNote}</p>}
+    </section>;
 
     return <>
             {status}

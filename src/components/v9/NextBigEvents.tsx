@@ -9,6 +9,10 @@ import { sectorForSymbol } from '@/lib/research/discovery-sectors';
 import type { ResearchCalendarResponse, ResearchMacroEvent } from '@/lib/types/research-calendar';
 import { V9Navigation } from './v9-navigation';
 import styles from './next-big-events.module.css';
+import { V10MarketIcon } from './V10MarketTools';
+import v10Styles from './v10-market.module.css';
+
+const dayLabel = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 const context = {
     inflation: { why: 'Inflation can change rate expectations and the cost of financing.', sectors: ['Consumer', 'Technology', 'Real Estate', 'Utilities', 'Software'] },
@@ -80,8 +84,8 @@ export function usePulseCalendar(online: boolean, utcDay: string) {
     return { data: result?.day === utcDay ? result.data : undefined, retry: () => { setResult(undefined); setRevision(n => n + 1); } };
 }
 
-export function NextBigEvents({ market, workspace, calendar }: {
-    market: 'US' | 'MY'; workspace?: MarketExposureWorkspace; calendar: ReturnType<typeof usePulseCalendar>;
+export function NextBigEvents({ market, workspace, calendar, v10 = false }: {
+    market: 'US' | 'MY'; workspace?: MarketExposureWorkspace; calendar: ReturnType<typeof usePulseCalendar>; v10?: boolean;
 }) {
     const href = useContext(V9Navigation)!;
     const { data, retry } = calendar;
@@ -114,18 +118,21 @@ export function NextBigEvents({ market, workspace, calendar }: {
         {!!matches.length && <p>Saved in these sectors · {matches.map(row => <Link key={row.symbol} href={href('research', { ticker: row.symbol, market })} prefetch={false}>{row.symbol} </Link>)}</p>}
         <ReleaseHistory key={open.id} event={open} today={new Date(now).toISOString().slice(0, 10)} />
     </div>;
-    return <section className={styles.panel} aria-label="Next big events">
-        <header><h2>Next up · {market}</h2>
-            <Link prefetch={false} href={href('discover', { discover: 'calendar', window: '90' })}>Full calendar →</Link>
-        </header>
+    const calendarLink = <Link prefetch={false} href={href('discover', { discover: 'calendar', window: '90' })}>Full calendar →</Link>;
+    return <section className={`${styles.panel} ${v10 ? v10Styles.upcoming : ''}`} aria-label="Next big events">
+        {(!v10 || !next) && <header><h2>Next up · {market}</h2>
+            {calendarLink}
+        </header>}
         {!upcoming.length && <p role="status">{data === undefined ? 'Checking release dates…' : data === null
             ? <>Calendar unavailable. <button type="button" onClick={retry}>Retry</button></>
             : 'No upcoming dates from available sources.'}</p>}
         {next && <details className={styles.schedule} onToggle={event => { if (!event.currentTarget.open) setSelected(''); }}>
             <summary>
+                {v10 && <><V10MarketIcon name="calendar" /><span className={v10Styles.eventDate}>Next up · {dayLabel.format(new Date(next.events[0].date))}</span></>}
                 <strong>{next.events.slice(0, 2).map(eventName).join(' + ')}{next.events.length > 2 && ` + ${next.events.length - 2} more`}</strong>
-                <span>{next.clock.label}</span>
+                {v10 ? <span aria-hidden="true">›</span> : <span>{next.clock.label}</span>}
             </summary>
+            {v10 && <header><span>{next.clock.label}</span>{calendarLink}</header>}
             {upcoming.map(({ events, clock }, index) => <div className={styles.events} key={events[0].id}>
                 {index > 0 && <span>{clock.label}</span>}
                 {events.map(event => <button key={event.id} type="button" aria-expanded={event === open}

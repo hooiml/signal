@@ -113,7 +113,8 @@ function CompareDialog({ options, generatedAt, missingEarnings, list, savedSymbo
     </dialog>;
 }
 
-export function DiscoveryCandidateComparison({ rows, data, list, filters, savedSymbols, onSave, earningsPending }: {
+export function DiscoveryCandidateComparison({ rows, data, list, filters, savedSymbols, onSave, earningsPending, label }: {
+    label?: string;
     rows: readonly Candidate[];
     data: DiscoveryResponse;
     earningsPending?: boolean;
@@ -137,7 +138,7 @@ export function DiscoveryCandidateComparison({ rows, data, list, filters, savedS
     return <>
         <button type="button" className={styles.open} aria-haspopup="dialog" aria-disabled={rows.length < 2}
             title={rows.length < 2 ? 'At least two matching candidates are needed.' : undefined}
-            onClick={open}>Compare candidates</button>
+            onClick={open}>{label ?? 'Compare candidates'}</button>
         {snapshot && <CompareDialog {...snapshot} list={list}
             savedSymbols={savedSymbols} onSave={onSave} onClose={() => setSnapshot(null)} />}
     </>;

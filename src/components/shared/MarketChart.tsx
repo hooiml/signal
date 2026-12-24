@@ -178,7 +178,7 @@ export function ScoreTrendToggle({ days, className }: { days: number; className:
     </label>;
 }
 
-export function MarketChart({ points, selectedDate, onSelect, onRewind, turningDates, raw = false, name = 'Market condition score', sourced = false, replayAvailable = true, compactLegend = false, historyView, dateLabels, benchmarkOverlay, enableTrend = false, trendWindowDays = 14, pulse = false, contrarian = false, policyMarket, controls }: {
+export function MarketChart({ points, selectedDate, onSelect, onRewind, turningDates, raw = false, name = 'Market condition score', sourced = false, replayAvailable = true, compactLegend = false, historyView, dateLabels, benchmarkOverlay, enableTrend = false, trendWindowDays = 14, pulse = false, contrarian = false, policyMarket, controls, v10 = false }: {
     points: Point[]; selectedDate?: string; onSelect?: (point: Point) => void; raw?: boolean; name?: string;
     onRewind?: (point: Point) => void; turningDates?: readonly string[];
     sourced?: boolean; replayAvailable?: boolean; compactLegend?: boolean; historyView?: ScoreHistoryView;
@@ -187,6 +187,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
     contrarian?: boolean;
     policyMarket?: 'US' | 'MY';
     controls?: ReactNode;
+    v10?: boolean;
 }) {
     const id = useId().replace(/:/g, '');
     const [cursor, setCursor] = useState(() => {
@@ -376,14 +377,15 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
     const separateSeries = pulse && sourced && !raw && !!overlayData;
     const compact = sourced && !raw && compactLegend;
     const date = <time dateTime={active.date}>{fullDate(active.date)}</time>;
-    const daily = <span className={styles.chartReading}>{pulse && <i aria-hidden="true" className={pulseStyles.dailyLine} style={{ backgroundColor: accentStroke }} />}{trendAvailable && (compact ? 'Daily' : 'Daily score')} <b>{active.value.toFixed(raw ? 2 : 0)}{raw ? '' : ' /100'}</b></span>;
+    const daily = <span className={styles.chartReading}>{pulse && <i aria-hidden="true" className={pulseStyles.dailyLine} style={{ backgroundColor: accentStroke }} />}{v10 ? 'Score' : trendAvailable && (compact ? 'Daily' : 'Daily score')} <b>{active.value.toFixed(raw ? 2 : 0)}{raw || v10 ? '' : ' /100'}</b></span>;
     const trend = trendReading !== undefined && <span className={styles.chartReading}>
         {pulse && <i aria-hidden="true" className={pulseStyles.averageLine} />}
-        {compact ? <abbr title={trendLabel}>{trendWindowDays}d avg</abbr> : trendLabel} <b>{trendReading} /100</b>
+        {compact ? <abbr title={trendLabel}>{trendWindowDays}d avg</abbr> : trendLabel} <b>{trendReading}{!v10 && ' /100'}</b>
     </span>;
     const overlayReading = overlayData && (pulse || overlayData.matched) && <span className={styles.chartReading}>
         {pulse && <i aria-hidden="true" data-testid="benchmark-overlay-legend" className={styles.benchmarkLegendLine} />}
-        {overlayData.shortLabel} {overlayData.matched ? `${overlayData.unitPrefix}${overlayData.matched.close.toFixed(overlayData.matched.close >= 1000 ? 0 : 2)} (${overlayData.matched.pct >= 0 ? '+' : ''}${overlayData.matched.pct.toFixed(1)}%)` : '—'}
+        {overlayData.shortLabel} {overlayData.matched ? v10 ? `${overlayData.matched.pct >= 0 ? '+' : ''}${overlayData.matched.pct.toFixed(2)}%`
+            : `${overlayData.unitPrefix}${overlayData.matched.close.toFixed(overlayData.matched.close >= 1000 ? 0 : 2)} (${overlayData.matched.pct >= 0 ? '+' : ''}${overlayData.matched.pct.toFixed(1)}%)` : '—'}
     </span>;
     return <div className={`${styles.chart} ${pulse ? pulseStyles.chart : ''}`} data-compact={compact || undefined} data-contrarian={pulse ? contrarian : undefined} data-benchmark={pulse && overlayData ? 'true' : undefined}>
         {compact && !pulse && <div className={styles.chartPresentation}>
@@ -640,7 +642,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                 <p>{meetingDates.map(fullDate).join(' · ')}</p>
             </details>}
             <details className={pulseStyles.chartSource}>
-                <summary>Source details</summary>
+                <summary>{v10 ? 'Sources' : 'Source details'}</summary>
                 <p>{date} · {pulseOrigin} · {pulseModel}</p>
                 {overlayData?.zeroY != null && <p>The dashed {overlayData.shortLabel} guide marks 0% from the first benchmark close used for this range.</p>}
             </details>

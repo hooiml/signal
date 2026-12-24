@@ -17,9 +17,9 @@ import {
 type BusinessWorkspace = 'concepts' | 'lab' | 'replay' | 'apply';
 const progressKey = 'signal-learn-v0.2-progress';
 
-export const LearnBusinessWorkspaceV2 = () => {
+export const LearnBusinessWorkspaceV2 = ({ initialLesson }: { initialLesson?: string | null }) => {
     const [workspace, setWorkspace] = useState<BusinessWorkspace>('concepts');
-    const [moduleId, setModuleId] = useState<LearnModuleIdV02>('revenue');
+    const [moduleId, setModuleId] = useState<LearnModuleIdV02>(() => learnModulesV02.find(module => module.id === initialLesson)?.id ?? 'revenue');
     const [progressState, setProgressState] = useState<LearnProgressV02>(emptyLearnProgressV02);
     const [progressReady, setProgressReady] = useState(false);
 

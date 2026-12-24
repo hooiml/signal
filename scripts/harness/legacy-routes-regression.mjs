@@ -31,8 +31,8 @@ const destination = (pathname, search = '') => legacyRouteDestination(pathname, 
 assert.deepEqual(legacyMarketPaths, marketAliases, 'market retirement list contains only shipped aliases (never V3)');
 assert.deepEqual(legacyResearchPaths, researchAliases, 'research retirement list contains only shipped aliases (never V3)');
 
-assert.equal(destination('/'), '/v9', 'root route opens the V9 flagship workspace');
-assert.equal(destination('/', 'market=MY&market=US&unknown=safe'), '/v9', 'root route does not reinterpret duplicate or unknown query keys');
+assert.equal(destination('/'), '/v10', 'root route opens the V10.1 workspace');
+assert.equal(destination('/', 'market=MY&market=US&unknown=safe'), '/v10', 'root route does not reinterpret duplicate or unknown query keys');
 
 for (const pathname of marketAliases) {
     assert.equal(destination(pathname), '/main-v8', `${pathname} retires to the V8 Market pathname`);
@@ -70,6 +70,7 @@ const { proxy, config } = proxyModule.exports;
 assert.deepEqual(new Set(config.matcher), new Set(['/', '/research', ...marketAliases, ...researchAliases]));
 const origin = 'https://signal.invalid';
 for (const [entry, target] of [
+    ['/?market=MY&market=US&ticker=AAPL&unknown=safe', '/v10'],
     ...marketAliases.map(alias => [alias + '?demo=1&market=MY&market=US', '/main-v8']),
     ...researchAliases.map(alias => [alias + '?demo=1', '/research-v8']),
     ...researchAliases.map(alias => [alias + '?workspace=calendar&workspace=queue&query=A%2BB&unknown=', '/research']),
@@ -81,7 +82,7 @@ for (const [entry, target] of [
 }
 for (const entry of ['/research?tab=fundamentals', '/research?review=edit', '/research?workspace=portfolio',
     '/research?contextPanel=', '/research?queueTask=invalid', '/main-v8?demo=1', '/research-v8?tab=chart',
-    '/market/tools', '/demo', '/start', '/learn', '/v9']) {
+    '/market/tools', '/demo', '/start', '/learn', '/v9', '/v10']) {
     const response = proxy(new next.NextRequest(origin + entry));
     assert.equal(response.headers.get('x-middleware-next'), '1', entry + ' remains with its existing owner');
 }

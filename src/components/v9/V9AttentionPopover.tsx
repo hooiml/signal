@@ -6,7 +6,7 @@ import { watchlistReview, type WatchlistReview } from '@/lib/research/watchlist-
 import { checkedSavedListings, researchListingKey } from '@/lib/research/listing-identity';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchAlert } from '@/lib/types/research-alert';
-import { V9Navigation } from './v9-navigation';
+import { V9Navigation, useV10 } from './v9-navigation';
 import { compareAlerts, type V9AlertsScanState } from './useV9AlertsScan';
 import styles from './v9-workspace.module.css';
 
@@ -78,6 +78,7 @@ export function V9AttentionPopover({
     readonly alertsScan: V9AlertsScanState;
 }) {
     const v9Href = useContext(V9Navigation)!;
+    const v10 = useV10();
     const [open, setOpen] = useState(false);
     const wrapRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
@@ -162,7 +163,7 @@ export function V9AttentionPopover({
                     <path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5m6 0a3 3 0 1 1-6 0" />
                 </svg>
                 {(dueReviews.length > 0 || !!results?.rows.length) && (
-                    <span className={styles.attentionDot} data-testid="attention-dot" aria-hidden="true" />
+                    <span className={v10 && dueReviews.length ? styles.dueCount : styles.attentionDot} data-testid="attention-dot" aria-hidden="true">{v10 && dueReviews.length > 0 && dueReviews.length}</span>
                 )}
             </button>
 

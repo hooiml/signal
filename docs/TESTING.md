@@ -9,6 +9,47 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+### V10 workspace
+
+Verify that `/` redirects to `/v10` with the full query intact and that `/v9` still opens the Phase 1–11 fallback directly.
+With `SIGNAL_QA_URL` pointing at a loopback production build, run
+`node scripts/v9-pr4-discover-qa.mjs --v10` for the V10 matrix and the same command without flags for V9.
+The V10 run covers both themes at 320, 375, 768, 900 and 1280 px. Check the captures in
+`.tmp/v9-pr4/v10-*.png` for legible ranks, prices, risk, latest changes and touch controls.
+Switching groups should keep filters and comparison selections, preserve original ranks and avoid a scan request.
+Recovery has no ranking. Only changes for current group members appear in the highlights.
+Complete changes and exits remain in the history dialog. Tracking from Preview lasts until workspace reload.
+Check that Research returns to the selected row and that global search opens a separate visit.
+
+### V10.1 comparison checks
+
+Use the same V10.1 route and fixture build. Compare 1280, 768 and 375 px in both themes.
+In Trending and Early trends, verify the default pair belongs to the active group, a
+single ranked match cannot compare two unrelated leaders, and explicit cross-group
+picks survive a tab change. Check 3M / 6M and the SEC coverage cue separately from risk.
+Open both sides of a US/MY pair after Swap. Return through both Research actions and
+verify both market-qualified symbols and order, including equal tickers on different markets.
+Check saved status, the chart ranges and CSV on a phone.
+
+In Picker, expand Rules, change a preset and verify the shortlist and paper-basket action.
+Navigate Calendar weeks and the full month. Verify Trending, Tracked and saved scopes,
+the export window and count. Track from Preview and run a tracked check from Alerts.
+Check market, severity and listing filters, waiting rules, empty states and coverage.
+Create a named list and favourite a saved stock. Reload, rename and delete the list.
+Clearing guest data must remove guest list preferences and leave owner preferences intact.
+In Portfolio, verify the correct account, quantity and cost before and after editing a
+device holding. Cancel a quote match and confirm no silent watchlist write.
+
+Check Market section highlighting after scrolling. From Research save opposite US and
+Malaysia source defaults, verify the active listing stays unchanged, then enter Market
+and switch regions. Check explicit links separately. In the brief check quote dates,
+Source health and the downloaded Markdown against the selected market. Check dark,
+light and automatic theme choices, More, keyboard focus and the fixed mobile footer.
+In Learn, complete a lesson, check four-track progress, resume the next unfinished
+lesson and check the new glossary destinations from search and Learn.
+
+### Existing workspace workflows
+
 For V9 first-use workflows, run `node scripts/harness/v9-workflows-regression.mjs`.
 Set `SIGNAL_QA_URL` to the isolated production preview, then run
 `node scripts/v9-workspace-qa.mjs --workflows-only` and `node scripts/v9-learn-glossary-qa.mjs`.

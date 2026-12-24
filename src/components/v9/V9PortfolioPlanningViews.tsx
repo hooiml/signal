@@ -7,9 +7,10 @@ import { useSearchParams } from 'next/navigation';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
-import { V9Navigation } from './v9-navigation';
+import { useV10, V9Navigation } from './v9-navigation';
 import styles from './v9-workspace.module.css';
 import portfolio from './v9-portfolio.module.css';
+import portfolioV10 from './v10-portfolio.module.css';
 import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadiness';
 import { V9PortfolioLoading } from './V9PortfolioLoading';
 
@@ -61,11 +62,12 @@ export function V9PortfolioPlanningViews({ records, recordsStatus, items, theme,
     readonly children: ReactNode;
 }) {
     const v9Href = useContext(V9Navigation)!;
+    const v10 = useV10();
     const planning = useSearchParams().get('planning');
     const active = planningViews.find(view => view.value === planning)?.value ?? 'overview';
     const manageHref = v9Href('portfolio', { tab: 'manage' });
     return <>
-        <nav className={`${styles.segWrap} ${styles.portfolioTabs} ${portfolio.planningTabs}`} aria-label="Portfolio planning views">
+        <nav className={v10 ? `${portfolioV10.nav} ${portfolioV10.subnav}` : `${styles.segWrap} ${styles.portfolioTabs} ${portfolio.planningTabs}`} aria-label="Portfolio planning views">
             {planningViews.map(({ value, label }) => <Link
                 key={value}
                 className={styles.segLink}

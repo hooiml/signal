@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { parseResearchAlertsResponse, researchAlertsErrorMessage } from '@/components/v6/ResearchAlertsV6';
 import { buildResearchAlertRequest, monitoredAlertRecords, researchAlertLimit } from '@/lib/research/alert-request';
 import { researchListingKey } from '@/lib/research/listing-identity';
-import { V9FindStock, V9Navigation } from '@/components/v9/v9-navigation';
+import { V9FindStock, V9Navigation, useV10 } from '@/components/v9/v9-navigation';
 import { DiscoveryLoadingRows } from '../v9/DiscoveryScanSummary';
 import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
@@ -17,35 +17,50 @@ import styles from './research-discover.module.css';
 const severityLabel: Record<ResearchAlert['severity'], string> = { risk: 'Risk', watch: 'Watch', opportunity: 'Opportunity' };
 const severityOrder: Record<ResearchAlert['severity'], number> = { risk: 0, watch: 1, opportunity: 2 };
 
-// Current market conditions and explicit review triggers across saved securities. Review prompts, not trade signals.
-export function ResearchAlertsV8({ records, portfolioHoldings, workspace, onSelect, mobile = false }: { records: readonly ResearchRecord[] | null; portfolioHoldings?: PortfolioHoldingsLoadResult | null; workspace: 'checking' | 'guest' | 'owner'; onSelect: (symbol: string, market: ResearchMarket) => void; mobile?: boolean }) {
-    const v9Href = useContext(V9Navigation);
-    const findStock = useContext(V9FindStock);
-    const monitored = useMemo(() => monitoredAlertRecords(records ?? []), [records]);
-    const body = useMemo(() => JSON.stringify(buildResearchAlertRequest(monitored, monitored)), [monitored]);
+export function useResearchAlertRead(body: string, count: number, enabled: boolean) {
     const [result, setResult] = useState<{ body: string; data: ResearchAlertsResponse | null; error: string } | null>(null);
     const [attempt, setAttempt] = useState(0);
-    const hasRecords = !!records?.length;
-    const listingScope = useSavedListingScope(monitored, portfolioHoldings);
-    const { scopedRecords, scope, listingKeys } = listingScope;
-    const showScope = portfolioHoldings !== undefined;
     useEffect(() => {
-        if (!hasRecords) return;
+        if (!enabled) return;
         const controller = new AbortController();
         fetch('/api/research/alerts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: controller.signal })
             .then(async response => {
                 if (!response.ok) throw new Error('Alert request failed.');
-                return parseResearchAlertsResponse(await response.json(), monitored.length);
+                return parseResearchAlertsResponse(await response.json(), count);
             })
             .then(data => { if (!controller.signal.aborted) setResult({ body, data, error: '' }); })
             .catch(cause => { if (!controller.signal.aborted) setResult({ body, data: null, error: researchAlertsErrorMessage(cause) }); });
         return () => controller.abort();
-    }, [hasRecords, body, monitored.length, attempt]);
+    }, [enabled, body, count, attempt]);
     const current = result?.body === body ? result : null;
+    return { current, retry: () => { setResult(null); setAttempt(value => value + 1); } };
+}
+
+// Current market conditions and explicit review triggers across saved securities. Review prompts, not trade signals.
+export function ResearchAlertsV8({ records, portfolioHoldings, workspace, onSelect, mobile = false }: { records: readonly ResearchRecord[] | null; portfolioHoldings?: PortfolioHoldingsLoadResult | null; workspace: 'checking' | 'guest' | 'owner'; onSelect: (symbol: string, market: ResearchMarket) => void; mobile?: boolean }) {
+    const v9Href = useContext(V9Navigation);
+    const v10 = useV10();
+    const findStock = useContext(V9FindStock);
+    const monitored = useMemo(() => monitoredAlertRecords(records ?? []), [records]);
+    const body = useMemo(() => JSON.stringify(buildResearchAlertRequest(monitored, monitored)), [monitored]);
+    const hasRecords = !!records?.length;
+    const listingScope = useSavedListingScope(monitored, portfolioHoldings);
+    const { scopedRecords, scope, listingKeys } = listingScope;
+    const showScope = portfolioHoldings !== undefined;
+    const { current, retry } = useResearchAlertRead(body, monitored.length, hasRecords);
     const inScope = ({ market, symbol }: { market: ResearchMarket; symbol: string }) => !showScope || listingKeys.has(researchListingKey(market, symbol));
     const alerts = (current?.data?.alerts ?? []).filter(inScope).sort((left, right) => severityOrder[left.severity] - severityOrder[right.severity] || left.symbol.localeCompare(right.symbol));
     const triggers = (current?.data?.triggerCoverage ?? []).filter(inScope);
     const partial = !!current?.data && current.data.monitoredCount < monitored.length;
+    useEffect(() => {
+        if (!v10 || !current?.data) return;
+        const params = new URLSearchParams(window.location.search);
+        const rule = params.get('alertRule');
+        if (!rule) return;
+        const link = document.getElementById('monitor-' + params.get('scanFor') + '-' + rule);
+        const details = link?.closest('details');
+        if (details && link) { details.open = true; link.focus(); }
+    }, [current?.data, v10]);
     const compact = !!v9Href && mobile && showScope;
     const saved = new Set((records ?? []).map(({ market, symbol }) => researchListingKey(market, symbol)));
     const excluded = portfolioHoldings?.snapshot?.holdings.some(({ market, symbol }) => !saved.has(researchListingKey(market, symbol)));
@@ -76,7 +91,7 @@ export function ResearchAlertsV8({ records, portfolioHoldings, workspace, onSele
             </> : <p className={styles.meta}>Save a security to start monitoring it here.</p>
                 : !current ? <><p role="status">Checking {monitored.length} saved securities… This reads current market data and can take a little while.</p>
                     {v9Href && <DiscoveryLoadingRows view="alerts" />}</>
-                    : current.error ? <p role="alert">{current.error} <button className={styles.secondary} onClick={() => { setResult(null); setAttempt(value => value + 1); }}>Retry</button></p>
+                    : current.error ? <p role="alert">{current.error} <button className={styles.secondary} onClick={retry}>Retry</button></p>
                         : current.data && <>
                             {compact && saved.size > researchAlertLimit && <p className={styles.meta}>Only the first {researchAlertLimit} distinct saved listings are checked.</p>}
                             {compact && excluded && <p className={styles.meta}>Portfolio-only listings are excluded.</p>}
@@ -117,7 +132,8 @@ export function ResearchAlertsV8({ records, portfolioHoldings, workspace, onSele
                                             {v9Href && (
                                                 <Link
                                                     className={styles.triggerLink}
-                                                    href={v9Href('research', { ticker: trigger.symbol, market: trigger.market, tab: 'monitoring' })}
+                                                    id={v10 ? 'monitor-' + trigger.market + ':' + trigger.symbol + '-' + trigger.rule.id : undefined}
+                                                    href={v9Href('research', { ticker: trigger.symbol, market: trigger.market, tab: 'monitoring', ...(v10 && { alertRule: trigger.rule.id }) })}
                                                     data-testid={`alert-trigger-link-${trigger.market}-${trigger.symbol}-${trigger.rule.id}`}
                                                 >
                                                     Monitoring →

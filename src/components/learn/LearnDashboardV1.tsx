@@ -36,15 +36,17 @@ export function learnTrackFor(concept?: LearnMetric, track?: string | null): Lea
     return 'v0.4';
 }
 
-type EmbeddedCourses = { track: string | null; practice?: boolean; href: (params: Record<string, string>) => string };
+type EmbeddedCourses = { track: string | null; lessonId?: string | null; practice?: boolean; href: (params: Record<string, string>) => string };
 
 export const LearnDashboardV1 = ({ initialConcept, embedded }: { initialConcept?: LearnMetric; embedded?: EmbeddedCourses }) => {
     const Content = embedded ? 'section' : 'main';
     const [standaloneRelease, setRelease] = useState(() => learnTrackFor(initialConcept));
     const release = embedded ? learnTrackFor(initialConcept, embedded.track) : standaloneRelease;
+    const initialLesson = initialConcept ? undefined : embedded?.lessonId;
     const lessonHref = (id: LearnMetric) => embedded?.href({ concept: id }) ?? metricLessonHref(id);
     const [workspace, setWorkspace] = useState<LearnWorkspace>('learn');
-    const [moduleId, setModuleId] = useState<LearnModuleIdV01>(initialConcept === 'pe' ? 'pe' : 'evidence');
+    const [moduleId, setModuleId] = useState<LearnModuleIdV01>(() => initialConcept === 'pe' ? 'pe'
+        : learnModulesV01.find(module => module.id === initialLesson)?.id ?? 'evidence');
     const [progressState, setProgressState] = useState<LearnProgressV01>(emptyLearnProgressV01);
     const [progressReady, setProgressReady] = useState(false);
 
@@ -137,7 +139,7 @@ export const LearnDashboardV1 = ({ initialConcept, embedded }: { initialConcept?
                             <button type="button" aria-pressed={release === 'v0.1'} onClick={() => setRelease('v0.1')} className={`min-h-10 shrink-0 rounded-[6px] px-4 text-sm font-semibold ${release === 'v0.1' ? 'bg-[var(--v7-surface)] text-[var(--v7-text)] shadow-sm' : 'text-[var(--v7-text-secondary)]'}`}>Valuation foundations v0.1</button>
                         </nav>
                     </>}
-                    {release === 'market' ? <><h1 className="mb-4 text-2xl font-bold">Read market positioning in context.</h1><LearnMarketMetricLesson concept={initialConcept === 'naaim' ? 'naaim' : 'put-call'} /></> : release === 'v0.4' ? <LearnTradingWorkspaceV4 embedded={!!embedded} practice={embedded?.practice} initialModule={initialConcept === 'rsi' ? 'momentum' : undefined} /> : release === 'v0.3' ? <LearnInvestmentWorkspaceV3 initialMetric={initialConcept === 'fcf-yield' ? 'fcf-yield' : undefined} /> : release === 'v0.2' ? <LearnBusinessWorkspaceV2 /> : <div data-testid="learn-v0-1">
+                    {release === 'market' ? <><h1 className="mb-4 text-2xl font-bold">Read market positioning in context.</h1><LearnMarketMetricLesson concept={initialConcept === 'naaim' ? 'naaim' : 'put-call'} /></> : release === 'v0.4' ? <LearnTradingWorkspaceV4 embedded={!!embedded} practice={embedded?.practice} initialModule={initialConcept === 'rsi' ? 'momentum' : initialLesson ?? undefined} /> : release === 'v0.3' ? <LearnInvestmentWorkspaceV3 initialLesson={initialLesson} initialMetric={initialConcept === 'fcf-yield' ? 'fcf-yield' : undefined} /> : release === 'v0.2' ? <LearnBusinessWorkspaceV2 initialLesson={initialLesson} /> : <div data-testid="learn-v0-1">
                     <section className="grid gap-5 border-b border-[var(--v7-border)] pb-5 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-end">
                         <div>
                             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--v7-accent)]">Signal Learn · v0.1</p>

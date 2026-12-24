@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import loading from './v9-loading.module.css';
 import research from './v9-research.module.css';
 import styles from './v9-workspace.module.css';
+import { useV10 } from './v9-navigation';
 
 export function ResearchLoadingStatus({ children }: { readonly children: ReactNode }) {
     return <span className={research.loadingStatus} role="status">{children}</span>;
@@ -50,18 +51,19 @@ export function ResearchLoadingPanel({ title, label }: { readonly title?: string
 }
 
 export function V9ResearchOverviewLoading() {
+    const v10 = useV10();
     return <>
         <ResearchLoadingStatus>Loading quote and research data…</ResearchLoadingStatus>
-        <div className={research.overview} aria-busy="true" data-testid="v9-research-overview-loading">
+        <div className={`${research.overview} ${v10 ? research.v10Overview : ''}`} aria-busy="true" data-testid="v9-research-overview-loading">
             <div className={research.assessmentColumn}>
                 <section className={`${styles.card} ${research.assessment}`}>
                     <div className={research.panelHeading}><h2>Research Assessment</h2></div>
                     <ResearchSkeletonRows />
                 </section>
-                <section className={`${styles.card} ${research.ladder}`}>
+                {!v10 && <section className={`${styles.card} ${research.ladder}`}>
                     <div className={research.panelHeading}><h2>Key Price Ladder</h2></div>
                     <ResearchSkeletonRows />
-                </section>
+                </section>}
             </div>
             <section className={`${styles.card} ${research.chartPanel}`}>
                 <div className={research.chartContent}>
@@ -75,11 +77,11 @@ export function V9ResearchOverviewLoading() {
                         <ResearchSkeletonLine />
                     </div>
                 </div>
-                <div className={research.metrics} aria-hidden="true">
+                {!v10 && <div className={research.metrics} aria-hidden="true">
                     {[0, 1, 2, 3].map(metric => <div key={metric} className={research.skeletonMetric}>
                         <ResearchSkeletonLine /><ResearchSkeletonLine /><ResearchSkeletonLine />
                     </div>)}
-                </div>
+                </div>}
             </section>
         </div>
     </>;

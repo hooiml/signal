@@ -11,6 +11,9 @@ import { marketSourceToggleStatus } from '@/components/shared/MarketConnectedDat
 import type { MarketExposureWorkspace } from '@/components/shared/MarketExposure';
 import type { Market, Mode } from '@/components/shared/market-display';
 import { V9MarketTodayPanel } from './V9MarketToday';
+import { V9PulseTicker } from './V9MarketPulse';
+import { V10MarketIcon } from './V10MarketTools';
+import { useV10 } from '@/components/v9/v9-navigation';
 import { NextBigEvents, usePulseCalendar } from './NextBigEvents';
 import { V9CrossMarketStrip, V9MarketSavedRail, V9MarketSummaryRail } from './V9MarketSummaryRail';
 import { V9FearGreedCard } from './V9FearGreedCard';
@@ -22,6 +25,7 @@ import type { V9MarketTodayState } from './useV9MarketToday';
 import { V9SegmentedPill } from './V9Primitives';
 import styles from './v9-workspace.module.css';
 import pulse from './v9-market-pulse.module.css';
+import v10Styles from './v10-market.module.css';
 
 export function V9MarketView({
     onOpenBrief,
@@ -30,6 +34,7 @@ export function V9MarketView({
     today,
     mode,
     social,
+    otherSource,
     activeSlot,
     online,
     savedPulse,
@@ -47,6 +52,7 @@ export function V9MarketView({
     readonly today: V9MarketTodayState;
     readonly mode: Mode;
     readonly social: boolean;
+    readonly otherSource?: boolean;
     readonly activeSlot: SignalSlot;
     readonly online: boolean;
     readonly savedPulse?: SavedMarketPulse | null;
@@ -58,9 +64,10 @@ export function V9MarketView({
     readonly onSocialChange: (next: boolean) => void;
     readonly onReload: () => void;
 }) {
+    const v10 = useV10();
     const { signal, loading, error, receivedAt } = activeSlot;
     const calendar = usePulseCalendar(online, utcDay);
-    const upcomingEvents = online && <NextBigEvents key={market} market={market} workspace={exposureWorkspace} calendar={calendar} />;
+    const upcomingEvents = online && <NextBigEvents key={market} market={market} workspace={exposureWorkspace} calendar={calendar} v10={v10} />;
     const hasLiveReading = isCompletePulse(signal, { market, mode, enableSocial: social }, savedPulse);
     const socialExplanation = signal && hasLiveReading && !loading && !error ? socialScoreExplanation(signal, social) : null;
     const snapshot = hasLiveReading ? getLivePulseSnapshot(signal) : savedPulse;
@@ -101,7 +108,23 @@ export function V9MarketView({
         return () => controller.abort();
     }, [currentInternals, market]);
 
+    const comparison = compareTab && <V9MarketCompareStrip
+        tab={compareTab}
+        onTabChange={setCompareTab}
+        market={market}
+        mode={mode}
+        social={social}
+        otherSource={otherSource}
+        activeSlot={activeSlot}
+        online={online}
+        savedPulses={savedPulses}
+        onSelectMarket={onMarketChange}
+        onSelectMode={onModeChange}
+        onClose={() => { setCompareTab(null); compareTrigger.current?.focus(); }}
+    />;
+
     return <EmbeddedMarketView
+        v10={v10}
         onOpenBrief={onOpenBrief}
         config={{ market, mode, enableSocial: social }}
         signal={signal}
@@ -111,7 +134,7 @@ export function V9MarketView({
         receivedAt={receivedAt}
         isDark={isDark}
         exposureWorkspace={exposureWorkspace}
-        todayPanel={<V9MarketTodayPanel market={market} state={today} />}
+        todayPanel={<V9MarketTodayPanel market={market} state={today} v10={v10} online={online} />}
         upcomingEvents={upcomingEvents}
         onReload={onReload}
         renderBriefAction={snapshot => <V9CopyMarketBrief
@@ -125,6 +148,7 @@ export function V9MarketView({
         renderSummaryRail={({ signal: railSignal, referenceDate, receivedAt: refreshedAt, comparisonNotice, briefAction, onOpenDrivers, onOpenToday, onOpenScenarios, onReviewEvidence }) => (
             <V9MarketSummaryRail
                 market={market}
+                v10={v10}
                 mode={mode}
                 social={social}
                 signal={railSignal}
@@ -161,34 +185,26 @@ export function V9MarketView({
             {!rewound && !online && <p className={pulse.trustNotice} data-state="offline" role="status">{hasLiveReading || savedPulse
                 ? <>Offline reading · {retained || 'Observation date unavailable'}</>
                 : 'Offline · No reading loaded for this configuration.'}</p>}
-            {!rewound && compareTab && <V9MarketCompareStrip
-                tab={compareTab}
-                onTabChange={setCompareTab}
-                market={market}
-                mode={mode}
-                social={social}
-                activeSlot={activeSlot}
-                online={online}
-                savedPulses={savedPulses}
-                onSelectMarket={onMarketChange}
-                onSelectMode={onModeChange}
-                onClose={() => { setCompareTab(null); compareTrigger.current?.focus(); }}
-            />}
-            <div className={`${styles.marketToolbar} ${pulse.toolbar}`}>
+            {!v10 && !rewound && comparison}
+            <div className={`${styles.marketToolbar} ${pulse.toolbar} ${v10 ? v10Styles.toolbar : ''}`}>
                 <div className={styles.marketControlGroup}>
                     <V9SegmentedPill
                         ariaLabel="Select market"
                         size="sm"
+                        className={v10 ? v10Styles.marketControl : undefined}
                         value={market}
                         onChange={onMarketChange}
                         options={[
                             { value: 'US', label: 'US Market' },
-                            { value: 'MY', label: 'Malaysia · Bursa' },
+                            { value: 'MY', label: v10 ? 'Malaysia' : 'Malaysia · Bursa' },
                         ]}
                     />
+                    {v10 && <V9SegmentedPill ariaLabel="Select market" size="sm" className={v10Styles.mobileMarket} value={market}
+                        onChange={onMarketChange} options={[{ value: 'US', label: 'US' }, { value: 'MY', label: 'MY' }]} />}
                     <V9SegmentedPill
                         ariaLabel="Interpretation lens"
                         size="sm"
+                        className={v10 ? v10Styles.lensControl : undefined}
                         value={mode}
                         onChange={onModeChange}
                         options={[
@@ -196,19 +212,22 @@ export function V9MarketView({
                             { value: 'contrarian', label: 'Contrarian' },
                         ]}
                     />
-                    <span className={styles.v9ToggleWithStatus}>
+                    {v10 && <select className={v10Styles.mobileLens} aria-label="Interpretation lens" value={mode} onChange={event => onModeChange(event.target.value as Mode)}>
+                        <option value="standard">Momentum</option><option value="contrarian">Contrarian</option>
+                    </select>}
+                    <span className={`${styles.v9ToggleWithStatus} ${v10 ? v10Styles.sourceControl : ''}`}>
                         <label className={styles.v9LiquidSwitch} data-checked={social ? 'true' : 'false'}>
                             <input type="checkbox" className={styles.v9LiquidInput} aria-label={market === 'MY' ? 'Include news in score' : 'Include social in score'} aria-describedby={!rewound && socialExplanation ? 'v9-social-comparison' : undefined} checked={social} onChange={event => onSocialChange(event.target.checked)} />
                             <span className={styles.v9LiquidTrack} aria-hidden="true">
                                 <span className={styles.v9LiquidThumb} />
                             </span>
-                            <span className={styles.v9LiquidLabel}>{market === 'MY' ? 'Include news' : 'Include social'}</span>
+                            <span className={styles.v9LiquidLabel}>{v10 ? <><span className={v10Styles.desktopLabel}>Include </span>{market === 'MY' ? 'news' : 'social'}</> : market === 'MY' ? 'Include news' : 'Include social'}</span>
                         </label>
                         {!rewound && social && !loading && signal && (market === 'US' ? !signal.components.social : !signal.components.news) && (
                             <span className={styles.v9MissingToolbarPill}>unavailable</span>
                         )}
                     </span>
-                    <details className={styles.marketSettingsHelp}>
+                    {!v10 && <details className={styles.marketSettingsHelp}>
                         <summary>About these settings</summary>
                         <div>
                             <p>{mode === 'standard' ? 'Momentum reads higher scores as stronger trend confirmation.' : 'Contrarian reads higher scores as crowding risk and lower scores as potential opportunity.'}</p>
@@ -216,7 +235,7 @@ export function V9MarketView({
                                 ? <p id="v9-social-comparison">{socialExplanation}</p>
                                 : <p>{marketSourceToggleStatus(market, social, signal, loading, error)}</p>)}
                         </div>
-                    </details>
+                    </details>}
                 </div>
                 {!rewound && <div className={`${styles.marketControlGroup} ${pulse.toolbarActions}`}>
                     <button
@@ -226,13 +245,19 @@ export function V9MarketView({
                         aria-expanded={compareTab !== null}
                         onClick={() => setCompareTab(tab => tab === null ? 'markets' : null)}
                     >
-                        Compare
+                        {v10 && <V10MarketIcon name="compare" />}Compare
                     </button>
-                    <button type="button" className={styles.ghostBtn} aria-label="Advanced Market" aria-pressed={advanced} onClick={toggleAdvanced}>Advanced</button>
-                    <ActionIconButton icon="refresh" label={loading ? 'Refreshing…' : 'Reload data'} className={styles.ghostBtn}
+                    <button type="button" className={`${styles.ghostBtn} ${v10 ? v10Styles.advancedControl : ''}`} aria-label="Advanced Market" aria-pressed={advanced} onClick={toggleAdvanced}>{v10 && <V10MarketIcon name="settings" />}Advanced</button>
+                    <ActionIconButton icon="refresh" label={loading ? 'Refreshing…' : 'Reload data'} className={`${styles.ghostBtn} ${v10 ? v10Styles.reloadControl : ''}`}
                         onClick={onReload} disabled={loading || !online} busy={loading} />
                 </div>}
+                {v10 && !rewound && <V9PulseTicker market={market} signal={hasLiveReading ? signal : undefined} savedPulse={savedPulse} pending={loading && !signal} v10 actions={<div>
+                    <p>{mode === 'standard' ? 'Momentum reads higher scores as stronger trend confirmation.' : 'Contrarian reads higher scores as crowding risk and lower scores as potential opportunity.'}</p>
+                    <p id="v9-social-comparison">{socialExplanation ?? marketSourceToggleStatus(market, social, signal, loading, error)}</p>
+                    <button type="button" onClick={onReload} disabled={loading || !online}>{loading ? 'Refreshing…' : 'Reload data'}</button>
+                </div>} />}
             </div>
+            {v10 && !rewound && comparison}
         </>)}
     />;
 }

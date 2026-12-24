@@ -13,14 +13,14 @@ import { createTodayMarketContinuation } from '@/lib/research/since-last-visit';
 import { writeTodayContinuation } from '@/lib/research/since-last-visit-client';
 import { useReviewDay } from '@/lib/research/use-review-day';
 import { researchListingKey } from '@/lib/research/listing-identity';
-import { DEFAULT_SIGNAL_CONFIG, readSignalConfig, type SignalConfig } from '@/lib/signal-config';
+import { DEFAULT_SIGNAL_CONFIG, readNewsDefault, readSignalConfig, type SignalConfig } from '@/lib/signal-config';
 import { marketRouteConfig } from '@/lib/legacy-routes';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import { resolveV9View } from '@/lib/v9-view';
 import { parseWatchlist } from '@/components/shared/research-connected-data';
 import { readData, readPolicies } from '@/components/shared/read-data';
 import { V8Settings } from '@/components/shared/Settings';
-import { V9Navigation, workspaceHref, type V9View, type V9Href } from './v9-navigation';
+import { V9Navigation, workspaceHref, useV10, type V9View, type V9Href } from './v9-navigation';
 import { scanControls, scanReturn } from './discover-scan-navigation';
 import { useV9MarketSignal } from './useV9MarketSignal';
 import { V9MarketView } from './V9MarketView';
@@ -32,6 +32,7 @@ import { useV9MarketToday } from './useV9MarketToday';
 import { useV9GuestDrafts } from './useV9GuestDrafts';
 import { useV9QuoteBatch } from './useV9QuoteBatch';
 import { useV9AlertsScan } from './useV9AlertsScan';
+import { V10Tracking } from './V10Tracking';
 import { V9WorkspaceFrame } from './V9WorkspaceFrame';
 import { V9OwnerReviewDrafts } from './V9OwnerReviewDrafts';
 import { V9DailyBrief } from './V9DailyBrief';
@@ -53,11 +54,13 @@ const LearnWorkspace = dynamic(() => import('@/components/learn/LearnWorkspaceV9
 });
 
 const sidebarQuery = '(min-width: 861px)';
-function subscribeSidebar(notify: () => void) {
-    const query = window.matchMedia(sidebarQuery);
+function subscribeSidebar(notify: () => void, breakpoint = sidebarQuery) {
+    const query = window.matchMedia(breakpoint);
     query.addEventListener('change', notify);
     return () => query.removeEventListener('change', notify);
 }
+const tabletQuery = '(min-width: 901px)';
+const subscribeWideSidebar = (notify: () => void) => subscribeSidebar(notify, tabletQuery);
 const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : 'Data could not be loaded.');
 function subscribeConnection(notify: () => void) {
     window.addEventListener('online', notify);
@@ -70,13 +73,21 @@ function subscribeConnection(notify: () => void) {
 
 export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] | null }) {
     const searchParams = useSearchParams();
+    const v10 = useV10();
     const returnsToToday = searchParams.get('returnTo') === 'today';
 
     const requestedTicker = searchParams.get('ticker')?.trim().toUpperCase();
     const view = resolveV9View(searchParams.get('view'), requestedTicker);
     const showingWatchlist = view === 'research' && searchParams.get('tab') === 'watchlist';
     const [defaults, setDefaults] = useState<SignalConfig | null>(null);
-    const { market, mode, enableSocial: social } = { ...(defaults ?? DEFAULT_SIGNAL_CONFIG), ...marketRouteConfig(searchParams) };
+    const [newsDefault, setNewsDefault] = useState<boolean>();
+    const [socialDefault, setSocialDefault] = useState<boolean>();
+    const [nextMarket, setNextMarket] = useState<SignalConfig | null>(null);
+    const route = marketRouteConfig(searchParams);
+    const { market, mode } = { ...(defaults ?? DEFAULT_SIGNAL_CONFIG), ...route };
+    const usDefault = socialDefault ?? defaults?.enableSocial ?? DEFAULT_SIGNAL_CONFIG.enableSocial;
+    const myDefault = newsDefault ?? usDefault;
+    const social = route.enableSocial ?? (market === 'MY' ? myDefault : usDefault);
     const [revision, setRevision] = useState(0);
     const reloadPulse = useCallback(() => setRevision(v => v + 1), []);
     const [briefMarket, setBriefMarket] = useState<ResearchMarket | null>(null);
@@ -116,10 +127,21 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
         if (returnsToToday) writeTodayContinuation(createTodayMarketContinuation(new Date().toISOString()));
     }, [returnsToToday]);
 
+    const loadDefaults = useCallback((afterSave = false) => {
+        const saved = readSignalConfig().config;
+        // Saving defaults while reading a listing must never switch its market.
+        setDefaults(current => current ?? saved);
+        if (v10) {
+            const news = readNewsDefault(saved.enableSocial);
+            setNewsDefault(news);
+            setSocialDefault(saved.enableSocial);
+            if (afterSave) setNextMarket({ ...saved, enableSocial: saved.market === 'MY' ? news : saved.enableSocial });
+        }
+    }, [v10]);
     useEffect(() => {
-        const timer = window.setTimeout(() => setDefaults(readSignalConfig().config), 0);
+        const timer = window.setTimeout(loadDefaults, 0);
         return () => window.clearTimeout(timer);
-    }, []);
+    }, [loadDefaults]);
 
     // Track resolved light/dark theme attribute on <html>
     useEffect(() => {
@@ -194,8 +216,8 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
 
     const portfolioCount = portfolioHoldings?.snapshot?.holdings.length ?? 0;
 
-    const sidebarVisible = useSyncExternalStore(subscribeSidebar, () => window.matchMedia(sidebarQuery).matches, () => false);
-    const needsAllQuotes = view === 'portfolio' || showingWatchlist;
+    const sidebarVisible = useSyncExternalStore(v10 ? subscribeWideSidebar : subscribeSidebar, () => window.matchMedia(v10 ? tabletQuery : sidebarQuery).matches, () => false);
+    const needsAllQuotes = view === 'portfolio' || showingWatchlist || (v10 && !!briefMarket);
     const quoteBatch = useV9QuoteBatch(needsAllQuotes ? records : records?.slice(0, 8) ?? null, needsAllQuotes || sidebarVisible);
     const alertsScan = useV9AlertsScan(records);
 
@@ -206,7 +228,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
     }, [view, showingWatchlist, requestedTicker, tickerMarket, records]);
 
     const returnScan = useMemo(() => view === 'research' && requestedTicker
-        ? scanReturn(searchParams, market, requestedTicker) : null, [view, requestedTicker, market, searchParams]);
+        ? scanReturn(searchParams, market, requestedTicker, v10) : null, [view, requestedTicker, market, searchParams, v10]);
     const href = useCallback<V9Href>((next, params) => {
         let scan: Record<string, string> = {};
         if (next === 'discover' && view === 'discover') scan = scanControls(searchParams);
@@ -214,35 +236,42 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
         if (returnScan && next === 'research' && params?.market === market && params.ticker === ticker) {
             scan = returnScan.research;
         }
-        if (view === 'discover' && next === 'research' && params?.market && params.ticker) {
+        if (view === 'discover' && next === 'research' && params?.market && params.ticker && (!v10 || params.scanRow)) {
             const list = searchParams.get('discover') ?? 'trending';
             if (list === 'trending' || list === 'early') {
                 scan = { ...scanControls(searchParams), fromScan: list, scanMarket: market };
                 if (!params.scanRow) scan.scanFor = `${params.market}:${params.ticker}`;
             }
         }
-        return workspaceHref(next, { market, mode, enableSocial: social }, {
+        if (v10 && view === 'discover' && next === 'research' && params?.market && params.ticker
+            && searchParams.get('discover') === 'alerts' && (params.alertRule || params.fromScan === 'alerts')) {
+            scan = { ...scanControls(searchParams), fromScan: 'alerts', scanMarket: market, scanFor: params.market + ':' + params.ticker };
+        }
+        const source = v10 && params?.market && params.market !== market ? (params.market === 'MY' ? myDefault : usDefault) : social;
+        return workspaceHref(next, { market, mode, enableSocial: source }, {
             ...scan,
             ...(view === 'research' && next === 'learn' && (params?.concept || params?.term) ? { ticker } : {}),
             ...(returnsToToday ? { returnTo: 'today' } : {}),
             ...(searchParams.get('tour') === '1' && (next === 'market' || next === 'research') ? { tour: '1' } : {}),
             ...params,
-        });
-    }, [market, mode, social, view, ticker, returnsToToday, searchParams, returnScan]);
+        }, v10 ? '/v10' : '/v9');
+    }, [market, mode, social, view, ticker, returnsToToday, searchParams, returnScan, v10, myDefault, usDefault]);
 
     const switchView = useCallback((next: V9View | 'watchlist') => {
-        const target = next === 'watchlist' ? href('research', { tab: 'watchlist' })
+        const target = next === 'market' && nextMarket ? workspaceHref('market', nextMarket, {}, '/v10')
+            : next === 'watchlist' ? href('research', { tab: 'watchlist' })
             : next === 'research' ? href(next, { ticker, market: tickerMarket }) : href(next);
+        if (next === 'market' && nextMarket) setNextMarket(null);
         window.history.pushState(null, '', target);
         window.scrollTo(0, 0);
-    }, [href, ticker, tickerMarket]);
+    }, [href, ticker, tickerMarket, nextMarket]);
 
-    const openStock = useCallback((sym: string, mkt: ResearchMarket, fromRankedRow = false) => {
+    const openStock = useCallback((sym: string, mkt: ResearchMarket, fromRankedRow = false, fromAlerts = false) => {
         const clean = sym.trim().toUpperCase();
         const saved = records?.find(item => item.market === mkt && item.symbol.toUpperCase() === clean);
         writeRecentTicker(clean, mkt, saved?.companyName);
         setLastStock({ symbol: clean, market: mkt });
-        window.history.pushState(null, '', href('research', { market: mkt, ticker: clean, ...(fromRankedRow ? { scanRow: clean } : {}) }));
+        window.history.pushState(null, '', href('research', { market: mkt, ticker: clean, ...(fromRankedRow ? { scanRow: clean } : {}), ...(fromAlerts && { fromScan: 'alerts' }) }));
         window.scrollTo(0, 0);
     }, [href, records]);
 
@@ -254,7 +283,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
             url.searchParams.set('scanRow', symbol);
             window.history.replaceState(null, '', url);
             openStock(symbol, listingMarket, true);
-        } else openStock(symbol, listingMarket);
+        } else openStock(symbol, listingMarket, false, v10 && list === 'alerts');
     }
 
     function openListing(symbol: string, listingMarket: ResearchMarket) {
@@ -273,6 +302,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
         if (current[key] === value) return;
         const url = new URL(window.location.href);
         url.searchParams.set(key, value);
+        if (v10 && key === 'market') url.searchParams.set('enableSocial', String(value === 'MY' ? myDefault : usDefault));
         if (url.searchParams.get('tab') !== 'today' && !showingWatchlist) {
             url.searchParams.delete('tab');
             url.searchParams.delete('investigation');
@@ -316,6 +346,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
 
     return (
         <V9Navigation.Provider value={href}>
+            <V10Tracking active={v10}>
             <V9WorkspaceFrame
                 view={view}
                 market={market}
@@ -337,7 +368,8 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                 onOpenBrief={() => setBriefMarket(market)}
                 openStock={openStock}
                 settings={
-                    <V8Settings workspacePreferences={<><V9ShortcutPreference /><V9SettingsSourceHealth theme={isDark ? 'dark' : 'light'} /></>} hasUnsavedGuestNotes={guestDrafts.hasUnsaved} ownerBackup={workspace === 'owner' && loadedRecords && !refreshingWatchlist
+                    <V8Settings onDefaultsSaved={v10 ? () => loadDefaults(true) : undefined}
+                        workspacePreferences={<><V9ShortcutPreference /><V9SettingsSourceHealth theme={isDark ? 'dark' : 'light'} /></>} hasUnsavedGuestNotes={guestDrafts.hasUnsaved} ownerBackup={workspace === 'owner' && loadedRecords && !refreshingWatchlist
                         ? {
                             records: loadedRecords, theme: isDark ? 'dark' : 'light', onRestored: applyRestoredRecords,
                             onImported: mergeSavedOwner,
@@ -351,6 +383,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                 <V9OwnerReviewDrafts workspace={workspace} href={href} active={view === 'research' && searchParams.get('tab') === 'review'
                     ? researchListingKey(tickerMarket, ticker) : null}>
                 <V9DailyBrief
+                    enhancements={v10 ? { quoteBatch, isDark, otherSource: market === 'US' ? myDefault : usDefault } : undefined}
                     market={briefMarket}
                     records={records}
                     access={workspaceError ? 'unavailable' : refreshingWatchlist ? 'checking' : workspace}
@@ -382,6 +415,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                 )}
                 {view === 'market' && (
                     <V9MarketView
+                        otherSource={v10 ? market === 'US' ? myDefault : usDefault : social}
                         onOpenBrief={() => setBriefMarket(market)}
                         utcDay={utcDay}
                         savedPulse={savedPulse}
@@ -403,6 +437,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
 
                 {view === 'portfolio' && (
                     <V9PortfolioView
+                        onSavedGuest={v10 ? () => setGuestTick(tick => tick + 1) : undefined}
                         records={records}
                         alerts={alertsScan}
                         readiness={{ recordsStatus: workspaceError ? 'error' : records ? 'ready' : 'loading', utcDay }}
@@ -426,9 +461,12 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                     />
                 )}
 
-                {view === 'research' && <div className={styles.securityLookup}>
-                    {returnScan && <Link className={styles.textLink} href={href('discover')} scroll={false}>Return to filtered scan</Link>}
-                    <ResearchSecurityLookup key={market} initialMarket={market} onSelect={openListing} inferBursaTicker />
+                {view === 'research' && (!v10 || returnScan || showingWatchlist) && <div className={styles.securityLookup}>
+                    {returnScan && <Link className={styles.textLink} href={href('discover')} scroll={false}>{returnScan.discover.discover === 'alerts' ? 'Return to Alerts' : 'Return to filtered scan'}</Link>}
+                    {v10 ? showingWatchlist && <details className={styles.lookupPanel} id="company-search">
+                        <summary>Find a stock by company name or ticker</summary>
+                        <ResearchSecurityLookup key={market} initialMarket={market} onSelect={openListing} inferBursaTicker />
+                    </details> : <ResearchSecurityLookup key={market} initialMarket={market} onSelect={openListing} inferBursaTicker />}
                 </div>}
                 {showingWatchlist && <V9WatchlistView records={records} owner={workspace === 'owner'} onSavedOwner={mergeSavedOwner}
                     theme={isDark ? 'dark' : 'light'}
@@ -475,6 +513,7 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                 )}
                 </V9OwnerReviewDrafts>
             </V9WorkspaceFrame>
+            </V10Tracking>
         </V9Navigation.Provider>
     );
 }

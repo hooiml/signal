@@ -4,6 +4,8 @@ import { OwnerAccessNotice } from '@/components/OwnerAccessNotice';
 import type { dueReviewReasons } from '@/lib/research/due-review';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { useV9OwnerResearch } from './useV9OwnerResearch';
+import { useV10 } from './v9-navigation';
+import { fmtPrice } from './V9ResearchReview';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
 
@@ -35,6 +37,7 @@ export function V9ResearchThesis({
         readonly discardNote: () => Promise<void>;
     };
 }) {
+    const v10 = useV10();
     const owner = workspace === 'owner';
     const ownerRecord = owner ? savedRecord : null;
     const readinessItems = useMemo(() => {
@@ -63,16 +66,22 @@ export function V9ResearchThesis({
     const showNoteConflict = dirtyNote && conflictingNote !== null;
 
     return (
-        <section className={`${styles.card} ${researchStyles.thesis}`} aria-label="Thesis and note">
+        <section id={v10 ? 'v10-my-research' : undefined} className={`${styles.card} ${researchStyles.thesis}`} aria-label="Thesis and note">
             <div className={styles.sectionHead}>
                 <div>
-                    <h2>Your Thesis & Note</h2>
-                    <p>{owner ? 'Owner workspace record' : workspace === 'guest' ? 'Saved locally in this browser' : 'Loading saved research…'}</p>
+                    <h2>{v10 ? 'My research' : 'Your Thesis & Note'}</h2>
+                    {(!v10 || !ownerRecord) && <p>{owner ? 'Owner workspace record' : workspace === 'guest' ? 'Saved locally in this browser' : 'Loading saved research…'}</p>}
                 </div>
-                {savedRecord && <span className={styles.toneBadge} data-tone="up">Saved</span>}
+                {v10 && ownerRecord ? <Link href={panelHref('review')} className={styles.textLink}>Review →</Link>
+                    : savedRecord && <span className={styles.toneBadge} data-tone="up">Saved</span>}
             </div>
             {owner ? (
                 <div style={{ display: 'grid', gap: 12 }}>
+                    {v10 && ownerRecord && <dl className={researchStyles.researchRecordLines}>
+                        <div><dt>Entry target</dt><dd>{ownerRecord.positionPlan.plannedEntryPrice == null
+                            ? 'Not set' : fmtPrice(ownerRecord.positionPlan.plannedEntryPrice, ownerRecord.positionPlan.currency)}</dd></div>
+                        <div><dt>Research note</dt><dd>{ownerRecord.notes.trim() ? 'Recorded' : 'Not written'}</dd></div>
+                    </dl>}
                     <p style={{ margin: 0, color: 'var(--muted)', fontSize: 13 }}>
                         {savedRecord?.notes?.trim() || 'No thesis note written yet for this stock.'}
                     </p>

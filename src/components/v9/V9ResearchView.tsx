@@ -15,6 +15,8 @@ import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@
 import type { SignalConfig } from '@/lib/signal-config';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { verifiedResearchInstrument } from '@/lib/research/instrument-classification';
+import { comparisonListingKey } from '@/lib/research/comparison-pins';
+import { researchListingKey } from '@/lib/research/listing-identity';
 import { GuestWorkspaceConflictError } from '@/lib/research/guest-workspace';
 import type { DecisionPacket } from '@/lib/research/decision-packet';
 import { dueReviewReasons } from '@/lib/research/due-review';
@@ -23,6 +25,7 @@ import { isSecAccessionNumber } from '@/lib/research/sec-filing-selection';
 import { planInvalidationRuleDraft } from '@/lib/research/structured-triggers';
 import { toYahooSymbol } from '@/lib/research/yahoo-research';
 import { useReviewDay } from '@/lib/research/use-review-day';
+import { positionPlanPriceContext } from '@/lib/research/financial-display';
 import { useListingEarnings } from '@/lib/research/use-listing-earnings';
 import { readResearchChart } from '@/components/shared/read-research-chart';
 import { readResearchSnapshot } from '@/components/shared/read-research-snapshot';
@@ -34,7 +37,7 @@ import { V9GuestResearchRecovery } from './V9GuestResearchRecovery';
 import { V9DecisionPacketExport } from './V9DecisionPacketExport';
 import type { V9ResearchDetail } from './V9ResearchDetails';
 import { V9DueComparison, V9ResearchDecisionTimeline, V9ReviewPanel } from './V9ResearchReview';
-import { V9Navigation } from './v9-navigation';
+import { useV10, V9Navigation } from './v9-navigation';
 import { V9ResearchOverview, V9SecurityHeading } from './V9ResearchOverview';
 import { ResearchLoadingBody, ResearchLoadingPanel, ResearchLoadingStatus, V9ResearchOverviewLoading } from './V9ResearchLoading';
 import { V9ResearchPriceChart } from './V9ResearchPriceChart';
@@ -76,6 +79,7 @@ function ResearchSections({ panel, href, equity, showFinancials, savedOwner }: {
     showFinancials: boolean;
     savedOwner: boolean;
 }) {
+    const v10 = useV10();
     const nav = useRef<HTMLElement>(null);
     const strip = useRef<HTMLDivElement>(null);
     const sizing = useRef<HTMLDivElement>(null);
@@ -95,16 +99,18 @@ function ResearchSections({ panel, href, equity, showFinancials, savedOwner }: {
         const labels = sizing.current!;
         const header = container.closest('main')?.parentElement?.querySelector('header');
         function measure() {
-            const width = container.clientWidth;
+            const padding = v10 ? getComputedStyle(container) : null;
+            const width = container.clientWidth - (padding ? parseFloat(padding.paddingLeft) + parseFloat(padding.paddingRight) : 0);
             if (header) container.style.setProperty('--research-top', header.getBoundingClientRect().height + 'px');
             let count: number | null = null;
             // Keep More available in the single-column layout, even for shorter guest menus.
-            if (window.matchMedia('(max-width: 1023px)').matches || row.getBoundingClientRect().width > width) {
+            if (v10 || window.matchMedia('(max-width: 1023px)').matches || row.getBoundingClientRect().width > width) {
                 // Reserve More first, then fill the remaining space in reading order.
                 const [more, ...tabs] = Array.from(labels.children);
                 let used = more.getBoundingClientRect().width;
                 count = 0;
                 for (const tab of tabs) {
+                    if (v10 && window.matchMedia('(max-width: 720px)').matches && count >= (showFinancials ? 3 : 2)) break;
                     used += tab.getBoundingClientRect().width;
                     if (used > width) break;
                     count++;
@@ -130,7 +136,7 @@ function ResearchSections({ panel, href, equity, showFinancials, savedOwner }: {
             }
         }
         return () => observer.disconnect();
-    }, [directCount]);
+    }, [directCount, showFinancials, v10]);
 
     function closeForNavigation() {
         readingPosition.current = null;
@@ -177,11 +183,11 @@ function ResearchSections({ panel, href, equity, showFinancials, savedOwner }: {
         row.push(...ownerPanels);
         sections.push(...ownerPanels);
     }
-    const primary = sections.slice(0, showFinancials ? 3 : 2);
+    const primary = sections.slice(0, v10 && showFinancials ? 6 : showFinancials ? 3 : 2);
     const direct = primary.slice(0, directCount ?? 0);
     const current = sections.find(([key]) => key === panel)?.[1] ?? ownerPanels.find(([key]) => key === panel)?.[1];
     const inMore = !direct.some(([key]) => key === panel);
-    const active = panel === 'valuation' && showFinancials ? 'financials' : panel;
+    const active = !v10 && panel === 'valuation' && showFinancials ? 'financials' : panel;
     return <nav ref={nav} className={researchStyles.sections} aria-label={equity ? 'Company research' : 'Security research'}>
         <div ref={strip} className={researchStyles.tabs} aria-hidden={compact || undefined}>
             {row.map(([key, label]) => compact || (unavailable && key === panel)
@@ -193,8 +199,10 @@ function ResearchSections({ panel, href, equity, showFinancials, savedOwner }: {
         </div>
         {compact && <>
             <div className={researchStyles.directTabs}>
-                {direct.map(([key, label]) => <Link key={key} href={href(key)}
-                    aria-current={panel === key ? 'page' : undefined}>{label}</Link>)}
+                {direct.map(([key, label]) => unavailable && key === panel
+                    ? <span key={key} aria-current="page">{label}</span>
+                    : <Link key={key} href={href(key)}
+                        aria-current={panel === key ? 'page' : undefined}>{label}</Link>)}
                 <button ref={trigger} type="button" aria-label="More research sections" aria-haspopup="dialog"
                     aria-expanded={open} aria-controls={id} data-active={inMore} onClick={() => {
                         readingPosition.current = window.scrollY;
@@ -277,6 +285,7 @@ export function V9ResearchView({
     readonly onSavedGuest: () => void;
     readonly onSavedOwner: (record: ResearchRecord) => void;
 }) {
+    const v10 = useV10();
     const v9Href = useContext(V9Navigation)!;
     const searchParams = useSearchParams();
     const owner = workspace === 'owner';
@@ -289,15 +298,19 @@ export function V9ResearchView({
     const selectedPeers = useMemo(() => researchOverlaySymbols(overlayParam, market, symbol), [market, overlayParam, symbol]);
     const compareFirst = compareListing(searchParams.get('compareFirst'));
     const comparePeer = compareListing(searchParams.get('comparePeer'));
+    const comparisonParams = {
+        ...(compareFirst && { compareFirst: researchListingKey(compareFirst.market, compareFirst.symbol) }),
+        ...(comparePeer && { comparePeer: researchListingKey(comparePeer.market, comparePeer.symbol) }),
+    };
+    const returnToPair = v10 && compareFirst && comparePeer && comparisonListingKey(compareFirst) !== comparisonListingKey(comparePeer);
     const panelHref = (tab: typeof panel, overlays = selectedPeers) => v9Href('research', {
         ticker: symbol, market, ...(tab === 'overview' ? {} : { tab }), ...(showTour ? { tour: '1' } : {}),
         ...(overlays.length ? { overlay: overlays.join(',') } : {}),
-        ...(compareFirst ? { compareFirst: `${compareFirst.market}:${compareFirst.symbol}` } : {}),
-        ...(comparePeer ? { comparePeer: `${comparePeer.market}:${comparePeer.symbol}` } : {}),
+        ...comparisonParams,
     });
     const filingParam = panel === 'evidence' && market === 'US' ? searchParams.get('filing') : null;
     const filingAccession = isSecAccessionNumber(filingParam) ? filingParam : null;
-    const filingHref = (filing: string) => v9Href('research', { ticker: symbol, market, tab: 'evidence', filing });
+    const filingHref = (filing: string) => v9Href('research', { ticker: symbol, market, tab: 'evidence', filing, ...(v10 && comparisonParams) });
     const [range, setRange] = useState<ChartRange>('3M');
     const [snapshot, setSnapshot] = useState<ResearchSnapshot | null>(null);
     const [assessmentTime, setAssessmentTime] = useState(0);
@@ -442,7 +455,7 @@ export function V9ResearchView({
 
     const initialError = snapshot ? '' : error;
     const initialLoading = loading && !snapshot;
-    const peers = useV9PeerSuggestions(noteRecords, market, symbol, snapshot, !initialError && (panel === 'overview' || panel === 'peers'));
+    const peers = useV9PeerSuggestions(noteRecords, market, symbol, snapshot, !initialError && (panel === 'overview' || panel === 'peers' || (v10 && panel === 'compare')));
     const displayedChart = range === '5Y' && extendedChart ? extendedChart : snapshot?.chart;
     const chartPoints = displayedChart?.points ?? [];
     const peerCharts = useV9PeerCharts(market, selectedPeers, !initialError && panel === 'overview' && chartPoints.length > 1);
@@ -471,18 +484,55 @@ export function V9ResearchView({
     );
     const dueVisitKey = ownerRecord ? `${ownerRecord.revision}:${dueReasons.map(r => `${r.kind}:${r.date}`).join(',')}` : '';
     const showDueReview = panel === 'overview' && !!ownerRecord && dueReasons.length > 0 && dismissedDueVisit !== dueVisitKey;
+    const overdue = dueReasons.some(r => r.date < todayUtc);
+    const dueDetail = showDueReview && ownerRecord ? (
+        <V9DueComparison record={ownerRecord} snapshot={snapshot}
+            title={overdue ? 'Review overdue · Then vs now' : 'Review due today · Then vs now'}
+            detail={dueReasons.map(r => r.kind === 'scheduled' ? `Scheduled ${r.date} UTC` : `Age deadline passed ${r.date} UTC`).join(' · ')}
+            actions={<>
+                <Link className={styles.primaryBtn} href={panelHref('review')}>Start review →</Link>
+                <button type="button" className={styles.ghostBtn} onClick={() => setDismissedDueVisit(dueVisitKey)}>Later</button>
+            </>} />
+    ) : null;
+    const watchlistHref = v9Href('research', { market, tab: 'watchlist' });
+    const compare = panel === 'compare' && <ResearchCompare records={noteRecords}
+        subject={{ symbol, market, snapshot, instrument, loading: initialLoading, error: initialError, onRetry: retryReading }}
+        suggestions={peers.suggested} firstChoice={compareFirst} peerChoice={comparePeer}
+        overviewHref={panelHref('overview')} watchlistHref={watchlistHref} />;
+    const entryTarget = ownerRecord && snapshot && displayedChart?.provenance?.currency
+        && displayedChart.provenance.currency === snapshot.quote.currency
+        ? positionPlanPriceContext(ownerRecord.positionPlan, snapshot.quote, snapshot.technicals)?.markers.find(marker => marker.id === 'entry')?.price
+        : null;
+    const leadPills = v10 && !pills.slice(0, 4).some(item => item.symbol === symbol.toUpperCase() && item.market === market)
+        ? [{ symbol: symbol.toUpperCase(), market }, ...pills.filter(item => item.symbol !== symbol.toUpperCase() || item.market !== market)]
+        : pills;
+
+    if (v10 && panel === 'compare') return <div className={researchStyles.page} data-research-panel="compare">
+        {workspace === 'guest' && <V9GuestResearchRecovery drafts={guestDrafts} onOpen={onSelectStock} />}
+        {compare}
+    </div>;
 
     return (
         <div className={researchStyles.page}>
             <V9SecurityHeading symbol={symbol} market={market} snapshot={snapshot} instrument={instrument} earnings={panel === 'overview' ? earnings : null}
-                sourcesHref={panelHref('sources')} watchlistHref={v9Href('research', { market, tab: 'watchlist' })}
+                sourcesHref={panelHref('sources')} watchlistHref={watchlistHref}
+                saved={!!savedRecord}
                 loading={loading} refreshError={snapshot ? error : ''}
                 onRefresh={panel === 'overview' || detail || panel === 'compare' || panel === 'peers' ? retryReading : undefined}
                 tourSave={showTour && panel === 'overview' && workspace === 'guest' && !savedRecord && ready && (
                     <button type="button" className={styles.ghostBtn} disabled={saving} onClick={handleSaveNote}>Save stock</button>
-                )} />
+                )}
+                researchActions={snapshot && workspace !== 'checking' && <Link className={researchStyles.addNote}
+                    href={ownerRecord ? panelHref('review') : `${panelHref('overview')}#v10-my-research`}
+                    onClick={() => { if (workspace === 'guest' && panel === 'overview') document.querySelector<HTMLTextAreaElement>('#v10-my-research textarea')?.focus({ preventScroll: true }); }}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                        <path d="M10 5H5v15h15v-6m-11 2 1-4 8-8 3 3-8 8z" />
+                    </svg>
+                    {savedRecord?.notes ? 'Edit note' : 'Add note'}
+                </Link>} />
+            {returnToPair && <Link className={researchStyles.returnCompare} href={panelHref('compare')}>Return to comparison</Link>}
             <div className={researchStyles.quickTickers} role="group" aria-label="Quick tickers">
-                {pills.map(item => (
+                {(v10 ? leadPills.slice(0, 4) : pills).map(item => (
                     <button
                         key={`${item.market}:${item.symbol}`}
                         type="button"
@@ -490,7 +540,7 @@ export function V9ResearchView({
                         aria-pressed={item.symbol === symbol.toUpperCase() && item.market === market}
                         onClick={() => onSelectStock(item.symbol, item.market)}
                     >
-                        {item.market} {item.symbol}
+                        {v10 ? <><small>{item.market}</small>{' '}<span>{item.symbol}</span></> : `${item.market} ${item.symbol}`}
                     </button>
                 ))}
             </div>
@@ -520,9 +570,8 @@ export function V9ResearchView({
             {panel === 'peers' && !initialLoading && !initialError && <div className={`${styles.card} ${researchStyles.detail}`}><ResearchPeersV8 symbol={symbol} market={market} snapshot={snapshot} saved={noteRecords ?? []}
                 suggestions={peers.suggested} defaultPeers={peers.pending || !snapshot ? [] : peers.saved} classificationCoverage={peers.coverage} matches={peers.matches}
                 overlaidPeers={selectedPeers} overlayHref={peerOverlayHref} onOpen={onSelectStock} /></div>}
-            {panel === 'compare' && <div className={`${styles.card} ${researchStyles.detail} ${researchStyles.dataPanel}`} data-research-panel="compare">
-                <ResearchCompare records={noteRecords} subject={{ symbol, market, snapshot, instrument, loading: initialLoading, error: initialError, onRetry: retryReading }}
-                    suggestions={peers.suggested} firstChoice={compareFirst} peerChoice={comparePeer} overviewHref={panelHref('overview')} />
+            {compare && <div className={`${styles.card} ${researchStyles.detail} ${researchStyles.dataPanel}`} data-research-panel="compare">
+                {compare}
             </div>}
             {detail && <ResearchDetails key={detail} detail={detail} symbol={symbol} market={market} snapshot={snapshot} instrument={instrument} ownerRecord={ownerRecord}
                 loading={initialLoading} error={initialError} href={panelHref} onRetry={retryReading} />}
@@ -566,15 +615,7 @@ export function V9ResearchView({
 
             {panel === 'overview' && snapshot && (
                 <>
-                    {showDueReview && ownerRecord && (
-                        <V9DueComparison record={ownerRecord} snapshot={snapshot}
-                            title={dueReasons.some(r => r.date < todayUtc) ? 'Review overdue · Then vs now' : 'Review due today · Then vs now'}
-                            detail={dueReasons.map(r => r.kind === 'scheduled' ? `Scheduled ${r.date} UTC` : `Age deadline passed ${r.date} UTC`).join(' · ')}
-                            actions={<>
-                                <Link className={styles.primaryBtn} href={panelHref('review')}>Start review →</Link>
-                                <button type="button" className={styles.ghostBtn} onClick={() => setDismissedDueVisit(dueVisitKey)}>Later</button>
-                            </>} />
-                    )}
+                    {!v10 && dueDetail}
                     <V9ResearchOverview
                         snapshot={snapshot}
                         splitChart={extendedChart ?? snapshot.chart}
@@ -583,7 +624,13 @@ export function V9ResearchView({
                         assessmentTime={assessmentTime}
                         earnings={earnings}
                         ownerRecord={ownerRecord}
+                        savedRecord={savedRecord}
                         panelHref={panelHref}
+                        reviewDetail={dueDetail}
+                        reviewCue={dueDetail && <a className={researchStyles.reviewCue} href="#v10-due-review">
+                            <span><strong>Then vs now</strong><span>Due {dueReasons[0]?.date}</span><span>As of {todayUtc}</span></span>
+                            <span data-overdue={overdue}>{overdue ? 'Overdue' : 'Due today'}</span>
+                        </a>}
                         chart={<>
                             <V9ResearchPriceChart
                                 symbol={snapshot.symbol}
@@ -597,6 +644,8 @@ export function V9ResearchView({
                                 peerMatches={peers.matches}
                                 peerCharts={peerCharts.charts}
                                 selectedPeers={selectedPeers}
+                                compareHref={panelHref('compare')}
+                                entryTarget={entryTarget}
                                 onOverlayChange={setChartOverlays}
                                 onRangeChange={next => { if (next !== range) setHistoryError(false); setRange(next); }}
                             />

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ResearchSecurityLookup } from '@/components/shared/ResearchSecurityLookup';
 import { readResearchSnapshot } from '@/components/shared/read-research-snapshot';
@@ -14,6 +14,8 @@ import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { V9ComparisonPins } from './V9ComparisonPins';
 import { ResearchLoadingStatus, ResearchSkeletonLine } from './V9ResearchLoading';
+import { useV10, V9Navigation } from './v9-navigation';
+import { V10IssuerMark } from './V10IssuerMark';
 import styles from './v9-research-compare.module.css';
 import researchStyles from './v9-research.module.css';
 import workspace from './v9-workspace.module.css';
@@ -31,10 +33,12 @@ type MetricScope = 'quote' | 'company';
 
 const listingKey = ({ market, symbol }: Listing) => researchListingKey(market, symbol);
 
-function changeSelection(param: SelectionParam, value: string) {
+function changeSelection(changes: Partial<Record<SelectionParam, string>>) {
     const url = new URL(window.location.href);
-    if (value) url.searchParams.set(param, value);
-    else url.searchParams.delete(param);
+    for (const [param, value] of Object.entries(changes)) {
+        if (value) url.searchParams.set(param, value);
+        else url.searchParams.delete(param);
+    }
     window.history.replaceState(null, '', url);
 }
 
@@ -81,6 +85,12 @@ const price = (snapshot: ResearchSnapshot) => {
     const { price } = snapshot.quote;
     const currency = researchPriceCurrency(snapshot.quote.currency);
     return price === null || !currency ? 'Unavailable' : `${currency} ${price.toFixed(2)}`;
+};
+const range52 = (snapshot: ResearchSnapshot) => {
+    const currency = researchPriceCurrency(snapshot.quote.currency);
+    const { low52Week, high52Week } = snapshot.technicals;
+    return currency && low52Week != null && high52Week != null
+        ? `${currency} ${low52Week.toFixed(2)} – ${high52Week.toFixed(2)}` : 'Unavailable';
 };
 const periodCurrency = (snapshot: ResearchSnapshot, period: string | null) =>
     researchPriceCurrency(snapshot.fundamentals.history.find(row => row.reportingPeriod === period)?.currency);
@@ -164,17 +174,20 @@ function AnnualOperatingMarginRows({ readings }: { readonly readings: readonly R
     </tbody>;
 }
 
-export function V9ResearchCompare({ records, subject, suggestions, firstChoice, peerChoice, overviewHref }: {
+export function V9ResearchCompare({ records, subject, suggestions, firstChoice, peerChoice, overviewHref, watchlistHref }: {
     readonly records: readonly ResearchRecord[] | null;
     readonly subject: Listing & Reading;
     readonly suggestions: readonly string[];
     readonly firstChoice?: Listing;
     readonly peerChoice?: Listing;
     readonly overviewHref: string;
+    readonly watchlistHref?: string;
 }) {
+    const v10 = useV10();
+    const href = useContext(V9Navigation)!;
     const subjectIdentity = providerListingKey(subject);
-    const firstListing = firstChoice && providerListingKey(firstChoice) !== subjectIdentity ? firstChoice : subject;
-    const otherListing = peerChoice && providerListingKey(peerChoice) === subjectIdentity ? subject : peerChoice;
+    const firstListing = firstChoice && (v10 || providerListingKey(firstChoice) !== subjectIdentity) ? firstChoice : subject;
+    const otherListing = !v10 && peerChoice && providerListingKey(peerChoice) === subjectIdentity ? subject : peerChoice;
     const secondListing = otherListing && providerListingKey(otherListing) !== providerListingKey(firstListing) ? otherListing : undefined;
     const firstKey = listingKey(firstListing);
     const secondKey = secondListing ? listingKey(secondListing) : '';
@@ -186,22 +199,23 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
         if (!savedNames.has(identity)) savedNames.set(identity, record.companyName);
     }
     const options = new Map<string, Listing>();
-    for (const listing of [subject, firstListing, secondListing, ...(records ?? []), ...suggested]) {
+    const pairOptions = v10 ? [firstListing, secondListing, subject] : [subject, firstListing, secondListing];
+    for (const listing of [...pairOptions, ...(records ?? []), ...suggested]) {
         if (!listing) continue;
         const identity = providerListingKey(listing);
         if (!options.has(identity)) options.set(identity, listing);
     }
     const first = useCompareReading(firstListing, subject);
     const second = useCompareReading(secondListing, subject);
-    const [finding, setFinding] = useState(false);
+    const [finding, setFinding] = useState<SelectionParam | null>(null);
     const [duplicate, setDuplicate] = useState('');
     const lookup = useRef<HTMLDivElement>(null);
-    const findButton = useRef<HTMLButtonElement>(null);
+    const findButton = useRef<HTMLButtonElement | null>(null);
     useEffect(() => {
         if (finding) lookup.current?.querySelector('input')?.focus();
     }, [finding]);
     function closeLookup() {
-        setFinding(false);
+        setFinding(null);
         setDuplicate('');
         findButton.current?.focus();
     }
@@ -210,15 +224,61 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
         { label: 'Second stock', param: 'comparePeer', listing: secondListing, key: secondKey, other: firstKey, reading: second },
     ] as const;
 
-    return <section className={researchStyles.comparison} aria-labelledby="v9-compare-title">
-        <h2 id="v9-compare-title">Compare stocks</h2>
-        <p className={styles.meta}>Amounts stay in each stock’s reported currency. Reporting dates can differ.</p>
+    const quoteCurrencies = [first, second].map(reading => researchPriceCurrency(reading.snapshot?.quote.currency));
+    const mixedCurrencies = secondListing && quoteCurrencies.every(Boolean) && quoteCurrencies[0] !== quoteCurrencies[1];
+    const renderMetrics = (title: string, scope: MetricScope, metrics: (typeof groups)[number]['metrics']) => <tbody key={title}>
+        <tr><th scope="rowgroup" colSpan={3}>{title}</th></tr>
+        {metrics.map(([label, read]) => <tr key={label}>
+            <th scope="row">{label}</th>
+            {columns.map(({ label: column, reading }) => <td key={column}
+                data-direction={v10 && label === 'Daily change' && reading.snapshot?.quote.dailyChangePercent
+                    ? reading.snapshot.quote.dailyChangePercent > 0 ? 'up' : 'down' : undefined}>
+                {readingValue(reading, scope, read)}
+            </td>)}
+        </tr>)}
+    </tbody>;
+    return <section className={`${researchStyles.comparison} ${v10 ? styles.v10Compare : ''}`} aria-labelledby="v9-compare-title">
+        {v10 ? <div className={styles.compareHead}>
+            <h2 id="v9-compare-title">{secondListing ? `${firstListing.symbol} (${firstListing.market}) / ${secondListing.symbol} (${secondListing.market})` : 'Choose a pair'}</h2>
+            {watchlistHref && <Link href={watchlistHref}>Watchlist</Link>}
+        </div> : <>
+            <h2 id="v9-compare-title">Compare stocks</h2>
+            <p className={styles.meta}>Amounts stay in each stock’s reported currency. Reporting dates can differ.</p>
+        </>}
         {!records && <ResearchLoadingStatus>Loading saved stocks…</ResearchLoadingStatus>}
         <div className={styles.pickers}>
-            {columns.map(({ label, param, listing, key, other, reading }) => <div key={label}>
-                <label>{label}<select value={key} onChange={event => {
+            {columns.map(({ label, param, listing, key, other, reading }) => <div key={label} className={v10 ? styles.pairCard : undefined}>
+                {v10 && <div className={styles.pairHeading}>
+                    <h3>{label}</h3>
+                    <button type="button" className={styles.findPeer} aria-expanded={finding === param}
+                        aria-label={`${listing ? 'Change' : 'Choose'} ${label.toLowerCase()}`}
+                        onClick={event => {
+                            findButton.current = event.currentTarget;
+                            if (finding === param) closeLookup();
+                            else { setDuplicate(''); setFinding(param); }
+                        }}>{listing ? 'Change' : 'Choose stock'}</button>
+                </div>}
+                {v10 && listing && <div className={styles.pairIdentity}>
+                    <V10IssuerMark symbol={listing.symbol} size={29} />
+                    <span><strong>{listing.symbol} · {listing.market}</strong>
+                        <small>{reading.snapshot?.quote.name ?? savedNames.get(providerListingKey(listing))}</small></span>
+                    <span className={styles.pairPrice}><strong>{readingValue(reading, 'quote', price)}</strong>
+                        {reading.snapshot?.quote.dailyChangePercent != null && <small data-direction={reading.snapshot.quote.dailyChangePercent >= 0 ? 'up' : 'down'}>
+                            {financialPercentage(reading.snapshot.quote.dailyChangePercent)}
+                        </small>}</span>
+                </div>}
+                {v10 && !listing && <p className={styles.meta}>Search by company, ticker or market.</p>}
+                {v10 && listing && <div className={styles.pairFooter}>
+                    <small>{reading.snapshot ? formatResearchTimestamp(reading.snapshot.quote.observedAt) : ''}</small>
+                    <Link href={href('research', {
+                        ticker: listing.symbol, market: listing.market,
+                        ...(secondListing && { compareFirst: firstKey, comparePeer: secondKey }),
+                    })}>Open research</Link>
+                </div>}
+                {(!v10 || finding === param) && <label>{v10 ? 'Saved and suggested stocks' : label}<select value={key} onChange={event => {
                     setDuplicate('');
-                    changeSelection(param, event.target.value);
+                    changeSelection({ [param]: event.target.value });
+                    if (v10) closeLookup();
                 }}>
                     {param === 'comparePeer' && <option value="">Choose a stock</option>}
                     {[...options].map(([identity, option]) => {
@@ -229,9 +289,9 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
                             {option.symbol} ({option.market}){name && name !== option.symbol ? ` · ${name}` : ''}{isSuggestion ? ' · Suggested' : ''}
                         </option>;
                     })}
-                </select></label>
-                {param === 'comparePeer' && <button type="button" className={styles.findPeer} ref={findButton} aria-expanded={finding}
-                    onClick={() => finding ? closeLookup() : setFinding(true)}>Search for another stock</button>}
+                </select></label>}
+                {!v10 && param === 'comparePeer' && <button type="button" className={styles.findPeer} ref={findButton} aria-expanded={!!finding}
+                    onClick={() => finding ? closeLookup() : setFinding('comparePeer')}>Search for another stock</button>}
                 {reading.loading && <ResearchLoadingStatus>Loading {listing?.symbol} ({listing?.market})…</ResearchLoadingStatus>}
                 {reading.error && <p className={styles.meta} role="status">{reading.error} <button type="button" onClick={reading.onRetry}>Retry</button></p>}
                 {reading.snapshot && !reading.loading && !reading.error && reading.instrument !== 'EQUITY' && <p className={styles.meta}>
@@ -239,35 +299,51 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
                 </p>}
             </div>)}
         </div>
-        {finding && <div ref={lookup} className={workspace.securityLookup} role="group" aria-label="Search for a second stock"
+        {finding && <div ref={lookup} className={`${workspace.securityLookup} ${v10 ? styles.compareLookup : ''}`} role="group"
+            aria-label={finding === 'compareFirst' ? 'Search for a first stock' : 'Search for a second stock'}
             onChange={() => setDuplicate('')}
             onKeyDown={event => { if (event.key === 'Escape') closeLookup(); }}>
             <ResearchSecurityLookup initialMarket={firstListing.market} inferBursaTicker onSelect={(symbol, market) => {
-                if (providerListingKey({ symbol, market }) === providerListingKey(firstListing)) {
-                    setDuplicate(`${symbol} (${market}) is already the first stock. Choose a different listing.`);
+                const other = finding === 'compareFirst' ? secondListing : firstListing;
+                if (other && providerListingKey({ symbol, market }) === providerListingKey(other)) {
+                    setDuplicate(`${symbol} (${market}) is already the ${finding === 'compareFirst' ? 'second' : 'first'} stock. Choose a different listing.`);
                     return;
                 }
-                changeSelection('comparePeer', researchListingKey(market, symbol));
+                changeSelection({ [finding]: researchListingKey(market, symbol) });
                 closeLookup();
             }} />
             {duplicate && <p role="alert" className={styles.meta}>{duplicate}</p>}
         </div>}
-        {!secondListing && !finding && <p className={styles.meta}>Choose a saved or suggested listing, or search for another stock by market.</p>}
-        {records && !savedNames.has(subjectIdentity) && <p className={styles.meta}><Link href={overviewHref}>Save {subject.symbol} from Overview</Link></p>}
-        <V9ComparisonPins pair={secondListing ? [firstListing, secondListing] : undefined} />
+        {!secondListing && !finding && (v10 ? <div className={styles.emptyPair}>
+            <h3>Choose a second stock</h3>
+            <p>Select a different listing to see the side-by-side metrics.</p>
+            <button type="button" onClick={event => { findButton.current = event.currentTarget; setFinding('comparePeer'); }}>Search for a stock</button>
+        </div> : <p className={styles.meta}>Choose a saved or suggested listing, or search for another stock by market.</p>)}
+        {!v10 && records && !savedNames.has(subjectIdentity) && <p className={styles.meta}><Link href={overviewHref}>Save {subject.symbol} from Overview</Link></p>}
+        {v10 ? <div className={styles.pairTools}>
+            {secondListing && <div>
+                <button type="button" onClick={() => changeSelection({ compareFirst: secondKey, comparePeer: firstKey })}>Swap stocks</button>
+                <button type="button" onClick={() => changeSelection({ comparePeer: '' })}>Clear second stock</button>
+            </div>}
+            <V9ComparisonPins pair={secondListing ? [firstListing, secondListing] : undefined} />
+        </div> : <V9ComparisonPins pair={secondListing ? [firstListing, secondListing] : undefined} />}
+        {v10 && secondListing && <aside className={styles.comparisonNotice}>
+            <strong>{mixedCurrencies ? 'Different quote currencies' : 'Check dates and reporting periods'}</strong>
+            <p>{mixedCurrencies ? `Prices stay in ${quoteCurrencies[0]} and ${quoteCurrencies[1]}. ` : ''}Quote dates and fiscal year ends can differ by listing.</p>
+        </aside>}
         {secondListing && <div className={styles.tableScroll} role="region" aria-label="Stock comparison table" tabIndex={0}>
+            {v10 && <div className={styles.tableHeading}><h3>Comparison metrics</h3><p>Values use each listing’s currency and reporting period.</p></div>}
             <table aria-label="Stock comparison">
-                <thead><tr><th scope="col">Metric</th><th scope="col">{firstListing.symbol} ({firstListing.market})</th><th scope="col">{secondListing.symbol} ({secondListing.market})</th></tr></thead>
-                <AnnualOperatingMarginRows readings={[first, second]} />
-                {groups.map(({ title, scope, metrics }) => <tbody key={title}>
-                    <tr><th scope="rowgroup" colSpan={3}>{title}</th></tr>
-                    {metrics.map(([label, read]) => <tr key={label}>
-                        <th scope="row">{label}</th>
-                        {columns.map(({ label, reading }) => <td key={label}>
-                            {readingValue(reading, scope, read)}
-                        </td>)}
-                    </tr>)}
-                </tbody>)}
+                <thead><tr><th scope="col">Metric</th>
+                    {v10 ? columns.map(({ label, listing }, index) => <th scope="col" key={label}>
+                        {listing?.symbol}
+                        <small className={styles.periodDetail}>{listing?.market}{quoteCurrencies[index] ? ` · ${quoteCurrencies[index]}` : ''}</small>
+                    </th>) : <><th scope="col">{firstListing.symbol} ({firstListing.market})</th><th scope="col">{secondListing.symbol} ({secondListing.market})</th></>}
+                </tr></thead>
+                {!v10 && <AnnualOperatingMarginRows readings={[first, second]} />}
+                {groups.map(({ title, scope, metrics }) => title === 'Margins' && v10
+                    ? [renderMetrics(title, scope, metrics), <AnnualOperatingMarginRows key="annual" readings={[first, second]} />]
+                    : renderMetrics(title, scope, title === 'Price context' && v10 ? [...metrics, ['52-week range', range52]] : metrics))}
             </table>
         </div>}
     </section>;

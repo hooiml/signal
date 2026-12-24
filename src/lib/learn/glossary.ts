@@ -4,8 +4,8 @@ export type GlossaryTerm = {
     readonly id: string;
     readonly label: string;
     readonly definition: string;
-    readonly category: 'Market indicators' | 'Market Internals' | 'Valuation ratios' | 'Research' | 'Portfolio';
-    readonly view: 'market' | 'research' | 'portfolio';
+    readonly category: 'Market indicators' | 'Market Internals' | 'Valuation ratios' | 'Research' | 'Portfolio' | 'Discover';
+    readonly view: 'market' | 'research' | 'portfolio' | 'discover';
     readonly params?: Record<string, string>;
 };
 
@@ -105,6 +105,30 @@ export const glossaryTerms: readonly GlossaryTerm[] = [
     ...additionalTerms,
 ];
 
-export function findGlossaryTerm(value: string | string[] | null | undefined): GlossaryTerm | undefined {
-    return glossaryTerms.find(term => term.id === value);
+export const v10GlossaryTerms: readonly GlossaryTerm[] = [
+    ...glossaryTerms,
+    {
+        id: 'discovery-score', label: 'Discovery score', category: 'Discover', view: 'discover', params: { discover: 'trending', market: 'US' },
+        definition: 'The score combines 65% trend and 35% business quality. Missing quality evidence earns no quality points. Rank also depends on the scores of other eligible stocks.',
+    },
+    {
+        id: 'early-uptrend', label: 'Early uptrend', category: 'Discover', view: 'discover', params: { discover: 'early', market: 'US' },
+        definition: 'An eligible stock above its 50- and 200-day averages with a positive six-month return, a three-month gain from 5% to 35%, and price no more than 6% above its 50-day average.',
+    },
+    {
+        id: 'recovery', label: 'Recovery', category: 'Discover', view: 'discover', params: { discover: 'trending', market: 'US', tier: 'recovery' },
+        definition: 'A stock that meets the shorter-term Trending checks, including positive three-month momentum and price above its 50-day average, while its six-month return or 200-day average check still falls short.',
+    },
+    {
+        id: 'evidence-weight', label: 'Evidence weight', category: 'Market indicators', view: 'market', params: { tab: 'evidence' },
+        definition: 'The share of the Market Pulse model covered by observed inputs. An enabled input with missing data keeps its weight at the neutral score. Disabling that input redistributes its weight across the remaining inputs.',
+    },
+    {
+        id: 'review-coverage', label: 'Review coverage', category: 'Portfolio', view: 'portfolio',
+        definition: 'The share of priced holdings value covered by a current review, calculated separately for each currency. Holdings without a usable quote are excluded from the priced total.',
+    },
+];
+
+export function findGlossaryTerm(value: string | string[] | null | undefined, v10 = false): GlossaryTerm | undefined {
+    return (v10 ? v10GlossaryTerms : glossaryTerms).find(term => term.id === value);
 }

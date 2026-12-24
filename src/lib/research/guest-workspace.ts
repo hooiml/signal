@@ -5,6 +5,7 @@ import { parseResearchCreateInput, parseResearchRecord } from './input';
 const storageKey = 'signal.guest-research.v1';
 export const GUEST_WORKSPACE_CLEARED_EVENT = 'signal:guest-workspace-cleared';
 export const GUEST_WORKSPACE_CLEAR_STORAGE_KEY = 'signal.guest-note-recovery.clear-revision';
+export const GUEST_WATCHLIST_LISTS_STORAGE_KEY = 'signal.v10.watchlist-lists.guest';
 const maxRecords = 100;
 const maxNoteLength = 5_000;
 const maxPayloadBytes = 1_048_576;
@@ -55,7 +56,7 @@ const storage = (): Storage => {
     }
 };
 
-const withGuestWriteLock = async <T>(operation: () => T): Promise<T> => {
+export const withGuestWriteLock = async <T>(operation: () => T): Promise<T> => {
     let lockManager: LockManager | undefined;
     try {
         lockManager = typeof navigator === 'undefined' ? undefined : navigator.locks;
@@ -359,7 +360,8 @@ export const clearGuestWorkspace = (): Promise<void> => withGuestWriteLock(() =>
         const store = storage();
         // Capture every byte before removing anything. Remove the identity last;
         // pending writes still validate it inside this same exclusive lock.
-        const entries = [...draftKeys(), draftIdentityKey, storageKey].map(key => [key, store.getItem(key)] as const);
+        const entries = [...draftKeys(), GUEST_WATCHLIST_LISTS_STORAGE_KEY, draftIdentityKey, storageKey]
+            .map(key => [key, store.getItem(key)] as const);
         for (const [key, value] of entries) {
             if (value === null) continue;
             store.removeItem(key);

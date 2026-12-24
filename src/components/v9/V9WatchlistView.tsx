@@ -1,7 +1,7 @@
 'use client';
 
 import { ActionIconButton } from '@/components/ActionIconButton';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
@@ -13,7 +13,7 @@ import { useReviewDay } from '@/lib/research/use-review-day';
 import { researchListingKey } from '@/lib/research/listing-identity';
 import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
-import { V9FindStock, V9Navigation } from './v9-navigation';
+import { useV10, V9FindStock, V9Navigation } from './v9-navigation';
 import type { V9AlertsScanState } from './useV9AlertsScan';
 import type { V9QuoteBatchStatus } from './useV9QuoteBatch';
 import { V9WatchlistInsights, watchlistInsight } from './V9WatchlistInsights';
@@ -22,6 +22,9 @@ import styles from './v9-workspace.module.css';
 import watchlist from './v9-watchlist.module.css';
 import loadingStyles from './v9-loading.module.css';
 import { V9WatchlistLoading } from './V9WatchlistLoading';
+import { V10QuoteCoverage, V10WatchlistIcon, V10WatchlistLayout, V10WatchlistManager, V10WatchlistRail, V10WeeklyCard } from './V10WatchlistPanels';
+import { useV10WatchlistLists } from './useV10WatchlistLists';
+import v10Styles from './v10-watchlist.module.css';
 
 type Listing = Pick<ResearchRecord, 'symbol' | 'market'>;
 
@@ -64,6 +67,7 @@ type WeeklySession = {
     saved: number;
     skipped: Listing[];
     finishedEarly: boolean;
+    paused?: boolean;
 };
 
 export function V9WatchlistView({
@@ -101,12 +105,25 @@ export function V9WatchlistView({
 }) {
     const href = useContext(V9Navigation)!;
     const findStock = useContext(V9FindStock);
+    const v10 = useV10();
     const searchParams = useSearchParams();
     const health = watchlistInsight(searchParams.get('health'));
     const [query, setQuery] = useState('');
     const [market, setMarket] = useState('All');
     const [sort, setSort] = useState<WatchlistSort>('saved');
-    const view = searchParams.get('reviewFilter') === 'due' ? 'due' : 'all';
+    const lists = useV10WatchlistLists(v10 && records !== null, owner);
+    const [selection, setSelection] = useState<{ owner: boolean; id: string } | null>(null);
+    const [listTarget, setListTarget] = useState<{ owner: boolean; listing: Listing | null } | null>(null);
+    const listDialog = useRef<HTMLDialogElement>(null);
+    const selectedList = selection?.owner === owner ? lists.lists.find(list => list.id === selection.id) : undefined;
+    const listId = selection?.owner === owner && selection.id === 'favorites' ? 'favorites' : selectedList?.id ?? 'all';
+    const listMembers = listId === 'favorites' ? lists.favorites : selectedList?.listings;
+    const v10Members = searchParams.get('reviewFilter') === 'due' && owner ? undefined : listMembers;
+    const openLists = (listing: Listing | null) => {
+        setListTarget({ owner, listing });
+        listDialog.current?.showModal();
+    };
+    const view = (!v10 || owner) && searchParams.get('reviewFilter') === 'due' ? 'due' : 'all';
     const setView = (next: 'all' | 'due') => {
         if (view === next) return;
         const url = new URL(window.location.href);
@@ -127,6 +144,7 @@ export function V9WatchlistView({
     const today = useReviewDay();
     const reviewedOrSkipped = session ? session.saved + session.skipped.length : 0;
     const complete = !!session && (session.finishedEarly || reviewedOrSkipped === session.listings.length);
+    const activeSession = Boolean(session && owner && !health && !complete && !session.paused);
     useEffect(() => {
         if (complete) recapTitle.current?.focus();
     }, [complete]);
@@ -173,13 +191,25 @@ export function V9WatchlistView({
                 ? 'The previous check found no stocks with triggered rules or active alerts.'
                 : 'No saved stocks currently have triggered rules or active alert conditions.' : undefined;
 
-    // The list and its filters outlive the access check. Only an owner session ends on access loss.
-    if (session && (!owner || health)) setSession(null);
-    if (session && owner && !health && !complete) {
+    const startWeeklyReview = (ordered: readonly ResearchRecord[]) => setSession({
+        listings: ordered.map(({ market, symbol }) => ({ market, symbol })), saved: 0, skipped: [], finishedEarly: false,
+    });
+    const resumeWeeklyReview = () => setSession(current => current && { ...current, paused: false });
+    const selectForCompare = (key: string) => setComparisonKeys(selectedKeys.includes(key)
+        ? selectedKeys.filter(selected => selected !== key) : [...selectedKeys, key]);
+    const dueRecords = v10 && owner ? (records ?? []).filter(record => watchlistReview(record, today).dueThisWeek) : [];
+    const queueHref = href('research', { tab: 'watchlist', reviewFilter: 'due' });
+
+    // The filters outlive the access check. An owner session ends on access loss.
+    if (session && (!owner || (health && (!v10 || !session.paused)))) setSession(null);
+    let weeklyReview = null;
+    if (session && owner && !complete && (activeSession || (v10 && session.paused))) {
         const listing = session.listings[reviewedOrSkipped];
         const record = savedListings.get(researchListingKey(listing.market, listing.symbol));
-        return <V9WeeklyReview key={researchListingKey(listing.market, listing.symbol)} listing={listing} record={record}
+        weeklyReview = <V9WeeklyReview key={researchListingKey(listing.market, listing.symbol)} listing={listing} record={record}
             position={reviewedOrSkipped + 1} total={session.listings.length} theme={theme}
+            active={activeSession}
+            onPause={v10 ? () => setSession({ ...session, paused: true }) : undefined}
             onSkip={() => setSession({ ...session, skipped: [...session.skipped, listing] })}
             onFinish={() => setSession({ ...session, finishedEarly: true })}
             onSaved={saved => {
@@ -187,6 +217,7 @@ export function V9WatchlistView({
                 setSession(current => current === session ? { ...session, saved: session.saved + 1 } : current);
             }} />;
     }
+    if (!v10 && weeklyReview) return weeklyReview;
 
     const remainingDue = session && complete && records ? session.listings.filter(({ market, symbol }) => {
         const record = savedListings.get(researchListingKey(market, symbol));
@@ -194,39 +225,53 @@ export function V9WatchlistView({
     }).length : null;
 
     const empty = records?.length === 0 && !loading && !error;
-    return <section className={`${styles.card} ${styles.watchlistView} ${watchlist.view}`} aria-labelledby="v9-watchlist-title"
+    const Layout = v10 ? V10WatchlistLayout : Fragment;
+    const filters = !health && records && records.length > 0 && <div className={v10 ? v10Styles.filterActions : styles.watchlistFilterBar}>
+        <button type="button" className={v10 ? v10Styles.outlined : styles.watchlistFilterBtn} aria-pressed={heldOnly}
+            disabled={!portfolioHoldings} onClick={() => setHeldOnly(!heldOnly)}>Held in portfolio</button>
+        <button type="button" className={v10 ? v10Styles.outlined : styles.watchlistFilterBtn} aria-pressed={triggeredOnly}
+            data-testid="watchlist-triggered-filter" onClick={toggleTriggered}>
+            <span>Triggered rules</span>
+            {triggeredMatches && <span className={styles.triggeredCount}>{triggeredMatches.size}</span>}
+        </button>
+        {v10 && (heldOnly || triggeredOnly) && <button type="button" className={v10Styles.textAction} onClick={() => {
+            setHeldOnly(false); setTriggeredOnly(false);
+        }}>Clear filters</button>}
+    </div>;
+    return <>
+    {weeklyReview && <div hidden={!activeSession}>{weeklyReview}</div>}
+    <section className={v10 ? v10Styles.page : `${styles.card} ${styles.watchlistView} ${watchlist.view}`} aria-labelledby="v9-watchlist-title"
+        hidden={activeSession}
         data-empty-watchlist={empty}>
-        <div className={watchlist.header}>
+        {v10 ? <div className={v10Styles.toolbar}>
+            <h1 id="v9-watchlist-title" className={v10Styles.visuallyHidden}>Watchlist</h1>
+            {owner ? <Link href={queueHref} className={v10Styles.reviewCue}>
+                <V10WatchlistIcon name="clock" />{records ? dueRecords.length + ' due this week' : 'Review queue'}
+            </Link> : <span className={v10Styles.reviewCue}>{records ? 'Saved on this device' : 'Saved research'}</span>}
+            <div className={v10Styles.toolbarActions}>
+                {findStock && <button type="button" className={`${v10Styles.outlined} ${v10Styles.findStocks}`} onClick={findStock}>
+                    <V10WatchlistIcon name="search" /><span>Find stocks</span>
+                </button>}
+                <button type="button" className={v10Styles.outlined} aria-haspopup="dialog" disabled={!lists.ready}
+                    onClick={() => openLists(null)}><V10WatchlistIcon name="folder" />Manage lists</button>
+            </div>
+            {records && <V10WatchlistManager key={String(owner)} dialog={listDialog}
+                listing={listTarget?.owner === owner ? listTarget.listing : null} data={lists} onReload={onReload} loading={loading} />}
+        </div> : <div className={watchlist.header}>
             <div>
                 <h1 id="v9-watchlist-title" className={styles.heroTitle}>Watchlist</h1>
                 {records && <p>{owner ? 'Owner workspace · Saved research' : 'Guest workspace · Saved on this device'}</p>}
             </div>
             {!health && empty && findStock &&
                 <button type="button" className={styles.ghostBtn} onClick={findStock}>Search stocks</button>}
-            {!health && records && records.length > 0 && (
-                <div className={styles.watchlistFilterBar}>
-                    <button type="button" className={styles.watchlistFilterBtn} aria-pressed={heldOnly}
-                        disabled={!portfolioHoldings} onClick={() => setHeldOnly(!heldOnly)}>Held in portfolio</button>
-                    <button
-                        type="button"
-                        className={styles.watchlistFilterBtn}
-                        aria-pressed={triggeredOnly}
-                        data-testid="watchlist-triggered-filter"
-                        onClick={toggleTriggered}
-                    >
-                        <span>Triggered rules</span>
-                        {triggeredMatches && (
-                            <span className={styles.triggeredCount}>{triggeredMatches.size}</span>
-                        )}
-                    </button>
-                </div>
-            )}
-        </div>
-        <nav className={styles.underlineTabs} aria-label="Watchlist sections">
-            <Link className={styles.uTab} href={href('research', { tab: 'watchlist' })} aria-current={!health ? 'page' : undefined}>Saved stocks</Link>
+            {filters}
+        </div>}
+        <nav className={v10 ? v10Styles.nav : styles.underlineTabs} aria-label="Watchlist sections">
+            <Link className={styles.uTab} href={href('research', { tab: 'watchlist' })} aria-current={!health && (!v10 || view === 'all') ? 'page' : undefined}>Saved stocks</Link>
+            {v10 && owner && <Link className={styles.uTab} href={queueHref} aria-current={!health && view === 'due' ? 'page' : undefined}>Review queue</Link>}
             <Link className={styles.uTab} href={href('research', { tab: 'watchlist', health: health ?? 'changes' })} aria-current={health ? 'page' : undefined}>Insights</Link>
         </nav>
-        {!health && !!records?.length && (quoteStatus === 'ready' || (quoteStatus === 'loading' && quotes.size > 0)
+        {!v10 && !health && !!records?.length && (quoteStatus === 'ready' || (quoteStatus === 'loading' && quotes.size > 0)
             ? <WatchlistMoves records={records} quotes={quotes} />
             : quoteStatus === 'loading' && <div className={watchlist.moves}>
                 <div><h2>Daily moves</h2><p>Loading quotes…</p></div>
@@ -276,11 +321,12 @@ export function V9WatchlistView({
                 ) : null}
             </div>
         )}
+        <Layout>
         <ResearchWatchlistV8
             workspace="v9"
             records={records}
             isUnsaved={isUnsaved}
-            status={status}
+            status={v10 && lists.error ? <>{status}<p className={styles.watchlistStatus} role="alert">{lists.error}</p></> : status}
             owner={owner}
             loading={loading}
             onReload={onReload}
@@ -293,19 +339,25 @@ export function V9WatchlistView({
             onSort={setSort}
             view={view}
             onView={setView}
-            onStartWeeklyReview={ordered => setSession({
-                listings: ordered.map(({ market, symbol }) => ({ market, symbol })), saved: 0, skipped: [], finishedEarly: false,
-            })}
+            v10={v10 ? { filterActions: filters, listId, lists: lists.lists,
+                onList: id => {
+                    setSelection({ owner, id: id === 'due' ? 'all' : id });
+                    setView(id === 'due' ? 'due' : 'all');
+                },
+                activeFilters: Number(heldOnly) + Number(triggeredOnly) + Number(market !== 'All') + Number(sort !== 'saved' && view !== 'due'),
+            } : undefined}
+            onStartWeeklyReview={session?.paused ? undefined : startWeeklyReview}
             quotes={quotes}
             quoteStatus={quoteStatus}
             quoteError={quoteError}
-            extraFilter={heldOnly || (triggeredOnly && triggeredMatches) ? record => {
+            extraFilter={heldOnly || (triggeredOnly && triggeredMatches) || v10Members ? record => {
                 const key = researchListingKey(record.market, record.symbol);
-                return (!heldOnly || heldListings.has(key)) && (!triggeredOnly || !triggeredMatches || triggeredMatches.has(key));
+                return (!heldOnly || heldListings.has(key)) && (!triggeredOnly || !triggeredMatches || triggeredMatches.has(key))
+                    && (!v10Members || v10Members.includes(key));
             } : undefined}
-            onClearExtraFilter={() => { setHeldOnly(false); setTriggeredOnly(false); }}
-            extraEmptyMessage={emptyMessage}
-            listAction={canCompare && <div className={watchlist.compare}>
+            onClearExtraFilter={() => { setHeldOnly(false); setTriggeredOnly(false); setSelection(null); }}
+            extraEmptyMessage={emptyMessage ?? (v10Members?.length === 0 ? 'No listings have been added to this list yet.' : undefined)}
+            listAction={!v10 && canCompare && <div className={watchlist.compare}>
                 <div className={watchlist.comparePrompt}>
                     <strong>Compare watchlist stocks</strong>
                     <p ref={comparisonStatus} role="status" tabIndex={-1}>{first
@@ -322,14 +374,27 @@ export function V9WatchlistView({
                     comparisonStatus.current?.focus();
                 }}>Clear selection</button>}
             </div>}
-            rowAction={canCompare ? record => {
+            rowAction={canCompare || v10 ? record => {
                 const key = researchListingKey(record.market, record.symbol);
                 const checked = selectedKeys.includes(key);
+                const disabled = !checked && (selectedKeys.length === 2 || comparisonListingKey(record) === firstIdentity);
+                if (v10) return <>
+                    <button type="button" className={`${v10Styles.iconAction} ${v10Styles.favorite}`} aria-pressed={lists.favorites.includes(key)}
+                        disabled={!lists.ready} aria-label={`Favorite ${record.symbol} (${record.market})`} title="Favorite"
+                        onClick={() => void lists.toggleFavorite(key)}><V10WatchlistIcon name="star" /></button>
+                    <button type="button" className={v10Styles.iconAction} aria-haspopup="dialog" disabled={!lists.ready}
+                        aria-label={`Manage lists for ${record.symbol} (${record.market})`} title="Manage lists"
+                        onClick={() => openLists(record)}><V10WatchlistIcon name="folder" /></button>
+                    {canCompare && <button type="button" className={v10Styles.iconAction} aria-pressed={checked} disabled={disabled}
+                        aria-label={`Select ${record.symbol} (${record.market}) for Compare`} title="Select for Compare" onClick={() => selectForCompare(key)}>
+                        <V10WatchlistIcon name="compare" />
+                    </button>}
+                </>;
                 return <label className={`${styles.watchlistCompareChoice} ${watchlist.choice}`}>
                     <input type="checkbox" checked={checked}
-                        disabled={!checked && (selectedKeys.length === 2 || comparisonListingKey(record) === firstIdentity)}
+                        disabled={disabled}
                         aria-label={`Select ${record.symbol} (${record.market}) for Compare`}
-                        onChange={() => setComparisonKeys(checked ? selectedKeys.filter(selected => selected !== key) : [...selectedKeys, key])} />
+                        onChange={() => selectForCompare(key)} />
                     Select for Compare
                 </label>;
             } : undefined}
@@ -340,6 +405,29 @@ export function V9WatchlistView({
                 window.scrollTo(0, 0);
             }}
         />
+        {v10 && records && <V10WatchlistRail>
+            <V10WeeklyCard due={dueRecords} today={today} owner={owner} queue={view === 'due'} queueHref={queueHref}
+                paused={!!session?.paused} onStart={startWeeklyReview} onResume={resumeWeeklyReview} />
+            {view === 'all' && <section className={v10Styles.compareCard} aria-labelledby="v10-watchlist-compare-title">
+                <h2 id="v10-watchlist-compare-title">Compare watchlist stocks</h2>
+                <p>{canCompare ? 'Select two listings using the compare icon.' : 'Save another listing to select a pair from your watchlist.'}</p>
+                {canCompare && <div className={v10Styles.compareSlots} aria-live="polite">
+                    {[first, second].map((record, index) => record
+                        ? <button type="button" key={index} onClick={() => selectForCompare(selectedKeys[index])}
+                            aria-label={`Remove ${record.symbol} (${record.market}) from selection`}>{record.symbol} ({record.market}) <span aria-hidden="true">×</span></button>
+                        : <span key={index}>Stock {index + 1}</span>)}
+                </div>}
+                <Link prefetch={false} className={compareHref ? v10Styles.solid : v10Styles.railLink} href={compareHref ?? href('research', { tab: 'compare' })}>
+                    {compareHref ? 'Compare selected stocks' : 'Open Compare'}
+                </Link>
+            </section>}
+            <V10QuoteCoverage records={records} quotes={quotes} pending={quoteStatus === 'loading' && !quotes.size} />
+        </V10WatchlistRail>}
+        </Layout>
+        {v10 && view === 'all' && first && <div className={v10Styles.mobileCompare} role="status">
+            <span>{first.symbol} ({first.market}){second && ` / ${second.symbol} (${second.market})`}</span>
+            {compareHref ? <Link prefetch={false} className={v10Styles.solid} href={compareHref}>Compare selected</Link> : <span>Select one more</span>}
+        </div>}
         </>}
-    </section>;
+    </section></>;
 }

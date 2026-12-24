@@ -133,6 +133,7 @@ export function V9MarketCompareStrip({
     market,
     mode,
     social,
+    otherSource = social,
     activeSlot,
     online,
     savedPulses,
@@ -145,6 +146,7 @@ export function V9MarketCompareStrip({
     readonly market: Market;
     readonly mode: Mode;
     readonly social: boolean;
+    readonly otherSource?: boolean;
     readonly activeSlot: SignalSlot;
     readonly online: boolean;
     readonly savedPulses: SavedMarketPulse[] | null;
@@ -157,8 +159,8 @@ export function V9MarketCompareStrip({
     const compareMarket = market === 'US' ? 'MY' : 'US';
     const [revision, setRevision] = useState(0);
     const saved = savedPulses?.find(({ config }) => config.market === compareMarket
-        && config.mode === mode && config.enableSocial === social);
-    const other = useV9MarketSignal({ market: compareMarket, mode, enableSocial: social }, online && tab === 'markets', revision, saved);
+        && config.mode === mode && config.enableSocial === otherSource);
+    const other = useV9MarketSignal({ market: compareMarket, mode, enableSocial: otherSource }, online && tab === 'markets', revision, saved);
 
     const modeComparison = useMemo(() => tab === 'modes' && !activeSlot.loading && !activeSlot.error
         ? getMarketModeComparison(activeSlot.signal, { market, mode, enableSocial: social }) : null,

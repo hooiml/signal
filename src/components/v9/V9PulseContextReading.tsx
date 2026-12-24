@@ -12,8 +12,8 @@ const regimes = new Map([
     ['High-Volatility Stress', 'Volatility stress'],
 ]);
 
-export function V9PulseContextReading({ signal, config, brief, freshVolatility }: {
-    signal: MarketSignal; config: SignalConfig; brief: MarketBrief; freshVolatility: boolean;
+export function V9PulseContextReading({ signal, config, brief, freshVolatility, v10 = false }: {
+    signal: MarketSignal; config: SignalConfig; brief: MarketBrief; freshVolatility: boolean; v10?: boolean;
 }) {
     const history = pulseHistory(signal, config);
     const change = history?.change;
@@ -31,10 +31,10 @@ export function V9PulseContextReading({ signal, config, brief, freshVolatility }
         : `Score ${change.delta > 0 ? 'up' : 'down'} ${Math.abs(change.delta)} in ${change.days}d`;
     return <details className={styles.regime} data-testid="pulse-regime">
         <summary>
-            <strong>{regime ?? 'Regime unavailable'}{regime && local && ' (timing unverified)'} · {direction}</strong>
-            <span>{volatility ?? 'Volatility unavailable'} · {alignment.matching === undefined ? 'Agreement unavailable'
-                : `${alignment.matching}/${signal.confidence.source_count} agree`}</span>
-            <span>30-day percentile · {history?.percentile == null ? 'Unavailable' : `${history.percentile} / 100`}</span>
+            <strong>{regime ?? 'Regime unavailable'}{regime && local && ' (timing unverified)'}{!v10 && ` · ${direction}`}</strong>
+            <span>{!v10 && `${volatility ?? 'Volatility unavailable'} · `}{alignment.matching === undefined ? 'Agreement unavailable'
+                : v10 ? `${alignment.matching} of ${signal.confidence.source_count} agree` : `${alignment.matching}/${signal.confidence.source_count} agree`}</span>
+            {v10 ? <span aria-hidden="true">›</span> : <span>30-day percentile · {history?.percentile == null ? 'Unavailable' : `${history.percentile} / 100`}</span>}
         </summary>
         <div>
             {regime && <p>The backdrop uses volatility, the raw score and index moves. {local && 'It uses US VIX when available, otherwise the local proxy. The VIX observation date is unavailable. The date below applies only to the scored proxy. '}
@@ -44,6 +44,7 @@ export function V9PulseContextReading({ signal, config, brief, freshVolatility }
                 {local && ' Model points measure how much the USD/MYR exchange rate fluctuates.'}</p>}
             <p>Coverage counts the inputs used in the score. Timing tells you when each input was observed.</p>
             <p>{alignment.detail}</p>
+            {v10 && <p>{direction} · 30-day percentile {history?.percentile == null ? 'unavailable' : `${history.percentile} / 100`}</p>}
             {conflict && <p>{conflict}</p>}
             {history ? <>
                 <p>{change ? `Score change from ${marketTimestampLabel(change.from)} to ${marketTimestampLabel(history.date)}.`

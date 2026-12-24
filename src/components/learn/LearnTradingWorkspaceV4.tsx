@@ -14,12 +14,15 @@ type Workspace = 'concepts' | 'chart' | 'construction' | 'risk' | 'expectancy' |
 const progressKey = 'signal-learn-v0.4-progress';
 const workspaces: readonly [Workspace, string, string][] = [['concepts', 'Concept path', '16 trading modules'], ['chart', 'Price lab', 'Structure and transforms'], ['construction', 'Trade plan', 'Context to invalidation'], ['risk', 'Risk', 'Sizing and execution'], ['expectancy', 'Expectancy', 'Win rate and payoff'], ['replay', 'Replay', 'Candle-by-candle'], ['strategy', 'Strategy Lab', 'Costs and robustness'], ['journal', 'Trade Journal', 'Immutable pre-trade plan'], ['practice', 'Practice', 'Observe or plan']];
 
-export const LearnTradingWorkspaceV4 = ({ initialModule = 'price-structure', embedded, practice }: {
-    initialModule?: LearnModuleIdV04;
+export const LearnTradingWorkspaceV4 = ({ initialModule, embedded, practice }: {
+    initialModule?: string;
     embedded?: boolean;
     practice?: boolean;
 }) => {
-    const [workspace, setWorkspace] = useState<Workspace>(practice ? 'practice' : 'concepts'); const [moduleId, setModuleId] = useState<LearnModuleIdV04>(initialModule); const [progress, setProgress] = useState<LearnProgressV04>(emptyLearnProgressV04); const [ready, setReady] = useState(false);
+    const [workspace, setWorkspace] = useState<Workspace>(practice ? 'practice' : 'concepts');
+    const [moduleId, setModuleId] = useState<LearnModuleIdV04>(() => learnModulesV04.find(module => module.id === initialModule)?.id ?? 'price-structure');
+    const [progress, setProgress] = useState<LearnProgressV04>(emptyLearnProgressV04);
+    const [ready, setReady] = useState(false);
     useEffect(() => { const timer = window.setTimeout(() => { try { const raw = localStorage.getItem(progressKey); setProgress(parseLearnProgressV04(raw ? JSON.parse(raw) : null)); } catch { setProgress(emptyLearnProgressV04()); } setReady(true); }, 0); return () => clearTimeout(timer); }, []); useEffect(() => { if (ready) localStorage.setItem(progressKey, JSON.stringify(progress)); }, [progress, ready]);
     const completed = progress.completedModules; const completedWorkspaces = progress.completedWorkspaces; const nextModule = useMemo(() => learnModulesV04.find((module) => !completed.includes(module.id)) ?? learnModulesV04.at(-1)!, [completed]); const toggleModule = () => setProgress((current) => ({ ...current, completedModules: current.completedModules.includes(moduleId) ? current.completedModules.filter((id) => id !== moduleId) : [...current.completedModules, moduleId] })); const complete = (id: string) => setProgress((current) => ({ ...current, completedWorkspaces: current.completedWorkspaces.includes(id) ? current.completedWorkspaces : [...current.completedWorkspaces, id] }));
     return <div data-testid="learn-v0-4">

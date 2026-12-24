@@ -73,6 +73,9 @@
 .story a:hover { text-decoration: underline; }
 .sheet footer { padding: 12px 24px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .sheet footer button { min-width: 86px; font-size: .84rem; }
+.quote { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 10px; border-top: 1px solid var(--line); padding: 9px 0; font-variant-numeric: tabular-nums; }
+.quote:first-of-type { margin-top: 10px; }
+.body > section[aria-label="Source health"] { margin-block: 18px 8px; }
 @media (max-width: 520px) {
     .sheet { max-height: calc(100dvh - 32px); }
     .sheet header, .body, .sheet footer { padding-inline: 16px; }

@@ -30,9 +30,9 @@ const workspaces: readonly [Workspace, string, string][] = [
     ['apply', 'Apply current', 'Complete analysis'],
 ];
 
-export const LearnInvestmentWorkspaceV3 = ({ initialMetric }: { initialMetric?: ValuationMetricIdV03 }) => {
+export const LearnInvestmentWorkspaceV3 = ({ initialMetric, initialLesson }: { initialMetric?: ValuationMetricIdV03; initialLesson?: string | null }) => {
     const [workspace, setWorkspace] = useState<Workspace>(initialMetric ? 'valuation' : 'concepts');
-    const [moduleId, setModuleId] = useState<LearnModuleIdV03>('valuation-metrics');
+    const [moduleId, setModuleId] = useState<LearnModuleIdV03>(() => learnModulesV03.find(module => module.id === initialLesson)?.id ?? 'valuation-metrics');
     const [progressState, setProgressState] = useState<LearnProgressV03>(emptyLearnProgressV03);
     const [progressReady, setProgressReady] = useState(false);
     useEffect(() => { const timer = window.setTimeout(() => { try { const raw = window.localStorage.getItem(progressKey); setProgressState(parseLearnProgressV03(raw ? JSON.parse(raw) : null)); } catch { setProgressState(emptyLearnProgressV03()); } setProgressReady(true); }, 0); return () => window.clearTimeout(timer); }, []);

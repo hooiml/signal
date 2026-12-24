@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { companyResearchScope, researchInstrumentLabel, type ResearchInstrument } from '@/lib/research/instrument-classification';
 import type { ResearchAssessmentFinding } from '@/lib/research/current-assessment';
 import { annualAmountComparison, compactFinancialAmount } from '@/lib/research/financial-display';
@@ -11,6 +12,7 @@ import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { accountingConditions, earningsCheckpoint, metricLabels } from './assessment-conditions';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
+import { useV10 } from './v9-navigation';
 
 const compactAmount = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
 
@@ -75,7 +77,7 @@ function EvidenceFindings({ findings, fundamentals, href }: {
     })}</ul>;
 }
 
-export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings, technicalsHref, financialsHref, valuationHref, sourcesHref, filingsHref }: {
+export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings, technicalsHref, financialsHref, valuationHref, sourcesHref, filingsHref, reviewCue }: {
     readonly snapshot: ResearchSnapshot;
     readonly instrument: ResearchInstrument;
     readonly now: number;
@@ -85,13 +87,15 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
     readonly valuationHref: string;
     readonly sourcesHref: string;
     readonly filingsHref: string;
+    readonly reviewCue?: ReactNode;
 }) {
+    const v10 = useV10();
     if (instrument !== 'EQUITY') {
         const classification = snapshot.quote.classification;
         const closes = snapshot.chart.points.length;
         return <section className={`${styles.card} ${researchStyles.assessment}`} aria-label="Evidence summary" data-testid="v9-research-evidence" data-status="unsupported">
             <div className={`${styles.sectionHead} ${researchStyles.evidenceHeader}`}>
-                <h2>Research Assessment</h2>
+                <h2>{v10 ? 'Research assessment' : 'Research Assessment'}</h2>
                 <span className={researchStyles.coverage} data-status="unsupported">{researchInstrumentLabel[instrument]}</span>
             </div>
             <p>{companyResearchScope[instrument]}</p>
@@ -99,6 +103,7 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
             <p>{closes ? `${closes} daily ${closes === 1 ? 'close' : 'closes'} in the price history.` : 'Daily price history was not supplied.'}</p>
             {instrument === 'ETF' && classification && <p>{classification.source} · Classification retrieved {formatResearchTimestamp(classification.retrievedAt)}</p>}
             <p><Link href={technicalsHref}>Chart &amp; technicals</Link> · <Link href={sourcesHref}>Sources &amp; coverage</Link></p>
+            {v10 && reviewCue}
         </section>;
     }
     const evidence = overviewAccountingEvidence(snapshot, now);
@@ -125,26 +130,7 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
         insufficient: 'No accounting checks available',
         unsupported: 'Accounting checks unsupported',
     };
-
-    return <section className={`${styles.card} ${researchStyles.assessment}`} aria-label="Evidence summary" data-testid="v9-research-evidence" data-status={assessment.status}>
-        <div className={styles.sectionHead}>
-            <div className={researchStyles.evidenceHeader}>
-                <h2>Research Assessment</h2>
-                <span className={researchStyles.coverage} data-status={assessment.status}>{labels[assessment.status]}</span>
-                {assessment.applicable && <p>{[fundamentals.source, financialPeriodLabel(fundamentals.reportingPeriod)].filter(Boolean).join(' · ')}</p>}
-            </div>
-        </div>
-        {assessment.applicable && <div className={researchStyles.assessmentCoverage} aria-hidden="true">
-            {[1, 2, 3].map(input => <span key={input} data-reported={input <= assessment.coverage} />)}
-        </div>}
-        {!assessment.applicable && <p className={styles.researchEvidenceBasis}>
-            {assessment.summary}{' '}<Link href={sourcesHref}>Sources &amp; coverage</Link>
-            {quote.instrumentType && ` · ${quote.instrumentType}`}
-            {classification
-                ? ` · ${[classification.sector, classification.industry, classification.source].filter(Boolean).join(' · ')} · Retrieved ${formatResearchTimestamp(classification.retrievedAt)}`
-                : quote.instrumentType?.toUpperCase() === 'EQUITY' && ' · Sector and industry classification unavailable'}
-        </p>}
-        <dl className={`${styles.researchEvidence} ${researchStyles.evidenceList}`}>
+    const evidenceList = <dl className={`${styles.researchEvidence} ${researchStyles.evidenceList}`}>
             {trend?.text && <div data-finding="trend"><dt>Year-over-year change</dt><dd>
                 <p>{trend.text}</p>
             </dd></div>}
@@ -186,6 +172,77 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
                 <p>{earnings.supported ? <a href="#v9-company-and-earnings">{earningsLabel}</a>
                     : 'Earnings dates unavailable for Malaysia. The calendar covers US listings only.'}</p>
             </dd></div>
-        </dl>
+        </dl>;
+
+    if (v10) {
+        const rows = [
+            ['Revenue', 'annualRevenue', 'revenueGrowthPercent'],
+            ['Net income', 'annualNetIncome', 'annualNetIncome'],
+            ['Free cash flow', 'freeCashFlow', 'freeCashFlow'],
+        ] as const;
+        const periods = fundamentals.history.filter(row => row.reportingPeriod === fundamentals.reportingPeriod && row.source === fundamentals.source);
+        const annual = periods.length === 1 ? periods[0] : undefined;
+        const period = fundamentals.reportingPeriod ? financialPeriodLabel(fundamentals.reportingPeriod) : null;
+        const hasGaps = Boolean(comparisonGap || limitations.length || snapshot.warnings.length);
+        const revenue = assessment.findings.find(finding => finding.metric === 'revenueGrowthPercent');
+
+        return <section className={`${styles.card} ${researchStyles.assessment} ${researchStyles.v10Assessment}`} aria-label="Evidence summary" data-testid="v9-research-evidence" data-status={assessment.status}>
+            <h2>Research assessment</h2>
+            <p className={researchStyles.assessmentLead}>{trend?.text ?? revenue?.text ?? assessment.summary}</p>
+            <p className={researchStyles.assessmentMeta}>{[labels[assessment.status], fundamentals.source, period].filter(Boolean).join(' · ')}</p>
+            {hasGaps && <a href="#v10-assessment-details" className={researchStyles.assessmentWarning}
+                onClick={event => { const detail = event.currentTarget.parentElement?.querySelector('details'); if (detail) detail.open = true; }}>
+                <span>{comparisonGap?.includes('source or currency') ? 'Source or currency unverified' : 'Coverage gaps'}</span>
+                <strong>Check gaps</strong>
+            </a>}
+            <dl className={researchStyles.assessmentFigures}>
+                {rows.map(([label, metric, changeMetric]) => {
+                    const checked = assessment.findings.some(finding => finding.metric === changeMetric);
+                    const value = checked || (metric === 'annualRevenue' && assessment.applicable && annual) ? fundamentals[metric] : null;
+                    const currency = value !== null && annual?.[metric] === value ? researchPriceCurrency(annual?.currency) : null;
+                    const change = value === null || !currency ? null : changeMetric === 'revenueGrowthPercent'
+                        ? checked ? fundamentals.revenueGrowthPercent : null
+                        : annualAmountComparison(fundamentals, changeMetric)?.percentage ?? null;
+                    return <div key={metric}>
+                        <dt>{label}</dt>
+                        <dd>{value === null || !Number.isFinite(value) ? 'Unavailable' : `${currency ? currency + ' ' : ''}${compactAmount.format(value)}`}</dd>
+                        <small data-direction={change == null || change === 0 ? undefined : change > 0 ? 'up' : 'down'}>
+                            {value !== null && !currency ? 'Currency not supplied' : change == null ? period
+                                : `${change.toLocaleString('en-US', { signDisplay: 'exceptZero', maximumFractionDigits: 2 })}% YoY`}
+                        </small>
+                    </div>;
+                })}
+            </dl>
+            {reviewCue}
+            <div className={researchStyles.assessmentFoot}>
+                <Link href={financialsHref}>View financials <span aria-hidden="true">→</span></Link>
+            </div>
+            <details id="v10-assessment-details" className={researchStyles.assessmentDisclosure}>
+                <summary>Evidence</summary>
+                {hasGaps && snapshot.warnings.length > 0 && <ul>{snapshot.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
+                {evidenceList}
+            </details>
+        </section>;
+    }
+
+    return <section className={`${styles.card} ${researchStyles.assessment}`} aria-label="Evidence summary" data-testid="v9-research-evidence" data-status={assessment.status}>
+        <div className={styles.sectionHead}>
+            <div className={researchStyles.evidenceHeader}>
+                <h2>Research Assessment</h2>
+                <span className={researchStyles.coverage} data-status={assessment.status}>{labels[assessment.status]}</span>
+                {assessment.applicable && <p>{[fundamentals.source, financialPeriodLabel(fundamentals.reportingPeriod)].filter(Boolean).join(' · ')}</p>}
+            </div>
+        </div>
+        {assessment.applicable && <div className={researchStyles.assessmentCoverage} aria-hidden="true">
+            {[1, 2, 3].map(input => <span key={input} data-reported={input <= assessment.coverage} />)}
+        </div>}
+        {!assessment.applicable && <p className={styles.researchEvidenceBasis}>
+            {assessment.summary}{' '}<Link href={sourcesHref}>Sources &amp; coverage</Link>
+            {quote.instrumentType && ` · ${quote.instrumentType}`}
+            {classification
+                ? ` · ${[classification.sector, classification.industry, classification.source].filter(Boolean).join(' · ')} · Retrieved ${formatResearchTimestamp(classification.retrievedAt)}`
+                : quote.instrumentType?.toUpperCase() === 'EQUITY' && ' · Sector and industry classification unavailable'}
+        </p>}
+        {evidenceList}
     </section>;
 }

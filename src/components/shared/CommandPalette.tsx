@@ -1,7 +1,8 @@
 'use client';
 
 import { Fragment, useCallback, useContext, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
-import { V9Navigation, type V9Href } from '@/components/v9/v9-navigation';
+import { V9Navigation, useV10, type V9Href } from '@/components/v9/v9-navigation';
+import { v10GlossaryTerms } from '@/lib/learn/glossary';
 import { readRecentTickers, RECENT_TICKERS_STORAGE_KEY, searchLocalResearchRecords, type RecentTicker } from '@/lib/research/command-search';
 import type { ResearchRecord } from '@/lib/types/research';
 import { paletteComparePairs } from '@/lib/research/palette-actions';
@@ -59,6 +60,7 @@ export function V8CommandPalette({
     guest?: boolean;
 }) {
     const v9 = useContext(V9Navigation);
+    const v10 = useV10();
     const dialogRef = useRef<HTMLDialogElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
@@ -148,6 +150,12 @@ export function V8CommandPalette({
         const staticRoutes = V9_STATIC_ITEMS(v9).filter(item =>
             !lower || item.title.toLowerCase().includes(lower) || item.subtitle.toLowerCase().includes(lower) || item.tag.toLowerCase().includes(lower)
         );
+        const termHits: CommandItem[] = v10 && lower.length >= 2 ? v10GlossaryTerms
+            .filter(term => lower.split(/\s+/).every(word => `${term.label.toLowerCase()} ${term.id}`.includes(word)))
+            .map(term => ({
+                id: `term:${term.id}`, title: term.label, subtitle: term.category, tag: 'Glossary',
+                href: v9('learn', { term: term.id }),
+            })) : [];
         const localHits: CommandItem[] = trimmed
             ? searchLocalResearchRecords(records ?? [], trimmed, { guest }).map(hit => ({
                 id: hit.id,
@@ -208,9 +216,9 @@ export function V8CommandPalette({
             });
         }
         return trimmed
-            ? [...actions, ...localHits, ...directItems, ...recentItems.filter(item => !directItems.some(direct => direct.href === item.href)), ...staticRoutes]
+            ? [...actions, ...localHits, ...termHits, ...directItems, ...recentItems.filter(item => !directItems.some(direct => direct.href === item.href)), ...staticRoutes]
             : [...recentItems, ...staticRoutes];
-    }, [guest, market, query, recentTickers, records, v9]);
+    }, [guest, market, query, recentTickers, records, v9, v10]);
 
     const choosePair = items.filter(item => item.tag === 'Compare').length > 1;
     const boundedIndex = activeIndex < 0 && !choosePair ? 0 : Math.min(activeIndex, items.length - 1);
@@ -327,6 +335,7 @@ export function V8CommandPalette({
             {v9 && (
                 <div className={styles.privacyNote}>
                     <span>Search stays in this browser.</span>
+                    {v10 && <button type="button" onClick={() => navigateTo(v9('research', { tab: 'watchlist' }) + '#company-search')}>Company lookup ↗</button>}
                     {items.length > 0 && <span className={styles.keyHints}><kbd>↑</kbd> <kbd>↓</kbd> Select <kbd>Enter</kbd> Open</span>}
                 </div>
             )}
