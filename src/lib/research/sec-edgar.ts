@@ -433,34 +433,81 @@ const companyFactsUrl = (cik: string) => `https://data.sec.gov/api/xbrl/companyf
 
 const classSymbol = (symbol: string): symbol is SecClassSymbol => Object.hasOwn(secClassIssuers, symbol);
 
-// Pace the entire class-recovery path, including its ticker and Company Facts reads.
-let nextRequest = 0;
-async function pacedSecFetch(url: string, options: RequestInit): Promise<Response> {
-    while (performance.now() < nextRequest) {
-        await new Promise(resolve => setTimeout(resolve, nextRequest - performance.now()));
-        options.signal?.throwIfAborted();
+// Sharing the directory lets workers get to Company Facts sooner. Bound the
+// combined starts in this process and retain the stricter class-recovery pace.
+const recentStarts: number[] = [];
+let nextStart = Promise.resolve();
+let nextRecovery = Promise.resolve();
+let recoveryAfter = 0;
+
+async function waitUntil(time: number) {
+    while (performance.now() < time) {
+        await new Promise(resolve => setTimeout(resolve, Math.ceil(time - performance.now())));
     }
-    nextRequest = performance.now() + 510;
-    return fetch(url, options);
 }
 
-export const fetchSecCompanyFactsDocument = async (symbol: string): Promise<{
+// Queue only admission, never the response. A class request still on cooldown
+// joins the ordinary queue once eligible, so it cannot hold up other issuers.
+function reserveStart(signal: AbortSignal) {
+    const turn = nextStart.then(async () => {
+        if (recentStarts.length === 10) await waitUntil(recentStarts[0] + 1000);
+        signal.throwIfAborted();
+        if (recentStarts.length === 10) recentStarts.shift();
+        recentStarts.push(performance.now());
+    });
+    nextStart = turn.catch(() => {});
+    return turn;
+}
+
+async function secFetch(url: string, options: RequestInit, recovery = false): Promise<Response> {
+    const signal = options.signal ?? AbortSignal.timeout(8_000);
+    if (recovery) {
+        const turn = nextRecovery.then(async () => {
+            await waitUntil(recoveryAfter);
+            await reserveStart(signal);
+            recoveryAfter = performance.now() + 510;
+        });
+        nextRecovery = turn.catch(() => {});
+        await turn;
+    } else await reserveStart(signal);
+    return fetch(url, { ...options, signal });
+}
+const pacedSecFetch = (url: string, options: RequestInit) => secFetch(url, options, true);
+
+type ScanDirectory = { payload?: unknown };
+
+async function lookupIssuer(symbol: string, headers: Readonly<Record<string, string>>, request: typeof pacedSecFetch, directory?: ScanDirectory) {
+    // Share only a successful lookup. A slow or failed worker must not block
+    // its peers, and a missing entry still gets its own normal lookup.
+    if (directory?.payload) {
+        try { return parseSecTickerMapping(directory.payload, symbol); }
+        catch { /* Retry a missing or malformed entry against the public directory. */ }
+    }
+    const response = await request('https://www.sec.gov/files/company_tickers.json', { headers, next: { revalidate: 86400 }, redirect: 'error' });
+    if (!response.ok) throw new Error(`SEC ticker lookup failed (${response.status}).`);
+    const payload: unknown = await response.json();
+    const issuer = parseSecTickerMapping(payload, symbol);
+    if (directory) directory.payload = payload;
+    return issuer;
+}
+
+const readCompanyFacts = async (symbol: string, directory?: ScanDirectory): Promise<{
     readonly cik: string;
     readonly title: string;
     readonly payload: unknown;
 }> => {
     const headers = getConfiguredSecHeaders();
-    const request = classSymbol(symbol) ? pacedSecFetch : fetch;
-    const tickersResponse = await request('https://www.sec.gov/files/company_tickers.json', { headers, next: { revalidate: 86400 }, redirect: 'error', signal: AbortSignal.timeout(8_000) });
-    if (!tickersResponse.ok) throw new Error(`SEC ticker lookup failed (${tickersResponse.status}).`);
-    const { cik, title } = parseSecTickerMapping(await tickersResponse.json(), symbol);
-    const factsResponse = await request(companyFactsUrl(cik), { headers, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8_000) });
+    const request = classSymbol(symbol) ? pacedSecFetch : secFetch;
+    const { cik, title } = await lookupIssuer(symbol, headers, request, directory);
+    const factsResponse = await request(companyFactsUrl(cik), { headers, cache: 'no-store', redirect: 'error' });
     if (!factsResponse.ok) throw new Error(`SEC company facts request failed (${factsResponse.status}).`);
     return { cik, title, payload: await factsResponse.json() };
 };
 
-const fetchAndNormalizeSecFundamentals = async (symbol: string): Promise<SecFundamentals> => {
-    const document = await fetchSecCompanyFactsDocument(symbol);
+export const fetchSecCompanyFactsDocument = (symbol: string) => readCompanyFacts(symbol);
+
+const fetchAndNormalizeSecFundamentals = async (symbol: string, directory?: ScanDirectory): Promise<SecFundamentals> => {
+    const document = await readCompanyFacts(symbol, directory);
     const facts = parseSecCompanyFacts(document.payload, companyFactsUrl(document.cik));
     if (!classSymbol(symbol)) return facts;
     if (document.cik !== secClassIssuers[symbol] || objectValue(document.payload)?.cik !== Number(document.cik))
@@ -469,8 +516,13 @@ const fetchAndNormalizeSecFundamentals = async (symbol: string): Promise<SecFund
     return recoverClassShares(symbol, facts, pacedSecFetch);
 };
 
-export const fetchSecFundamentals = unstable_cache(
-    fetchAndNormalizeSecFundamentals,
+// The directory only reuses the same public source during a scan. Both
+// callers share the existing six-hour cache of normalized facts by symbol.
+const cachedFundamentals = (directory?: ScanDirectory) => unstable_cache(
+    (symbol: string) => fetchAndNormalizeSecFundamentals(symbol, directory),
     ['sec-fundamentals-v8-annual-and-class-shares'],
     { revalidate: 21600 },
 );
+
+export const fetchSecFundamentals = cachedFundamentals();
+export const createScanSecReader = () => cachedFundamentals({});

@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useContext, useMemo, useRef } from 'react';
+import { useContext, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { OwnerAccessNotice } from '@/components/OwnerAccessNotice';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
 import { PortfolioCoveredAttributionV6 } from '@/components/v6/PortfolioCoveredAttributionV6';
@@ -14,14 +14,10 @@ import { createWatchlistItemV6 } from '@/components/v6/research-records-v6';
 import { applyResearchQuoteV6 } from '@/components/v6/research-snapshot-v6';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
-import { parseEarningsCalendarTarget } from '@/lib/research/earnings-ticket';
 import { readGuestRecords, saveGuestSecurity } from '@/lib/research/guest-workspace';
 import { portfolioSector } from '@/lib/portfolio/holding-sector';
 import { ResearchHoldingsV8 } from '@/components/shared/ResearchHoldings';
 import type { MatchHolding } from './V10HoldingDetails';
-import { ResearchDiscoverV8 } from '@/components/shared/ResearchDiscover';
-import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
-import { parseDiscoverView } from '@/components/shared/discover-view';
 import { useV10, V9Navigation } from './v9-navigation';
 import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadiness';
 import { useV9OwnerResearch } from './useV9OwnerResearch';
@@ -30,7 +26,6 @@ import type { V9AlertsScanState } from './useV9AlertsScan';
 import { V9FactorExposureView } from './V9FactorExposureView';
 import { V9PortfolioPlanningViews } from './V9PortfolioPlanningViews';
 import styles from './v9-workspace.module.css';
-import discover from './v9-discover.module.css';
 import portfolio from './v9-portfolio.module.css';
 import { V9PortfolioLoading } from './V9PortfolioLoading';
 import portfolioV10 from './v10-portfolio.module.css';
@@ -44,14 +39,6 @@ const PortfolioScenarios = dynamic(() => import('./V9PortfolioScenarios').then(m
         <V9PortfolioLoading message="Loading portfolio scenarios…" layout="form" />
     </div>,
 });
-
-const discoverScope = {
-    trending: 'US stock scan',
-    early: 'US stock scan',
-    picker: 'US stocks · Paper baskets',
-    calendar: 'US earnings · Saved reviews and local events',
-    alerts: 'US and Malaysia watchlists',
-} as const;
 
 function portfolioItems(records: readonly ResearchRecord[], quotes: V9QuoteBatchState['quotes']) {
     return records.map((record, index) => {
@@ -192,95 +179,6 @@ export function V9PortfolioView({
                     onMatchHolding={v10 && workspace !== 'checking' ? matchHolding : undefined}
                 />
             )}
-        </div>
-    );
-}
-
-export function V9DiscoverView({
-    records,
-    watchlistUnavailable,
-    portfolioHoldings,
-    workspace,
-    onSavedOwner,
-    onSavedGuest,
-    onOpenStock,
-}: {
-    readonly records: readonly ResearchRecord[] | null;
-    readonly watchlistUnavailable: boolean;
-    readonly portfolioHoldings: PortfolioHoldingsLoadResult | null;
-    readonly workspace: 'checking' | 'guest' | 'owner';
-    readonly onSavedOwner: (record: ResearchRecord) => void;
-    readonly onSavedGuest: () => void;
-    readonly onOpenStock: (symbol: string, market: ResearchMarket) => void;
-}) {
-    const v9Href = useContext(V9Navigation)!;
-    const v10 = useV10();
-    const router = useRouter();
-    const searchParams = useSearchParams();
-    const writer = useV9OwnerResearch(workspace === 'owner', onSavedOwner);
-    const guestSavingRef = useRef(false);
-    const view = parseDiscoverView(searchParams.get('discover')) ?? 'trending';
-    const calendarTarget = view === 'calendar' ? parseEarningsCalendarTarget(
-        searchParams.get('ticker')?.trim().toUpperCase(), searchParams.get('market') ?? undefined, searchParams.get('calendarDate') ?? undefined,
-    ) : undefined;
-
-    const saveToWatchlist = useCallback(async (symbol: string, name: string): Promise<{ ok: boolean; error?: string }> => {
-        const cleanSymbol = symbol.trim().toUpperCase();
-        const cleanName = name.trim() || cleanSymbol;
-        if (workspace === 'checking') {
-            return { ok: false, error: 'Loading watchlist…' };
-        }
-        if (workspace === 'owner') {
-            const ok = await writer.create({
-                symbol: cleanSymbol,
-                market: 'US',
-                companyName: cleanName,
-                saveOnly: true,
-            });
-            return ok ? { ok: true } : { ok: false, error: 'Unable to save to watchlist.' };
-        }
-        if (guestSavingRef.current) return { ok: false, error: 'Saving in progress…' };
-        guestSavingRef.current = true;
-        try {
-            await saveGuestSecurity(cleanSymbol, 'US', cleanName);
-            onSavedGuest();
-            return { ok: true };
-        } catch (cause) {
-            return {
-                ok: false,
-                error: cause instanceof Error ? cause.message : 'Unable to save to watchlist.',
-            };
-        } finally {
-            guestSavingRef.current = false;
-        }
-    }, [onSavedGuest, workspace, writer]);
-
-    return (
-        <div className={discover.page}>
-            <header className={discover.heading}>
-                <h1>Discover Ideas</h1>
-                <p>{v10 && view === 'alerts' ? 'Saved and tracked stocks' : discoverScope[view]}</p>
-            </header>
-
-            {writer.accessIssue && (
-                <OwnerAccessNotice issue={writer.accessIssue} resource="Saved research" preserveDraft />
-            )}
-
-            <ResearchDiscoverV8
-                defaultOpen
-                embedded
-                progressive
-                activeView={view}
-                scanParams={searchParams}
-                onViewChange={next => { if (next !== view) router.push(v9Href('discover', { discover: next }), { scroll: false }); }}
-                calendarTarget={calendarTarget}
-                records={records}
-                watchlistUnavailable={watchlistUnavailable}
-                portfolioHoldings={portfolioHoldings}
-                workspace={workspace}
-                onSelect={onOpenStock}
-                onSaveToWatchlist={saveToWatchlist}
-            />
         </div>
     );
 }

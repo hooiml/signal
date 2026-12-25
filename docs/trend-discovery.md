@@ -188,6 +188,17 @@ Fizland documents its keyless weekly GET in the [OpenAPI schema](https://fizland
 
 ## Runtime
 
+Discovery reuses a successfully read SEC ticker directory for the rest of the scan.
+The first workers can read it independently so a slow request cannot hold up the
+other listings. Missing or invalid entries get a separate lookup. Each company still
+uses its own CIK and Company Facts, with the same six-hour fundamentals cache as
+Research. A release that changes the cache callback can require one refill per symbol.
+
+The Company Facts reader admits up to ten SEC requests per rolling second in each
+process. Class recovery also keeps its 510 ms spacing. The [SEC request limit](https://www.sec.gov/about/developer-resources)
+applies across machines. This local queue does not coordinate separate processes
+or other services using the same operator identity.
+
 V9 Discover requests `application/x-ndjson` from the discovery route. On a fresh lookup the first `ranked` frame contains all three ordered lists after price, SEC quality and history calculations. The screen can display prices, scores and ranks immediately. Holder filings and earnings remain pending until the `complete` frame arrives. Both frames use the same `generatedAt` and ranking version. Missing provider evidence is reported after settlement. If the stream ends early, the first scan offers a retry. A check with a completed scan already on screen keeps that scan visible.
 
 When a newer rank arrives during a check, Trending and Early trends show its unfiltered rankings separately. The active filters and any open comparison stay attached to the completed list. Picker can show its first shortlist early. It enables paper baskets and cohort history after completion and keeps the previous completed picks visible on refresh. Calendar can load saved events and macro dates while waiting for Discovery listings.

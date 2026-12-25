@@ -46,7 +46,10 @@ assert.match(v9Market, /marketSourceToggleStatus\(market, social, signal, loadin
 assert.match(v9Workspace, /onSocialChange=\{next => updateMarketPreference\('enableSocial', String\(next\)\)\}/,
     'The V9 source toggle updates the route-backed signal setting.');
 const v9SignalReader = readFileSync('src/components/v9/useV9MarketSignal.ts', 'utf8');
-assert.match(v9SignalReader, /const url = `\/api\/signals\/v2\?market=\${market}&mode=\${mode}&enableSocial=\${enableSocial}`/,
+assert.match(v9SignalReader, /const url = scoreUrl\(\{ market, mode, enableSocial \}\)/,
+    'V9 uses the selected market, mode and source for its shared score URL.');
+const workspaceRead = readFileSync('src/components/shared/workspace-read.ts', 'utf8');
+assert.match(workspaceRead, /`\/api\/signals\/v2\?market=\${market}&mode=\${mode}&enableSocial=\${enableSocial}`/,
     'V9 score requests carry the effective source setting.');
 
 const publishedAt = '2026-09-11T23:00:00.000Z';

@@ -1,18 +1,15 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useV10 } from '../v9/v9-navigation';
-import { V10Alerts } from '../v9/V10Alerts';
-import { V10Rankings } from '../v9/V10Rankings';
+import { V10Rankings, V10RankingsLoading } from '../v9/V10Rankings';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useResearchPhone } from './use-research-phone';
 import { ActionIconButton } from '@/components/ActionIconButton';
-import { DISCOVERY_NDJSON_TYPE, type DiscoveryResponse, type QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import type { DiscoveryResponse, QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import { discoveryUrl, readRankingStream } from './workspace-read';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
-import { ResearchAlertsV8 } from './ResearchAlerts';
-import { ResearchCalendarV8 } from './ResearchCalendar';
-import { ResearchEarlyTrendsV8 } from './ResearchEarlyTrends';
-import { ResearchPickerV8 } from './ResearchPicker';
 import { ResearchTrendingV8, ScanStatus } from './ResearchTrending';
 import { discoverViews, type DiscoverView } from './discover-view';
 import { readDiscoveryScan } from './discovery-scan-response';
@@ -23,6 +20,19 @@ import type { EarningsCalendarTarget } from '@/lib/research/earnings-ticket';
 import type { ScanParams } from '@/components/v9/discover-scan-navigation';
 import { DiscoveryScanLoading, DiscoveryScanSummary, ScanCacheNote } from '@/components/v9/DiscoveryScanSummary';
 import type { PortfolioHoldingsLoadResult } from '@/lib/portfolio/holdings-client';
+
+const loadingAlerts = () => <p role="status">Loading alerts…</p>;
+const V10Alerts = dynamic(() => import('../v9/V10Alerts').then(module => module.V10Alerts), { loading: loadingAlerts });
+const ResearchAlertsV8 = dynamic(() => import('./ResearchAlerts').then(module => module.ResearchAlertsV8), { loading: loadingAlerts });
+const ResearchCalendarV8 = dynamic(() => import('./ResearchCalendar').then(module => module.ResearchCalendarV8), {
+    loading: () => <p role="status">Loading calendar…</p>,
+});
+const ResearchPickerV8 = dynamic(() => import('./ResearchPicker').then(module => module.ResearchPickerV8), {
+    loading: () => <p role="status">Loading stock picker…</p>,
+});
+const ResearchEarlyTrendsV8 = dynamic(() => import('./ResearchEarlyTrends').then(module => module.ResearchEarlyTrendsV8), {
+    loading: () => <p role="status">Loading early trends…</p>,
+});
 
 const labels: Record<DiscoverView, string> = { trending: 'Trending', early: 'Early trends', picker: 'Stock Picker', calendar: 'Calendar', alerts: 'Alerts' };
 
@@ -51,10 +61,9 @@ function useDiscoveryScan(enabled: boolean, progressive: boolean) {
         const isCurrent = () => !controller.signal.aborted && request.current === controller;
         setScan({ data: previous, status: 'checking', error: '' });
         try {
-            const response = await fetch('/api/research/discovery', {
-                signal: controller.signal,
-                ...(progressive && { headers: { Accept: DISCOVERY_NDJSON_TYPE } }),
-            });
+            const response = progressive
+                ? await readRankingStream(controller.signal)
+                : await fetch(discoveryUrl, { signal: controller.signal });
             if (!isCurrent()) return;
             const incoming = await readDiscoveryScan(response, controller.signal, ranked => {
                 if (progressive && isCurrent() && newerThan(ranked, lastCompletedScan)) {
@@ -212,17 +221,18 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
         </div>
         <div id="discover-panel" role="tabpanel" data-scan-view={embedded ? view : undefined} aria-labelledby={`discover-tab-${view}`} className={styles.body}>
             {!v10Ranked && scanInfo}
-            {scanEnabled && completed && ranked && (view === 'trending' || view === 'early') && <RankedRefreshPreview scan={ranked} view={view} />}
-            {scanEnabled && !completed && !error && (view === 'trending' || view === 'early') && (
+            {!v10Ranked && scanEnabled && completed && ranked && (view === 'trending' || view === 'early') && <RankedRefreshPreview scan={ranked} view={view} />}
+            {!v10Ranked && scanEnabled && !completed && !error && (view === 'trending' || view === 'early') && (
                 embedded && progressive ? <DiscoveryScanLoading ranked={ranked} early={view === 'early'} /> :
                     scan.enrichmentPending && <p role="status" className={styles.meta}>Ranked results are ready. Holder filings and earnings are loading.</p>
             )}
             {scanEnabled && view === 'calendar' && !completed && scan.error && <ScanStatus scan={scan} />}
-            {v10Ranked && scan.data && (view === 'trending' || view === 'early') ?
+            {v10Ranked && (view === 'trending' || view === 'early') ? (scan.data ?
                 <V10Rankings key={view} list={view} params={scanParams} data={scan.data} scan={scan} checking={status === 'checking'}
+                    newerRankings={completed && ranked && <RankedRefreshPreview scan={ranked} view={view} />}
                     mobile={phone} saved={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSave={onSaveToWatchlist}>
                     {scanInfo}
-                </V10Rankings> : <>
+                </V10Rankings> : error ? <ScanStatus scan={scan} /> : <V10RankingsLoading list={view} />) : <>
                 {view === 'trending' && <ResearchTrendingV8 key={listKey} layout={layout} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
                 {view === 'early' && <ResearchEarlyTrendsV8 key={listKey} layout={layout} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             </>}

@@ -4,6 +4,7 @@ import { ActionIconButton } from '@/components/ActionIconButton';
 import { useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { WorkspaceNavigation } from '@/components/navigation/WorkspaceNavigation';
 import { useSearchParams } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { createTodayMarketContinuation } from '@/lib/research/since-last-visit';
 import { writeTodayContinuation } from '@/lib/research/since-last-visit-client';
@@ -20,7 +21,7 @@ import { parseMarketReplayIndex, parseMarketReplaySnapshot, type MarketReplaySna
 import { getIndicatorBaseWeights, getIndicatorDisplayName } from '@/lib/indicator-registry';
 import { MarketChart, ScoreTrendToggle, type BenchmarkOverlaySeries, type ScoreHistoryView } from './MarketChart';
 import { MARKET_SCORE_TIER_THRESHOLDS } from '@/lib/market-score-thresholds';
-import { ConnectedHistory, defaultHistory } from './MarketConnectedHistory';
+import type { HistoryState } from './MarketConnectedHistory';
 import { MarketCoverageNotices, MarketCurrentAssessment } from './MarketCoverage';
 import { MarketV81Hero } from './MarketAssessmentHero';
 import { MarketContextSummary } from './MarketContextSummary';
@@ -28,7 +29,6 @@ import { MarketIndicatorEvidence, type IndicatorSeriesPoint } from './MarketIndi
 import layout from './market-connected.module.css';
 import { MarketV8Exposure, type MarketExposureWorkspace } from './MarketExposure';
 import { MarketV8Outcomes } from './MarketOutcomes';
-import { MarketSnapshotEvidence } from './MarketSnapshotEvidence';
 import { MarketSameScoreComparison } from './MarketSameScoreComparison';
 import { ScoreHistoryTurningPointCallouts, useScoreHistoryTurningPoints } from './ScoreHistoryTurningPoints';
 import { MarketMobileSection } from './MarketMobileSection';
@@ -44,13 +44,23 @@ import { MetricGlossary } from './MetricGlossary';
 import { metricForIndicator } from '@/lib/learn/metric-links';
 import { MarketUnscored, V8Card, V8Disclosure } from './Primitives';
 import { V8SegmentedControl } from './SegmentedControl';
-import { MarketAlertsV6 } from '@/components/v6/MarketAlertsV6';
 import { V9Navigation, workspaceHref } from '@/components/v9/v9-navigation';
 import { V9SegmentedPill } from '@/components/v9/V9Primitives';
 import { pulseHeadlines, V9PulseBreakdown, V9PulseContext, V9PulseFooter, V9PulseIndicatorSlots, V9PulsePendingChart, V9PulsePendingRail, V9PulseProvenance, V9PulseTicker } from '@/components/v9/V9MarketPulse';
 import pulseStyles from '@/components/v9/v9-market-pulse.module.css';
 import { V10MarketArchiveTools, V10MarketSections } from '@/components/v9/V10MarketTools';
 import v10Styles from '@/components/v9/v10-market.module.css';
+
+const defaultHistory = (): HistoryState => ({ view: 'Timeline', days: 7, zone: 'mixed', observedOnly: false, negativeOnly: false });
+const ConnectedHistory = dynamic(() => import('./MarketConnectedHistory'), {
+    loading: () => <p role="status">Loading history…</p>,
+});
+const MarketAlertsV6 = dynamic(() => import('@/components/v6/MarketAlertsV6').then(module => module.MarketAlertsV6), {
+    loading: () => <p role="status">Loading market alerts…</p>,
+});
+const MarketSnapshotEvidence = dynamic(() => import('./MarketSnapshotEvidence').then(module => module.MarketSnapshotEvidence), {
+    loading: () => <p role="status">Loading snapshot evidence…</p>,
+});
 
 type ResponseState = { key: string; signal: MarketSignal | null; loading: boolean; error: string; received: string };
 type ArchiveState = { key: string; summaries: readonly MarketReplaySummary[]; samples: readonly MarketReplaySummary[]; snapshots: Record<string, MarketReplaySnapshot>; loading: boolean; error: string; states?: Record<string, 'pending' | 'loaded' | 'failed' | 'unavailable'> };

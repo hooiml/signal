@@ -345,7 +345,10 @@ const main = async () => {
     }
 };
 
-main().catch((error) => {
+const run = args.includes('--v10-fixture')
+    ? async () => (await import('./v10-performance.mjs')).measureWorkspace({ baseUrl, evidenceDir, runCount, throttle, timeoutMs, routeFilter })
+    : main;
+run().catch((error) => {
     console.error(error);
     process.exitCode = 1;
 });

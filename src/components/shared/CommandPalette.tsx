@@ -125,6 +125,7 @@ export function V8CommandPalette({
     }, [openPalette]);
 
     const items = useMemo(() => {
+        if (!open) return [];
         const trimmed = query.trim();
         const lower = trimmed.toLowerCase();
         if (!v9) {
@@ -218,7 +219,7 @@ export function V8CommandPalette({
         return trimmed
             ? [...actions, ...localHits, ...termHits, ...directItems, ...recentItems.filter(item => !directItems.some(direct => direct.href === item.href)), ...staticRoutes]
             : [...recentItems, ...staticRoutes];
-    }, [guest, market, query, recentTickers, records, v9, v10]);
+    }, [guest, market, open, query, recentTickers, records, v9, v10]);
 
     const choosePair = items.filter(item => item.tag === 'Compare').length > 1;
     const boundedIndex = activeIndex < 0 && !choosePair ? 0 : Math.min(activeIndex, items.length - 1);

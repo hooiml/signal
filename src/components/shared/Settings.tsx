@@ -11,10 +11,12 @@ import { exportGuestWorkspace, readGuestDraftRecovery } from '@/lib/research/gue
 import { ownerUnlockHref } from '@/lib/owner-access-client';
 import { restartFirstVisit } from '@/lib/v8-first-visit';
 import { V8ThemeControl } from './ThemeControl';
-import { GuestNoteImport } from './GuestNoteImport';
-import { DeviceStorageInspector } from './DeviceStorageInspector';
 import styles from './settings.module.css';
 
+const GuestNoteImport = dynamic(() => import('./GuestNoteImport').then(module => module.GuestNoteImport),
+    { loading: () => <p role="status">Loading guest import…</p> });
+const DeviceStorageInspector = dynamic(() => import('./DeviceStorageInspector').then(module => module.DeviceStorageInspector),
+    { loading: () => <p role="status">Loading device storage…</p> });
 const EncryptedBackup = dynamic(() => import('@/components/v6/EncryptedResearchBackupV6').then(module => module.EncryptedResearchBackupV6),
     { loading: () => <p role="status">Loading encrypted backup…</p> });
 

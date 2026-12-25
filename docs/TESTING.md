@@ -73,6 +73,11 @@ For focused history checks, run `node scripts/harness/discover-scan-storage-regr
 and `node scripts/harness/discovery-scan-regression.mjs`. They simulate cold setup,
 transient failures, a lost save acknowledgement, timed-out reads and writes,
 and a shared refresh across JSON and streaming readers without a live database.
+The storage check also runs the SEC directory fixture. It checks independent
+workers, lookup failures, per-issuer URLs, queue order, class pacing and reuse of
+normalized Company Facts across Discovery and Research. On a cold fixture server,
+compare directory requests with Company Facts requests, check both scan frames
+and verify that opening a ranked stock reuses its fundamentals.
 Use `node scripts/harness/us-macro-schedule-regression.mjs --live` to check public feeds.
 Run `node scripts/harness/earnings-ticket-regression.mjs` for earnings provider failures,
 date and source validation, caching and download scope. Add `--live` to simulate a stalled
@@ -1068,6 +1073,46 @@ elements. To reproduce slower hydration locally, use Chromium CPU throttling
 (`Emulation.setCPUThrottlingRate` at 4x).
 
 ### Reproducible Performance Baseline
+
+For the V10 workspace run the following against a local production build with
+an isolated database and no saved market pulses. Use the same server settings,
+hardware and fixture script for both builds. Run one benchmark at a time.
+
+```powershell
+npm run qa:performance -- --v10-fixture --base-url http://127.0.0.1:3000 --runs 5
+```
+
+This option uses a temporary loopback proxy. The browser reads real Next documents
+and assets, including the root redirect for Market. API responses use local fixtures.
+Cold means a fresh browser with 600 ms of simulated primary response time and, for
+Discover, a further 900 ms until the complete stream frame. Warm means a fresh browser
+with a 25 ms response. Repeat reopens the same URL in that warm browser with its HTTP
+cache enabled. These profiles model data latency and do not establish live cache hits.
+Desktop runs at 1280 × 900. The 375 × 812 profile uses 4× CPU slowdown, 80 ms latency
+and 500,000 bytes/s down. Use `--no-throttle` for desktop only or `--route discover`,
+`--route market` or `--route research` for one view.
+
+Compare medians and ranges in `.tmp/signal-performance/<timestamp>/report.json`.
+`first` measures a readable rank with price and score above the footer, the matching
+US score with snapshot date, or a dated AAPL quote in USD. `settled` additionally
+requires completed earnings checks, the score chart or the price chart and assessment.
+Request counts and transfers cover the period through that milestone. A missing
+reading, wrong score, duplicate primary request or page error fails the run.
+Use the PR-38b slow provider fixture described above to check the real server stream separately.
+
+`node scripts/harness/workspace-read-regression.mjs` checks the effective market,
+source and listing, excluded views, one-time handoff, competing reads, cancellation
+and the deadline for a completed stream that stays open. It runs in `npm run harness`.
+In the browser, switch from Market to Discover to Research. Check for one primary
+read per selection while chunks load, then check that reselecting the active view
+does not send another request. Open and dismiss the Daily Brief while its detailed
+content is delayed. Check offline help and the saved-to-live score transition separately.
+
+For V10 Discover, check that the initial placeholder, ranked rows and completed scan
+share one layout. Test delayed earnings, refresh with older rows retained, first-load
+failure, retry and failure after success. Verify one completed history write, visible
+financial gaps by Quality, row preview from the price, keyboard focus return and
+independent Save, Compare and Research controls. Check V9 separately as described above.
 
 For shared route, bundle, or request-hydration performance work, build the
 production app, start one owned production server, and run:

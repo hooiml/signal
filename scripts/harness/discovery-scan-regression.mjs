@@ -75,7 +75,7 @@ const modules = {
         saveDiscoverySnapshot: async (...args) => writes.push(args),
     },
     './sec-edgar': {
-        fetchSecFundamentals: async (symbol) => {
+        createScanSecReader: () => async (symbol) => {
             secReads.push(symbol);
             if (symbol === 'MCD') throw new Error('SEC fixture unavailable');
             if (['AAPL', 'MSFT', 'NVDA', 'MA', 'AMZN'].includes(symbol)) {

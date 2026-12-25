@@ -26,7 +26,6 @@ type OutcomeStats = {
 
 const views: readonly CalibrationView[] = ['Timeline', 'Forward outcomes', 'Score zones', 'Cases', 'Method'];
 export type HistoryState = { view: CalibrationView; days: 7 | 30; zone: CalibrationZone; observedOnly: boolean; negativeOnly: boolean };
-export const defaultHistory = (): HistoryState => ({ view: 'Timeline', days: 7, zone: 'mixed', observedOnly: false, negativeOnly: false });
 const horizons = [7, 30] as const;
 
 const dateLabel = (date: string | null) => date
