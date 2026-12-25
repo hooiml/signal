@@ -1,5 +1,4 @@
-import { normalizeResearchListingSymbol, researchListingKey } from './listing-identity';
-import { toYahooSymbol } from './yahoo-research';
+import { normalizeResearchListingSymbol, researchListingKey, toYahooSymbol } from './listing-identity';
 import type { ResearchRecord } from '../types/research';
 
 const storageKey = 'signal.research-compare-pins.v1';

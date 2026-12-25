@@ -19,6 +19,24 @@ export async function checkV10Discover({ base, setupContext, assertNoOverflow, o
                 assert.equal(new Set(tabs).size, 1, 'All five views should fit on one line');
             }
             await page.screenshot({ path: `${output}/v10-${width}-${theme}.png` });
+            const totals = page.getByRole('button', { name: /^Stocks ranked/ });
+            assert.match(await totals.innerText(), /5\s*total/);
+            if (width === 768) await page.getByText('1 price missing', { exact: true }).first().waitFor();
+            assert.equal(await row('AAPL').locator('[data-scan-earnings] [data-scan-quality-gap]').count(), 0);
+            assert.equal(await row('AAPL').locator('[data-scan-quality-gap]').innerText(), 'Inputs unknown');
+            await page.getByRole('button', { name: /^Recent rank changes/ }).click();
+            await page.getByTestId('discovery-scan-changes').locator('table').waitFor();
+            await assertNoOverflow(page, label + ' rank history');
+            await page.keyboard.press('Escape');
+            const price = row('AAPL').locator('[data-scan-price]');
+            await price.scrollIntoViewIfNeeded();
+            const box = await price.boundingBox();
+            await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+            await page.getByRole('button', { name: 'Close preview' }).waitFor();
+            await page.keyboard.press('Escape');
+            await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Preview AAPL');
+            await page.keyboard.press('Enter');
+            await page.getByRole('button', { name: 'Close preview' }).click();
             const countScans = () => requests.filter(r => r.path === '/api/research/discovery').length;
             const before = countScans();
             await group('contenders').click();
@@ -40,6 +58,7 @@ export async function checkV10Discover({ base, setupContext, assertNoOverflow, o
             await group('contenders').click();
             assert.equal(countScans(), before);
             await page.getByLabel('Filter by sector').selectOption('Consumer Defensive');
+            assert.match(await totals.innerText(), /5\s*total · 1 match/);
             await page.getByRole('button', { name: 'Preview COST', exact: true }).click();
             const drawer = page.getByRole('dialog');
             await drawer.getByRole('button', { name: 'Track', exact: true }).click();
@@ -65,11 +84,6 @@ export async function checkV10Discover({ base, setupContext, assertNoOverflow, o
             assert.equal(new URL(page.url()).pathname, '/v10');
             console.log('Passed', label);
         } catch (error) {
-            if (width <= 375) {
-                assert.equal(await row('AAPL').getByRole('button', { name: 'Preview AAPL' }).locator('small').isVisible(), false);
-                const tabs = await page.getByRole('tablist', { name: 'Discover views' }).getByRole('tab').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().top));
-                assert.equal(new Set(tabs).size, 1, 'All five views should fit on one line');
-            }
             await page.screenshot({ path: output + '/v10-failure.png' });
             throw error;
         } finally { await context.close(); }

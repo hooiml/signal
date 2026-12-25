@@ -17,7 +17,7 @@ export default async function SignalV9Page({ searchParams }: {
     const params = await searchParams;
     const get = (name: string) => firstRouteValue(params[name]) ?? null;
     const savedPulses = resolveV9View(get('view'), get('ticker')) === 'market'
-        ? await readSavedMarketPulses()
+        ? readSavedMarketPulses()
         : [];
     return <V9Workspace savedPulses={savedPulses} />;
 }

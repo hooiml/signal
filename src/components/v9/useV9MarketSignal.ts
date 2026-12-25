@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { parseConnectedSignal } from '@/components/shared/MarketConnectedData';
 import { readData, readPolicies } from '@/components/shared/read-data';
+import { readWorkspaceData, scoreUrl } from '@/components/shared/workspace-read';
 import type { SignalConfig } from '@/lib/signal-config';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { getLivePulseSnapshot, isCompletePulse } from '@/lib/v9-live-market-pulse';
@@ -40,8 +41,8 @@ export function useV9MarketSignal(
             }));
         };
         update(previous => ({ ...previous, archive: saved ?? previous.archive, loading: true, error: '' }));
-        const url = `/api/signals/v2?market=${market}&mode=${mode}&enableSocial=${enableSocial}`;
-        readData(url, controller.signal, readPolicies.score)
+        const url = scoreUrl({ market, mode, enableSocial });
+        readWorkspaceData(url, controller.signal, readPolicies.score)
             .then(payload => parseConnectedSignal(payload, market, mode))
             .then(signal => {
                 if (signal.metadata.source_included !== undefined && signal.metadata.source_included !== enableSocial) {

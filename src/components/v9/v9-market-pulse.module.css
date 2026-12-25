@@ -441,7 +441,7 @@ button.indicator:hover, button.indicator[aria-expanded="true"] { border-color: v
 .missingWeight { display: grid; gap: 5px; margin: auto 14px 0; padding-block: 9px; border-top: 1px solid var(--line); color: var(--muted); }
 
 .contextPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; margin-bottom: 18px; }
-.crossChecks, .context, .outcomes {
+.crossChecks, .context, section.outcomes {
     border: 1px solid var(--line);
     border-radius: 16px;
     background: var(--panel-fill, var(--surface));
@@ -470,7 +470,7 @@ button.indicator:hover, button.indicator[aria-expanded="true"] { border-color: v
 .context li strong { overflow-wrap: anywhere; font-size: inherit; }
 .context p { margin-top: 12px; font-size: .78rem; }
 .provenance { margin: 13px 0; font-size: .74rem; color: var(--muted); }
-.outcomes { margin: 0 0 18px; }
+section.outcomes { margin: 0 0 18px; }
 .outcomes .outcomeDirection > div:first-child { align-items: baseline; }
 .outcomes .outcomeDirection > div:first-child b { color: var(--ink); }
 .outcomes .outcomeDirection > div:first-child > span:first-child b { color: var(--ink); font-size: 2.1rem; letter-spacing: -.04em; }
@@ -534,7 +534,9 @@ button.indicator:hover, button.indicator[aria-expanded="true"] { border-color: v
 .trustNotice[data-state="loading"] { --trust-tone: var(--brand); }
 .trustNotice[data-state="offline"] { --trust-tone: var(--caution); border-style: dashed; }
 .trustNotice[data-state="error"] { --trust-tone: var(--down); }
-.investigation[role="tabpanel"], .replayChart, .archivedEvidence, .exposure, .sameScore, .headlines, .fearGreed, .fearGreedModal, .inspector, .researchLinks {
+/* Keep Pulse fills above the shared panel styles regardless of chunk order. */
+.investigation[role="tabpanel"], section.replayChart, section.archivedEvidence, section.exposure, .sameScore,
+aside.headlines, .fearGreed, .fearGreedModal, aside.inspector, dialog.inspector, nav.researchLinks {
     background: radial-gradient(ellipse at top right, color-mix(in srgb, var(--brand) 6%, transparent), transparent 70%), var(--panel-fill, var(--surface));
 }
 .investigation[role="tabpanel"] { border-radius: 16px; }
@@ -620,7 +622,7 @@ button.indicator:hover, button.indicator[aria-expanded="true"] { border-color: v
     .indicators > .panelHead { flex-wrap: wrap; }
     .anatomyAction { justify-content: flex-start; }
     .anatomyAction button { font-size: .72rem; }
-    .crossChecks, .context, .outcomes { padding: 15px; }
+    .crossChecks, .context, section.outcomes { padding: 15px; }
     .crossRow { gap: 6px; }
     .breakdown { padding-inline: 14px; }
     .chartTabs { gap: 10px; }

@@ -2,10 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { readData, readPolicies } from '@/components/shared/read-data';
-import { normalizeResearchListingSymbol } from '@/lib/research/listing-identity';
+import { normalizeResearchListingSymbol, toYahooSymbol } from '@/lib/research/listing-identity';
 import { assessResearchPeerSuggestions } from '@/lib/research/peer-suggestions';
 import { parseSecuritySearchResponse, validSecurityQuery, type SecuritySearchResult } from '@/lib/research/security-search';
-import { toYahooSymbol } from '@/lib/research/yahoo-research';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 

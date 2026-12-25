@@ -1,5 +1,4 @@
-import { normalizeResearchListingSymbol } from './listing-identity';
-import { toYahooSymbol } from './yahoo-research';
+import { normalizeResearchListingSymbol, toYahooSymbol } from './listing-identity';
 import type { ResearchMarket } from '../types/research';
 import type { ResearchSnapshot } from '../types/research-snapshot';
 

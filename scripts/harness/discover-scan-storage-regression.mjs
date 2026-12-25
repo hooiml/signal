@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { NextResponse } from 'next/server.js';
 import ts from 'typescript';
+import { checkSecReaders, secCacheFixture } from './sec-directory-regression.mjs';
 
 let now = '2026-11-29T08:00:00.000Z';
 let gap = false;
@@ -117,7 +118,7 @@ const unstableCache = (load, keyParts, options) => {
 const stubs = {
     '@/lib/db': { sql: { query: queryHistory } },
     './yahoo-research': { fetchYahooResearch: quote, YahooChartRequestError: class extends Error {} },
-    './sec-edgar': { fetchSecFundamentals: fundamentals },
+    './sec-edgar': { createScanSecReader: () => fundamentals },
     'next/cache': { unstable_cache: fn => fn },
     'next/server': { NextResponse },
     './catalysts': {
@@ -133,6 +134,7 @@ function load(file) {
     const compiled = { exports: {} };
     modules.set(absolute, compiled);
     const resolve = (id) => {
+        if (id === 'next/cache' && absolute === path.resolve('src/lib/research/sec-edgar.ts')) return { unstable_cache: secCacheFixture };
         if (id === 'next/cache' && absolute === path.resolve('src/app/api/research/discovery/route.ts')) return { unstable_cache: unstableCache };
         if (Object.hasOwn(stubs, id)) return stubs[id];
         if (id.startsWith('@/')) return load(`${path.resolve('src', id.slice(2))}.ts`);
@@ -634,3 +636,5 @@ lagging.set('NVDA', { ...live.quotes.get('NVDA'), observedAt: '2027-01-20T15:01:
 assert.deepEqual(captureDiscoverySession('2027-01-20T15:02:00Z', lagging, live.rows)?.alignedSymbols, ['AAPL', 'MSFT'],
     'a newer quote with a lagging chart must not suppress the last verified session');
 console.log('Discover daily ranks and warnings passed quote dates, deduplication, continuity, coverage and legacy checks.');
+
+await checkSecReaders(load('src/lib/research/sec-edgar.ts'));

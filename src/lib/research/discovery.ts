@@ -14,7 +14,7 @@ import { alignedBalanceSheet } from './balance-sheet';
 import { earningsCoverageWarning, fetchUpcomingCatalysts } from './catalysts';
 import { fetchInstitutionalOwnership } from './institutional-ownership';
 import { discoveryUniverse } from './discovery-universe';
-import { fetchSecFundamentals } from './sec-edgar';
+import { createScanSecReader, type fetchSecFundamentals } from './sec-edgar';
 import { fetchYahooResearch, recoverYahooSplits, YahooChartRequestError, type YahooResearchResult } from './yahoo-research';
 
 const discoveryScanScope: DiscoveryScanMetadata['scope'] = {
@@ -300,8 +300,9 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
     }
     // Optional history cannot consume SEC workers or delay individual ranking inputs.
     const pending = [...pool].flatMap(({ symbol }) => quotes.get(symbol)?.splitRequest ?? []);
+    const readFundamentals = createScanSecReader();
     const [fundamentals, recovered] = await Promise.all([
-        collectObservations([...pool], 3, secBudgetMs, candidate => fetchSecFundamentals(candidate.symbol).catch(() => null)),
+        collectObservations([...pool], 3, secBudgetMs, candidate => readFundamentals(candidate.symbol).catch(() => null)),
         collectObservations(pending, 4, 6_500, recoverYahooSplits),
     ]);
     const enriched = new Map([...pool].map(candidate => {

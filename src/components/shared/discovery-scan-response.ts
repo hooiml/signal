@@ -32,6 +32,10 @@ export async function readDiscoveryScan(response: Response, signal: AbortSignal,
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     const cancel = () => { void reader.cancel().catch(() => {}); };
+    const release = () => {
+        signal.removeEventListener('abort', cancel);
+        reader.releaseLock();
+    };
     signal.addEventListener('abort', cancel, { once: true });
     let buffer = '';
     let ranked: DiscoveryResponse | undefined;
@@ -65,15 +69,20 @@ export async function readDiscoveryScan(response: Response, signal: AbortSignal,
                     || !sameRanks(ranked.recoveryCandidates ?? [], scan.recoveryCandidates ?? []))) {
                     throw new Error('The completed result did not match the ranked scan.');
                 }
+                // A buffered final frame can arrive before the browser observes EOF.
+                // Finish the transport without holding the validated result behind it.
+                const deadline = setTimeout(cancel, 1000);
+                void reader.read().then(({ done }) => { if (!done) cancel(); }, cancel).finally(() => {
+                    clearTimeout(deadline);
+                    release();
+                });
                 return scan;
             }
         }
         throw new Error('The trend scan ended before completion.');
     } catch (error) {
         cancel();
+        release();
         throw error;
-    } finally {
-        signal.removeEventListener('abort', cancel);
-        reader.releaseLock();
     }
 }

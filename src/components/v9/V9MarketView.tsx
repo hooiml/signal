@@ -1,6 +1,7 @@
 'use client';
 
 import { ActionIconButton } from '@/components/ActionIconButton';
+import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import type { MarketInternalsPayload } from '@/app/api/signals/internals/route';
 import { getLivePulseSnapshot, isCompletePulse, socialScoreExplanation } from '@/lib/v9-live-market-pulse';
@@ -19,13 +20,17 @@ import { V9CrossMarketStrip, V9MarketSavedRail, V9MarketSummaryRail } from './V9
 import { V9FearGreedCard } from './V9FearGreedCard';
 import { V9CopyMarketBrief } from './V9CopyMarketBrief';
 import { V9MarketInternalsGrid } from './V9MarketInternals';
-import { V9MarketCompareStrip, type CompareTab } from './V9MarketCompareStrip';
+import type { CompareTab } from './V9MarketCompareStrip';
 import type { SignalSlot } from './useV9MarketSignal';
 import type { V9MarketTodayState } from './useV9MarketToday';
 import { V9SegmentedPill } from './V9Primitives';
 import styles from './v9-workspace.module.css';
 import pulse from './v9-market-pulse.module.css';
 import v10Styles from './v10-market.module.css';
+
+const V9MarketCompareStrip = dynamic(() => import('./V9MarketCompareStrip').then(module => module.V9MarketCompareStrip), {
+    loading: () => <p role="status">Loading comparison…</p>,
+});
 
 export function V9MarketView({
     onOpenBrief,

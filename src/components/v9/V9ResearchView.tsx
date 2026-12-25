@@ -7,8 +7,6 @@ import { useSearchParams } from 'next/navigation';
 import { OwnerAccessNotice } from '@/components/OwnerAccessNotice';
 import { ChartProvenance } from '@/components/ResearchChartProvenance';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
-import { ResearchFilingsV8 } from '@/components/shared/ResearchFilings';
-import { ResearchPeersV8 } from '@/components/shared/ResearchPeers';
 import { FirstVisitCallout, useFirstVisit } from '@/components/shared/FirstVisit';
 import { ownerUnlockHref } from '@/lib/owner-access-client';
 import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@/lib/types/research';
@@ -16,14 +14,13 @@ import type { SignalConfig } from '@/lib/signal-config';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { verifiedResearchInstrument } from '@/lib/research/instrument-classification';
 import { comparisonListingKey } from '@/lib/research/comparison-pins';
-import { researchListingKey } from '@/lib/research/listing-identity';
+import { researchListingKey, toYahooSymbol } from '@/lib/research/listing-identity';
 import { GuestWorkspaceConflictError } from '@/lib/research/guest-workspace';
 import type { DecisionPacket } from '@/lib/research/decision-packet';
 import { dueReviewReasons } from '@/lib/research/due-review';
 import { researchOverlaySymbols } from '@/lib/research/peer-suggestions';
 import { isSecAccessionNumber } from '@/lib/research/sec-filing-selection';
 import { planInvalidationRuleDraft } from '@/lib/research/structured-triggers';
-import { toYahooSymbol } from '@/lib/research/yahoo-research';
 import { useReviewDay } from '@/lib/research/use-review-day';
 import { positionPlanPriceContext } from '@/lib/research/financial-display';
 import { useListingEarnings } from '@/lib/research/use-listing-earnings';
@@ -34,7 +31,6 @@ import { useV9PeerSuggestions } from './useV9PeerSuggestions';
 import { useV9OwnerResearch } from './useV9OwnerResearch';
 import type { V9GuestDrafts } from './useV9GuestDrafts';
 import { V9GuestResearchRecovery } from './V9GuestResearchRecovery';
-import { V9DecisionPacketExport } from './V9DecisionPacketExport';
 import type { V9ResearchDetail } from './V9ResearchDetails';
 import { V9DueComparison, V9ResearchDecisionTimeline, V9ReviewPanel } from './V9ResearchReview';
 import { useV10, V9Navigation } from './v9-navigation';
@@ -46,6 +42,15 @@ import type { ChartRange } from './V9PriceChartPlot';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
 
+const ResearchFilingsV8 = dynamic(() => import('@/components/shared/ResearchFilings').then(module => module.ResearchFilingsV8), {
+    loading: () => <ResearchLoadingBody label="Loading filings…" />,
+});
+const ResearchPeersV8 = dynamic(() => import('@/components/shared/ResearchPeers').then(module => module.ResearchPeersV8), {
+    loading: () => <ResearchLoadingBody label="Loading peers…" />,
+});
+const V9DecisionPacketExport = dynamic(() => import('./V9DecisionPacketExport').then(module => module.V9DecisionPacketExport), {
+    loading: () => <ResearchLoadingBody label="Loading decision packet…" />,
+});
 const FilingEvidence = dynamic(() => import('./V9FilingEvidence').then(module => module.V9FilingEvidence), {
     loading: () => <ResearchLoadingBody label="Loading cited evidence…" />,
 });

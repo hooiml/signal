@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Suspense, use, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
@@ -19,15 +19,11 @@ import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import { resolveV9View } from '@/lib/v9-view';
 import { parseWatchlist } from '@/components/shared/research-connected-data';
 import { readData, readPolicies } from '@/components/shared/read-data';
+import { beginWorkspaceRead } from '@/components/shared/workspace-read';
 import { V8Settings } from '@/components/shared/Settings';
 import { V9Navigation, workspaceHref, useV10, type V9View, type V9Href } from './v9-navigation';
 import { scanControls, scanReturn } from './discover-scan-navigation';
 import { useV9MarketSignal } from './useV9MarketSignal';
-import { V9MarketView } from './V9MarketView';
-import { V9ResearchView } from './V9ResearchView';
-import { V9WatchlistView } from './V9WatchlistView';
-import { ResearchSecurityLookup } from '@/components/shared/ResearchSecurityLookup';
-import { V9DiscoverView, V9PortfolioView } from './V9PortfolioDiscoverViews';
 import { useV9MarketToday } from './useV9MarketToday';
 import { useV9GuestDrafts } from './useV9GuestDrafts';
 import { useV9QuoteBatch } from './useV9QuoteBatch';
@@ -41,16 +37,38 @@ import { V9ShortcutPreference } from './V9ShortcutPreference';
 import styles from './v9-workspace.module.css';
 import loading from './v9-loading.module.css';
 
-const LearnWorkspace = dynamic(() => import('@/components/learn/LearnWorkspaceV9').then(module => module.LearnWorkspaceV9), {
-    loading: () => <div className={styles.workspaceSkeleton}>
+function WorkspaceLoading({ label }: { label: string }) {
+    return <div className={styles.workspaceSkeleton}>
         <div aria-hidden="true"><span className={loading.bone} /><span className={loading.bone} /></div>
         <section>
-            <div role="status">Loading lessons…</div>
+            <div role="status">{label}</div>
             <span aria-hidden="true" className={loading.bone} />
             <span aria-hidden="true" className={loading.bone} />
             <span aria-hidden="true" className={loading.bone} />
         </section>
-    </div>,
+    </div>;
+}
+
+const ResearchSecurityLookup = dynamic(() => import('@/components/shared/ResearchSecurityLookup').then(module => module.ResearchSecurityLookup), {
+    loading: () => <p role="status">Loading stock lookup…</p>,
+});
+const V9MarketView = dynamic(() => import('./V9MarketView').then(module => module.V9MarketView), {
+    loading: () => <WorkspaceLoading label="Loading Market Pulse…" />,
+});
+const V9ResearchView = dynamic(() => import('./V9ResearchView').then(module => module.V9ResearchView), {
+    loading: () => <WorkspaceLoading label="Loading stock research…" />,
+});
+const V9WatchlistView = dynamic(() => import('./V9WatchlistView').then(module => module.V9WatchlistView), {
+    loading: () => <WorkspaceLoading label="Loading watchlist…" />,
+});
+const V9DiscoverView = dynamic(() => import('./V9DiscoverView').then(module => module.V9DiscoverView), {
+    loading: () => <WorkspaceLoading label="Loading Discover…" />,
+});
+const V9PortfolioView = dynamic(() => import('./V9PortfolioDiscoverViews').then(module => module.V9PortfolioView), {
+    loading: () => <WorkspaceLoading label="Loading portfolio…" />,
+});
+const LearnWorkspace = dynamic(() => import('@/components/learn/LearnWorkspaceV9').then(module => module.LearnWorkspaceV9), {
+    loading: () => <WorkspaceLoading label="Loading lessons…" />,
 });
 
 const sidebarQuery = '(min-width: 861px)';
@@ -71,7 +89,23 @@ function subscribeConnection(notify: () => void) {
     };
 }
 
-export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] | null }) {
+type WorkspaceProps = { savedPulses: SavedMarketPulse[] | Promise<SavedMarketPulse[] | null> };
+
+// Stream the shell and scripts while the saved reading loads. Keep one workspace
+// instance so the initial live request and the archive checks cannot run twice.
+export function V9Workspace(props: WorkspaceProps) {
+    return <Suspense fallback={
+        <div className={styles.shell} data-collapsed={false} data-section="market">
+            <aside className={styles.sidebar} aria-hidden="true" />
+            <main className={styles.pageContent}><WorkspaceLoading label="Loading Market Pulse…" /></main>
+        </div>
+    }>
+        <WorkspaceContent {...props} />
+    </Suspense>;
+}
+
+function WorkspaceContent({ savedPulses: archive }: WorkspaceProps) {
+    const savedPulses = Array.isArray(archive) ? archive : use(archive);
     const searchParams = useSearchParams();
     const v10 = useV10();
     const returnsToToday = searchParams.get('returnTo') === 'today';
@@ -263,8 +297,9 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
             : next === 'research' ? href(next, { ticker, market: tickerMarket }) : href(next);
         if (next === 'market' && nextMarket) setNextMarket(null);
         window.history.pushState(null, '', target);
+        if (v10 && (next !== view || showingWatchlist)) beginWorkspaceRead();
         window.scrollTo(0, 0);
-    }, [href, ticker, tickerMarket, nextMarket]);
+    }, [href, ticker, tickerMarket, nextMarket, v10, view, showingWatchlist]);
 
     const openStock = useCallback((sym: string, mkt: ResearchMarket, fromRankedRow = false, fromAlerts = false) => {
         const clean = sym.trim().toUpperCase();
@@ -272,8 +307,9 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
         writeRecentTicker(clean, mkt, saved?.companyName);
         setLastStock({ symbol: clean, market: mkt });
         window.history.pushState(null, '', href('research', { market: mkt, ticker: clean, ...(fromRankedRow ? { scanRow: clean } : {}), ...(fromAlerts && { fromScan: 'alerts' }) }));
+        if (v10 && (view !== 'research' || showingWatchlist || market !== mkt || ticker !== clean)) beginWorkspaceRead();
         window.scrollTo(0, 0);
-    }, [href, records]);
+    }, [href, records, v10, view, showingWatchlist, market, ticker]);
 
     function openDiscoverStock(symbol: string, listingMarket: ResearchMarket) {
         const url = new URL(window.location.href);
@@ -491,7 +527,8 @@ export function V9Workspace({ savedPulses }: { savedPulses: SavedMarketPulse[] |
                         setGuestTick(v => v + 1);
                         quoteBatch.retry();
                     }} onOpenStock={openStock} />}
-                {view === 'research' && !showingWatchlist && (
+                {view === 'research' && !showingWatchlist && (v10 && !route.market && !defaults ?
+                    <WorkspaceLoading label="Loading stock research…" /> :
                     <V9ResearchView
                         key={`${tickerMarket}:${ticker}:${restoredRevisions[researchListingKey(tickerMarket, ticker)] ?? 0}`}
                         symbol={ticker}

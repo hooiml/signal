@@ -1,4 +1,6 @@
 import { parseMarketReportDate } from '../market-observation-date';
+import { toYahooSymbol } from './listing-identity';
+export { toYahooSymbol } from './listing-identity';
 import type { ResearchMarket } from '../types/research';
 import type { ResearchChart, ResearchChartPoint } from '../types/research-snapshot';
 import { readResearchChartProvenance } from './chart-provenance';
@@ -87,16 +89,6 @@ const chartPoints = (timestamps: readonly unknown[], quote: Record<string, unkno
         ...row,
         ...indicators[index],
     }));
-};
-
-const malaysiaYahooAliases: Readonly<Record<string, string>> = {
-    MAYBANK: '1155.KL',
-    KLCI: '^KLSE',
-};
-
-export const toYahooSymbol = (symbol: string, market: ResearchMarket) => {
-    if (market !== 'MY') return symbol;
-    return malaysiaYahooAliases[symbol.toUpperCase()] ?? (symbol.toUpperCase().endsWith('.KL') ? symbol.toUpperCase() : `${symbol}.KL`);
 };
 
 // A longer split request must not feed older prices into charts, technicals or rankings.

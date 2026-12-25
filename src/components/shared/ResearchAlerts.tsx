@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { parseResearchAlertsResponse, researchAlertsErrorMessage } from '@/components/v6/ResearchAlertsV6';
+import { parseResearchAlertsResponse, researchAlertsErrorMessage } from '@/lib/research/alert-response';
 import { buildResearchAlertRequest, monitoredAlertRecords, researchAlertLimit } from '@/lib/research/alert-request';
 import { researchListingKey } from '@/lib/research/listing-identity';
 import { V9FindStock, V9Navigation, useV10 } from '@/components/v9/v9-navigation';

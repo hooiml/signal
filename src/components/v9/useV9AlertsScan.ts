@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { parseResearchAlertsResponse, researchAlertsErrorMessage } from '@/components/v6/ResearchAlertsV6';
+import { parseResearchAlertsResponse, researchAlertsErrorMessage } from '@/lib/research/alert-response';
 import { buildResearchAlertRequest, monitoredAlertRecords } from '@/lib/research/alert-request';
 import { researchListingKey } from '@/lib/research/listing-identity';
 import type { ResearchStructuredTriggerEvaluation } from '@/lib/research/structured-triggers';
