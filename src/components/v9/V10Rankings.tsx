@@ -20,6 +20,7 @@ import { readScanFilters, scanControls, selectedGroup, writeGroup, type ScanList
 import { newlyRankedSinceVisit, priorScanRank, rankedVisit, readRankedVisit } from './discover-ranked-visit';
 import { V10DataNotice } from './V10DataNotice';
 import { V10IssuerMark } from './V10IssuerMark';
+import { V10DiscoveryHeatmap } from './V10DiscoveryHeatmap';
 import { V10ScanSummary, V10ScanSummarySkeleton, RankMove } from './V10ScanSummary';
 import loading from './v9-loading.module.css';
 import compareUi from './discovery-comparison.module.css';
@@ -137,7 +138,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
         ? 'Earnings may be stale' : unavailable ? 'Earnings incomplete' : '';
     const gaps = sharedScanGaps(recovery ? recovering : visible, early, pending, unavailable, scan.earningsPending);
     const [peek, setPeek] = useState<{
-        row: Stock; generatedAt: string; history: readonly DiscoveryRankHistoryEntry[];
+        row: Stock; generatedAt: string; history: readonly DiscoveryRankHistoryEntry[]; fromHeatmap: boolean;
         unavailable: boolean; retained: boolean; pending: boolean; earningsPending?: boolean;
         ranking?: { rank: number; prior: ReturnType<typeof priorScanRank>; newSince?: string };
     } | null>(null);
@@ -175,7 +176,9 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
 
     function rememberReturn(symbol: string) {
         const target = scanRoot.current?.querySelector<HTMLButtonElement>(`[data-scan-preview="${CSS.escape(symbol)}"]`);
-        handoff = { scope: returnScope, symbol, anchorTop: target?.getBoundingClientRect().top,
+        // A tile can open Research while its list row is far below the viewport.
+        const anchorTop = peek?.fromHeatmap ? window.innerHeight / 2 : target?.getBoundingClientRect().top;
+        handoff = { scope: returnScope, symbol, anchorTop,
             viewportWidth: window.innerWidth, chosen, momentum, baseline };
     }
     function openResearch(symbol: string) {
@@ -192,10 +195,10 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
         return { rank: row.rank, prior: pending ? null : priorScanRank(data, key, row.symbol, row.rank, rows),
             newSince: newSinceVisit.has(row.symbol) ? baseline?.generatedAt : undefined };
     }
-    function preview(row: Stock) {
+    function preview(row: Stock, fromHeatmap = false) {
         setMessage('');
         const ranked = recovery ? undefined : rows.find(candidate => candidate.symbol === row.symbol);
-        setPeek({ row, generatedAt: data.generatedAt, unavailable, retained: !!scan.retainedAt?.has(row.symbol),
+        setPeek({ row, fromHeatmap, generatedAt: data.generatedAt, unavailable, retained: !!scan.retainedAt?.has(row.symbol),
             pending, earningsPending: scan.earningsPending, ranking: ranked && rankContext(ranked),
             history: pending || recovery ? [] : discoveryCandidateRankHistory(data.rankHistory, key, row.symbol, filters, savedSet) });
     }
@@ -261,6 +264,8 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                 </button>)}
             </div>
             <div className={ui.sr} role="status">{names[group]} · {recovery ? recovering.length : visible.length} stocks</div>
+            {!empty && !pending && <V10DiscoveryHeatmap group={names[group]} rows={recovery ? recovering : visible}
+                date={data.dailyChanges?.date} generatedAt={data.generatedAt} onPreview={row => preview(row, true)} />}
             {selected && !selectedVisible && !pending && <p className={ui.note} role="status">{selected} is absent from the current results for this group and filters.</p>}
             {message && !current && <p role="alert">{message}</p>}
             {!recovery && options.length === 1 && !empty && <p className={ui.note}>Select this stock, then pick a second one from another group or widen the filters.</p>}

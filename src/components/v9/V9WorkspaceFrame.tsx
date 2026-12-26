@@ -233,7 +233,7 @@ export function V9WorkspaceFrame({
                     <button type="button" className={styles.brandBtn} onClick={() => switchView('market')}>
                         <SignalMark />
                         <span className={styles.brandTitle}>
-                            <strong>Signal <span className={styles.versionTag} aria-hidden="true">{v10 ? 'V10.2.1' : 'V9'}</span></strong>
+                            <strong>Signal <span className={styles.versionTag} aria-hidden="true">{v10 ? 'V10.3' : 'V9'}</span></strong>
                         </span>
                     </button>
                 </div>
