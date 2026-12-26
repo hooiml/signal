@@ -214,6 +214,24 @@ and provider durations must not be added together.
 
 ## Data Sources
 
+### Discover and Research updates in V10.62–V10.74
+
+Trending explains missing evidence separately from failed filters. Rank history
+can retain comparable component values. Saved screens and pullback follow-ups
+use bounded local observations. Peer checks and Bursa pair comparisons run on
+request and reuse the Research snapshot reader.
+
+US Research uses the existing SEC Company Facts response for standalone quarters,
+closing balances and an optional sixth earnings baseline. Automatic balance warnings
+require the same annual sales concept and matching filing evidence. Quarterly
+and annual comparisons remain separate. Historical growth and per-share views
+withhold comparisons without compatible periods, definitions or share bases.
+
+Saved questions continue to use local v1 storage for the original rules. Threshold
+and conversion rules use a separate v2 key. The inbox evaluates loaded evidence
+and lets a guest refresh one listing at a time. Requests carry listing identifiers.
+Notes and thresholds stay on the device. See [verification](TESTING.md#v1062-through-v1074).
+
 V10.49–61 reuse the existing scan, symbol and filing readers. Discover keeps the
 selected explanation on the browser history entry. Research validates current
 listing evidence separately. An explicit `classification=retry` on the existing

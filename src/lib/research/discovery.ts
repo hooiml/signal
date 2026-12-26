@@ -372,7 +372,7 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
         coveredSymbols: coveredCandidates.map(({ symbol }) => symbol),
         filterEvidence: coveredCandidates,
     };
-    const scanComparison = selectDiscoveryScanComparison(generatedAt, scan, history);
+    const scanComparison = selectDiscoveryScanComparison(generatedAt, scan, history, scannedSymbols);
     const rankHistory = selectDiscoveryRankHistory(generatedAt, scan, history);
     const rankingWarnings = [
         storedHistory === null ? 'Discovery history could not be loaded. Current rankings are still live.' : null,

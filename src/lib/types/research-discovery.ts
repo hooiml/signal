@@ -143,11 +143,18 @@ export type DiscoveryPerformance = {
     readonly winnerCount: number;
 };
 
+export type DiscoveryRankComponents = {
+    readonly trendScore: number;
+    readonly qualityScore: number;
+    readonly earlyTrendStage?: 'emerging' | 'confirmed';
+};
+
 export type DiscoveryComparisonRow = {
     readonly symbol: string;
     readonly rank: number;
     /** Older comparison responses only include ranks and filter inputs. */
     readonly discoveryScore?: number;
+    readonly components?: DiscoveryRankComponents;
     readonly sector: string;
     readonly risk: DiscoveryRisk;
 };
@@ -187,13 +194,28 @@ export type DiscoveryRankTimeline = {
     readonly days: readonly DiscoveryTimelineDay[];
 };
 
+export type DiscoveryRankMove = {
+    readonly currentRank: number;
+    readonly evidence?: {
+        readonly list: DiscoveryRankedList;
+        readonly before: DiscoveryRankComponents;
+        readonly after: DiscoveryRankComponents;
+        readonly score: { readonly before: number; readonly after: number; readonly delta: number };
+        readonly passed: number;
+        readonly passedBy: number;
+        readonly enteredAhead: number;
+        readonly leftAhead: number;
+    };
+};
+
 export type DiscoveryRankHistoryEntry = { readonly generatedAt: string } & (
-    | { readonly status: 'ranked'; readonly rank: number }
+    | { readonly status: 'ranked'; readonly rank: number; readonly move?: DiscoveryRankMove }
     | { readonly status: 'unranked' | 'unknown' | 'outside-filters'; readonly rank: null }
 );
 
 export type DiscoveryScanComparison = {
     readonly previousGeneratedAt: string;
+    readonly componentVersion?: string;
     readonly candidates: readonly DiscoveryComparisonRow[] | null;
     readonly earlyCandidates: readonly DiscoveryComparisonRow[] | null;
     /** Symbols with enough ranking input coverage to check for absence. */

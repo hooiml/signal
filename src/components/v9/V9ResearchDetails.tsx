@@ -40,12 +40,53 @@ const formatRate = (n: number) => n !== 0 && Math.abs(n) < 0.01 ? compact.format
 
 const annualAmount = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 21 });
 
+function ClosingBalance({ item, check }: { item: WarningTimeline['figures'][number]; check: 'Receivables' | 'Inventory' }) {
+    const balance = check === 'Receivables' ? item.balances.receivables : item.balances.inventory;
+    const { sec, manual, conflict } = balance;
+    return <div>
+        {check} {sec === 'conflict' ? '· conflicting SEC values' : typeof sec === 'number'
+            ? <>{annualAmount.format(sec)} · SEC</> : manual === undefined ? 'unavailable' : annualAmount.format(manual)}
+        {manual !== undefined && <small style={{ display: 'block', overflowWrap: 'anywhere' }}>
+            Local figure{sec !== undefined && ` ${annualAmount.format(manual)}`} · {item.reference}
+        </small>}
+        {conflict && <strong> Conflict · excluded from comparisons</strong>}
+    </div>;
+}
+
+function ClosingBalances({ figures }: Pick<WarningTimeline, 'figures'>) {
+    if (!figures.some(({ balances: b }) => b.inventory.sec !== undefined || b.receivables.sec !== undefined)) return null;
+    const conflicts = figures.flatMap(({ date, balances: b }) => [
+        ...(b.receivables.conflict ? [`Receivables ${date}`] : []),
+        ...(b.inventory.conflict ? [`Inventory ${date}`] : []),
+    ]);
+    return <>
+        {conflicts.length > 0 && <p role="status"><strong>Conflicting balances excluded</strong> · {conflicts.join(' · ')}</p>}
+        <details>
+            <summary>Annual sales and closing balances · SEC filings</summary>
+            <p>SEC balances come from the same filing as sales for each year. Local figures can fill gaps.
+                Check any differences against the filing before using them.</p>
+            <dl className={qualityStyles.grid}>
+                {figures.map(item => <div key={item.date}>
+                    <dt><a className={styles.textLink} href={item.source.href} target="_blank" rel="noreferrer">
+                        {item.date} · {item.source.label}
+                    </a></dt>
+                    <dd>Sales {item.sales == null ? 'unavailable' : annualAmount.format(item.sales)}
+                        <ClosingBalance item={item} check="Receivables" />
+                        <ClosingBalance item={item} check="Inventory" />
+                    </dd>
+                </div>)}
+            </dl>
+        </details>
+    </>;
+}
+
 function FinancialWarnings({ timeline }: { timeline: WarningTimeline }) {
     const { coverage, runs, currency, start, end, total } = timeline;
     const missing = coverage.filter(item => item.count < total);
     return <section aria-labelledby="v1058-warning-title">
         <h4 id="v1058-warning-title">Financial warning timeline</h4>
         <p>{start} to {end} · {currency} · Warnings start with the first year observed. Missing data breaks a streak.</p>
+        <ClosingBalances figures={timeline.figures} />
         {!runs.length && <p>{coverage.some(item => item.count)
             ? 'No warnings in the comparisons available.' : 'No comparisons have enough evidence.'}</p>}
         {runs.map(({ check, first, last, pairs }) => <details key={check + first}>
@@ -67,8 +108,8 @@ function FinancialWarnings({ timeline }: { timeline: WarningTimeline }) {
                                 Net income {annualAmount.format(item.cash.income)}<br />
                                 Free cash flow {annualAmount.format(item.cash.flow)}
                             </> : <>
-                                Sales {item.sales == null ? 'unavailable' : annualAmount.format(item.sales)}<br />
-                                {check} {item[check]}<small>Local figure · {item.reference}</small>
+                                Sales {item.sales == null ? 'unavailable' : annualAmount.format(item.sales)}
+                                <ClosingBalance item={item} check={check} />
                             </>}</dd>
                         </div>)}
                     </dl>
@@ -77,7 +118,7 @@ function FinancialWarnings({ timeline }: { timeline: WarningTimeline }) {
         </details>)}
         {missing.length > 0 && <p>Comparisons available · {coverage.map(({ check, count }) =>
             `${check === 'Profit' ? 'Profit and cash flow' : check} ${count}/${total}`).join(' · ')}.
-            {missing.some(item => item.check !== 'Profit') && ' Add local figures for both year ends. Each check needs a positive prior balance and comparable sales.'}
+            {missing.some(item => item.check !== 'Profit') && ' Add local figures for missing balances. Each check needs a positive prior balance and comparable sales.'}
             {missing.some(item => item.check === 'Profit') && ' Profit needs aligned net income and free cash flow for both years.'}</p>}
     </section>;
 }

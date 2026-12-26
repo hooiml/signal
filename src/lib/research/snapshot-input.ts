@@ -3,8 +3,11 @@ import { researchBalanceConcepts, secShareConcepts, secShareLabel, type Research
 import type { ResearchQuoteBatchResult } from '../types/research-quote';
 import { marketClockTime } from '../market-observation-date';
 import { resolveSecBalanceSheet } from './balance-sheet';
+import { validWorkingCapital } from './v1064-working-capital';
+import { validQuarterly } from './v1063-quarterly';
 import { readResearchChartProvenance } from './chart-provenance';
 import { researchPriceCurrency } from './price-format';
+import { netIncomeConcepts, revenueConcepts } from './sec-financial-facts';
 import { inlineShareCount, isAnnualFactDuration, isAnnualShareSpan, isSecAnnualShareFilingForm, isSecShareCount, isSecShareFilingForm } from './metric-provenance';
 
 export class ResearchSnapshotInputError extends Error {
@@ -150,6 +153,15 @@ function hasValidBalanceSheet(owner: Record<string, unknown>, annualCurrency?: s
         && (!annualCurrency || components.every(fact => !fact || fact.reportingPeriod === owner.reportingPeriod));
 }
 
+const isFiveYearIncomeBase = (value: unknown, market: unknown, annualSource: unknown) => isRecord(value)
+    && value.source === annualSource && isReportingDate(value.reportingPeriod)
+    && typeof value.annualNetIncome === 'number' && Number.isFinite(value.annualNetIncome) && value.annualNetIncome > 0
+    && ((market === 'US' && value.source === 'SEC EDGAR' && value.currency === 'USD'
+        && isReportingDate(value.netIncomePeriodStart) && isAnnualShareSpan(value.netIncomePeriodStart, value.reportingPeriod)
+        && netIncomeConcepts.some(concept => concept === value.netIncomeConcept))
+        || (market === 'MY' && value.source === 'Yahoo Finance' && value.currency === 'MYR'
+            && value.netIncomePeriodStart === undefined && value.netIncomeConcept === undefined));
+
 const isFundamentalPeriod = (value: unknown): value is ResearchSnapshot['fundamentals']['history'][number] =>
     isRecord(value)
     && typeof value.reportingPeriod === 'string'
@@ -160,12 +172,16 @@ const isFundamentalPeriod = (value: unknown): value is ResearchSnapshot['fundame
         && isReportingDate(value.annualRevenuePeriodStart) && isAnnualFactDuration(value.annualRevenuePeriodStart, value.reportingPeriod)))
     && (value.netIncomePeriodStart === undefined || (value.source === 'SEC EDGAR' && value.annualNetIncome != null
         && isReportingDate(value.netIncomePeriodStart) && isAnnualFactDuration(value.netIncomePeriodStart, value.reportingPeriod)))
+    && (value.netIncomeConcept === undefined || (value.netIncomePeriodStart !== undefined
+        && netIncomeConcepts.some(concept => concept === value.netIncomeConcept)))
     && (value.shareBasis === undefined || value.shareBasis === 'diluted average' || value.shareBasis === 'outstanding')
     && (value.secShare === undefined || (value.source === 'SEC EDGAR' && isSecShareCount(value.shares)
         && isSecShareProvenance(value.secShare) && value.secShare.basis === value.shareBasis
         && value.secShare.reportingDate === value.reportingPeriod && isSecAnnualShareFilingForm(value.secShare.form)
         && (value.secShare.basis === 'diluted average' || value.secShare.concept === 'CommonStockSharesOutstanding')))
     && (value.sourceUrl === undefined || isNullableString(value.sourceUrl))
+    && (value.annualRevenueConcept === undefined || (value.annualRevenuePeriodStart !== undefined
+        && revenueConcepts.some(concept => concept === value.annualRevenueConcept)))
     && (value.annualRevenueAccession === undefined || (value.source === 'SEC EDGAR' && value.annualRevenue != null
         && typeof value.annualRevenueAccession === 'string' && /^\d{10}-\d{2}-\d{6}$/.test(value.annualRevenueAccession)))
     && ['comparisonRevenue', 'comparisonShares'].every(key => value[key] === undefined || isNullableNumber(value[key]))
@@ -210,6 +226,7 @@ const isResearchSnapshot = (value: unknown): value is ResearchSnapshot => {
         || !isRecord(value.valuation) || !isRecord(value.technicals) || !isRecord(value.chart)) return false;
     const benchmark = value.benchmark;
     const annualSource = value.fundamentals.source;
+    const fetchedAt = value.fetchedAt;
     return typeof value.symbol === 'string'
         && (value.market === 'US' || value.market === 'MY')
         && typeof value.fetchedAt === 'string'
@@ -244,7 +261,12 @@ const isResearchSnapshot = (value: unknown): value is ResearchSnapshot => {
         && (value.fundamentals.source === null || value.fundamentals.source === 'SEC EDGAR' || value.fundamentals.source === 'Yahoo Finance')
         && Array.isArray(value.fundamentals.history)
         && value.fundamentals.history.length <= 5
-        && value.fundamentals.history.every(isFundamentalPeriod)
+        && typeof fetchedAt === 'string'
+        && value.fundamentals.history.every(row => isFundamentalPeriod(row)
+            && (row.workingCapital === undefined || (value.market === 'US' && annualSource === 'SEC EDGAR'
+                && validWorkingCapital(row, fetchedAt))))
+        && (value.fundamentals.fiveYearIncomeBase === undefined
+            || isFiveYearIncomeBase(value.fundamentals.fiveYearIncomeBase, value.market, annualSource))
         && (value.fundamentals.annualCurrencyMismatches === undefined || (Array.isArray(value.fundamentals.annualCurrencyMismatches)
             && value.fundamentals.annualCurrencyMismatches.length <= 10
             && value.fundamentals.annualCurrencyMismatches.every(item => isRecord(item) && isReportingDate(item.reportingPeriod)
@@ -275,7 +297,11 @@ export const parseResearchSnapshotResponse = (payload: unknown): ResearchSnapsho
         throw new ResearchSnapshotInputError(typeof payload.error === 'string' ? payload.error : 'Unable to load free-source data.');
     }
     const chart = validatedChart(payload.data.chart);
-    const snapshot = chart === payload.data.chart ? payload.data : { ...payload.data, chart };
+    let snapshot = chart === payload.data.chart ? payload.data : { ...payload.data, chart };
+    if (snapshot.quarterly !== undefined) {
+        const { quarterly, ...annual } = snapshot;
+        if (!validQuarterly(quarterly, snapshot)) snapshot = annual;
+    }
     if (!isValidClassification(snapshot.quote.classification)) {
         return { ...snapshot, quote: { ...snapshot.quote, classification: null } };
     }

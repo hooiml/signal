@@ -25,13 +25,17 @@ export function annualShareChange(snapshot: ResearchSnapshot, latest: Annual, pr
     const { row, shares } = latest;
     const prior = previous.row;
     const start = prior.reportingPeriod, end = row.reportingPeriod;
+    const filing = row.secShare, priorFiling = prior.secShare;
+    // Separate filings may report the weighted averages on different sides of a split.
+    const splitEnd = row.source === 'SEC EDGAR' && filing && priorFiling && filing.accession !== priorFiling.accession
+        ? (filing.filedDate > priorFiling.filedDate ? filing.filedDate : priorFiling.filedDate) : end;
     const issue = !shares || !Number.isFinite(row.shareChangePercent)
         || (row.source === 'SEC EDGAR' && [prior, row].some(item => {
             const from = item.secShare?.periodStart;
             return !item.secShare || item.secShare.filedDate < item.reportingPeriod
                 || (shares.basis === 'diluted average' && (!from || !isAnnualShareSpan(from, item.reportingPeriod)
                     || (item === row && Date.parse(from) - Date.parse(start) !== 86_400_000)));
-        })) ? 'Comparable share counts unavailable' : splitGap(snapshot.chart, row.currency, start, end);
+        })) ? 'Comparable share counts unavailable' : splitGap(snapshot.chart, row.currency, start, splitEnd);
     return comparison('Share count', 'shares', prior.shares, row.shares, issue);
 }
 

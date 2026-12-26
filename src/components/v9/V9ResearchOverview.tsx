@@ -24,7 +24,9 @@ import { useV10 } from './v9-navigation';
 import { V10IssuerMark } from './V10IssuerMark';
 import { V10DataNotice } from './V10DataNotice';
 import { V10ResearchChanges } from './V10ResearchChanges';
+import { openIdeaQuestion } from './V10ResearchQuestions';
 import { V10EarningsHistory } from './V10EarningsHistory';
+import { V1063Quarterly } from './V1063Quarterly';
 import type { V10ListingVisit } from './useV10ListingVisit';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
@@ -214,6 +216,8 @@ function V10ResearchIdea({ snapshot, now, equity, panelHref }: {
                 {price ? 'Chart & technicals' : idea === 'quality' ? 'Profit and free cash flow' : 'Reported financial history'}
             </Link>}
             <Link prefetch={false} href={panelHref('sources')}>Sources &amp; coverage</Link>
+            {!price && equity && <button type="button" className={styles.ghostBtn} onClick={openIdeaQuestion}
+                aria-controls="v10-research-questions">Draft an annual test</button>}
         </div>
     </section>;
 }
@@ -292,6 +296,7 @@ export function V9ResearchOverview({
                     <V9ResearchKeyMetrics snapshot={snapshot} instrument={instrument} />
                 </div>
             </>}
+            {v10 && equity && snapshot.market === 'US' && <V1063Quarterly quarterly={snapshot.quarterly} fmtCompact={fmtCompact} />}
             {equity && <V9AnnualFinancialsCard
                 snapshot={snapshot}
                 financialsHref={panelHref('financials')}

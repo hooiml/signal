@@ -7,6 +7,7 @@ import { researchListingKey } from './listing-identity';
 import { isAnnualShareSpan } from './metric-provenance';
 import { researchPriceCurrency } from './price-format';
 import { researchEvidenceCutoff } from './retrieval-time';
+import { isSecAccessionNumber } from './sec-filing-selection';
 
 export const listingVisitKey = 'signal-v10-listing-visits-v1';
 export const listingVisitLimit = 24;
@@ -26,6 +27,7 @@ type Annual = {
     currency: 'USD' | 'MYR';
     revenue: number | null;
     revenueStart: string | null;
+    revenueFiling?: { cik: string; accession: string };
     income: number | null;
     incomeStart: string | null;
     flow: number | null;
@@ -58,7 +60,7 @@ function readPrice(input: unknown, cutoff: string): Price | null {
 }
 
 function readAnnual(input: unknown, market: ResearchMarket, cutoff: string): Annual | null {
-    const { period, currency, source, revenue, revenueStart, income, flow, incomeStart, flowStart, margin } = object(input) ?? {};
+    const { period, currency, source, revenue, revenueStart, revenueFiling, income, flow, incomeStart, flowStart, margin } = object(input) ?? {};
     const end = parseMarketReportDate(period, cutoff);
     const provider = market === 'MY' ? 'Yahoo Finance' : 'SEC EDGAR';
     const units = market === 'MY' ? 'MYR' : 'USD';
@@ -74,8 +76,11 @@ function readAnnual(input: unknown, market: ResearchMarket, cutoff: string): Ann
         flow: cashFlowStart || provider === 'Yahoo Finance' ? finite(flow) : null, margin: finite(margin),
     };
     if (Object.values(measures).every(value => value === null)) return null;
+    const { cik, accession } = object(revenueFiling) ?? {};
     return { period: end, source: provider, currency: units, ...measures,
         revenueStart: provider === 'SEC EDGAR' ? parseMarketReportDate(revenueStart, cutoff) : null,
+        ...(provider === 'SEC EDGAR' && measures.revenue !== null && typeof cik === 'string' && /^\d{10}$/.test(cik)
+            && Number(cik) > 0 && isSecAccessionNumber(accession) && { revenueFiling: { cik, accession } }),
         incomeStart: profitStart, flowStart: cashFlowStart };
 }
 
@@ -106,6 +111,10 @@ export function listingVisitReading(snapshot: ResearchSnapshot, equity: boolean,
         period: latest.row.reportingPeriod, currency: latest.row.currency, source: latest.row.source,
         revenue: latest.row.annualRevenue, margin: latest.row.operatingMarginPercent, income: latest.income, flow: latest.flow,
         revenueStart: latest.row.annualRevenuePeriodStart,
+        revenueFiling: {
+            cik: latest.row.sourceUrl?.match(/^https:\/\/data\.sec\.gov\/api\/xbrl\/companyfacts\/CIK(\d{10})\.json$/)?.[1],
+            accession: latest.row.annualRevenueAccession,
+        },
         incomeStart: latest.row.netIncomePeriodStart, flowStart: latest.row.cashFlowInputs?.operatingStart,
     }, market, cutoff) : null;
     const visitedAt = new Date(now).toISOString();
@@ -185,6 +194,48 @@ const day = (time: string) => new Date(time).toISOString().slice(0, 10);
 const changedAmount = (before: number, after: number) => before !== after
     && (Math.sign(before) !== Math.sign(after) || Math.abs((after - before) / before * 100) >= visitAnnualAmountThreshold);
 
+function revenueObservation(row: Annual | null, observedAt: string) {
+    if (!row || row.revenue === null) return 'annual revenue is missing.';
+    if (!row.revenueStart || !isAnnualShareSpan(row.revenueStart, row.period)) return 'full-year revenue dates are missing or incomplete.';
+    if (!row.revenueFiling) return 'the SEC accession or issuer link is missing or invalid.';
+    const { cik, accession } = row.revenueFiling;
+    const path = [Number(cik), accession.replaceAll('-', ''), accession + '-index.html'].join('/');
+    return { cik, accession, href: 'https://www.sec.gov/Archives/edgar/data/' + path, observedAt,
+        start: row.revenueStart, end: row.period, amount: row.revenue };
+}
+
+function revenueFilingConflict(before: Annual | null, after: Annual | null) {
+    if (!before || !after || before.revenue === null || after.revenue === null) return null;
+    const previousFiling = before.revenueFiling;
+    const currentFiling = after.revenueFiling;
+    if (previousFiling && currentFiling && previousFiling.cik !== currentFiling.cik)
+        return 'The SEC issuer changed between visits.';
+    const from = before.revenueStart;
+    const to = after.revenueStart;
+    if (from && to && isAnnualShareSpan(from, before.period) && isAnnualShareSpan(to, after.period)
+        && (from !== to || before.period !== after.period) && to <= before.period && from <= after.period)
+        return 'The revenue periods overlap but their dates differ.';
+    if (previousFiling && currentFiling && previousFiling.accession === currentFiling.accession
+        && (before.period !== after.period || before.revenue !== after.revenue))
+        return 'Both readings cite the same SEC accession. A different filing cannot be verified.';
+    return null;
+}
+
+function revenueFilingChange(previous: ListingVisit, current: ListingVisit, annualDelta: number) {
+    if (current.market !== 'US') return null;
+    const before = revenueObservation(previous.annual, (previous.annualOrigin ?? previous).visitedAt);
+    const after = revenueObservation(current.annual, current.visitedAt);
+    const gap = (reason: string) => ({ kind: 'gap' as const, reason });
+    if (typeof before === 'string') return gap('Previous filing unavailable because ' + before);
+    if (typeof after === 'string') return gap('Current filing unavailable because ' + after);
+    if (!(marketClockTime(before.observedAt) < marketClockTime(after.observedAt))) return gap('Revenue needs two dated observations.');
+    if (current.annualOrigin || annualDelta < 0 || after.end < before.end) return gap('The latest revenue reading is older than the baseline.');
+    const samePeriod = before.end === after.end && before.start === after.start;
+    if (before.accession === after.accession) return null;
+    if (!(annualDelta > 0)) return gap('Different SEC accessions share a retrieval time.');
+    return { kind: !samePeriod ? 'period' : before.amount === after.amount ? 'unchanged' : 'revision', before, after } as const;
+}
+
 function comparableAnnualPairs(before: Annual, after: Annual) {
     const same = before.period === after.period;
     if (!same && !isAnnualShareSpan(before.period, after.period)) return [];
@@ -219,8 +270,10 @@ export function listingVisitChanges(previous: ListingVisit, current: ListingVisi
     }
 
     const old = previous.annual, latest = current.annual;
-    const annualReadingGap = annualDelta < 0 ? olderReading : (!old || !latest ? 'Annual figures unavailable.' : old.source !== latest.source || old.currency !== latest.currency
-        ? 'Annual source or currency changed.' : old.period > latest.period ? 'The current annual period is older.' : null);
+    const conflict = current.market === 'US' ? revenueFilingConflict(old, latest) : null;
+    const filing = conflict ? { kind: 'gap' as const, reason: conflict } : revenueFilingChange(previous, current, annualDelta);
+    const annualReadingGap = conflict ?? (annualDelta < 0 ? olderReading : (!old || !latest ? 'Annual figures unavailable.' : old.source !== latest.source || old.currency !== latest.currency
+        ? 'Annual source or currency changed.' : old.period > latest.period ? 'The current annual period is older.' : null));
     const pairs = old && latest && !annualReadingGap ? comparableAnnualPairs(old, latest) : [];
     const annualGap = annualReadingGap ?? (annualDelta === 0 && (old?.period !== latest?.period || pairs.some(({ from, to }) => from !== to))
         ? 'Different annual figures share the same retrieval time.' : pairs.length === 0 ? 'No annual metrics could be matched across visits.' : null);
@@ -240,7 +293,7 @@ export function listingVisitChanges(previous: ListingVisit, current: ListingVisi
             || (!!earningsBefore?.timing && !!earningsAfter?.timing && earningsBefore.timing !== earningsAfter.timing))
         ? { before: earningsBefore, after: earningsAfter } : null;
     return {
-        price, priceGap, annual, annualGap, earnings,
+        price, priceGap, annual, annualGap, earnings, filing,
         calendarCompared: !!calendarBefore && !!calendarAfter,
         lastSuccessfulCalendarVisitAt: calendarBefore?.visitedAt ?? null,
     };

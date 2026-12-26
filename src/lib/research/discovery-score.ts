@@ -1,4 +1,4 @@
-import type { DiscoveryCandidate, DiscoveryResult, DiscoveryTechnicalRiskKey } from '../types/research-discovery';
+import type { DiscoveryCandidate, DiscoveryRankComponents, DiscoveryResult, DiscoveryTechnicalRiskKey } from '../types/research-discovery';
 
 const clamp = (value: number, minimum: number, maximum: number) => Math.min(Math.max(value, minimum), maximum);
 
@@ -9,6 +9,16 @@ export function discoveryScoreBreakdown(trendScore: number, qualityScore: number
     const qualityPoints = qualityScore === null ? null : qualityScore * discoveryScoreWeights.quality;
     const unroundedTotal = trendPoints + (qualityPoints ?? 0);
     return { trendPoints, qualityPoints, unroundedTotal, total: Math.round(unroundedTotal) };
+}
+
+/** Missing inputs cannot be reconstructed from the rounded total. */
+export function rankComponents(value: unknown, total: unknown): DiscoveryRankComponents | undefined {
+    if (!value || typeof value !== 'object' || !('trendScore' in value) || !('qualityScore' in value)) return;
+    const { trendScore, qualityScore } = value;
+    const valid = (score: unknown): score is number => typeof score === 'number' && Number.isInteger(score) && score >= 0 && score <= 100;
+    if (!valid(trendScore) || !valid(qualityScore) || discoveryScoreBreakdown(trendScore, qualityScore).total !== total) return;
+    const stage = 'earlyTrendStage' in value ? value.earlyTrendStage : undefined;
+    return { trendScore, qualityScore, ...(stage === 'emerging' || stage === 'confirmed' ? { earlyTrendStage: stage } : {}) };
 }
 
 export const liquidityThreshold = 20_000_000;

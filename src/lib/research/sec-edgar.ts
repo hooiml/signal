@@ -3,11 +3,16 @@ import { parseMarketReportDate } from '../market-observation-date';
 import { researchBalanceConcepts, secClassIssuers, secShareConcepts, type SecClassSymbol } from '../types/research-snapshot';
 import type { ResearchBalanceFact, ResearchBalanceSheet, SecShareProvenance } from '../types/research-snapshot';
 import { resolveSecBalanceSheet } from './balance-sheet';
+import { annualWorkingCapital, closingConcepts } from './v1064-working-capital';
 import { capexConcepts, isEntityWide, netIncomeConcepts, noncontrollingConcepts, operatingCashConcepts, revenueConcepts, shareholderIncome } from './sec-financial-facts';
 import { isAnnualFactDuration, isAnnualShareSpan, isSecAnnualShareFilingForm, isSecShareCount, isSecShareFilingForm } from './metric-provenance';
-import type { AnnualCashFlowInputs, AnnualCurrencyMismatch, ResearchFundamentalPeriod, ResearchFundamentalProvenance } from '../types/research-snapshot';
+import type { AnnualCashFlowInputs, AnnualCurrencyMismatch, FiveYearIncomeBase, ResearchFundamentalPeriod, ResearchFundamentalProvenance } from '../types/research-snapshot';
+
+import { parseSecQuarterly } from './v1063-quarterly';
+import type { ResearchQuarterly } from '../types/research-snapshot';
 
 type SecFundamentals = {
+    readonly quarterly?: ResearchQuarterly;
     readonly balanceSheet: ResearchBalanceSheet;
     readonly metricProvenance: ResearchFundamentalProvenance;
     readonly revenueGrowthPercent: number | null;
@@ -23,6 +28,7 @@ type SecFundamentals = {
     readonly shareChangePercent: number | null;
     readonly source: 'SEC EDGAR';
     readonly history: readonly ResearchFundamentalPeriod[];
+    readonly fiveYearIncomeBase?: FiveYearIncomeBase;
     readonly annualCurrencyMismatches?: readonly AnnualCurrencyMismatch[];
 };
 
@@ -326,7 +332,9 @@ export const parseSecCompanyFacts = (payload: unknown, sourceUrl?: string): SecF
     if (!facts || (!gaap && !objectValue(dei?.EntityCommonStockSharesOutstanding)))
         throw new Error('SEC EDGAR returned an invalid company facts response.');
     const usGaap = gaap ?? {};
+    const quarterly = parseSecQuarterly(usGaap, root?.cik, sourceUrl);
     const balanceAt = secBalanceSheets(usGaap);
+    const closing = balanceFacts(usGaap, closingConcepts);
     const { evidence: balanceSheet, debt, metricProvenance: balanceProvenance } = balanceAt();
     const shares = readShareFacts(facts, sourceUrl);
     const latestShares = selectShareFact(shares.filter(({ provenance }) => provenance.basis === 'outstanding'));
@@ -336,13 +344,21 @@ export const parseSecCompanyFacts = (payload: unknown, sourceUrl?: string): SecF
     const income = annualMonetaryFacts(usGaap, netIncomeConcepts, revenueByPeriod);
     const outsideIncome = annualFacts(usGaap, noncontrollingConcepts, 'USD', revenueByPeriod);
     const cashFlows = annualCashFlows(usGaap, revenueByPeriod);
-    const revenuePeriods = [...revenueByPeriod.keys()].sort((left, right) => right.localeCompare(left)).slice(0, 5);
+    const periods = [...revenueByPeriod.keys()].sort((left, right) => right.localeCompare(left)).slice(0, 6);
+    const revenuePeriods = periods.slice(0, 5);
+    const incomes = periods.map(period => {
+        const revenue = revenueByPeriod.get(period);
+        if (!revenue) return null;
+        const duration = durationKey(revenue);
+        return shareholderIncome(income.get(duration)?.get('USD') ?? null, outsideIncome.get(duration) ?? null, usGaap);
+    });
     const sharesByPeriod = new Map(revenuePeriods.map(period => [period, annualShareFact(shares, period)]));
     const history = revenuePeriods.map((reportingPeriod, index): ResearchFundamentalPeriod => {
         const revenue = revenueByPeriod.get(reportingPeriod);
+        const workingCapital = annualWorkingCapital(closing, revenue, sourceUrl, root?.cik);
         const annualRevenue = revenue?.value ?? null;
         const duration = revenue ? durationKey(revenue) : '';
-        const netIncome = shareholderIncome(income.get(duration)?.get('USD') ?? null, outsideIncome.get(duration) ?? null, usGaap);
+        const netIncome = incomes[index];
         const previousPeriod = revenuePeriods[index + 1] ?? null;
         const usdCash = cashFlows.cashByEnd.get(reportingPeriod)?.get('USD');
         const inputs = usdCash?.inputs ?? cashFlows.mismatchedStarts.get(reportingPeriod);
@@ -355,14 +371,15 @@ export const parseSecCompanyFacts = (payload: unknown, sourceUrl?: string): SecF
             currency: 'USD',
             source: 'SEC EDGAR',
             annualRevenue,
-            ...(revenue && { annualRevenuePeriodStart: revenue.start }),
+            ...(revenue && { annualRevenuePeriodStart: revenue.start, annualRevenueConcept: revenue.concept }),
             ...(revenue?.accession && { annualRevenueAccession: revenue.accession }),
+            ...(workingCapital && { workingCapital }),
             revenueGrowthPercent: change(annualRevenue, previousPeriod && isAnnualShareSpan(previousPeriod, reportingPeriod)
                 ? revenueByPeriod.get(previousPeriod)?.value ?? null : null),
             grossMarginPercent: ratio(grossProfit.get(duration)?.value ?? null, annualRevenue),
             operatingMarginPercent: ratio(operatingIncome.get(duration)?.value ?? null, annualRevenue),
             annualNetIncome: netIncome?.value ?? null,
-            ...(netIncome?.start && { netIncomePeriodStart: netIncome.start }),
+            ...(netIncome && { netIncomePeriodStart: netIncome.start, netIncomeConcept: netIncome.concept }),
             freeCashFlow: usdCash?.value ?? null,
             ...(inputs && { cashFlowInputs: inputs }),
             balanceSheet: annualBalance.evidence,
@@ -377,6 +394,12 @@ export const parseSecCompanyFacts = (payload: unknown, sourceUrl?: string): SecF
     // Income-statement and cash-flow figures all come from the latest annual revenue period.
     // A metric missing from that period stays unavailable rather than borrowing an older year.
     const current = history[0] ?? null;
+    const base = incomes[5];
+    const fiveYearIncomeBase: FiveYearIncomeBase | undefined = base && base.value > 0
+        && incomes.every((fact, i) => fact?.concept === base.concept && isAnnualShareSpan(fact.start, fact.end)
+            && (i === 5 || Date.parse(fact.start) - Date.parse(periods[i + 1]) === 86_400_000))
+        ? { reportingPeriod: base.end, netIncomePeriodStart: base.start, netIncomeConcept: base.concept,
+            annualNetIncome: base.value, source: 'SEC EDGAR', currency: 'USD' } : undefined;
     const annualCurrencyMismatches = supplementalAnnualCurrency(income, cashFlows, sourceUrl);
     const cash = balanceSheet.cash;
     return {
@@ -406,6 +429,8 @@ export const parseSecCompanyFacts = (payload: unknown, sourceUrl?: string): SecF
         shareChangePercent: current?.shareChangePercent ?? null,
         source: 'SEC EDGAR',
         history,
+        ...(fiveYearIncomeBase && { fiveYearIncomeBase }),
+        ...(quarterly && { quarterly }),
         ...(annualCurrencyMismatches.length && { annualCurrencyMismatches }),
     };
 };

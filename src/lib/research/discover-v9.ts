@@ -2,11 +2,13 @@ import type {
     DiscoveryComparisonRow,
     DiscoveryRankedList,
     DiscoveryRankHistoryEntry,
+    DiscoveryRankMove,
     DiscoveryResponse,
     DiscoveryScanComparison,
     QualityDiscoveryResult,
 } from '../types/research-discovery';
 import { matchRules, type ScreenMatch, type ScreenRow, type ScreenRules } from './discovery-screen';
+import { rankComponents } from './discovery-score';
 
 export type DiscoveryDeltaBadge = {
     readonly label: string;
@@ -171,6 +173,41 @@ export function explainDiscoveryRankMove(
         else enteredAhead++;
     }
     return { score, passed, passedBy, enteredAhead, leftAhead, incomplete };
+}
+
+/** Keep the rank observation even when the previous scan cannot explain it. */
+export function discoveryRankEvidence(data: DiscoveryResponse, list: DiscoveryRankedList, symbol: string,
+    filters: DiscoveryFilterState, savedSymbols: ReadonlySet<string>): readonly DiscoveryRankHistoryEntry[] {
+    const entries = discoveryCandidateRankHistory(data.rankHistory, list, symbol, filters, savedSymbols);
+    const first = entries[0];
+    if (first?.status !== 'ranked') return entries;
+    const rows = (list === 'candidates' ? [...data.candidates, ...data.contenders] : data.emergingCandidates)
+        .map((row, i) => ({ ...row, rank: i + 1 }));
+    const current = rows.find(row => row.symbol === symbol);
+    if (!current || first.rank === current.rank || new Set(rows.map(row => row.symbol)).size !== rows.length) return entries;
+    const observed = (evidence?: DiscoveryRankMove['evidence']): readonly DiscoveryRankHistoryEntry[] =>
+        [{ ...first, move: { currentRank: current.rank, ...(evidence && { evidence }) } }, ...entries.slice(1)];
+
+    const comparison = data.scanComparison;
+    const prior = comparison?.[list];
+    const scan = data.rankHistory?.[0];
+    const checked = data.scanCoverage?.checkedSymbols;
+    if (!comparison || !prior || !scan || !checked || !data.rankingVersion || comparison.componentVersion !== data.rankingVersion
+        || comparison.previousGeneratedAt !== first.generatedAt || prior.length !== scan[list]?.length
+        || !prior.every((row, i) => row.symbol === scan[list]?.[i].symbol)
+        || comparison.previousScannedSymbols.length !== checked.length || comparison.currentScannedSymbols.length !== checked.length
+        || scan.checkedCandidates.length !== checked.length || !scan.checkedCandidates.every(row => checked.includes(row.symbol))
+        || !checked.every(ticker => comparison.previousScannedSymbols.includes(ticker) && comparison.currentScannedSymbols.includes(ticker))) {
+        return observed();
+    }
+    const previous = prior[first.rank - 1];
+    const before = rankComponents(previous.components, previous.discoveryScore);
+    const after = rankComponents(current, current.discoveryScore);
+    if (!before || !after || (list === 'earlyCandidates' && (!before.earlyTrendStage || !after.earlyTrendStage))) return observed();
+    const move = explainDiscoveryRankMove(comparison, list, rows, symbol);
+    if (!move?.score || move.incomplete) return observed();
+    const { passed, passedBy, enteredAhead, leftAhead, score } = move;
+    return observed({ list, before, after, score, passed, passedBy, enteredAhead, leftAhead });
 }
 
 export function discoveryRankChanges(

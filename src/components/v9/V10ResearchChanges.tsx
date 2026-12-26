@@ -5,15 +5,18 @@ import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { formatResearchPrice } from '@/lib/research/price-format';
 import { visitAnnualAmountThreshold, visitMarginThreshold, visitPriceThreshold } from '@/lib/research/v10-listing-visit';
 import type { V10ListingVisit } from './useV10ListingVisit';
+import { V10ResearchInbox } from './V10ResearchInbox';
 import { V10ResearchQuestions } from './V10ResearchQuestions';
 import layout from './v9-workspace.module.css';
 import styles from './v10-research-refinements.module.css';
 
 const signedPercent = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, signDisplay: 'exceptZero' });
+const revenueAmount = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 21 });
 const annualLabels = { revenue: 'Revenue', income: 'Annual net income', flow: 'Free cash flow', margin: 'Operating margin' };
 
 export function visitHasDevelopments({ comparison }: V10ListingVisit) {
-    return !!(comparison?.price || comparison?.earnings || comparison?.annual?.newPeriod || comparison?.annual?.moves.length);
+    return !!(comparison?.price || comparison?.earnings || comparison?.annual?.newPeriod || comparison?.annual?.moves.length
+        || (comparison?.filing && comparison.filing.kind !== 'gap'));
 }
 
 export function V10ResearchChanges({ visit, technicalsHref, financialsHref, showAnnual, showEarnings }: {
@@ -25,11 +28,14 @@ export function V10ResearchChanges({ visit, technicalsHref, financialsHref, show
 }) {
     const { previous, current, comparison, available } = visit;
     const hasDevelopments = visitHasDevelopments(visit);
-    const { annual, price, earnings, priceGap, annualGap, calendarCompared, lastSuccessfulCalendarVisitAt } = comparison ?? {};
+    const { annual, filing, price, earnings, priceGap, annualGap, calendarCompared, lastSuccessfulCalendarVisitAt } = comparison ?? {};
+    const evidence = filing?.kind === 'gap' ? null : filing;
+    const moves = annual?.moves.filter(move => !evidence || move.key !== 'revenue') ?? [];
     const currentDay = current?.visitedAt.slice(0, 10) ?? '';
     const calendarGap = showEarnings && !calendarCompared;
     const comparable = !!comparison && (priceGap === null || (showAnnual && annualGap === null) || (showEarnings && calendarCompared));
     const coverage = [...new Set([priceGap, showAnnual && annualGap,
+        showAnnual && filing?.kind === 'gap' && filing.reason,
         calendarGap && 'Earnings changes need two complete calendar checks within 30 days.'].filter(Boolean))];
     return <section id="v10-listing-changes" className={`${layout.card} ${styles.changes}`} aria-labelledby="v10-listing-changes-title">
         <header>
@@ -59,14 +65,24 @@ export function V10ResearchChanges({ visit, technicalsHref, financialsHref, show
                     <small>{earnings.before?.source && earnings.after && earnings.before.source !== earnings.after.source
                         ? `${earnings.before.source} → ${earnings.after.source}` : earnings.after?.source ?? earnings.before?.source} · Estimated dates</small>
                 </li>}
-                {annual && (annual.newPeriod || annual.moves.length > 0) && <li>
-                    <Link href={financialsHref}>{annual.newPeriod ? 'New annual reporting period' : 'Annual figures changed'}</Link>
-                    <p>{annual.before.period}{annual.newPeriod ? ` → ${annual.after.period}` : ' · Same fiscal year, figures may reflect revisions'}</p>
-                    {annual.moves.length > 0 && <ul className={styles.amountMoves}>{annual.moves.map(({ key, from, to }) => {
+                {annual && (annual.newPeriod || moves.length > 0 || evidence) && <li>
+                    <Link href={financialsHref}>{annual.newPeriod ? 'New annual reporting period'
+                        : evidence?.kind === 'revision' ? 'Revised revenue for the same period'
+                            : evidence ? 'Different filing, unchanged revenue' : 'Annual figures changed'}</Link>
+                    {evidence ? <div id="v10-revenue-filings">
+                        {[evidence.before, evidence.after].map((row, index) => <div key={row.accession}>
+                            <p>{row.start} to {row.end} · Revenue USD {revenueAmount.format(row.amount)}</p>
+                            <small>Observed <time dateTime={row.observedAt}>{formatResearchTimestamp(row.observedAt)}</time></small>
+                            <a href={row.href} target="_blank" rel="noopener noreferrer">
+                                {index === 0 ? 'Previous' : 'Current'} SEC filing · {row.accession} ↗
+                            </a>
+                        </div>)}
+                    </div> : <p>{annual.before.period}{annual.newPeriod ? ` → ${annual.after.period}` : ' · Same fiscal year'}</p>}
+                    {moves.length > 0 && <ul className={styles.amountMoves}>{moves.map(({ key, from, to }) => {
                         const format = (value: number) => key === 'margin' ? financialPercentage(value) : compactFinancialAmount(value, annual.after.currency);
                         return <li key={key}>{annualLabels[key]} {format(from)} → {format(to)}</li>;
                     })}</ul>}
-                    <small>{annual.after.source}</small>
+                    {!evidence && <small>{annual.after.source}</small>}
                 </li>}
             </ul> : <p>{comparable ? 'No material changes found in the comparable readings.' : 'Comparable readings are unavailable for these visits.'}</p>}
             {coverage.length > 0 && <p className={styles.coverage}><strong>Coverage</strong>{coverage.join(' ')}</p>}
@@ -82,11 +98,15 @@ export function V10ResearchChanges({ visit, technicalsHref, financialsHref, show
                 </time></p>}
             <details className={styles.guide}>
                 <summary>What counts as a change?</summary>
+                {showAnnual && current?.market === 'US' && <p>We compare the SEC filings seen on two visits.
+                    Different accessions with the same full-year dates show even small revenue revisions.
+                    Visit times are observation times. A revision alone does not establish a formal amendment.</p>}
                 <p>A price move of at least {visitPriceThreshold}% between dated quotes in the same currency with verified split coverage.
                     Annual figures surface a new fiscal period, a {visitAnnualAmountThreshold}% move or a sign change in revenue, net income or free cash flow,
                     or a {visitMarginThreshold}-percentage-point move in operating margin. Earnings tracks changes to the next estimated date and known session timing.</p>
             </details>
         </>}
         <V10ResearchQuestions key={`${current?.market}:${current?.symbol}`} current={current} financialsHref={financialsHref} />
+        <V10ResearchInbox current={current} />
     </section>;
 }

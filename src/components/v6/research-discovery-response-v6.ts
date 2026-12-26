@@ -1,5 +1,6 @@
 import { discoveryUtcDay, parseDiscoveryRankCoverage, recentDiscoveryRankHistory, validDiscoveryQuoteTime } from '@/lib/research/discovery-history';
 import { recordedTradingChecks, validSessionDates } from '@/lib/research/discovery-sessions';
+import { rankComponents } from '@/lib/research/discovery-score';
 import { isSecShareProvenance } from '@/lib/research/snapshot-input';
 import { discoveryQualityKeys, discoveryTechnicalRiskKeys, discoveryValuationGaps, isEarningsSource, type DiscoveryQualityCoverage } from '@/lib/types/research-discovery';
 import type {
@@ -153,7 +154,11 @@ function comparisonRows(value: unknown): readonly DiscoveryComparisonRow[] | nul
         isRecord(row) && typeof row.symbol === 'string' && row.symbol.trim().length > 0
         && row.rank === index + 1 && typeof row.sector === 'string' && row.sector.trim().length > 0
         && (row.risk === 'low' || row.risk === 'moderate' || row.risk === 'high'))) return null;
-    return new Set(value.map(row => row.symbol)).size === value.length ? value : null;
+    if (new Set(value.map(row => row.symbol)).size !== value.length) return null;
+    return value.map(({ components, ...row }) => {
+        const parsed = rankComponents(components, row.discoveryScore);
+        return parsed ? { ...row, components: parsed } : row;
+    });
 }
 
 function rankHistoryRows(value: unknown): readonly DiscoveryRankHistoryRow[] | null {
@@ -223,6 +228,7 @@ function parseScanComparison(value: unknown, generatedAt: string, universeSize: 
     const previousSymbols = new Set(value.previousScannedSymbols);
     return {
         previousGeneratedAt: value.previousGeneratedAt,
+        ...(typeof value.componentVersion === 'string' && value.componentVersion.trim() && { componentVersion: value.componentVersion }),
         candidates: comparisonRows(value.candidates),
         earlyCandidates: comparisonRows(value.earlyCandidates),
         previousScannedSymbols: value.previousScannedSymbols,

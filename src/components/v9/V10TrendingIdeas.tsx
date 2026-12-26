@@ -2,14 +2,37 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { DiscoveryResponse, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { V9Href } from './v9-navigation';
-import { ideaQuestions, ideaTimeLeft, trendingIdeas } from './trending-ideas';
+import { ideaQuestions, trendingIdeaSummary } from './trending-ideas';
+import { V1067IdeaPeer } from './V1067IdeaPeer';
 import ui from './v10-trending-ideas.module.css';
 
 const labels = { emerging: 'Emerging trend', quality: 'Strong financials', improving: 'Improving contender' };
 
-export function V10TrendingIdeas({ data, matched, leaderCount, href, remember, retry, clearFilters, checking, showRankings }: {
+function explanation({ ageMinutes, counts, status, ideas, filterGaps }: ReturnType<typeof trendingIdeaSummary>, filtered: boolean) {
+    if (status === 'unknown') return 'Scan age unknown. Ideas need a valid scan time.';
+    if (status === 'expired') return 'Scan expired. It is at least an hour old.';
+    const age = ageMinutes ? `Scanned ${ageMinutes} min ago.` : 'Scanned less than a minute ago.';
+    if (status === 'session') return `${age} The US trading dates are missing or out of date.`;
+    const { returned, incomplete, highRisk, missed, overlap, alternatives } = counts;
+    if (!returned) return `${age} The scan returned no ranked stocks.`;
+    return [
+        age,
+        filtered ? `${returned - counts.filtered - filterGaps} of ${returned} ranked ${returned === 1 ? 'stock' : 'stocks'} passed the active filters for ideas.`
+            : `${returned} ranked ${returned === 1 ? 'stock' : 'stocks'} checked.`,
+        filterGaps && `${filterGaps} lacked current data for the active filters.`,
+        incomplete > filterGaps && `${incomplete - filterGaps} had incomplete or outdated evidence.`,
+        highRisk && `${highRisk} had high risk.`,
+        missed && `${missed} met none of the idea rules.`,
+        overlap && `${overlap} ${overlap === 1 ? 'stock' : 'stocks'} qualified for multiple ideas. Each stock appears once.`,
+        alternatives && `${alternatives} more qualified for the same idea. Only the highest rank appears.`,
+        ideas.length === 1 && !overlap && !alternatives && 'Only one stock qualified.',
+    ].filter(Boolean).join(' ');
+}
+
+export function V10TrendingIdeas({ data, matched, unknownFilters, leaderCount, href, remember, retry, clearFilters, checking, showRankings }: {
     data: DiscoveryResponse;
     matched: readonly (QualityDiscoveryResult & { rank: number })[];
+    unknownFilters: ReadonlySet<string>;
     leaderCount: number;
     href: V9Href;
     remember: (symbol: string, idea: { reason: string; concern: string }) => void;
@@ -19,27 +42,29 @@ export function V10TrendingIdeas({ data, matched, leaderCount, href, remember, r
     showRankings: () => void;
 }) {
     const [now, setNow] = useState(() => Date.now());
-    const remaining = ideaTimeLeft(data.generatedAt, now);
+    const summary = trendingIdeaSummary(data, matched, leaderCount, now, unknownFilters);
+    const { ideas, status, counts, remaining } = summary;
     useEffect(() => {
         if (!remaining) return;
-        const timer = setTimeout(() => setNow(Date.now()), remaining);
+        // Keep the age current even if a filter later narrows three cards to one.
+        const timer = setTimeout(() => setNow(Date.now()), remaining % 60_000 || 60_000);
         return () => clearTimeout(timer);
     }, [remaining]);
-    const ideas = trendingIdeas(data, matched, leaderCount, now);
-    if (!ideas.length) {
-        const reset = remaining > 0 && clearFilters;
-        return <div className={ui.empty} role="status">
-            <span>{!remaining ? 'Ideas need a scan less than an hour old.' : reset
-                ? 'No ideas meet these filters and evidence checks.' : 'No ranked stocks have enough evidence for an idea.'}</span>
-            {reset ? <button type="button" onClick={reset}>Clear scan filters</button>
-                : <button type="button" disabled={checking} onClick={retry}>{checking ? 'Checking…' : 'Refresh scan'}</button>}
-        </div>;
-    }
+    const rankings = <button type="button" onClick={showRankings}>Rankings ↓</button>;
+    const reset = status === 'ready' && counts.filtered > 0 && !summary.filterGaps && clearFilters;
+    const refresh = status !== 'ready' || !!summary.filterGaps || !counts.returned || counts.incomplete === counts.returned;
+    if (!ideas.length) return <div className={ui.empty} role="status" data-idea-summary={status}>
+        <span><strong>No ideas.</strong> {explanation(summary, !!clearFilters)}</span>
+        {reset ? <button type="button" onClick={reset}>Clear scan filters</button>
+            : refresh ? <button type="button" disabled={checking} onClick={retry}>{checking ? 'Checking…' : 'Refresh scan'}</button>
+                : rankings}
+    </div>;
     return <section className={ui.ideas} aria-label="Ideas to investigate">
         <div className={ui.heading}>
             <h3>Ideas to investigate</h3>
-            <button type="button" onClick={showRankings}>Rankings ↓</button>
+            {rankings}
         </div>
+        {ideas.length === 1 && <p className={ui.summary} data-idea-summary={status}>{explanation(summary, !!clearFilters)}</p>}
         <div className={ui.cards}>
             {ideas.map(({ id, symbol, rank, reason, concern }) => <article key={id} data-idea={id}>
                 <h4>{symbol} <span>#{rank} · {labels[id]}</span></h4>
@@ -50,6 +75,8 @@ export function V10TrendingIdeas({ data, matched, leaderCount, href, remember, r
                     aria-label={symbol + ' research · ' + ideaQuestions[id]}>
                     {ideaQuestions[id]} <span aria-hidden="true">→</span>
                 </Link>
+                <V1067IdeaPeer key={symbol + ':' + matched.map(row => row.symbol).join(',')}
+                    symbol={symbol} matched={matched} href={href} onNavigate={() => remember(symbol, { reason, concern })} />
             </article>)}
         </div>
     </section>;

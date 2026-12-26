@@ -15,6 +15,20 @@
 .screen summary span { margin-left: 6px; font-weight: 450; color: var(--muted); }
 .screen p { margin: 0 0 9px; color: var(--muted); }
 .screen p[role=status] { color: var(--ink); font-weight: 600; }
+.follow { border-block: 1px solid var(--line); padding-top: 10px; margin-bottom: 10px; }
+.follow select {
+    max-width: 100%;
+    min-height: 44px;
+    margin-bottom: 8px;
+    padding-inline: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+.follow select:focus-visible { outline: 2px solid var(--link); }
+.follow .match { padding-top: 9px; }
 .match { border-top: 1px solid var(--line); padding-bottom: 12px; }
 .match button {
     min-height: 44px;

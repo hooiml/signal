@@ -42,6 +42,7 @@ import { ResearchLoadingBody, ResearchLoadingPanel, ResearchLoadingStatus, V9Res
 import { V9ResearchPriceChart } from './V9ResearchPriceChart';
 import { V9ResearchThesis } from './V9ResearchThesis';
 import { V10DataNotice } from './V10DataNotice';
+import { V10ResearchInbox } from './V10ResearchInbox';
 import { V10ResearchQuestions } from './V10ResearchQuestions';
 import { scanControls } from './discover-scan-navigation';
 import { previousScanExplanation, releaseResearchScan, researchScan, retainScanExplanation } from './discover-research-origin';
@@ -615,6 +616,7 @@ function ResearchListing({
                     {panel === 'overview' && <div className={styles.card}>
                         <V10ResearchQuestions key={`${market}:${symbol}`} current={null} listing={{ market, symbol }}
                             financialsHref={`${panelHref('financials')}#v10-financial-evidence`} />
+                        <V10ResearchInbox current={null} />
                     </div>}
                 </> :
                 <div className={styles.card} role="alert">

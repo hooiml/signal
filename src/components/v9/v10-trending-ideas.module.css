@@ -21,7 +21,16 @@
     font-weight: 600;
     font-size: 13px;
 }
+.summary { margin: 0 0 10px; color: var(--muted); }
+.empty { padding-block: 6px; }
 .empty button { flex-shrink: 0; }
+.peer button {
+    min-height: 44px;
+    color: var(--link);
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+}
 .empty button:disabled { color: var(--muted); }
 .cards {
     display: grid;
@@ -54,7 +63,7 @@
     .cards { grid-auto-flow: row; }
     .cards article { padding: 8px 0 0; gap: 1px; }
     .cards article + article { border-left: 0; border-top: 1px solid var(--scan-border); }
-    .empty { flex-wrap: wrap; padding-top: 6px; }
+    .empty { flex-wrap: wrap; }
 }
 @media (max-width: 600px) {
     /* Keep the same journal instance and any unsaved work across rotation. */
