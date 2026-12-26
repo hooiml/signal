@@ -62,6 +62,7 @@ try {
         await page.clock.setFixedTime(fixtureTime);
         const errors = [], requests = [];
         let records = [bookmark()], listState = 'ready', quoteOptions = {}, providerFails = false, saveState = 'locked';
+        let heldSave = null, multipleFindings = false;
         const saveRequests = [];
         page.on('pageerror', error => errors.push(error.message));
         page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource:.*status of (401|503)/.test(message.text())) errors.push(message.text()); });
@@ -82,10 +83,11 @@ try {
                 assert.equal(request.method(), 'PATCH', 'Only the isolated draft-recovery fixture may save.');
                 const draft = request.postDataJSON();
                 saveRequests.push(draft);
+                if (heldSave) await heldSave;
                 if (saveState === 'locked') return route.fulfill({ status: 401, json: { success: false, code: 'OWNER_ACCESS_REQUIRED', error: 'Fixture locked' } });
                 if (saveState === 'unconfigured') return route.fulfill({ status: 503, json: { success: false, code: 'OWNER_ACCESS_UNCONFIGURED', error: 'Fixture unconfigured' } });
                 const saved = appendResearchReview({ ...draft, revision: draft.revision + 1 }, '2026-10-21T10:15:00.000Z');
-                records = [saved];
+                records = records.map(record => record.symbol === saved.symbol ? saved : record);
                 return route.fulfill({ json: { success: true, data: saved } });
             }
             if (url.pathname.startsWith('/api/research/symbol/')) {
@@ -111,11 +113,12 @@ try {
             if (url.pathname.startsWith('/api/research/assist/')) {
                 assert.equal(request.method(), 'POST');
                 const symbol = url.pathname.split('/').at(-1);
+                const hasFinding = symbol === 'AAPL' || (multipleFindings && symbol === 'MSFT');
                 return route.fulfill({ json: { success: true, data: {
                     symbol, market: 'US', generatedAt: fetchedAt, mode: 'evidence', warnings: [],
-                    evidence: symbol === 'AAPL' ? [{ id: 'revenue', label: 'Annual revenue', value: '120', source: 'Yahoo Finance',
-                        sourceUrl: 'https://finance.yahoo.com/quote/AAPL/', reportingPeriod: '2025-12-31' }] : [],
-                    findings: symbol === 'AAPL' ? [{ id: 'revenue', title: 'Fixture revenue change', summary: 'Annual revenue rose to 120.',
+                    evidence: hasFinding ? [{ id: 'revenue', label: 'Annual revenue', value: '120', source: 'Yahoo Finance',
+                        sourceUrl: `https://finance.yahoo.com/quote/${symbol}/`, reportingPeriod: '2025-12-31' }] : [],
+                    findings: hasFinding ? [{ id: 'revenue', title: 'Fixture revenue change', summary: 'Annual revenue rose to 120.',
                         target: 'whyInterested', tone: 'positive', evidenceIds: ['revenue'] }] : [],
                 } } });
             }
@@ -207,6 +210,9 @@ try {
             await container.screenshot({ path: `${out}/${name}-${width}.png` });
         };
         await verifyLayout(bookmarkSummary, 'bookmark');
+        await open('/research-v8?ticker=AAPL&market=US&tab=thesis&advanced=1');
+        await page.locator('#connected-panel').getByText('No personal review has been recorded yet.', { exact: true }).waitFor();
+        await open('/research-v8?ticker=AAPL&market=US&tab=financials&advanced=1');
         const opened = context.waitForEvent('page');
         await start.click();
         const firstEditor = await opened;
@@ -405,6 +411,63 @@ try {
         assert.equal(records[0].reviewHistory.length, 0);
         assert.equal(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), true);
         report.scenarios.push({ name: 'owner-draft-navigation-and-cancel', width, writes: saveRequests.length });
+
+        records = [bookmark(), bookmark('MSFT')]; saveState = 'ready'; multipleFindings = true;
+        await open('/research?workspace=changes');
+        const changes = page.getByTestId('thesis-change-inbox');
+        const stage = symbol => changes.getByRole('listitem').filter({ has: page.getByText(symbol, { exact: true }) })
+            .getByRole('button', { name: 'Stage evidence' }).click();
+        const openChanges = async () => {
+            if (width < 700) await page.getByLabel('Research section', { exact: true }).selectOption('today');
+            else await page.locator('#research-section-today').click();
+            if (width < 700) await page.getByLabel('Today workspace', { exact: true }).selectOption('changes');
+            else await page.locator('#research-workspace-tab-changes').click();
+        };
+        await stage('AAPL');
+        await editor.getByText('Unsaved changes', { exact: true }).waitFor();
+        await openChanges();
+        await resume.waitFor();
+        assert.equal(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), false);
+        await stage('MSFT');
+        const resumeMsft = page.getByRole('button', { name: 'Resume US MSFT', exact: true });
+        await editor.getByRole('heading', { name: 'Review MSFT', exact: true }).waitFor();
+        await thesis.fill('MSFT draft stays open');
+        await resume.click();
+        await editor.getByRole('heading', { name: 'Review AAPL', exact: true }).waitFor();
+        await editor.getByRole('link', { name: /Annual revenue: 120/ }).waitFor();
+        await editor.getByRole('navigation', { name: 'Review steps' }).getByRole('button', { name: 'Decision', exact: true }).click();
+        let releaseSave;
+        heldSave = new Promise(resolve => { releaseSave = resolve; });
+        const sent = page.waitForRequest(request => request.method() === 'PATCH' && new URL(request.url()).pathname === '/api/research/watchlist/AAPL');
+        await editor.getByRole('button', { name: 'Save review', exact: true }).click();
+        await sent;
+        await resumeMsft.click();
+        await editor.getByRole('heading', { name: 'Review MSFT', exact: true }).waitFor();
+        await page.waitForURL(url => url.searchParams.get('ticker') === 'MSFT' && url.searchParams.get('review') === 'edit');
+        assert.equal(await thesis.inputValue(), 'MSFT draft stays open');
+        releaseSave();
+        heldSave = null;
+        await resume.waitFor({ state: 'hidden' });
+        await editor.getByRole('button', { name: 'Continue to Evidence', exact: true }).click();
+        assert.equal(new URL(page.url()).searchParams.get('review'), 'edit');
+        assert.equal(await thesis.inputValue(), 'MSFT draft stays open');
+        await editor.getByRole('link', { name: /Annual revenue: 120/ }).waitFor();
+        assert.equal(saveRequests.length, 1);
+        assert.equal(records.find(record => record.symbol === 'AAPL').acceptedEvidence.length, 1);
+        await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await page.getByTestId('submit-research-review').waitFor();
+        report.scenarios.push({ name: 'staged-listing-drafts-and-late-save', width, writes: saveRequests.length });
+        saveRequests.length = 0;
+        multipleFindings = false;
+
+        if (width === 1280) {
+            await open('/demo');
+            await page.evaluate(() => { window.__signalDemoDocument = true; });
+            await page.getByRole('link', { name: 'Exit to setup', exact: true }).click();
+            await page.waitForURL(url => url.pathname === '/research' && url.searchParams.get('setup') === '1');
+            assert.equal(await page.evaluate(() => window.__signalDemoDocument), undefined);
+            report.scenarios.push({ name: 'advanced-research-document-entry', width });
+        }
 
         // A denied save must retain the mounted editor and its draft. Unlocking opens a
         // separate tab; only the user's next explicit Save review retries the PATCH.

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
 import { researchListingKey } from '@/lib/research/listing-identity';
-import type { AcceptedResearchEvidence, ResearchRecord } from '@/lib/types/research';
+import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchWorkflowTemplateId } from '@/lib/research/workflow-queue';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { parseResearchChartResponse } from '@/lib/research/snapshot-input';
@@ -25,7 +25,7 @@ import { applyResearchSnapshotV6, parseResearchSnapshotResponse } from './resear
 import { ResearchReadinessStripV6, useResearchReadinessV6 } from './ResearchReadinessStripV6';
 import type { ResearchReadinessDestination } from '@/lib/research/readiness';
 
-export const ResearchDetailV6 = ({ ticker, records, items, theme, record, liveQuote, liveQuoteRetrievedAt = null, activeTab, startReview, stagedEvidence, workflowTemplateId, saving, saveError, saveAccessIssue = null, onTabChange, onReadinessNavigate, onSave, onReviewChange, onSnapshot, onSnapshotState, onDelete, watchlistSlot, presentation = 'v6' }: {
+export const ResearchDetailV6 = ({ ticker, records, items, theme, record, liveQuote, liveQuoteRetrievedAt = null, activeTab, startReview, workflowTemplateId, saving, saveError, saveAccessIssue = null, onTabChange, onReadinessNavigate, onSave, onReviewChange, onSnapshot, onSnapshotState, onDelete, watchlistSlot, presentation = 'v6' }: {
     ticker: ResearchWatchlistItem;
     records: readonly ResearchRecord[];
     items: readonly ResearchWatchlistItem[];
@@ -35,7 +35,6 @@ export const ResearchDetailV6 = ({ ticker, records, items, theme, record, liveQu
     liveQuoteRetrievedAt?: string | null;
     activeTab: ResearchTabV6;
     startReview: boolean;
-    stagedEvidence: AcceptedResearchEvidence | null;
     workflowTemplateId: ResearchWorkflowTemplateId | null;
     saving: boolean;
     saveError: string | null;
@@ -254,7 +253,7 @@ export const ResearchDetailV6 = ({ ticker, records, items, theme, record, liveQu
                 className="mt-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-500"
             >
                 {activeTab === 'overview'
-                    ? <OverviewPanelV6 ticker={liveTicker} action={action} theme={theme} record={record} benchmark={snapshot?.benchmark ?? null} observedCurrency={returnedQuote?.currency ?? null} startReview={startReview} stagedEvidence={stagedEvidence} workflowTemplateId={workflowTemplateId} saving={saving} saveError={saveError} saveAccessIssue={saveAccessIssue} onSave={onSave} onReviewChange={onReviewChange} />
+                    ? <OverviewPanelV6 ticker={liveTicker} action={action} theme={theme} record={record} benchmark={snapshot?.benchmark ?? null} observedCurrency={returnedQuote?.currency ?? null} startReview={startReview} stagedEvidence={null} workflowTemplateId={workflowTemplateId} saving={saving} saveError={saveError} saveAccessIssue={saveAccessIssue} onSave={onSave} onReviewChange={onReviewChange} />
                     : activeTab === 'chart'
                         ? snapshot ? <ResearchChartV6
                             snapshot={snapshot}

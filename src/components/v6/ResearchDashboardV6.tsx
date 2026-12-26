@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
@@ -239,7 +239,6 @@ export const AdvancedResearchDashboard = () => {
     const [reviewRequested, setReviewRequested] = useState(requestedReview === 'edit');
     const reviews = useOwnerReviewDrafts();
     const protectBasicView = reviewRequested || reviews.dirty;
-    const [staged, setStagedEvidence] = useState<{ key: string; evidence: AcceptedResearchEvidence } | null>(null);
     const [workflowTemplateId, setWorkflowTemplateId] = useState<ResearchWorkflowTemplateId | null>(null);
     const [density, setDensity] = useState<ResearchLayoutDensity>(requestedDensity ?? 'comfortable');
     const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
@@ -406,8 +405,12 @@ export const AdvancedResearchDashboard = () => {
         : null;
     const selectedRecord = savedSelectedRecord ?? (selected ? toResearchRecordV6(selected) : null);
     const selectedKey = selected ? researchListingKey(selected.market, selected.symbol) : '';
-    const stagedEvidence = staged?.key === selectedKey ? staged.evidence : null;
     const editingKey = workspace === 'research' && activeDetailTab === 'overview' && reviewRequested ? selectedKey : null;
+    const activeEditingKey = useRef<string | null>(null);
+    useLayoutEffect(() => {
+        activeEditingKey.current = editingKey;
+        return () => { activeEditingKey.current = null; };
+    }, [editingKey]);
     const hiddenReviews = Object.entries(reviews.drafts).filter(([key]) => key !== editingKey);
     const inboxRecords = useMemo(
         () => items.map((item) => records.find((record) => record.symbol === item.symbol && record.market === item.market) ?? toResearchRecordV6(item)),
@@ -660,7 +663,6 @@ export const AdvancedResearchDashboard = () => {
     const changeReviewMode = (editing: boolean) => {
         setReviewRequested(editing);
         if (!editing) {
-            setStagedEvidence(null);
             setWorkflowTemplateId(null);
         }
         updateUrl({ review: editing ? 'edit' : null });
@@ -668,13 +670,13 @@ export const AdvancedResearchDashboard = () => {
 
     const stageThesisChange = (symbol: string, evidence: AcceptedResearchEvidence, listingMarket: ResearchMarket) => {
         const key = researchListingKey(listingMarket, symbol);
-        setStagedEvidence({ key, evidence });
-        // A resumed draft takes precedence over the editor's newly prepared record.
+        const record = inboxRecords.find(item => item.symbol === symbol && item.market === listingMarket);
+        if (!record) return;
         reviews.update(previous => {
             const session = previous[key];
-            if (!session) return previous;
-            const acceptedEvidence = [...session.draft.acceptedEvidence.filter(item => item.id !== evidence.id), evidence].slice(-50);
-            return { ...previous, [key]: { ...session, draft: { ...session.draft, acceptedEvidence } } };
+            const draft = session?.draft ?? record;
+            const acceptedEvidence = [...draft.acceptedEvidence.filter(item => item.id !== evidence.id), evidence].slice(-50);
+            return { ...previous, [key]: { baseline: session?.baseline ?? null, step: session?.step ?? 0, draft: { ...draft, acceptedEvidence } } };
         });
         setProductAnalyticsWorkflowSource('inbox');
         trackProductAnalyticsEvent({
@@ -688,7 +690,6 @@ export const AdvancedResearchDashboard = () => {
 
     const startWorkflowReview = (symbol: string, templateId: ResearchWorkflowTemplateId) => {
         setWorkflowTemplateId(templateId);
-        setStagedEvidence(null);
         setProductAnalyticsWorkflowSource('queue');
         trackProductAnalyticsEvent({
             name: 'review_opened',
@@ -728,6 +729,8 @@ export const AdvancedResearchDashboard = () => {
         setSaving(true);
         setSaveError(null);
         setSaveAccessIssue(null);
+        const key = researchListingKey(record.market, record.symbol);
+        const source = currentProductAnalyticsWorkflowSource();
         try {
             let expectedRevision = record.revision;
             if (!records.some((item) => item.symbol === record.symbol)) {
@@ -738,7 +741,16 @@ export const AdvancedResearchDashboard = () => {
             setRecords((current) => [...current.filter((item) => item.symbol !== saved.symbol), saved]);
             setItems((current) => current.map((item) => item.symbol === saved.symbol ? applyResearchRecordV6(item, saved) : item));
             if (mode === 'review') {
-                const source = currentProductAnalyticsWorkflowSource();
+                reviews.update(previous => {
+                    const session = previous[key];
+                    if (!session?.baseline || session.draft === record || session.draft.revision !== record.revision) return previous;
+                    // The request advanced this listing's revision while a newer draft was open.
+                    return { ...previous, [key]: {
+                        ...session,
+                        baseline: { ...session.baseline, revision: saved.revision },
+                        draft: { ...session.draft, revision: saved.revision },
+                    } };
+                });
                 trackProductAnalyticsEvent({
                     name: 'review_saved',
                     surface: 'research',
@@ -746,7 +758,7 @@ export const AdvancedResearchDashboard = () => {
                     source,
                     attributes: { decision: saved.decisionJournal.decision === 'Not recorded' ? undefined : saved.decisionJournal.decision, result: 'success' },
                 });
-                clearProductAnalyticsWorkflowSource();
+                if (activeEditingKey.current === key && currentProductAnalyticsWorkflowSource() === source) clearProductAnalyticsWorkflowSource();
             }
             return true;
         } catch (error) {
@@ -755,12 +767,14 @@ export const AdvancedResearchDashboard = () => {
                     name: 'review_saved',
                     surface: 'research',
                     workspace: 'research',
-                    source: currentProductAnalyticsWorkflowSource(),
+                    source,
                     attributes: { decision: record.decisionJournal.decision === 'Not recorded' ? undefined : record.decisionJournal.decision, result: 'failure' },
                 });
             }
-            setSaveError(error instanceof Error ? error.message : 'Unable to save research.');
-            setSaveAccessIssue(error instanceof ResearchWriteAccessError ? error.issue : null);
+            if (mode !== 'review' || activeEditingKey.current === key) {
+                setSaveError(error instanceof Error ? error.message : 'Unable to save research.');
+                setSaveAccessIssue(error instanceof ResearchWriteAccessError ? error.issue : null);
+            }
             return false;
         } finally {
             setSaving(false);
@@ -1146,7 +1160,7 @@ export const AdvancedResearchDashboard = () => {
                     {recordsLoadState === 'loading' ? (
                         <section role="status" className="flex min-h-72 flex-1 items-center justify-center px-6 text-center"><p className={themeClasses.textMuted}>Loading saved research…</p></section>
                     ) : recordsLoadState === 'error' ? null : selected && selectedRecord ? (
-                        <ResearchDetailV6 key={selectedKey} ticker={selected} records={inboxRecords} items={items} theme={theme} record={selectedRecord} liveQuote={liveQuotes.current.get(selectedKey)?.quote ?? null} liveQuoteRetrievedAt={liveQuotes.current.get(selectedKey)?.fetchedAt ?? null} activeTab={activeDetailTab} startReview={reviewRequested} stagedEvidence={stagedEvidence} workflowTemplateId={workflowTemplateId} saving={saving || recordsLoadState !== 'ready'} saveError={saveError} saveAccessIssue={saveAccessIssue} onTabChange={changeDetailTab} onReadinessNavigate={openReadinessDestination} onSave={saveRecord} onReviewChange={changeReviewMode} onSnapshot={updateLiveSnapshot} onSnapshotState={updateSnapshotState} onDelete={deleteRecord} watchlistSlot={watchlistOwner} presentation="v7" />
+                        <ResearchDetailV6 key={selectedKey} ticker={selected} records={inboxRecords} items={items} theme={theme} record={selectedRecord} liveQuote={liveQuotes.current.get(selectedKey)?.quote ?? null} liveQuoteRetrievedAt={liveQuotes.current.get(selectedKey)?.fetchedAt ?? null} activeTab={activeDetailTab} startReview={reviewRequested} workflowTemplateId={workflowTemplateId} saving={saving || recordsLoadState !== 'ready'} saveError={saveError} saveAccessIssue={saveAccessIssue} onTabChange={changeDetailTab} onReadinessNavigate={openReadinessDestination} onSave={saveRecord} onReviewChange={changeReviewMode} onSnapshot={updateLiveSnapshot} onSnapshotState={updateSnapshotState} onDelete={deleteRecord} watchlistSlot={watchlistOwner} presentation="v7" />
                     ) : (<>
                         {watchlistOwner}
                         <section className="flex min-h-72 flex-1 items-center justify-center px-6 text-center">
