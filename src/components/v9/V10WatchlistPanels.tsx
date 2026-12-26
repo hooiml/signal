@@ -1,6 +1,7 @@
 import { useState, type ReactNode, type RefObject } from 'react';
 import Link from 'next/link';
 import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
+import { formatResearchPrice } from '@/lib/research/price-format';
 import { reviewWeekEnd, sortWatchlist, watchlistReview, type WatchlistReview } from '@/lib/research/watchlist-review';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
@@ -124,8 +125,11 @@ export function V10QuoteCoverage({ records, quotes, pending }: {
 }) {
     const counts = { up: 0, flat: 0, down: 0, missing: 0 };
     const observed: string[] = [];
+    const gaps = [];
     for (const { market, symbol } of records) {
-        const quote = quotes.get(market + ':' + symbol);
+        const quote = quotes.get(researchListingKey(market, symbol));
+        const gap = quote?.openingGap;
+        if (gap) gaps.push({ market, symbol, gap, currency: quote.currency, change: (gap.open - gap.close) / gap.close * 100 });
         const move = quote?.dailyChangePercent;
         if (quote?.price != null && quote.observedAt && Number.isFinite(Date.parse(quote.observedAt))) observed.push(quote.observedAt);
         if (quote?.price == null || move == null || !Number.isFinite(move)) counts.missing++;
@@ -135,6 +139,7 @@ export function V10QuoteCoverage({ records, quotes, pending }: {
     }
     const timestamps = observed.sort((a, b) => Date.parse(a) - Date.parse(b));
     const latest = timestamps[timestamps.length - 1];
+    gaps.sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
     const label = (key: string) => key === 'missing' ? 'unavailable' : key;
     return <section className={styles.quoteCard} aria-labelledby="v10-watchlist-quotes-title">
         <h2 id="v10-watchlist-quotes-title">Quote coverage</h2>
@@ -148,6 +153,20 @@ export function V10QuoteCoverage({ records, quotes, pending }: {
                 <span key={key} data-tone={key}>{count} {label(key)}</span>)}
         </div>
         {latest && <p>Latest quote · <time dateTime={latest}>{formatResearchTimestamp(latest)}</time></p>}
+        {!pending && (gaps.length ? <details className={styles.gaps}>
+            <summary>Overnight gaps · {gaps.length} of {records.length} saved</summary>
+            <p>Previous close to next open, largest moves first. Opens up to four days old. Splits can affect prices.</p>
+            <ul>{gaps.map(({ market, symbol, currency, gap, change }) =>
+                <li key={researchListingKey(market, symbol)}>
+                    <div><b>{symbol} ({market})</b>
+                        <strong data-tone={change > 0 ? 'up' : change < 0 ? 'down' : 'flat'}>{change > 0 ? '+' : ''}{change.toFixed(2)}%</strong>
+                    </div>
+                    <div><time dateTime={gap.closeDate}>{v10ReviewDate.format(new Date(gap.closeDate))} close</time>
+                        <span>{formatResearchPrice(gap.close, currency)}</span></div>
+                    <div><time dateTime={gap.openDate}>{v10ReviewDate.format(new Date(gap.openDate))} open</time>
+                        <span>{formatResearchPrice(gap.open, currency)}</span></div>
+                </li>)}</ul>
+        </details> : <p>Overnight gaps unavailable. A prior close and an open within the last four days are required.</p>)}
     </section>;
 }
 
