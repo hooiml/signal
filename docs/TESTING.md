@@ -1109,6 +1109,47 @@ elements. To reproduce slower hydration locally, use Chromium CPU throttling
 
 ### Reproducible Performance Baseline
 
+#### V10 cold Market regression
+
+Use a dedicated loopback port and the PR-52 saved Market preload. Leave
+`SIGNAL_QA_SLOW_ARCHIVE` unset. In a disposable shell run
+
+```powershell
+$env:DATABASE_URL = 'postgresql://fixture:fixture@db.market-brief.invalid/signal'
+npm run build
+node --require ./scripts/market-brief-saved-fixture.cjs node_modules/next/dist/bin/next start -H 127.0.0.1 -p 41957
+```
+
+In another shell, collect a baseline and then repeat against the candidate
+build on the same machine. Run one benchmark at a time. Choose the allowed
+median increase in milliseconds before comparing. The example uses 100 ms.
+
+```powershell
+npm run qa:performance -- --v10-cold --base-url http://127.0.0.1:41957 --runs 5 --output-dir .tmp/cold-before
+npm run qa:performance -- --v10-cold --base-url http://127.0.0.1:41957 --runs 5 --compare .tmp/cold-before/report.json --tolerance-ms 100 --output-dir .tmp/cold-after
+```
+
+Each round opens six fresh Chromium contexts. Desktop (1280 × 900) and touch
+mobile (375 × 812) each exercise a miss, a primed hit and an older hit requiring
+one bypass. The proxy uses the real score route with isolated providers and SQL,
+adds 25 ms for hits and 600 ms otherwise, and dates the recovery hit before the
+saved record. The current response includes 366 daily observations.
+The page uses US Momentum with social off to match the preload.
+These timings cannot be compared directly with deployed V10.2.1 network timings.
+
+`report.json` records milliseconds from navigation to the painted Market sentiment
+panel, first visible dated score, current dated score, first rendered chart and
+current chart with matching date and score. The miss must show the saved reading.
+The shift sum excludes recent input and includes 500 ms after the current chart.
+This measurement covers initial load only. A sum above 0.1,
+horizontal overflow, missing milestones, wrong cache sequence, browser errors or
+refresh failures fail the command. The default deadline is 60 seconds per visit.
+Failed visits retain their partial readings and HTTP/cache sequence and are
+excluded from the per-device, per-profile medians and ranges. Comparison requires
+matching fixture, browser version, run count and timeout and a failure-free baseline.
+
+#### V10 workspace profiles
+
 For the V10 workspace run the following against a local production build with
 an isolated database and no saved market pulses. Use the same server settings,
 hardware and fixture script for both builds. Run one benchmark at a time.

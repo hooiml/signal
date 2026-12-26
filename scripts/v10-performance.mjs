@@ -16,7 +16,7 @@ const primary = { discover: '/api/research/discovery', market: '/api/signals/v2'
 
 // Keep browser caching enabled. Only documents and static resources go to Next.
 // All timings here are controlled response profiles, not measurements of provider latency.
-async function preview(base) {
+export async function preview(base) {
     let origin;
     const state = { cold: true };
     const server = createServer(async (req, res) => {
@@ -34,6 +34,10 @@ async function preview(base) {
         try {
             res.setHeader('cache-control', 'no-store');
             res.setHeader('content-type', 'application/json');
+            if (url.pathname === primary.market && state.readScore) {
+                const { status, headers, body } = await state.readScore(url);
+                return res.writeHead(status, headers).end(JSON.stringify(body));
+            }
             const cold = state.cold;
             if (Object.values(primary).includes(url.pathname)) await wait(cold ? 600 : 25);
             if (url.pathname === primary.discover) {

@@ -350,9 +350,21 @@ const main = async () => {
     }
 };
 
-const run = args.includes('--v10-fixture')
-    ? async () => (await import('./v10-performance.mjs')).measureWorkspace({ baseUrl, evidenceDir, runCount, throttle, timeoutMs, routeFilter })
-    : main;
+async function run() {
+    if (args.includes('--v10-cold')) {
+        const compare = getArg('--compare');
+        if (args.includes('--compare') && !compare) throw new Error('Supply a baseline report path.');
+        return (await import('./v10-cold-load.mjs')).measureColdLoads({
+            baseUrl, evidenceDir, median, runCount: Number(getArg('--runs') ?? 5),
+            timeoutMs: Number(getArg('--timeout') ?? 60_000),
+            compare, toleranceMs: Number(getArg('--tolerance-ms')),
+        });
+    }
+    if (args.includes('--v10-fixture')) {
+        return (await import('./v10-performance.mjs')).measureWorkspace({ baseUrl, evidenceDir, runCount, throttle, timeoutMs, routeFilter });
+    }
+    return main();
+}
 run().catch((error) => {
     console.error(error);
     process.exitCode = 1;
