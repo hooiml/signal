@@ -21,7 +21,12 @@ async function prepareScore(profile) {
         price: 30.4, change: 0, observedAt: new Date('2026-09-11T20:00:00Z'),
     }) } });
     const read = search => fixture.route.GET(fixture.request(search));
-    if (profile !== 'miss') assert.equal((await read(query)).headers.get('x-signal-cache'), 'miss');
+    if (profile !== 'miss') {
+        const response = await read(query);
+        const cache = response.headers.get('x-signal-cache');
+        assert.ok(response.status === 200 && cache === 'miss',
+            `Cache priming failed (HTTP ${response.status}, x-signal-cache ${cache ?? 'absent'})`);
+    }
     return async url => {
         const bypass = url.searchParams.get('refresh') === 'true';
         assert.equal(url.search, '?' + query + (bypass ? '&refresh=true' : ''));
@@ -98,17 +103,24 @@ async function visit(browser, origin, state, row, timeoutMs) {
     const mobile = device === 'mobile';
     const context = await browser.newContext({ viewport: devices[device], isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block' });
     try {
-        const readScore = await prepareScore(profile);
+        let readScore;
+        try { readScore = await prepareScore(profile); }
+        catch (error) {
+            failures.push('priming');
+            row.error = error.message;
+            return;
+        }
         state.readScore = async url => {
             const result = await readScore(url);
             row.expectedScore = Math.round(result.body.data?.composite_score);
             return result;
         };
         const page = await context.newPage();
-        page.on('pageerror', () => failures.push('page'));
-        page.on('console', message => { if (message.type() === 'error') failures.push('console'); });
+        page.on('pageerror', error => failures.push('page: ' + error.message));
+        page.on('console', message => { if (message.type() === 'error') failures.push('console: ' + message.text()); });
         page.on('requestfailed', request => {
-            if (!request.failure()?.errorText.includes('ERR_ABORTED')) failures.push('network');
+            const reason = request.failure()?.errorText;
+            if (!reason?.includes('ERR_ABORTED')) failures.push('network: ' + new URL(request.url()).pathname + ' ' + reason);
         });
         page.on('response', response => {
             const url = new URL(response.url());
@@ -116,7 +128,7 @@ async function visit(browser, origin, state, row, timeoutMs) {
                 responses.push({ cache: response.headers()['x-signal-cache'] ?? null, status: response.status(),
                     refresh: url.searchParams.get('refresh') === 'true' });
             }
-            if (response.status() >= 400) failures.push('http-' + response.status());
+            if (response.status() >= 400) failures.push('http-' + response.status() + ' ' + url.pathname);
         });
         await page.addInitScript(observe);
         const deadline = Date.now() + timeoutMs;
@@ -130,6 +142,7 @@ async function visit(browser, origin, state, row, timeoutMs) {
             await wait(500); // Include late layout shifts and observer delivery after the chart appears.
         } catch (error) {
             failures.push(error.name === 'TimeoutError' ? 'timeout' : 'navigation');
+            row.error = error.message;
         }
         const metrics = await page.evaluate(() => ({ ...window.coldLoad,
             recovered: performance.getEntriesByName('signal:score:recovered').length,
@@ -163,7 +176,7 @@ export async function measureColdLoads({ baseUrl, evidenceDir, runCount, timeout
     await mkdir(evidenceDir, { recursive: true });
     const browser = await chromium.launch();
     const report = { fixture: 'v10-saved-cold-1', browser: browser.version(), runCount, timeoutMs, visits: [], summary: {}, regressions: [] };
-    const { origin, server, state } = await preview(base.origin);
+    const { origin, server, state } = await preview(base.origin, timeoutMs);
     try {
         if (compare) {
             for (const key of ['fixture', 'browser', 'runCount', 'timeoutMs']) assert.equal(baseline[key], report[key], key);
@@ -173,7 +186,11 @@ export async function measureColdLoads({ baseUrl, evidenceDir, runCount, timeout
         }
         for (let run = 1; run <= runCount; run++) for (const profile of Object.keys(profiles)) for (const device of Object.keys(devices)) {
             const row = { run, device, profile, responses: [], failures: [] };
-            await visit(browser, origin, state, row, timeoutMs);
+            try { await visit(browser, origin, state, row, timeoutMs); }
+            catch (error) {
+                row.failures.push('visit');
+                row.error ??= error.message;
+            }
             report.visits.push(row);
             console.log(run, device, profile, ...timings.map(key => row[key] == null ? '-' : Math.round(row[key])), row.failures);
         }
