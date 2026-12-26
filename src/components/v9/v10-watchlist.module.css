@@ -85,8 +85,8 @@
     border-radius: 14px;
     background: var(--surface);
 }
-.controls { padding: 17px 18px 18px; }
-.controls h2, .rail h2 {
+.controls, .emptyStart { padding: 17px 18px 18px; }
+.controls h2, .emptyStart h2, .rail h2 {
     margin: 0;
     color: var(--ink);
     font-size: 17px;
@@ -211,6 +211,8 @@
 .listCard > .listNote { padding: 0 18px 13px; }
 .empty { display: grid; justify-items: start; gap: 8px; padding: 18px; border-top: 1px solid var(--line); }
 .empty p { margin: 0; }
+.emptyStart p { margin: 4px 0; color: var(--muted); font-size: 13px; }
+.emptyActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .rail { display: grid; gap: 14px; }
 .rail > section { padding: 17px 18px 18px; }
 .rail p { margin: 2px 0 9px; color: var(--muted); font-size: 12px; }
@@ -263,6 +265,7 @@
     .nav > a { font-size: 12px; }
     .insights > .nav { flex-wrap: wrap; }
     .controls { padding: 10px 12px 12px; }
+    .emptyActions button { min-height: 44px; }
     .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .fields :is(input, select) { min-height: 44px; }
     .controls .filterToggle { display: inline-flex; min-height: 44px; margin-top: 8px; }

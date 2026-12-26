@@ -57,6 +57,16 @@ export function getLongerTermComparison(
     return { date: first.date, delta: last.value - first.value };
 }
 
+/** Only a demonstrably older, otherwise valid snapshot warrants a cache bypass. */
+export function isOlderPulse(signal: MarketSignal, config: SignalConfig, previous?: PulseSnapshot | null) {
+    if (!previous) return false;
+    const next = getLivePulseSnapshot(signal);
+    if (!next) return false;
+    const older = next.snapshotDate < previous.snapshotDate || (next.snapshotDate === previous.snapshotDate
+        && !!next.savedAt && !!previous.savedAt && Date.parse(next.savedAt) < Date.parse(previous.savedAt));
+    return older && isCompletePulse(signal, config, { snapshotDate: next.snapshotDate, history: previous.history });
+}
+
 /** Replacing an archived reading requires a complete score and history point of its own. */
 export function isCompletePulse(signal: MarketSignal | null, config: SignalConfig, previous?: PulseSnapshot | null): boolean {
     if (!signal || signal.metadata.market !== config.market || signal.mode !== config.mode

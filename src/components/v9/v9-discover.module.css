@@ -525,6 +525,7 @@
 .qualityDetail dl > div { padding-block: 9px; border-top: 1px solid var(--line); }
 .qualityDetail dt { font-weight: 600; }
 .qualityDetail dd small { display: block; color: var(--muted); margin-top: 3px; }
+.statementLink { display: block; width: fit-content; min-height: 32px; align-content: center; }
 .page .quality[data-coverage="limited"], .qualityDetail[data-coverage="limited"] summary { color: var(--caution); font-weight: 650; }
 .page .quality[data-coverage="complete"], .qualityDetail[data-coverage="complete"] summary { color: var(--up); }
 .quality::before { display: inline-block; content: ''; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: currentColor; vertical-align: .12em; }

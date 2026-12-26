@@ -192,14 +192,12 @@ export const fetchTrendingTwits = async (limit = 10): Promise<StockTwit[]> => {
 
         const data = await requestStockTwitsApi(url);
 
-        if (!data?.messages) {
+        if (!Array.isArray(data?.messages)) {
             console.error('Invalid StockTwits response structure');
             return [];
         }
 
-        console.log(`Fetched ${data.messages.length} StockTwits posts`);
-
-        return data.messages.map(mapStockTwit);
+        return parseTrendingMessages(data.messages);
     } catch (error) {
         if (error instanceof StockTwitsRequestError && error.retryable) {
             stockTwitsBlockedUntil = Date.now() + STOCKTWITS_COOLDOWN_MS;
@@ -208,6 +206,12 @@ export const fetchTrendingTwits = async (limit = 10): Promise<StockTwit[]> => {
         return [];
     }
 };
+
+export function parseTrendingMessages(messages: StockTwitsApiMessage[]): StockTwit[] {
+    return messages.filter(message => Number.isFinite(message?.id)
+        && typeof message.body === 'string' && message.body.trim()
+        && typeof message.user?.username === 'string').map(mapStockTwit);
+}
 
 /**
  * Fetch posts for a specific stock ticker

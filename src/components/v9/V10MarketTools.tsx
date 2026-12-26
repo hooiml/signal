@@ -105,7 +105,7 @@ export function V10MarketArchiveTools({ summaries, previewDate, error, loading, 
             <button type="button" onClick={event => open(event.currentTarget, true)} aria-haspopup="dialog">Same-score outcomes</button>
             {onAlerts && <button type="button" onClick={onAlerts}>Market alerts</button>}
         </div>
-        {children}
+        <div className={styles.archiveCallout} data-testid="score-history-late-content">{children}</div>
         <dialog className={styles.archiveDialog} ref={dialog} aria-labelledby="v10-market-archive-title" onClose={() => trigger.current?.focus()}>
             <header><h2 id="v10-market-archive-title">{title}</h2><ActionIconButton icon="close" label={`Close ${title.toLowerCase()}`} onClick={() => dialog.current?.close()} /></header>
             {selected ? <>

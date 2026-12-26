@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { parseConnectedSignal } from '@/components/shared/MarketConnectedData';
 import { readData, readPolicies } from '@/components/shared/read-data';
 import { readWorkspaceData, scoreUrl } from '@/components/shared/workspace-read';
 import type { SignalConfig } from '@/lib/signal-config';
 import type { MarketSignal } from '@/lib/types/signal-v2';
-import { getLivePulseSnapshot, isCompletePulse } from '@/lib/v9-live-market-pulse';
+import { getLivePulseSnapshot, isCompletePulse, isOlderPulse } from '@/lib/v9-live-market-pulse';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import { parseMarketReplayIndex, parseMarketReplaySnapshot } from '@/lib/types/market-replay';
 import { latestArchivedPulse, replayIndicators } from '@/lib/v9-archived-pulse';
@@ -32,6 +32,11 @@ export function useV9MarketSignal(
     const request = `${key}:${revision}`;
     const [state, setState] = useState<{ request: string; readings: Record<string, SignalSlot> }>({ request: '', readings: {} });
 
+    const previousSnapshot = useEffectEvent(() => {
+        const slot = state.readings[key];
+        return getLivePulseSnapshot(slot?.signal ?? null) ?? saved ?? slot?.archive;
+    });
+
     useEffect(() => {
         if (!enabled) return;
         const controller = new AbortController();
@@ -41,25 +46,40 @@ export function useV9MarketSignal(
             }));
         };
         update(previous => ({ ...previous, archive: saved ?? previous.archive, loading: true, error: '' }));
-        const url = scoreUrl({ market, mode, enableSocial });
-        readWorkspaceData(url, controller.signal, readPolicies.score)
-            .then(payload => parseConnectedSignal(payload, market, mode))
-            .then(signal => {
-                if (signal.metadata.source_included !== undefined && signal.metadata.source_included !== enableSocial) {
-                    throw new Error('The score response does not match the selected source setting.');
-                }
-                const receivedAt = new Date().toISOString();
-                update(previous => {
-                    const prior = getLivePulseSnapshot(previous.signal) ?? saved ?? previous.archive;
-                    if (prior && !isCompletePulse(signal, { market, mode, enableSocial }, prior)) {
-                        return { ...previous, loading: false, error: 'The refresh did not return a newer or matching score and chart.' };
-                    }
-                    return { signal, loading: false, error: '', receivedAt };
-                });
-            })
-            .catch(cause => update(previous => ({
+        const config = { market, mode, enableSocial };
+        const url = scoreUrl(config);
+        const started = performance.now();
+        const parse = (payload: unknown) => {
+            controller.signal.throwIfAborted();
+            const signal = parseConnectedSignal(payload, market, mode);
+            if (signal.metadata.source_included !== undefined && signal.metadata.source_included !== enableSocial) {
+                throw new Error('The score response does not match the selected source setting.');
+            }
+            return signal;
+        };
+        void (async () => {
+            let signal = parse(await readWorkspaceData(url, controller.signal, readPolicies.score));
+            const prior = previousSnapshot();
+            const retry = isOlderPulse(signal, config, prior);
+            if (retry) {
+                const budgetMs = readPolicies.score.budgetMs - (performance.now() - started);
+                if (budgetMs <= 0) throw new Error('Request deadline exceeded. Retry when ready.');
+                signal = parse(await readData(url + '&refresh=true', controller.signal,
+                    { ...readPolicies.score, budgetMs, retry: false }));
+            }
+            if (prior && !isCompletePulse(signal, config, prior)) {
+                throw new Error('The refresh did not return a newer or matching score and chart.');
+            }
+            const receivedAt = new Date().toISOString();
+            update(() => ({ signal, loading: false, error: '', receivedAt }));
+            performance.measure?.(retry ? 'signal:score:recovered' : 'signal:score:success', { start: started });
+        })().catch(cause => {
+            if (controller.signal.aborted) return;
+            update(previous => ({
                 ...previous, loading: false, error: cause instanceof Error ? cause.message : 'Data could not be loaded.',
-            })));
+            }));
+            performance.measure?.('signal:score:failure', { start: started });
+        });
         return () => controller.abort();
     }, [market, mode, enableSocial, key, enabled, request, saved]);
 

@@ -182,6 +182,12 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
         rememberReturn(symbol);
         onSelect(symbol);
     }
+    function openStatement(symbol: string) {
+        rememberReturn(symbol);
+        const url = new URL(window.location.href);
+        url.searchParams.set('scanRow', symbol);
+        window.history.replaceState(null, '', url);
+    }
     function rankContext(row: Stock & { rank: number }) {
         return { rank: row.rank, prior: pending ? null : priorScanRank(data, key, row.symbol, row.rank, rows),
             newSince: newSinceVisit.has(row.symbol) ? baseline?.generatedAt : undefined };
@@ -364,6 +370,6 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
             enrichmentPending={sameScan ? pending : !!peek?.pending} earningsPending={sameScan ? scan.earningsPending : peek?.earningsPending} earningsUnavailable={sameScan ? unavailable : !!peek?.unavailable}
             retainedEarnings={sameScan && current ? scan.retainedAt?.has(current.symbol) : peek?.retained} isSaved={!!current && savedSet.has(current.symbol)}
             saving={!!busy} saveError={message} canSave={!!onSave && scan.watchlistStatus === 'ready'}
-            onClose={() => { setPeek(null); setMessage(''); }} onOpenResearch={openResearch} onSaveToWatchlist={save} />
+            onClose={() => { setPeek(null); setMessage(''); }} onOpenResearch={openResearch} onOpenStatement={openStatement} onSaveToWatchlist={save} />
     </div>;
 }

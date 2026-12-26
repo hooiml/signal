@@ -7,6 +7,67 @@ export async function runWorkflows({ setup, scenario, base, output }) {
         timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit',
     }).format());
     for (const width of [1280, 768, 375]) for (const theme of ['light', 'dark']) {
+        await scenario(`V10 first-use Watchlist and Portfolio ${width} ${theme}`, async () => {
+            const { context, page } = await setup(width, theme);
+            try {
+                await page.addInitScript(skipBrief);
+                const watchlistUrl = `${base}/v10?view=research&tab=watchlist`;
+                async function checkActions(panel, primary, secondary) {
+                    const [box, first, second] = await Promise.all([panel, primary, secondary].map(item => item.boundingBox()));
+                    assert.ok(box && first && second);
+                    assert.ok(first.x >= box.x && second.x + second.width <= box.x + box.width + 1);
+                    assert.ok(first.x + first.width <= second.x || first.y + first.height <= second.y, 'No overlapping actions');
+                    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+                }
+                await page.goto(watchlistUrl);
+                const watchlist = page.getByRole('region', { name: 'Watchlist', exact: true });
+                await watchlist.getByRole('heading', { name: 'Your watchlist is empty.' }).waitFor();
+                assert.equal(await watchlist.getByRole('searchbox', { name: 'Filter saved listings' }).count(), 0);
+                assert.equal(await watchlist.getByRole('combobox').count(), 0);
+                assert.equal(await watchlist.getByRole('heading', { name: 'Compare watchlist stocks' }).count(), 0);
+                await watchlist.getByRole('button', { name: 'Manage lists' }).waitFor();
+                await checkActions(watchlist, watchlist.getByRole('button', { name: 'Find stocks' }),
+                    watchlist.getByRole('button', { name: 'Open Discover' }));
+                await page.screenshot({ path: `${output}/v10-empty-watchlist-${width}-${theme}.png` });
+                await watchlist.getByRole('button', { name: 'Find stocks' }).press('Enter');
+                await page.getByRole('dialog', { name: 'Search stocks or pages' }).waitFor();
+                await page.keyboard.press('Escape');
+                await watchlist.getByRole('button', { name: 'Open Discover' }).click();
+                await page.waitForURL(url => url.searchParams.get('view') === 'discover');
+                await page.evaluate(() => localStorage.setItem('signal.guest-research.v1', JSON.stringify({
+                    version: 1, guestId: '309e7b4a-bf95-4e20-a5d3-28032526d295',
+                    records: ['AAPL', 'MSFT'].map(symbol => ({ symbol, market: 'US', companyName: symbol, notes: '' })),
+                })));
+                await page.goto(watchlistUrl);
+                await watchlist.getByRole('searchbox', { name: 'Filter saved listings' }).waitFor();
+                await watchlist.getByRole('heading', { name: 'Compare watchlist stocks' }).waitFor();
+                assert.equal(await watchlist.getByTestId('watchlist-row').count(), 2);
+
+                await page.goto(`${base}/v10?view=portfolio`);
+                const holdings = page.getByRole('region', { name: 'No holdings yet' });
+                await holdings.getByText(/replace the example rows with your holdings/).waitFor();
+                await checkActions(holdings, holdings.getByRole('link', { name: 'Import holdings', exact: true }),
+                    holdings.getByRole('button', { name: 'Download CSV template' }));
+                await page.screenshot({ path: `${output}/v10-empty-holdings-${width}-${theme}.png` });
+                const download = page.waitForEvent('download');
+                await holdings.getByRole('button', { name: 'Download CSV template' }).click();
+                const file = await download;
+                assert.equal(file.suggestedFilename(), 'signal-portfolio-template.csv');
+                const csv = await readFile(await file.path());
+                await holdings.getByRole('link', { name: 'Import holdings', exact: true }).click();
+                const importer = page.getByRole('region', { name: 'Import holdings', exact: true });
+                await importer.getByText('Holdings and cash fields', { exact: true }).click();
+                await importer.getByText(/For an optional cash row/).waitFor();
+                await importer.getByLabel('Holdings CSV').setInputFiles({ name: 'holdings.csv', mimeType: 'text/csv', buffer: csv });
+                const preview = importer.getByTestId('portfolio-import-preview');
+                await preview.getByRole('row', { name: /Holding Main account MSFT/ }).waitFor();
+                await preview.getByRole('row', { name: /Cash Main account USD/ }).waitFor();
+                assert.equal(await page.evaluate(() => localStorage.getItem('signal-portfolio-holdings-v1')), null);
+            } finally { await context.close(); }
+        });
+    }
+
+    for (const width of [1280, 768, 375]) for (const theme of ['light', 'dark']) {
         await scenario(`first saves and comparison ${width} ${theme}`, async () => {
             const { context, page } = await setup(width, theme);
             try {

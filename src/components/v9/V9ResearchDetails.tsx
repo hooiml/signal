@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ResearchConnectedPanel } from '@/components/shared/ResearchConnectedPanels';
 import connected from '@/components/shared/research-connected.module.css';
 import research from '@/components/shared/research.module.css';
@@ -67,11 +67,23 @@ export function V9ResearchDetails({ detail, symbol, market, snapshot, instrument
     const benchmark = useV9ResearchBenchmark(snapshot);
     const v10 = useV10();
     const [showAssumptions, setShowAssumptions] = useState(false);
+    const panelRef = useRef<HTMLElement>(null);
     const financial = detail === 'financials' || detail === 'valuation';
     const companyFinancials = financial && instrument === 'EQUITY';
     const coverageNote = detail === 'sources' && instrument === 'EQUITY' ? researchCoverageNote(market) : null;
     const personalPlanOnly = !!snapshot && instrument !== 'EQUITY' && !!ownerRecord;
-    return <section className={`${styles.card} ${researchStyles.detail} ${researchStyles.dataPanel} ${financial ? connected.app : ''}`}
+    const evidenceReady = v10 && companyFinancials && !!snapshot;
+    useEffect(() => {
+        if (!evidenceReady) return;
+        // The requested anchor can arrive after the URL while the snapshot loads.
+        const target = document.getElementById(window.location.hash.slice(1));
+        if (!target?.hasAttribute('data-financial-evidence-anchor') || !panelRef.current?.contains(target)) return;
+        const disclosure = target.closest('details');
+        if (disclosure) disclosure.open = true;
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'start' });
+    }, [detail, evidenceReady, market, symbol]);
+    return <section ref={panelRef} className={`${styles.card} ${researchStyles.detail} ${researchStyles.dataPanel} ${financial ? connected.app : ''}`}
         aria-label={financial ? 'Financials & valuation' : labels[detail]} data-research-panel={detail}>
         <div className={researchStyles.detailHeader}>
             <h2>{labels[detail]}</h2><p>{symbol} · {market}</p>
@@ -86,6 +98,7 @@ export function V9ResearchDetails({ detail, symbol, market, snapshot, instrument
         {snapshot && financial && instrument !== 'EQUITY' && <p>{companyResearchScope[instrument]}{' '}<Link href={href('sources')}>Sources &amp; coverage</Link></p>}
         {snapshot && detail === 'sources' && <SourceCoverage snapshot={snapshot} instrument={instrument} />}
         {v10 && companyFinancials && <section id="v10-financial-evidence" className={refinementStyles.financialLinks}
+            tabIndex={-1} data-financial-evidence-anchor=""
             aria-labelledby="v10-financial-evidence-title">
             <h3 id="v10-financial-evidence-title">Statements and calculations</h3>
             <nav aria-label="Supporting financial evidence">
@@ -101,6 +114,7 @@ export function V9ResearchDetails({ detail, symbol, market, snapshot, instrument
         {snapshot && companyFinancials && detail === 'financials' && <V9ProfitAndCashFlow snapshot={snapshot} />}
         {snapshot && (detail === 'technicals' || companyFinancials) && <ResearchConnectedPanel
             tab={labels[detail]} market={market} snapshot={benchmark.snapshot} loading={loading} providerError={!!error}
+            linkableStatements={v10}
             advanced={detail === 'valuation' && !!ownerRecord} record={ownerRecord ?? undefined} editHref={href('review')}
             onBenchmarkRequest={benchmark.request} benchmarkError={benchmark.error} benchmarkLoading={benchmark.loading}
         />}

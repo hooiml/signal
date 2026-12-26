@@ -72,6 +72,8 @@
 .movers[open] { flex-basis: 100%; }
 
 .archiveTools { min-width: 0; margin: 0 20px 10px; border-top: 1px solid var(--line); }
+/* The replay read can finish after the score and benchmark have painted. */
+.archiveCallout { display: flow-root; min-block-size: 76px; }
 .archiveLinks { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 10px; }
 .archiveLinks button { min-height: 44px; padding-inline: 4px; color: var(--link); font-size: .76rem; text-align: start; }
 .archiveLinks button:hover, .historyTable button:hover { text-decoration: underline; }
@@ -126,6 +128,7 @@
 @media (max-width: 550px) {
     .market .ticker > :is(ul, span) { display: none; }
     .market .ticker { width: max-content; }
+    .archiveCallout { min-block-size: 96px; }
 }
 @media (max-width: 350px) {
     .market .sourceControl > span { padding-inline: 3px; }

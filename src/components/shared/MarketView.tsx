@@ -693,13 +693,13 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
         </div>}
         {showingBreakdown && data && <V9PulseBreakdown signal={data} verified={currentAccountingVerified} social={social} />}
         <div className={useV9TopStage ? pulseStyles.historyPlot : undefined} hidden={showingBreakdown}>
-        {pulsePending ? <>{!v10 && <div className={pulseStyles.pendingOverlays}>{chartOverlays}</div>}<V9PulsePendingChart /></> : <>
+        {pulsePending ? <>{!v10 && <div className={pulseStyles.pendingOverlays}>{chartOverlays}</div>}<V9PulsePendingChart v10={v10} /></> : <>
         {useV9TopStage && unavailableChartDate && (
             <p className={layout.v9ChartStatus} role="status">
                 No recalculated score on {fullDate(unavailableChartDate)}.{preview && ` Showing ${fullDate(preview.date)}.`}
             </p>
         )}
-        {savedPreview && <p className={layout.v9ChartStatus}>Saved score history · {chartPoints.length} {chartPoints.length === 1 ? 'snapshot' : 'snapshots'}</p>}
+        {savedPreview && !v10 && <p className={layout.v9ChartStatus}>Saved score history · {chartPoints.length} {chartPoints.length === 1 ? 'snapshot' : 'snapshots'}</p>}
         <MarketChart key={`${key}-${range}-${latest}-${chartView}`} points={chartPoints} sourced compactLegend={isEmbedded}
             historyView={chartView} replayAvailable={!savedPreview && advanced && !recalculated} benchmarkOverlay={activeBenchmarkOverlay} enableTrend={isEmbedded}
             trendWindowDays={averageDays} pulse={useV9TopStage} contrarian={mode === 'contrarian'} v10={v10}
@@ -868,7 +868,9 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
                                 {pulsePending ? <div className={pulseStyles.stageFoot} role="status">Loading current scores, evidence coverage and score history…</div>
                                     : !historical && data && hasScore ? <V9PulseFooter signal={data} verified={currentAccountingVerified && assessmentScore !== null} social={social} loading={loading} error={loadError} onRetry={reload} onScenarios={() => openTab('Scenarios')} v10={v10}
                                         movers={v10 && !comparisonNotice && currentBrief ? pulseMovers(data, currentBrief) : null} />
-                                    : !historical && savedPreview ? <div className={pulseStyles.stageFoot}>Archived score history · Saved snapshot</div> : null}
+                                    : !historical && savedPreview ? <div className={pulseStyles.stageFoot}>{v10
+                                        ? `Saved score history · ${chartPoints.length} ${chartPoints.length === 1 ? 'snapshot' : 'snapshots'}`
+                                        : 'Archived score history · Saved snapshot'}</div> : null}
                                 {v10 && embedded && !historical && !showingBreakdown && !pulsePending && <V10MarketArchiveTools key={key}
                                     summaries={archiveData?.states ? archiveData.summaries : undefined} previewDate={preview?.date}
                                     loading={!archiveData || archiveData.loading} error={archiveData?.error ?? ''}

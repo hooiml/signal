@@ -153,6 +153,9 @@ assert.equal(calls.get('NKE'), 1, 'HTTP 429 does not amplify provider load');
 assert.deepEqual(result.scanCoverage.missingSymbols, ['NKE', 'TGT', 'RTX', 'DE', 'DUK']);
 assert.deepEqual(result.scanCoverage.partialSymbols, ['MCD']);
 assert.equal(result.scannedCount + result.scanCoverage.missingSymbols.length, result.universeSize);
+for (const row of [...result.candidates, ...result.contenders, ...result.emergingCandidates, ...result.recoveryCandidates]) {
+    assert.equal(row.priceObservedAt, new Date(latest).toISOString(), `${row.symbol} must keep the provider observation time`);
+}
 assert.equal(result.scanCoverage.checkedSymbols.length + result.scanCoverage.partialSymbols.length, result.scannedCount);
 assert.equal(result.scanCoverage.checkedSymbols.includes('LOW'), true, 'Measured but ineligible charts still establish coverage');
 const reasons = result.scanCoverage.unrankedReasons;

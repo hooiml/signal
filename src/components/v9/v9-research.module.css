@@ -434,6 +434,7 @@
 .financialPlot[data-mode="cushion"] { --bar-height: 84px; }
 .financialHistory { margin-top: 16px; padding: clamp(12px, 2vw, 18px); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .financialHistory table thead th { background: var(--brand-soft); }
+.dataPanel [data-financial-evidence-anchor] { scroll-margin-top: 84px; }
 .comparison > div:first-of-type {
     padding: 12px;
     border: 1px solid var(--line);

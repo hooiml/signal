@@ -105,6 +105,7 @@ const toCandidate = (symbol: string, data: YahooResearchResult, today: number): 
         symbol,
         name: data.name ?? symbol,
         price,
+        priceObservedAt: data.observedAt ?? undefined,
         momentum3MonthPercent: percentChange(price, baseline3Month),
         momentum6MonthPercent: percentChange(price, baseline6Month),
         momentum3MonthAvailable: true,

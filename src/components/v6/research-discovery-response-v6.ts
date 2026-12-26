@@ -71,6 +71,8 @@ const isCandidate = (value: unknown): value is QualityDiscoveryResult => {
     if (!isRecord(value)) return false;
     return typeof value.symbol === 'string' && typeof value.name === 'string'
         && typeof value.price === 'number' && typeof value.trendScore === 'number'
+        && (value.priceObservedAt === undefined || (typeof value.priceObservedAt === 'string'
+            && Number.isFinite(Date.parse(value.priceObservedAt))))
         && typeof value.riskScore === 'number' && (value.risk === 'low' || value.risk === 'moderate' || value.risk === 'high')
         && typeof value.momentum3MonthPercent === 'number' && typeof value.momentum6MonthPercent === 'number'
         && (value.momentum3MonthAvailable === undefined || typeof value.momentum3MonthAvailable === 'boolean')

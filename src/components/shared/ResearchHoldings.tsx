@@ -220,14 +220,14 @@ export function ResearchHoldingsV8({
         {emptyMessage && (v9Href ? <div className={styles.emptyOverview}>
             <h2 id="research-holdings-title">No holdings yet</h2>
             {snapshot && <>{snapshotDetails}<p>{emptyMessage}</p></>}
-            <p>Start with a CSV of your holdings. Preview the rows before saving them in this browser.</p>
+            <p>Download the CSV template, replace the example rows with your holdings, then import the file to preview it. You choose when to save it in this browser.</p>
             <div className={styles.emptyActions}>
                 {importLink}
                 <button type="button" className={styles.textAction} onClick={downloadPortfolioTemplate}>Download CSV template</button>
             </div>
             <details className={styles.emptyPrerequisites}>
                 <summary>What do I need?</summary>
-                <p>Replace the example rows with your account label, symbol, market, quantity, average cost and currency.</p>
+                <p>Each holding needs an account label, symbol, market (US or MY), quantity, average cost and currency (USD or MYR). Cash rows are optional.</p>
                 <p>Price scenarios need priced holdings. Factor exposure needs matching saved stocks with factor assumptions.</p>
             </details>
         </div> : <V8EmptyState className={styles.state} message={emptyMessage} action={importLink} />)}

@@ -58,6 +58,7 @@ export function V9DiscoverQuickPeekDrawer({
     canSave,
     onClose,
     onOpenResearch,
+    onOpenStatement,
     onSaveToWatchlist, recovery = false,
     v10Evidence, ranking,
 }: {
@@ -78,6 +79,7 @@ export function V9DiscoverQuickPeekDrawer({
     readonly canSave: boolean;
     readonly onClose: () => void;
     readonly onOpenResearch: (symbol: string) => void;
+    readonly onOpenStatement?: (symbol: string) => void;
     readonly onSaveToWatchlist?: (symbol: string, name: string) => void;
 }) {
     const titleId = useId();
@@ -109,6 +111,11 @@ export function V9DiscoverQuickPeekDrawer({
     const exceptionTitle = warnings.length ? (gaps.length ? 'Warnings and missing data' : 'Warnings') : 'Missing data';
     const stage = recovery ? 'Recovery · Unranked' : list === 'earlyCandidates' ? stageLabels[row.earlyTrendStage] : 'Trending';
     const growth = row.qualityCoverage?.checks.find(check => check.key === 'revenueGrowthPercent')?.value;
+    const statementLink = v10Evidence && href && onOpenStatement ? (anchor: string, label: string, tab = 'financials') =>
+        <Link className={discover.statementLink} prefetch={false}
+            href={`${href('research', { market: 'US', ticker: row.symbol, scanRow: row.symbol, tab })}#${anchor}`}
+            onNavigate={() => { onOpenStatement(row.symbol); onClose(); }}>{label} <span aria-hidden="true">→</span></Link>
+        : undefined;
     const earningsDetails = enrichmentPending || (earningsPending && !earningsEvent) ? <p className={styles.quickPeekMeta}>Earnings loading…</p>
         : earnings && earningsEvent ? (
             <p className={styles.quickPeekCatalyst}>
@@ -154,7 +161,7 @@ export function V9DiscoverQuickPeekDrawer({
                             <p className={styles.quickPeekMeta}>{row.sector} · {stockProfiles[row.category][0]}</p>
                             {generatedAt && <>
                                 <p className={styles.quickPeekMeta}>Scan from <time dateTime={generatedAt}>{retrievedAt(generatedAt)}</time></p>
-                                <ScanCacheNote key={generatedAt} generatedAt={generatedAt} compact />
+                                <ScanCacheNote key={generatedAt} generatedAt={generatedAt} compact showRecent={v10Evidence} />
                             </>}
                         </div>
                         <ActionIconButton icon="close" label="Close preview" className={styles.quickPeekClose} onClick={onClose} />
@@ -164,6 +171,9 @@ export function V9DiscoverQuickPeekDrawer({
                         <div>
                             <small>Last price</small>
                             <div className={styles.quickPeekPrice}>${row.price.toFixed(2)}</div>
+                            {v10Evidence && <small>{row.priceObservedAt
+                                ? <>Price observed <time dateTime={row.priceObservedAt}>{retrievedAt(row.priceObservedAt)}</time></>
+                                : 'Price observation date unavailable'}</small>}
                         </div>
                         <div className={styles.quickPeekTrendStats}>
                             <TrendStat label="3M trend" value={row.momentum3MonthPercent} available={row.momentum3MonthAvailable} />
@@ -220,7 +230,7 @@ export function V9DiscoverQuickPeekDrawer({
                             <span data-score-meter="" aria-hidden="true"><i style={{ width: `${row.discoveryScore}%` }} /></span>
                             <ScoreContributions row={row} />
                         </div>
-                        <QualityCoverage coverage={row.qualityCoverage} />
+                        <QualityCoverage coverage={row.qualityCoverage} statementLink={statementLink} />
                         {row.qualityReasons.length > 0 && (
                             <ul className={styles.quickPeekReasons}>
                                 {row.qualityReasons.slice(0, 4).map(reason => <li key={reason}>{reason}</li>)}
@@ -236,6 +246,8 @@ export function V9DiscoverQuickPeekDrawer({
                     <section className={styles.quickPeekSection} aria-label="Valuation context">
                         <h3>Valuation screen</h3>
                         <div className={styles.quickPeekEvidence}><ValuationEvidence valuation={row.valuation} /></div>
+                        {(row.valuation.priceEarnings === null || row.valuation.priceSales === null || row.valuation.freeCashFlowYieldPercent === null)
+                            && statementLink?.('v10-valuation-ratios', 'Valuation inputs and calculations', 'valuation')}
                         <small>{valuationScreenScope}</small>
                         {row.valuation.secShare && !row.valuation.secShare.inline && <p>SEC outstanding shares reported {row.valuation.secShare.reportingDate} · {row.valuation.secShare.namespace}:{row.valuation.secShare.concept}</p>}
                         {row.valuation.guardrail === 'unavailable' && <a href={`https://www.sec.gov/edgar/search/#/q=${encodeURIComponent(row.symbol)}`} target="_blank" rel="noreferrer">Search SEC filings for {row.symbol}</a>}
