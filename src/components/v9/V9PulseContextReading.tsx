@@ -2,7 +2,7 @@ import type { MarketBrief } from '@/lib/market-brief';
 import { marketAlignment, marketTimestampLabel } from '@/lib/market-display';
 import type { SignalConfig } from '@/lib/signal-config';
 import type { MarketSignal } from '@/lib/types/signal-v2';
-import { minimumPulseDays, pulseConflict, pulseHistory } from '@/lib/v9-pulse-context';
+import { minimumPulseDays, minimumYearDays, pulseConflict, pulseHistory } from '@/lib/v9-pulse-context';
 import styles from './v9-market-pulse.module.css';
 
 const regimes = new Map([
@@ -16,6 +16,7 @@ export function V9PulseContextReading({ signal, config, brief, freshVolatility, 
     signal: MarketSignal; config: SignalConfig; brief: MarketBrief; freshVolatility: boolean; v10?: boolean;
 }) {
     const history = pulseHistory(signal, config);
+    const year = v10 && history ? pulseHistory(signal, config, 365) : null;
     const change = history?.change;
     const alignment = marketAlignment(signal);
     const conflict = pulseConflict(signal, brief);
@@ -31,7 +32,9 @@ export function V9PulseContextReading({ signal, config, brief, freshVolatility, 
         : `Score ${change.delta > 0 ? 'up' : 'down'} ${Math.abs(change.delta)} in ${change.days}d`;
     return <details className={styles.regime} data-testid="pulse-regime">
         <summary>
-            <strong>{regime ?? 'Regime unavailable'}{regime && local && ' (timing unverified)'}{!v10 && ` · ${direction}`}</strong>
+            <strong>{regime ?? 'Regime unavailable'}{regime && local && ' (timing unverified)'}{!v10 && ` · ${direction}`}
+                {year?.percentile != null && <small className={styles.yearRank}>Past year · percentile&nbsp;{year.percentile}</small>}
+            </strong>
             <span>{!v10 && `${volatility ?? 'Volatility unavailable'} · `}{alignment.matching === undefined ? 'Agreement unavailable'
                 : v10 ? `${alignment.matching} of ${signal.confidence.source_count} agree` : `${alignment.matching}/${signal.confidence.source_count} agree`}</span>
             {v10 ? <span aria-hidden="true">›</span> : <span>30-day percentile · {history?.percentile == null ? 'Unavailable' : `${history.percentile} / 100`}</span>}
@@ -43,8 +46,16 @@ export function V9PulseContextReading({ signal, config, brief, freshVolatility, 
             {volatility && <p>Scored volatility · {volatility} · Observed {marketTimestampLabel(vix.last_updated)}.
                 {local && ' Model points measure how much the USD/MYR exchange rate fluctuates.'}</p>}
             <p>Coverage counts the inputs used in the score. Timing tells you when each input was observed.</p>
+            {v10 && brief.accountingVerified && brief.reasons.some(reason => reason.code === 'missing') && <p>
+                Missing inputs use 50/100 for their share of the score. That leaves less observed evidence.
+                Agreement reflects only the inputs that reported a value.
+            </p>}
             <p>{alignment.detail}</p>
             {v10 && <p>{direction} · 30-day percentile {history?.percentile == null ? 'unavailable' : `${history.percentile} / 100`}</p>}
+            {v10 && <p data-testid="pulse-year-context"><b>Past 365 days</b> · {year
+                ? <>{year.atOrBelow} of {year.count} comparable daily scores were at or below {signal.composite_score} from {marketTimestampLabel(year.start)} to {marketTimestampLabel(year.end)}.
+                    {' '}{year.percentile == null ? `A percentile needs ${minimumYearDays} observed days.` : 'The rank describes this score, not future returns.'}</>
+                : 'No matching series with a verified current observation.'}</p>}
             {conflict && <p>{conflict}</p>}
             {history ? <>
                 <p>{change ? `Score change from ${marketTimestampLabel(change.from)} to ${marketTimestampLabel(history.date)}.`

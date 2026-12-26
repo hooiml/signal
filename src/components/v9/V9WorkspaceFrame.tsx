@@ -66,6 +66,19 @@ function SignalMark() {
 
 const dailyChange = new Intl.NumberFormat('en', { signDisplay: 'exceptZero', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+// A pointer or keyboard target is a better hint than downloading every workspace.
+// Load code only. No prices, scans, or private reads until the selection is made.
+function warmView(view: V9View) {
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (!navigator.onLine || connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? '')) return;
+    const chunk = view === 'discover' ? import('./V9DiscoverView')
+        : view === 'research' ? import('./V9ResearchView')
+        : view === 'market' ? import('./V9MarketView')
+        : view === 'portfolio' ? import('./V9PortfolioDiscoverViews') : null;
+    // A failed speculative load must not interrupt the active workspace.
+    void chunk?.catch(() => undefined);
+}
+
 function ClosingPrices({ closes }: { closes: readonly number[] }) {
     const min = Math.min(...closes);
     const span = Math.max(...closes) - min;
@@ -103,6 +116,21 @@ export function V9WorkspaceFrame({
         };
     }, [v10]);
     const [collapsed, setCollapsed] = useState(false);
+    useEffect(() => {
+        if (!v10 || !online || view !== 'market' || marketScore === undefined || !window.requestIdleCallback
+            || !window.matchMedia('(pointer: fine)').matches) return;
+        // After the dashboard has settled, prepare just the next scan's code.
+        let idle: number | undefined;
+        const timer = window.setTimeout(() => {
+            idle = window.requestIdleCallback(() => {
+                if (document.visibilityState === 'visible') warmView('discover');
+            });
+        }, 3000);
+        return () => {
+            window.clearTimeout(timer);
+            if (idle !== undefined) window.cancelIdleCallback(idle);
+        };
+    }, [marketScore, online, v10, view]);
     const moreId = useId();
     const briefTooltipId = useId();
     const moreTrigger = useRef<HTMLButtonElement>(null);
@@ -120,6 +148,15 @@ export function V9WorkspaceFrame({
         { id: 'discover', label: 'Discover', shortLabel: 'Discover' },
         { id: 'research', label: 'Stock Research', shortLabel: 'Research', badge: showingWatchlist ? undefined : ticker },
     ];
+    const prepare = (target: V9View) => {
+        if (!v10 || (target === view && !showingWatchlist)) return;
+        return {
+            onPointerEnter: (event: React.PointerEvent) => {
+                if (event.pointerType === 'mouse') warmView(target);
+            },
+            onFocus: () => warmView(target),
+        };
+    };
 
     useEffect(() => {
         if (!showBriefTooltip) return;
@@ -196,7 +233,7 @@ export function V9WorkspaceFrame({
                     <button type="button" className={styles.brandBtn} onClick={() => switchView('market')}>
                         <SignalMark />
                         <span className={styles.brandTitle}>
-                            <strong>Signal <span className={styles.versionTag} aria-hidden="true">{v10 ? 'V10.1' : 'V9'}</span></strong>
+                            <strong>Signal <span className={styles.versionTag} aria-hidden="true">{v10 ? 'V10.2' : 'V9'}</span></strong>
                         </span>
                     </button>
                 </div>
@@ -211,6 +248,7 @@ export function V9WorkspaceFrame({
                             aria-label={collapsed ? item.label : undefined}
                             title={collapsed ? item.label : undefined}
                             aria-current={section === item.id ? 'page' : undefined}
+                            {...prepare(item.id)}
                             onClick={() => switchView(item.id)}
                         >
                             <svg viewBox="0 0 24 24" aria-hidden="true">{navIcons[item.id]}</svg>
@@ -256,6 +294,7 @@ export function V9WorkspaceFrame({
                                 key={`${item.market}:${item.symbol}`}
                                 type="button"
                                 className={styles.sideWatchRow}
+                                {...prepare('research')}
                                 onClick={() => openStock(item.symbol, item.market)}
                             >
                                 <span className={styles.sideWatchLeft} title={`${item.symbol} · ${item.name}`}>
@@ -407,6 +446,7 @@ export function V9WorkspaceFrame({
                         type="button"
                         className={styles.mobileNavBtn}
                         aria-current={section === item.id ? 'page' : undefined}
+                        {...prepare(item.id)}
                         onClick={() => switchView(item.id)}
                     >
                         <svg viewBox="0 0 24 24" aria-hidden="true">{navIcons[item.id]}</svg>

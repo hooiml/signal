@@ -14,8 +14,10 @@ import { useV9ResearchBenchmark } from './useV9ResearchBenchmark';
 import { ResearchLoadingBody } from './V9ResearchLoading';
 import { V9ProfitAndCashFlow } from './V9ProfitAndCashFlow';
 import { ResearchValuationReasoningV9 } from './ResearchValuationReasoningV9';
+import { useV10 } from './v9-navigation';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
+import refinementStyles from './v10-research-refinements.module.css';
 
 const labels = {
     technicals: 'Chart & technicals',
@@ -59,10 +61,11 @@ export function V9ResearchDetails({ detail, symbol, market, snapshot, instrument
     readonly ownerRecord: ResearchRecord | null;
     readonly loading: boolean;
     readonly error: string;
-    readonly href: (panel: V9ResearchDetail | 'overview' | 'review') => string;
+    readonly href: (panel: V9ResearchDetail | 'overview' | 'review' | 'filings') => string;
     readonly onRetry: () => void;
 }) {
     const benchmark = useV9ResearchBenchmark(snapshot);
+    const v10 = useV10();
     const [showAssumptions, setShowAssumptions] = useState(false);
     const financial = detail === 'financials' || detail === 'valuation';
     const companyFinancials = financial && instrument === 'EQUITY';
@@ -82,6 +85,19 @@ export function V9ResearchDetails({ detail, symbol, market, snapshot, instrument
         {error && <div role="alert"><p>{error}</p><button type="button" className={styles.ghostBtn} onClick={onRetry}>Retry provider data</button></div>}
         {snapshot && financial && instrument !== 'EQUITY' && <p>{companyResearchScope[instrument]}{' '}<Link href={href('sources')}>Sources &amp; coverage</Link></p>}
         {snapshot && detail === 'sources' && <SourceCoverage snapshot={snapshot} instrument={instrument} />}
+        {v10 && companyFinancials && <section id="v10-financial-evidence" className={refinementStyles.financialLinks}
+            aria-labelledby="v10-financial-evidence-title">
+            <h3 id="v10-financial-evidence-title">Statements and calculations</h3>
+            <nav aria-label="Supporting financial evidence">
+                {detail === 'financials'
+                    ? <a href="#v9-profit-title">Annual statements and cash-flow bridge</a>
+                    : <Link href={`${href('financials')}#v10-financial-evidence`}>Annual statements and cash-flow bridge</Link>}
+                {market === 'US' && <Link href={href('filings')}>Issuer filings</Link>}
+                <Link href={href('sources')}>Sources and coverage</Link>
+                {detail === 'valuation' ? <a href="#v10-valuation-assumptions">Scenario assumptions and sensitivity</a>
+                    : <Link href={`${href('valuation')}#v10-valuation-assumptions`}>Scenario assumptions and sensitivity</Link>}
+            </nav>
+        </section>}
         {snapshot && companyFinancials && detail === 'financials' && <V9ProfitAndCashFlow snapshot={snapshot} />}
         {snapshot && (detail === 'technicals' || companyFinancials) && <ResearchConnectedPanel
             tab={labels[detail]} market={market} snapshot={benchmark.snapshot} loading={loading} providerError={!!error}
@@ -93,7 +109,8 @@ export function V9ResearchDetails({ detail, symbol, market, snapshot, instrument
                 onClick={() => setShowAssumptions(!showAssumptions)}>
                 {showAssumptions ? 'Hide valuation assumptions' : 'Show valuation assumptions'}
             </button>}
-            <div hidden={personalPlanOnly && !showAssumptions}>
+            <div id={v10 ? 'v10-valuation-assumptions' : undefined} className={v10 ? refinementStyles.financialAnchor : undefined}
+                hidden={personalPlanOnly && !showAssumptions}>
                 <ResearchValuationReasoningV9 ticker={symbol} market={market} snapshot={snapshot} localOnly={!ownerRecord} />
             </div>
         </>}

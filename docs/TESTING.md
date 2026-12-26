@@ -21,9 +21,38 @@ Recovery has no ranking. Only changes for current group members appear in the hi
 Complete changes and exits remain in the history dialog. Tracking from Preview lasts until workspace reload.
 Check that Research returns to the selected row and that global search opens a separate visit.
 
+### V10.2 loading and research checks
+
+Run the V10.2 scripts against a loopback production build with `SIGNAL_QA_URL`
+set to its origin. The scripts use fixture reads and separate Chromium contexts
+at 1280, 768 and 375 pixels in light and dark mode.
+
+- `node scripts/v102-pulse-qa.mjs` checks a full year of recorded history, a
+  reconciled driver, expected releases, pointer tooltips, touch scrubbing and
+  focus during a delayed replay comparison. It checks the score, benchmark and
+  market internals requests with stored defaults and explicit URL overrides.
+- `node scripts/v102-journey-qa.mjs` checks a saved market, an explicit
+  listing override, a guest's Research summary, retry,
+  statements link, valuation sensitivity and a dated price change. It checks
+  Discover's retry, rank evidence, shortlist, comparison, return position and
+  a newly ranked listing. Inspect both mobile and desktop captures.
+- For `node scripts/v102-loading-qa.mjs`, start a second build process using
+  the PR-52 saved Market fixture below with `SIGNAL_QA_SLOW_ARCHIVE=1` in
+  that server process. Point `SIGNAL_QA_URL` at this server. It delays the
+  saved score by 1,250 ms. The browser separately holds the current score
+  while checking the pending and saved screens, then releases it, fails a
+  refresh and retries. Navigation, gauge, score history, calendar and indicator
+  grid positions and widths must agree within 2 px across all three stages.
+  Verify one date label for one saved point, distinct chart endpoints once
+  current data arrives and one score request per load, refresh and retry.
+  Inspect the reports and screenshots under `.tmp/v102-*`. Use `QA_MODE=baseline`
+  only when capturing the original generic screen for comparison.
+
+Use the regular production build without the delayed archive for benchmark runs.
+
 ### V10.1 comparison checks
 
-Use the same V10.1 route and fixture build. Compare 1280, 768 and 375 px in both themes.
+Use `/v10` and the regular fixture build. Compare 1280, 768 and 375 px in both themes.
 In Trending and Early trends, verify the default pair belongs to the active group, a
 single ranked match cannot compare two unrelated leaders, and explicit cross-group
 picks survive a tab change. Check 3M / 6M and the SEC coverage cue separately from risk.
@@ -1060,11 +1089,10 @@ Then open `http://localhost:3000` and check:
 - social toggle still affects the signal request
 - desktop and mobile layouts do not overlap text or controls
 
-V9 Market Pulse waits for a bounded read of the latest observed score and history for the
-requested configuration before sending the dashboard. Verify the saved score, chart and
-archive timestamp with a fresh browser and a delayed live response. A failed refresh
-must keep the matching saved record visible. Other workspace routes retain their shared
-loading screen through route-level `loading.tsx` files. After `domcontentloaded`, server markup can
+V9 and V10 stream the dashboard while the server reads the latest observed score
+and history. Verify the saved score, chart and archive timestamp with a fresh browser
+and a delayed live response. A failed refresh must keep the matching saved record
+visible. Changing views keeps workspace navigation mounted. After `domcontentloaded`, server markup can
 be visible before React hydrates it, and a hidden streamed copy can briefly sit
 beside it. Before typing, filling, pressing shortcuts or counting elements, wait
 for the target to hydrate (see `waitForHydration` in

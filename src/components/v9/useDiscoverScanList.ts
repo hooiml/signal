@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DiscoveryFilterState } from '@/lib/research/discover-v9';
 import { readScanFilters, writeScanFilters, type ScanList, type ScanParams } from './discover-scan-navigation';
 
-export function useDiscoverScanList(list: ScanList, params: ScanParams | undefined, sectors: readonly string[], ready: boolean) {
+export function useDiscoverScanList(list: ScanList, params: ScanParams | undefined, sectors: readonly string[], focusOnReturn: boolean) {
     const requested = readScanFilters(params, list);
     // A newer scan may no longer contain a sector from the originating scan.
     const filters = sectors.includes(requested.sector) ? requested : { ...requested, sector: 'all' };
@@ -13,11 +13,11 @@ export function useDiscoverScanList(list: ScanList, params: ScanParams | undefin
     const selected = params?.get('scanRow');
     const selectedRef = useRef<HTMLButtonElement>(null);
     useEffect(() => {
-        if (ready && selected) {
+        if (focusOnReturn && selected) {
             const target = selectedRef.current ?? document.getElementById(`discover-tab-${list}`);
             target?.focus();
         }
-    }, [list, ready, selected]);
+    }, [focusOnReturn, list, selected]);
 
     function setFilters(next: DiscoveryFilterState) {
         const url = new URL(window.location.href);

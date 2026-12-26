@@ -254,8 +254,13 @@ async function measureDensity(page) {
         const chart = document.querySelector('[aria-label="Market score and history"]');
         const svg = rect(chart.querySelector('svg[role="slider"]'));
         const card = rect(chart);
-        const turning = rect(chart.querySelector('[data-testid="score-history-turning-points"]'));
-        const historySummary = rect(chart.querySelector(':scope > details > summary'));
+        const turns = chart.querySelector('[data-testid="score-history-turning-points"]');
+        const details = chart.querySelector(':scope > details');
+        const historySummary = rect(details.querySelector(':scope > summary'));
+        // A closed <details> can retain a layout box for an unpainted child.
+        // Measure the visible space beneath the summary on the disclosure itself.
+        const historyContentHeight = rect(details).bottom - historySummary.bottom;
+        const turning = rect(turns);
         const toolbar = document.querySelector('#market-settings');
         const toolbarRows = [...toolbar.querySelectorAll('[role="group"], label, summary, button')]
             .filter(element => element.getClientRects().length && !element.closest('[role="group"], details > div')?.contains(element.parentElement))
@@ -269,7 +274,7 @@ async function measureDensity(page) {
         const readout = rect(chart.querySelector('output'));
         const activeReading = [...chart.querySelectorAll('output > span:has(time) > *')].map(rect);
         return {
-            card, svg, turning, historySummary, toolbar: rect(toolbar), toolbarRows, hero, evidenceGap, readout, activeReading,
+            card, svg, turning, historySummary, historyContentHeight, toolbar: rect(toolbar), toolbarRows, hero, evidenceGap, readout, activeReading,
             plotShare: svg.height / card.height,
             preChartHeight: svg.y - card.y,
             scrollWidth: document.documentElement.scrollWidth,
@@ -314,9 +319,14 @@ if (density) {
                     const historyToggle = page.getByText('History and comparison details', { exact: true });
                     await historyToggle.press('Enter');
                     await turns.waitFor({ state: 'visible' });
-                    geometry.historyOpenGap = (await measureDensity(page)).evidenceGap;
+                    const opened = await measureDensity(page);
+                    assert.ok(opened.turning.height > 0 && opened.historyContentHeight >= opened.turning.height,
+                        'expanded details show the turning points');
+                    geometry.historyOpenGap = opened.evidenceGap;
                     checkGap(geometry.historyOpenGap, 'history open');
                     await historyToggle.press('Enter');
+                    await turns.waitFor({ state: 'hidden' });
+                    assert.equal((await measureDensity(page)).historyContentHeight, 0, 'history folds again after Enter');
                 }
                 report.geometry.push({ market, width, theme, ...geometry });
                 const outcomes = page.getByTestId('similar-score-outcomes');
@@ -329,7 +339,7 @@ if (density) {
                 const readingCenters = geometry.activeReading.map(({ y, height }) => y + height / 2);
                 assert.equal(readingCenters.length, 3, 'reading carries date, daily score and trend');
                 assert.ok(Math.max(...readingCenters) - Math.min(...readingCenters) <= 2, 'active date and both readings use one line');
-                assert.equal(geometry.turning.height, 0, 'turning points start folded into history details');
+                assert.equal(geometry.historyContentHeight, 0, 'turning points start folded into history details');
                 if (width >= 1280) {
                     const centers = geometry.toolbarRows.map(({ y, height }) => y + height / 2);
                     assert.ok(Math.max(...centers) - Math.min(...centers) <= 2, `toolbar has one row (${centers.join(', ')})`);

@@ -16,7 +16,8 @@ import { readData as read, ReadFailure, readPolicies } from './read-data';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import { getLivePulseSnapshot, getLongerTermComparison, isCompletePulse } from '@/lib/v9-live-market-pulse';
-import { pulseScoreChange } from '@/lib/v9-pulse-context';
+import { pulseMovers, pulseScoreChange } from '@/lib/v9-pulse-context';
+import { V10DataNotice } from '@/components/v9/V10DataNotice';
 import { parseMarketReplayIndex, parseMarketReplaySnapshot, type MarketReplaySnapshot, type MarketReplaySummary } from '@/lib/types/market-replay';
 import { getIndicatorBaseWeights, getIndicatorDisplayName } from '@/lib/indicator-registry';
 import { MarketChart, ScoreTrendToggle, type BenchmarkOverlaySeries, type ScoreHistoryView } from './MarketChart';
@@ -29,7 +30,6 @@ import { MarketIndicatorEvidence, type IndicatorSeriesPoint } from './MarketIndi
 import layout from './market-connected.module.css';
 import { MarketV8Exposure, type MarketExposureWorkspace } from './MarketExposure';
 import { MarketV8Outcomes } from './MarketOutcomes';
-import { MarketSameScoreComparison } from './MarketSameScoreComparison';
 import { ScoreHistoryTurningPointCallouts, useScoreHistoryTurningPoints } from './ScoreHistoryTurningPoints';
 import { MarketMobileSection } from './MarketMobileSection';
 import { marketEvidenceCoverage, marketEvidenceDay } from '@/lib/market-evidence-coverage';
@@ -60,6 +60,9 @@ const MarketAlertsV6 = dynamic(() => import('@/components/v6/MarketAlertsV6').th
 });
 const MarketSnapshotEvidence = dynamic(() => import('./MarketSnapshotEvidence').then(module => module.MarketSnapshotEvidence), {
     loading: () => <p role="status">Loading snapshot evidence…</p>,
+});
+const MarketSameScoreComparison = dynamic(() => import('./MarketSameScoreComparison').then(module => module.MarketSameScoreComparison), {
+    loading: () => <p role="status">Comparing past readings…</p>,
 });
 
 type ResponseState = { key: string; signal: MarketSignal | null; loading: boolean; error: string; received: string };
@@ -99,6 +102,7 @@ function focusInvestigation() {
 }
 type EmbeddedMarket = {
     config: SignalConfig;
+    marketReady: boolean;
     v10?: boolean;
     signal: MarketSignal | null;
     savedPulse?: SavedMarketPulse | null;
@@ -370,7 +374,7 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
     }, [historical, isEmbedded, query, replayRevision]);
 
     useEffect(() => {
-        if (!isV9Rail || !showBenchmarkOverlay || historical) return;
+        if (!isV9Rail || !embedded?.marketReady || !showBenchmarkOverlay || historical) return;
         if (benchmarkState.key === benchmarkKey) return;
         const controller = new AbortController();
         void (async () => {
@@ -400,7 +404,7 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
             }
         })();
         return () => controller.abort();
-    }, [benchmarkKey, benchmarkState.key, benchmarkSymbol, historical, isV9Rail, market, showBenchmarkOverlay]);
+    }, [benchmarkKey, benchmarkState.key, benchmarkSymbol, embedded?.marketReady, historical, isV9Rail, market, showBenchmarkOverlay]);
 
     function closeInspector() {
         modal.current?.close(); setSelected(null);
@@ -631,11 +635,11 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
     const chart = <>
         <div className={useV9TopStage ? `${styles.chartHeader} ${layout.v9ChartHeader}` : styles.chartHeader}>
             <div className={layout.v9ChartTitleRow}>
-                {hasBreakdown || pulsePending ? <div className={pulseStyles.chartTabs} role="group" aria-label="Market score view">
+                {hasBreakdown || pulsePending || (v10 && savedPreview) ? <div className={pulseStyles.chartTabs} role="group" aria-label="Market score view">
                     <h2><button type="button" aria-pressed={!showingBreakdown} onClick={() => setTopPane('history')}>
                         Score history
                     </button></h2>
-                    <button type="button" aria-pressed={showingBreakdown} disabled={pulsePending} onClick={() => setTopPane('breakdown')}>
+                    <button type="button" aria-pressed={showingBreakdown} disabled={!hasBreakdown} onClick={() => setTopPane('breakdown')}>
                         Breakdown
                     </button>
                 </div> : <h2>{useV9TopStage ? 'Score history' : 'Market condition score'}</h2>}
@@ -667,7 +671,8 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
                             <p>Daily scores stay visible. The {averageDays}-day average smooths short swings and can lag sudden changes.</p>
                             <p>Solid score lines use observed data. Dashed score lines use reconstructed inputs. Gaps indicate missing or non-comparable readings.</p>
                             <p>{mode === 'contrarian' ? 'Crowding risk becomes extreme' : 'Momentum becomes strongly positive'} at {MARKET_SCORE_TIER_THRESHOLDS.strongPositive} or above.</p>
-                            <p>{canRewind ? 'Hover or use the arrow keys to inspect a date. Click or press Enter to rewind.' : 'Hover or use the arrow keys to inspect a date.'}</p>
+                            <p>{v10 ? 'Hover, drag horizontally on touch, or use the arrow keys to inspect a date.' : 'Hover or use the arrow keys to inspect a date.'}
+                                {canRewind && ' Click or press Enter to rewind.'}</p>
                             {v10 && chartOverlays}
                         </div>
                     </details>
@@ -688,7 +693,7 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
         </div>}
         {showingBreakdown && data && <V9PulseBreakdown signal={data} verified={currentAccountingVerified} social={social} />}
         <div className={useV9TopStage ? pulseStyles.historyPlot : undefined} hidden={showingBreakdown}>
-        {pulsePending ? <><div className={pulseStyles.pendingOverlays}>{chartOverlays}</div><V9PulsePendingChart /></> : <>
+        {pulsePending ? <>{!v10 && <div className={pulseStyles.pendingOverlays}>{chartOverlays}</div>}<V9PulsePendingChart /></> : <>
         {useV9TopStage && unavailableChartDate && (
             <p className={layout.v9ChartStatus} role="status">
                 No recalculated score on {fullDate(unavailableChartDate)}.{preview && ` Showing ${fullDate(preview.date)}.`}
@@ -827,7 +832,9 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
                     {resetNotice && <p role="status">{resetNotice}</p>}
                     {selected && <div className={styles.inspectorAccess}><span role="status"><MetricGlossary metric={metricForIndicator(selected)}>{data?.components[selected]?.display_name ?? getIndicatorDisplayName(selected)}</MetricGlossary> detail updated.</span><button onClick={() => rail.current?.focus({ preventScroll: true })}>Move to indicator detail</button></div>}
                     {!pulsePending && !savedPreview && (!data || !hasScore || (!isEmbedded && historical)) && <div className={styles.hero} id={v10 ? 'v10-market-reading' : undefined} tabIndex={v10 ? -1 : undefined}><div className={styles.heroKicker}><span>{market==='US'?'United States':'Malaysia'} / {historical?'Historical snapshot':'Market conditions'}</span><span className={styles.fixtureBadge}>{historical ? `Snapshot ${fullDate(historical.date)}` : snapshotDay ? `Snapshot ${fullDate(snapshotDay)}` : data ? referenceLabel : "Awaiting source data"}</span></div><h1>{historical ? `Reading on ${fullDate(historical.date)}` : !data ? loading?'Market conditions':'Market data unavailable.' : !hasScore?'No observations. No market call.':data.metadata.interpretation_context?.regime ?? data.interpretation.action}</h1><p>{historical?'Archived scores and evidence are kept separate from the current reading.':data && !hasScore ? 'No current component observations were returned. Stored history remains separate.' : data?.interpretation.reasoning ?? 'Current values will appear when the service returns. No demo values are substituted.'}</p></div>}
-                    {!savedPreview && !(useV9TopStage && hasScore && !historical) && loadError && <div className={isEmbedded ? pulseStyles.trustNotice : styles.warning} data-state={isEmbedded ? 'error' : undefined} role="alert"><b>{loadError}</b><span>{data?'The previous response is retained for this same configuration.':'No replacement score has been inferred.'}</span>{embedded && <button type="button" className={styles.secondaryButton} onClick={reload}>Retry</button>}</div>}
+                    {!savedPreview && !(useV9TopStage && hasScore && !historical) && loadError && (v10
+                        ? <V10DataNotice title="Could not refresh Market Pulse" action="Retry" onAction={reload}>{loadError} {data ? 'The previous response is retained for this same configuration.' : 'No replacement score has been inferred.'}</V10DataNotice>
+                        : <div className={isEmbedded ? pulseStyles.trustNotice : styles.warning} data-state={isEmbedded ? 'error' : undefined} role="alert"><b>{loadError}</b><span>{data?'The previous response is retained for this same configuration.':'No replacement score has been inferred.'}</span>{embedded && <button type="button" className={styles.secondaryButton} onClick={reload}>Retry</button>}</div>)}
                     {!pulsePending && !savedPreview && loading && !data && <div className={styles.loadingSkeleton} role="status" aria-label="Loading current scores, evidence coverage and score history"><div><span>Composite reading</span><span className={styles.skeletonLine} /></div><div><span>Evidence coverage</span><span className={styles.skeletonLine} /></div><div><span>Score history</span><span className={styles.skeletonLine} /></div></div>}{!savedPreview && !(useV9TopStage && hasScore && !historical) && loading && data && <p className={isEmbedded ? pulseStyles.trustNotice : undefined} data-state={isEmbedded ? 'loading' : undefined} role="status">Reloading this configuration; the previous response remains visible with its original date.</p>}
                     {!v10 && useV9TopStage && (hasScore || pulsePending) && !historical && <V9PulseTicker market={market} signal={hasScore ? data : undefined} pending={pulsePending} />}
                     {useV9TopStage && (hasScore || savedPreview || pulsePending) && (
@@ -842,7 +849,7 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
                                 }}>Return to latest</button>
                                 {briefAction}
                             </section> : <div className={layout.v9LeftRail} id={v10 ? 'v10-market-reading' : undefined} tabIndex={v10 ? -1 : undefined}>
-                                {pulsePending ? <V9PulsePendingRail mode={mode} upcomingEvents={embedded?.upcomingEvents} /> : savedPreview
+                                {pulsePending ? <V9PulsePendingRail v10={v10} mode={mode} upcomingEvents={embedded?.upcomingEvents} /> : savedPreview
                                     ? embedded?.renderSavedSummaryRail?.(savedPreview, loading, briefAction)
                                     : data && embedded?.renderSummaryRail?.({
                                         signal: comparisonData ?? data,
@@ -859,7 +866,8 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
                             <section id={v10 ? 'v10-market-history' : undefined} className={`${styles.scorePanel} ${!historical ? pulseStyles.scorePanel : pulseStyles.replayChart}`} aria-label="Market score and history" aria-busy={pulsePending || undefined} ref={chartPanel} tabIndex={v10 ? -1 : undefined}>
                                 {scorePanelBody}
                                 {pulsePending ? <div className={pulseStyles.stageFoot} role="status">Loading current scores, evidence coverage and score history…</div>
-                                    : !historical && data && hasScore ? <V9PulseFooter signal={data} verified={currentAccountingVerified && assessmentScore !== null} social={social} loading={loading} error={loadError} onRetry={reload} onScenarios={() => openTab('Scenarios')} v10={v10} />
+                                    : !historical && data && hasScore ? <V9PulseFooter signal={data} verified={currentAccountingVerified && assessmentScore !== null} social={social} loading={loading} error={loadError} onRetry={reload} onScenarios={() => openTab('Scenarios')} v10={v10}
+                                        movers={v10 && !comparisonNotice && currentBrief ? pulseMovers(data, currentBrief) : null} />
                                     : !historical && savedPreview ? <div className={pulseStyles.stageFoot}>Archived score history · Saved snapshot</div> : null}
                                 {v10 && embedded && !historical && !showingBreakdown && !pulsePending && <V10MarketArchiveTools key={key}
                                     summaries={archiveData?.states ? archiveData.summaries : undefined} previewDate={preview?.date}
@@ -881,7 +889,7 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
                                         }} />}
                                 </V10MarketArchiveTools>}
                             </section>
-                            {historical && embedded && <div>
+                            {historical && embedded && <div id={v10 ? 'v10-same-score' : undefined} tabIndex={v10 ? -1 : undefined}>
                                 <MarketSameScoreComparison key={historical.date} point={historical} snapshot={archived} v10={v10} calibration={v10 ? data?.metadata.historical_validation : undefined}
                                     loadingSnapshot={historical.origin === 'observed' && (replay.date !== historical.date || replay.loading)}
                                     config={embedded.config} summaries={archiveData?.states ? archiveData.summaries : undefined}
@@ -893,7 +901,7 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
                     )}
                     {!toolbarFirst && marketSettings}
                     {!historical && !pulsePending && !hasScore && !savedPreview && embedded?.upcomingEvents}
-                    {!historical && (pulsePending || savedPreview) && useV9TopStage && <V9PulseIndicatorSlots market={market} social={social} pending={awaitingCurrentInputs} saved={savedPreview} />}
+                    {!historical && (pulsePending || savedPreview) && useV9TopStage && <V9PulseIndicatorSlots v10={v10} market={market} social={social} pending={awaitingCurrentInputs} saved={savedPreview} />}
                     {data && hasScore && !(useV9TopStage && historical) && <>
                         {historical && <div className={styles.historyBanner}><span>{fullDate(historical.date)} · {archived?.summary.origin ?? data.metadata.score_history?.find(point=>point.date===historical.date)?.origin ?? 'Origin unavailable'}</span><button onClick={returnCurrent}>Return to current ↗</button></div>}
                         {useV9TopStage ? (

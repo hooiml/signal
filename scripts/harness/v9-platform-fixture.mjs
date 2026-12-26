@@ -19,6 +19,12 @@ export function v9PlatformReadFixture(origin, { ownerWatchlist, onScore } = {}) 
         if (pathname === '/api/research/calendar' && request.method() === 'POST') {
             return route.fulfill({ json: emptyEarningsCalendarFixture(request, url) });
         }
+        if (ownerWatchlist && pathname === '/api/research/quotes' && request.method() === 'POST') {
+            const { symbol, market, quote, fetchedAt } = researchSnapshotFixture.data;
+            assert.deepEqual(request.postDataJSON(), [{ symbol, market }]);
+            const items = [{ success: true, data: { symbol, market, providerSymbol: symbol, fetchedAt, quote } }];
+            return route.fulfill({ json: { success: true, data: { fetchedAt, items } } });
+        }
         if (request.method() !== 'GET') return route.abort();
 
         const market = searchParams.get('market') ?? 'US';

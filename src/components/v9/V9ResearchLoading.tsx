@@ -57,8 +57,19 @@ export function V9ResearchOverviewLoading() {
         <div className={`${research.overview} ${v10 ? research.v10Overview : ''}`} aria-busy="true" data-testid="v9-research-overview-loading">
             <div className={research.assessmentColumn}>
                 <section className={`${styles.card} ${research.assessment}`}>
-                    <div className={research.panelHeading}><h2>Research Assessment</h2></div>
-                    <ResearchSkeletonRows />
+                    {v10 ? <>
+                        <h2>Research summary</h2>
+                        <ResearchSkeletonLine className={research.skeletonIdentity} />
+                        <div className={research.summaryRows} aria-hidden="true">
+                            {[0, 1, 2, 3, 4].map(row => <div key={row}>
+                                <ResearchSkeletonLine />
+                                <ResearchSkeletonLine />
+                            </div>)}
+                        </div>
+                    </> : <>
+                        <div className={research.panelHeading}><h2>Research Assessment</h2></div>
+                        <ResearchSkeletonRows />
+                    </>}
                 </section>
                 {!v10 && <section className={`${styles.card} ${research.ladder}`}>
                     <div className={research.panelHeading}><h2>Key Price Ladder</h2></div>
@@ -67,7 +78,8 @@ export function V9ResearchOverviewLoading() {
             </div>
             <section className={`${styles.card} ${research.chartPanel}`}>
                 <div className={research.chartContent}>
-                    <div className={research.panelHeading}><h2>Share Price</h2><span>Daily prices</span></div>
+                    {v10 ? <div className={research.chartTitle}><h2>Share price</h2></div>
+                        : <div className={research.panelHeading}><h2>Share Price</h2><span>Daily prices</span></div>}
                     <div className={research.chartSkeletonTools} aria-hidden="true">
                         <ResearchSkeletonLine /><ResearchSkeletonLine />
                     </div>
@@ -83,6 +95,20 @@ export function V9ResearchOverviewLoading() {
                     </div>)}
                 </div>}
             </section>
+            {v10 && <>
+                <section className={`${styles.card} ${research.pendingChanges}`} aria-hidden="true">
+                    <h2>Since your last visit</h2>
+                    <ResearchSkeletonLine className={research.skeletonIdentity} />
+                </section>
+                <section className={`${styles.card} ${research.thesis}`} aria-hidden="true">
+                    <h2>My research</h2>
+                    <ResearchSkeletonRows />
+                </section>
+                <section className={`${styles.card} ${research.activity}`} aria-hidden="true">
+                    <h2>Activity</h2>
+                    <ResearchSkeletonRows />
+                </section>
+            </>}
         </div>
     </>;
 }

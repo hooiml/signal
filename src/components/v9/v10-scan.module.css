@@ -9,7 +9,7 @@
 }
 .scan button { cursor: pointer; }
 .scan button:disabled { cursor: default; }
-.scan > p, .note, .empty { font-size: 13px; margin: 0; line-height: 1.5; color: var(--muted); }
+.scan > p, .note { font-size: 13px; margin: 0; line-height: 1.5; color: var(--muted); }
 .scan [role=alert], .warning { color: var(--caution); }
 .summary { display: grid; gap: 14px; grid-template-columns: 1.15fr 1fr; }
 .scanTotals, .moves, .ranking, .sheet {
@@ -128,6 +128,19 @@
 .rows > li:hover, .groups button[aria-pressed=false]:hover, .head button:hover, .actions button:hover,
 .sheetTitle button:hover, .rebounds button:hover { background: var(--surface-subtle); }
 .rows > li:has(input:checked) { background: var(--scan-fill); }
+.scan [data-scan-return-row] { box-shadow: inset 3px 0 0 var(--brand); }
+.rowContext {
+    grid-column: 3 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+.visitMark { padding: 2px 6px; border-radius: 5px; color: var(--current-ink); background: var(--current-bg); font-weight: 650; }
 .pick { display: grid; place-items: center; min-height: 44px; cursor: pointer; }
 .pick input { width: 16px; height: 16px; accent-color: var(--brand); }
 .rank { color: var(--muted); display: flex; gap: 5px; align-items: center; }
@@ -158,9 +171,10 @@
 .actions button[aria-pressed=true] { color: var(--brand); }
 .rebounds button { width: 100%; display: grid; grid-template-columns: 1.5fr 1fr 1fr; padding: 14px 18px; text-align: left; font-size: 13px; gap: 6px; border-top: 1px solid var(--line); }
 .rebounds small { grid-column: 1 / -1; color: var(--muted); }
-.empty, .note { padding: 16px 18px; }
+.note { padding: 16px 18px; }
 .choice { position: sticky; bottom: 8px; z-index: 5; margin: 8px; padding: 8px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 5px 20px #142c4720; border-radius: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; }
 .choice > button { padding: 8px; min-height: 40px; border-radius: 8px; }
+.choice > button[aria-haspopup=dialog] { min-height: 44px; background: var(--cta); color: var(--on-cta); border-color: var(--cta); }
 .choice a { margin-left: auto; padding: 12px 8px; color: var(--link); font-weight: 600; }
 .head .momentumToggle { margin-left: auto; width: auto; padding-inline: 12px; font-size: 12px; font-weight: 600; }
 .momentumToggle[aria-pressed=true] { background: var(--current-bg); color: var(--current-ink); }
@@ -227,6 +241,7 @@
     .rows .stock b { font-size: 13px; }
     .rows .price { font-size: 11.5px; }
     .metrics { padding-left: 30px; }
+    .rowContext { grid-column: 2 / -1; padding-block: 2px 4px; }
 }
 @container (max-width: 330px) {
     .rows > li { grid-template-columns: 25px 28px minmax(0,1fr) 59px 71px; gap: 0 2px; }

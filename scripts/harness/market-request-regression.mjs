@@ -19,7 +19,7 @@ const assertTimings = result => {
     for (const entry of result.timing.split(', ')) assert.match(entry, /^[a-z_]+;dur=\d+\.\d$/);
 };
 const assertUsScoreHistory = async () => {
-    const snapshots = Array.from({ length: 101 }, (_, index) => ({
+    const snapshots = Array.from({ length: 400 }, (_, index) => ({
         snapshot_date: new Date(Date.UTC(2026, 8, 11 - index)).toISOString().slice(0, 10),
         composite_score: 73,
         tier: 'buy',
@@ -42,12 +42,13 @@ const assertUsScoreHistory = async () => {
         const history = response.body.data.metadata.score_history;
         const eligible = market === 'US' && mode === 'standard' && !social;
         const archiveRead = fixture.calls.find(call => call.query.includes('AS model_version'));
-        assert.deepEqual(archiveRead.values, [eligible, market, mode, social, eligible ? null : 89]);
+        assert.deepEqual(archiveRead.values, [eligible, market, mode, social, eligible ? null : 366]);
         assert.equal(response.body.data.metadata.scoring_model_version, '2.2.0');
         assert.equal(history.at(-2).model_version, '2.1.0', 'Leave the stored model attribution intact in every configuration.');
         assert.equal(history.at(-1).model_version, '2.2.0');
         assert.ok(history.every(row => row.my_news_eligibility_version === (market === 'MY' && social ? 1 : undefined)));
-        assert.equal(history.length, eligible ? 102 : 90);
+        assert.equal(history.length, eligible ? 401 : 366);
+        if (!eligible) assert.equal(history[0].date, snapshots[364].snapshot_date);
         assert.equal(history.at(-2).score, 73, 'History preserves the original observed composite.');
         assert.equal(history.at(-3).origin, 'reconstructed', 'History preserves reconstructed provenance.');
         assert.equal(history.at(-3).coverage_note, 'Weekly reconstruction');

@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -29,6 +29,7 @@ import { readResearchSnapshot } from '@/components/shared/read-research-snapshot
 import { useV9PeerCharts } from './useV9PeerCharts';
 import { useV9PeerSuggestions } from './useV9PeerSuggestions';
 import { useV9OwnerResearch } from './useV9OwnerResearch';
+import { useV10ListingVisit } from './useV10ListingVisit';
 import type { V9GuestDrafts } from './useV9GuestDrafts';
 import { V9GuestResearchRecovery } from './V9GuestResearchRecovery';
 import type { V9ResearchDetail } from './V9ResearchDetails';
@@ -38,6 +39,7 @@ import { V9ResearchOverview, V9SecurityHeading } from './V9ResearchOverview';
 import { ResearchLoadingBody, ResearchLoadingPanel, ResearchLoadingStatus, V9ResearchOverviewLoading } from './V9ResearchLoading';
 import { V9ResearchPriceChart } from './V9ResearchPriceChart';
 import { V9ResearchThesis } from './V9ResearchThesis';
+import { V10DataNotice } from './V10DataNotice';
 import type { ChartRange } from './V9PriceChartPlot';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
@@ -257,7 +259,13 @@ const defaultTickers: readonly { symbol: string; market: ResearchMarket }[] = [
     { symbol: '5347', market: 'MY' },
 ];
 
-export function V9ResearchView({
+// Keep the loading layout in the research chunk. The listing hooks must wait
+// until the saved market is known when a direct link omits it.
+export function V9ResearchView({ marketReady, ...props }: ComponentProps<typeof ResearchListing> & { readonly marketReady: boolean }) {
+    return marketReady ? <ResearchListing {...props} /> : <V9ResearchOverviewLoading />;
+}
+
+function ResearchListing({
     symbol,
     market,
     records,
@@ -323,6 +331,8 @@ export function V9ResearchView({
     const equity = instrument === 'EQUITY';
     const earnings = useListingEarnings(panel === 'overview' && equity ? symbol : null, market);
     const [extendedChart, setExtendedChart] = useState<ResearchSnapshot['chart'] | null>(null);
+    const listingVisit = useV10ListingVisit(v10, panel === 'overview', symbol, market, snapshot, equity, assessmentTime,
+        earnings, extendedChart ?? snapshot?.chart);
     const [historyError, setHistoryError] = useState(false);
     const [historyAttempt, setHistoryAttempt] = useState(0);
     const [loading, setLoading] = useState(true);
@@ -557,6 +567,7 @@ export function V9ResearchView({
                 marketHref={v9Href('market', { market, tour: '1' })} researchHref={panelHref('overview')} />}
             {workspace === 'guest' && <V9GuestResearchRecovery drafts={guestDrafts} onOpen={onSelectStock} />}
             {initialError && (panel === 'overview' || panel === 'peers') && (
+                v10 ? <V10DataNotice title={`Could not load ${symbol} (${market})`} action="Retry research data" onAction={retryReading}>{initialError}</V10DataNotice> :
                 <div className={styles.card} role="alert">
                     <strong>Could not load {symbol} ({market})</strong>
                     <p style={{ margin: '6px 0 12px', color: 'var(--muted)' }}>{initialError}</p>
@@ -628,6 +639,7 @@ export function V9ResearchView({
                         instrument={instrument}
                         assessmentTime={assessmentTime}
                         earnings={earnings}
+                        listingVisit={listingVisit}
                         ownerRecord={ownerRecord}
                         savedRecord={savedRecord}
                         panelHref={panelHref}
@@ -666,7 +678,7 @@ export function V9ResearchView({
                         <V9ResearchThesis
                             workspace={workspace} symbol={snapshot.symbol} savedRecord={savedRecord} equity={equity}
                             loading={loading} recordsLoaded={!!records} dueReasons={dueReasons} todayUtc={todayUtc}
-                            panelHref={panelHref} writer={writer} saveOwnerStock={saveOwnerStock}
+                            panelHref={panelHref} writer={writer} saveOwnerStock={saveOwnerStock} listingVisit={listingVisit}
                             guestNote={{
                                 noteDraft, dirtyNote, saving, conflictingNote, saveError, saveStatus,
                                 editNote, handleSaveNote, keepNoteDraft, discardNote,

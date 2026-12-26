@@ -27,6 +27,7 @@ function load(filename) {
 const { calculateCompositeScoreV2 } = load('src/lib/sentiment-calculator-v2.ts');
 const { reconcileScoreChange } = load('src/lib/signal-change.ts');
 const { buildMarketBrief } = load('src/lib/market-brief.ts');
+const { pulseMovers } = load('src/lib/v9-pulse-context.ts');
 
 const referenceDate = '2026-10-20';
 const input = (name, score, options = {}) => {
@@ -199,6 +200,12 @@ for (const [mode, wording] of [['standard', 'strengthen'], ['contrarian', 'weake
     assertBrief(brief, 'available', `${mode} new observation score rise`);
     assertChange(brief, mode === 'standard' ? 'strengthened' : 'weakened', `${mode} new observation score rise`);
     assertText(brief, wording, `${mode} new observation score rise`);
+    const movers = pulseMovers(current, brief);
+    assert.equal(movers.previous_date, '2026-10-19');
+    assert.equal(movers.rows.length, 3);
+    assert.deepEqual(movers.rows.map(row => row.delta), current.metadata.change_reconciliation.components
+        .map(row => row.delta).sort((a, b) => Math.abs(b) - Math.abs(a)).slice(0, 3));
+    assert.equal(pulseMovers(current, { ...brief, accountingVerified: false }), null);
 }
 
 // Reconciliation edge cases must remain distinctions rather than a generic score-delta claim.
@@ -327,6 +334,7 @@ for (const scenario of [
     const brief = buildMarketBrief(withComparison(current, previous, scenario.options), referenceDate);
     assertBrief(brief, 'available', scenario.label);
     assertChange(brief, scenario.changeCode, scenario.label);
+    assert.equal(pulseMovers(current, brief), null);
     assertText(brief, 'comparison|configur|cannot', scenario.label);
 }
 

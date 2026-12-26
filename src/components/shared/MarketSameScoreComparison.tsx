@@ -46,8 +46,7 @@ export function MarketSameScoreComparison({ point, snapshot, loadingSnapshot, co
         notice = `${fullDate(selected.date)} has no recorded indicator components.`;
     }
 
-    return <section aria-label={v10 ? 'Same-score outcomes' : 'Same score, different drivers'} className={`${styles.sameScore} ${pulse.sameScore}`}
-        id={v10 ? 'v10-same-score' : undefined} tabIndex={v10 ? -1 : undefined}>
+    return <section aria-label={v10 ? 'Same-score outcomes' : 'Same score, different drivers'} className={`${styles.sameScore} ${pulse.sameScore}`}>
         <h2>{v10 ? 'Same-score outcomes' : 'Same score, different drivers'}</h2>
         {selected && <label>Compare with archived date
             <select value={selected.date} onChange={event => setChoice(event.target.value)}>

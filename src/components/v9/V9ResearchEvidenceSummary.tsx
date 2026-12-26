@@ -2,11 +2,12 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { companyResearchScope, researchInstrumentLabel, type ResearchInstrument } from '@/lib/research/instrument-classification';
 import type { ResearchAssessmentFinding } from '@/lib/research/current-assessment';
-import { annualAmountComparison, compactFinancialAmount } from '@/lib/research/financial-display';
+import { annualAmountComparison, balanceSheetCushion, cashDebtDisplay, compactFinancialAmount, financialPercentage } from '@/lib/research/financial-display';
 import { financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { overviewAccountingEvidence, overviewValuationCoverage } from '@/lib/research/overview-evidence';
 import { researchPriceCurrency } from '@/lib/research/price-format';
 import { researchPanelCoverage } from '@/lib/research/reading-display';
+import { buildTechnicalOutlook } from '@/lib/research/technical-outlook';
 import type { ListingEarnings } from '@/lib/research/use-listing-earnings';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { accountingConditions, earningsCheckpoint, metricLabels } from './assessment-conditions';
@@ -95,13 +96,14 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
         const closes = snapshot.chart.points.length;
         return <section className={`${styles.card} ${researchStyles.assessment}`} aria-label="Evidence summary" data-testid="v9-research-evidence" data-status="unsupported">
             <div className={`${styles.sectionHead} ${researchStyles.evidenceHeader}`}>
-                <h2>{v10 ? 'Research assessment' : 'Research Assessment'}</h2>
+                <h2>{v10 ? 'Research summary' : 'Research Assessment'}</h2>
                 <span className={researchStyles.coverage} data-status="unsupported">{researchInstrumentLabel[instrument]}</span>
             </div>
             <p>{companyResearchScope[instrument]}</p>
             {instrument === 'ETF' && <p>Check the fund’s holdings, fees and tracking against its benchmark.</p>}
             <p>{closes ? `${closes} daily ${closes === 1 ? 'close' : 'closes'} in the price history.` : 'Daily price history was not supplied.'}</p>
             {instrument === 'ETF' && classification && <p>{classification.source} · Classification retrieved {formatResearchTimestamp(classification.retrievedAt)}</p>}
+            {v10 && <p><strong>Momentum</strong> · {buildTechnicalOutlook(snapshot).momentum.label}</p>}
             <p><Link href={technicalsHref}>Chart &amp; technicals</Link> · <Link href={sourcesHref}>Sources &amp; coverage</Link></p>
             {v10 && reviewCue}
         </section>;
@@ -185,40 +187,75 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
         const period = fundamentals.reportingPeriod ? financialPeriodLabel(fundamentals.reportingPeriod) : null;
         const hasGaps = Boolean(comparisonGap || limitations.length || snapshot.warnings.length);
         const revenue = assessment.findings.find(finding => finding.metric === 'revenueGrowthPercent');
+        const balance = balanceSheetCushion(fundamentals);
+        const cushion = balance ? cashDebtDisplay(balance.netCash, balance.currency) : null;
+        const cashFlow = assessment.findings.find(finding => finding.metric === 'freeCashFlow');
+        const health = cushion && balance ? `${cushion.amount} ${cushion.label.toLowerCase()} · ${balance.reportingPeriod}`
+            : cashFlow?.kind === 'supporting' ? 'Positive annual free cash flow · Cash and debt coverage limited'
+                : 'Comparable cash and debt unavailable';
+        const momentum = buildTechnicalOutlook(snapshot).momentum;
+        const { priceEarnings, freeCashFlowYieldPercent } = snapshot.valuation;
+        const multiples = [
+            priceEarnings !== null && Number.isFinite(priceEarnings) ? `${priceEarnings.toFixed(1)}× annual P/E` : null,
+            Number.isFinite(freeCashFlowYieldPercent) ? `${financialPercentage(freeCashFlowYieldPercent)} free cash flow yield` : null,
+        ].filter(Boolean);
+        const riskLabel = {
+            revenueGrowthPercent: 'Revenue decline',
+            annualNetIncome: 'No annual profit',
+            freeCashFlow: 'Nonpositive free cash flow',
+        };
+        const risk = concerns.length ? concerns.map(item => riskLabel[item.metric]).join(' · ')
+            : assessment.status === 'available' ? 'None flagged by the annual checks' : 'Annual checks have limited coverage';
+        const summaryRows = [
+            ['Business quality', revenue?.text ?? (assessment.applicable ? assessment.headline : assessment.summary), financialsHref],
+            ['Valuation', multiples.length ? multiples.join(' · ') : valuation.label, valuationHref],
+            ['Momentum', momentum.label, technicalsHref],
+            ['Financial health', health, financialsHref],
+            ['Risks', risk, '#v10-assessment-details'],
+        ];
 
         return <section className={`${styles.card} ${researchStyles.assessment} ${researchStyles.v10Assessment}`} aria-label="Evidence summary" data-testid="v9-research-evidence" data-status={assessment.status}>
-            <h2>Research assessment</h2>
-            <p className={researchStyles.assessmentLead}>{trend?.text ?? revenue?.text ?? assessment.summary}</p>
+            <h2>Research summary</h2>
             <p className={researchStyles.assessmentMeta}>{[labels[assessment.status], fundamentals.source, period].filter(Boolean).join(' · ')}</p>
+            <dl className={researchStyles.summaryRows}>
+                {summaryRows.map(([label, text, href]) => <div key={label}>
+                    <dt>{href.startsWith('#') ? <a href={href} onClick={event => {
+                        const details = event.currentTarget.closest('section')?.querySelector('details');
+                        if (details) details.open = true;
+                    }}>{label}</a> : <Link href={href}>{label}</Link>}</dt>
+                    <dd>{text}</dd>
+                </div>)}
+            </dl>
             {hasGaps && <a href="#v10-assessment-details" className={researchStyles.assessmentWarning}
                 onClick={event => { const detail = event.currentTarget.parentElement?.querySelector('details'); if (detail) detail.open = true; }}>
                 <span>{comparisonGap?.includes('source or currency') ? 'Source or currency unverified' : 'Coverage gaps'}</span>
                 <strong>Check gaps</strong>
             </a>}
-            <dl className={researchStyles.assessmentFigures}>
-                {rows.map(([label, metric, changeMetric]) => {
-                    const checked = assessment.findings.some(finding => finding.metric === changeMetric);
-                    const value = checked || (metric === 'annualRevenue' && assessment.applicable && annual) ? fundamentals[metric] : null;
-                    const currency = value !== null && annual?.[metric] === value ? researchPriceCurrency(annual?.currency) : null;
-                    const change = value === null || !currency ? null : changeMetric === 'revenueGrowthPercent'
-                        ? checked ? fundamentals.revenueGrowthPercent : null
-                        : annualAmountComparison(fundamentals, changeMetric)?.percentage ?? null;
-                    return <div key={metric}>
-                        <dt>{label}</dt>
-                        <dd>{value === null || !Number.isFinite(value) ? 'Unavailable' : `${currency ? currency + ' ' : ''}${compactAmount.format(value)}`}</dd>
-                        <small data-direction={change == null || change === 0 ? undefined : change > 0 ? 'up' : 'down'}>
-                            {value !== null && !currency ? 'Currency not supplied' : change == null ? period
-                                : `${change.toLocaleString('en-US', { signDisplay: 'exceptZero', maximumFractionDigits: 2 })}% YoY`}
-                        </small>
-                    </div>;
-                })}
-            </dl>
             {reviewCue}
             <div className={researchStyles.assessmentFoot}>
-                <Link href={financialsHref}>View financials <span aria-hidden="true">→</span></Link>
+                <Link href={`${financialsHref}#v10-financial-evidence`}>Statements and calculations <span aria-hidden="true">→</span></Link>
             </div>
             <details id="v10-assessment-details" className={researchStyles.assessmentDisclosure}>
                 <summary>Evidence</summary>
+                <p className={researchStyles.assessmentLead}>{trend?.text ?? assessment.summary}</p>
+                <dl className={researchStyles.assessmentFigures}>
+                    {rows.map(([label, metric, changeMetric]) => {
+                        const checked = assessment.findings.some(finding => finding.metric === changeMetric);
+                        const value = checked || (metric === 'annualRevenue' && assessment.applicable && annual) ? fundamentals[metric] : null;
+                        const currency = value !== null && annual?.[metric] === value ? researchPriceCurrency(annual?.currency) : null;
+                        const change = value === null || !currency ? null : changeMetric === 'revenueGrowthPercent'
+                            ? checked ? fundamentals.revenueGrowthPercent : null
+                            : annualAmountComparison(fundamentals, changeMetric)?.percentage ?? null;
+                        return <div key={metric}>
+                            <dt>{label}</dt>
+                            <dd>{value === null || !Number.isFinite(value) ? 'Unavailable' : `${currency ? currency + ' ' : ''}${compactAmount.format(value)}`}</dd>
+                            <small data-direction={change == null || change === 0 ? undefined : change > 0 ? 'up' : 'down'}>
+                                {value !== null && !currency ? 'Currency not supplied' : change == null ? period
+                                    : `${change.toLocaleString('en-US', { signDisplay: 'exceptZero', maximumFractionDigits: 2 })}% YoY`}
+                            </small>
+                        </div>;
+                    })}
+                </dl>
                 {hasGaps && snapshot.warnings.length > 0 && <ul>{snapshot.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
                 {evidenceList}
             </details>

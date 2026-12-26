@@ -189,6 +189,13 @@ export function V9MarketSummaryRail({
     const partitionAvailable = freshPct !== null && stalePct !== null && fallbackPct !== null;
     const fallbackLabel = !partitionAvailable && coverage.configuredWeightsVerified && fallbackPct !== null
         ? `${Math.round(fallbackPct)}% fallback · Freshness breakdown unavailable` : null;
+    const limits = <>
+        {comparisonNotice && <p className={pulseStyles.comparisonNotice}>{comparisonNotice}</p>}
+        {limitedReason && <p className={pulseStyles.limitedReason}><b>Limited evidence · {marketReadingLabel(signal.tier)}</b> {limitedReason.text}</p>}
+        {elevatedWeights && vixComponent && <p className={pulseStyles.weightNote}>
+            VIX is at <b>{vixComponent.value.toFixed(2)}</b>, above 25. Its weight rises from {(baselineUsVixWeight * 100).toFixed(0)}% to <b>{(elevatedWeights.vix * 100).toFixed(1)}%</b>.
+        </p>}
+    </>;
 
     return (
         <section className={`${pulseStyles.sentiment} ${v10 ? v10Styles.sentiment : ''}`} data-tone={tone} aria-label="Market assessment">
@@ -221,16 +228,19 @@ export function V9MarketSummaryRail({
                         : 'Score comparison details ↗'}
                 </button>
             )}
-            {comparisonNotice && <p className={pulseStyles.comparisonNotice}>{comparisonNotice}</p>}
+            {!v10 && comparisonNotice && <p className={pulseStyles.comparisonNotice}>{comparisonNotice}</p>}
             {!v10 && upcomingEvents}
             {!unavailable && <V9PulseContextReading signal={signal} config={{ market, mode, enableSocial: social }}
                 brief={brief} freshVolatility={coverage.freshKeys.includes('vix')} v10={v10} />}
-            {limitedReason && <p className={pulseStyles.limitedReason}><b>Limited evidence · {marketReadingLabel(signal.tier)}</b> {limitedReason.text}</p>}
+            {v10 && (limitedReason || comparisonNotice || elevatedWeights) && <details className={v10Styles.readingLimits}>
+                <summary>{[limitedReason && 'Limited evidence', comparisonNotice && 'Comparison unavailable', elevatedWeights && 'Higher VIX weight'].filter(Boolean).join(' · ')}</summary>
+                {limits}
+            </details>}
+            {!v10 && limitedReason && <p className={pulseStyles.limitedReason}><b>Limited evidence · {marketReadingLabel(signal.tier)}</b> {limitedReason.text}</p>}
 
-            {elevatedWeights && (
+            {!v10 && elevatedWeights && (
                 <p className={pulseStyles.weightNote}>
-                    {v10 && vixComponent ? <>VIX is at <b>{vixComponent.value.toFixed(2)}</b>, above 25. Its weight rises from {(baselineUsVixWeight * 100).toFixed(0)}% to <b>{(elevatedWeights.vix * 100).toFixed(1)}%</b>.</>
-                        : <>VIX is above 25. Its weight in the US score rises from {(baselineUsVixWeight * 100).toFixed(0)}% to {(elevatedWeights.vix * 100).toFixed(0)}%.</>}
+                    VIX is above 25. Its weight in the US score rises from {(baselineUsVixWeight * 100).toFixed(0)}% to {(elevatedWeights.vix * 100).toFixed(0)}%.
                 </p>
             )}
 
@@ -262,7 +272,11 @@ export function V9MarketSummaryRail({
                         {fallbackPct > 0 && <span className={styles.v9CovSegMissing} style={{ flex: fallbackPct }} />}
                     </div>
                 )}
-                {v10 && <div className={v10Styles.coverageCopy}>{inputCount}{!sourceStatus && !fallbackLabel && coverage.configuredWeightsVerified && partitionAvailable && stalePct === 0 && fallbackPct === 0 && ' · All available'}</div>}
+                {v10 && <div className={v10Styles.coverageCopy}>{inputCount}
+                    {partitionAvailable && fallbackPct > 0 && ` · ${Number(fallbackPct.toFixed(1))}% fallback`}
+                    {partitionAvailable && stalePct > 0 && ` · ${Number(stalePct.toFixed(1))}% stale`}
+                    {!sourceStatus && !fallbackLabel && coverage.configuredWeightsVerified && partitionAvailable && stalePct === 0 && fallbackPct === 0 && ' · All available'}
+                </div>}
                 {(sourceStatus || fallbackLabel) && <div id={coverageNoteId} className={pulseStyles.coverageNotes}>
                     {sourceStatus && <p>{limitedByMissingInputs && <span>Limited evidence · </span>}<span data-missing={missingLabels.length > 0 || undefined}>{sourceStatus}</span></p>}
                     {fallbackLabel && <p>{fallbackLabel}</p>}

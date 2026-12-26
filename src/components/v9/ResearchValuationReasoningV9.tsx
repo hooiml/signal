@@ -17,6 +17,8 @@ import {
     type EpsProvenance,
     type ResearchValuationPlan,
 } from '@/lib/research/research-valuation-plan';
+import { calculateResearchMemoryValuation } from '@/lib/research/research-memory-valuation';
+import { useV10 } from './v9-navigation';
 import styles from './research-valuation-v9.module.css';
 
 type Props = {
@@ -31,6 +33,7 @@ type PlanState = { status: 'loading' | 'unavailable' | 'ready' } | { status: 'as
 
 const inputNumber = (value: number | null) => (value !== null && Number.isFinite(value) ? value : '');
 const axisNumber = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 15 });
+const gapNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1, signDisplay: 'exceptZero' });
 const assignmentRequiredCode = 'VALUATION_ASSIGNMENT_REQUIRED';
 
 const responseFields = async (response: Response): Promise<{ code?: unknown; data?: unknown }> => {
@@ -50,6 +53,7 @@ export const ResearchValuationReasoningV9 = (props: Props) => {
 };
 
 function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false }: Props) {
+    const v10 = useV10();
     const endpoint = `/api/research/valuation-plan/${encodeURIComponent(ticker)}?market=${market}`;
     const listing = `${ticker} (${market})`;
     const [plan, setPlan] = useState<ResearchValuationPlan>(() => createResearchValuationPlan(ticker));
@@ -59,6 +63,7 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
     const [message, setMessage] = useState<string | null>(null);
     const [accessIssue, setAccessIssue] = useState<OwnerAccessIssue | null>(null);
     const [sensitivityCase, setSensitivityCase] = useState('base');
+    const [sensitivityComparison, setSensitivityComparison] = useState<'case' | 'price'>('case');
     const [edited, setEdited] = useState(false);
 
     const retryLoad = () => {
@@ -113,6 +118,11 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
     const result = evaluation.result;
     const marketPrice = result?.comparableMarketPrice ?? null;
     const epsCurrency = result?.plan.epsProvenance.currency ?? null;
+    const selectedCase = v10 ? result?.scenarioResults.find(scenario => scenario.id === sensitivityCase) : undefined;
+    const selectedInputs = selectedCase && result?.plan.scenarios.find(scenario => scenario.id === selectedCase.id);
+    const selectedCalculation = selectedInputs ? calculateResearchMemoryValuation(selectedInputs) : null;
+    const compareMarket = marketPrice !== null && sensitivityComparison === 'price';
+    const sensitivityReference = compareMarket ? marketPrice : selectedCase?.presentValue ?? null;
     const sensitivity = researchValuationSensitivity(result, sensitivityCase);
 
     const rangePlot = useMemo(() => {
@@ -231,13 +241,21 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
         </section>;
     }
 
+    const caseControl = <label className={styles.field}>
+        <span>Sensitivity case</span>
+        <select className={styles.input} value={sensitivityCase} onChange={event => setSensitivityCase(event.target.value)}>
+            {plan.scenarios.map(scenario => <option key={scenario.id} value={scenario.id}>{scenario.label}</option>)}
+        </select>
+    </label>;
+
     return (
         <section data-testid="valuation-reasoning-v9" className={styles.section} aria-label={`Valuation reasoning for ${listing}`}>
             {!localOnly && accessIssue && <OwnerAccessNotice issue={accessIssue} resource="Saved valuation model" preserveDraft saveLabel="Save assumptions" />}
             <div className={styles.header}>
                 <div className={styles.titleGroup}>
-                    <h3>Valuation reasoning · What assumptions make today&apos;s price reasonable?</h3>
-                    <p>This is an assumption model, not a fair-value oracle. Current EPS is explicit because Signal does not infer forward earnings from trailing P/E.</p>
+                    <h3>{v10 ? 'Scenario assumptions and sensitivity' : "Valuation reasoning · What assumptions make today's price reasonable?"}</h3>
+                    <p>{v10 ? 'Enter earnings per share and its reporting basis. Each case uses a different annual earnings growth rate and exit P/E over the same forecast and discount period.'
+                        : 'This is an assumption model, not a fair-value oracle. Current EPS is explicit because Signal does not infer forward earnings from trailing P/E.'}</p>
                 </div>
                 <div className={styles.priceMeta}>
                     <span>Market price · {listing}</span>
@@ -295,7 +313,8 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
             {evaluation.error && <p role="alert" className={styles.error}>{evaluation.error} Adjust the assumptions before saving.</p>}
             {result?.comparisonIssue && <p className={styles.notice}>{result.comparisonIssue}</p>}
 
-            {plan.currentEps === null ? (
+            {v10 && plan.currentEps === null && <p className={styles.notice}>Enter a sourced starting EPS to calculate scenario values.</p>}
+            {plan.currentEps === null && !v10 ? (
                 <p className={styles.notice}>Enter a current EPS supported by your source before scenario values are calculated. This prevents trailing P/E from being silently re-labeled as forward earnings evidence.</p>
             ) : (
                 <>
@@ -333,6 +352,7 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
                         </div>
                     )}
 
+                    {v10 && <h4 className={styles.caseHeading}>Compare Bear, Base and Bull</h4>}
                     <div className={styles.scenarioGrid}>
                         {plan.scenarios.map((scenario) => {
                             const evaluated = result?.scenarioResults.find((item) => item.id === scenario.id);
@@ -341,15 +361,15 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
                                 <article key={scenario.id} className={styles.scenarioCol}>
                                     <div className={styles.scenarioHead}>
                                         <strong>{scenario.label}</strong>
-                                        <span className={styles.scenarioValue}>{evaluated ? formatResearchPrice(evaluated.presentValue, epsCurrency) : '—'}</span>
+                                        <span className={styles.scenarioValue}>{evaluated ? formatResearchPrice(evaluated.presentValue, epsCurrency) : v10 ? 'Awaiting inputs' : '—'}</span>
                                     </div>
                                     <div className={styles.scenarioInputs}>
                                         <label className={styles.field}>
-                                            <span>EPS CAGR %</span>
+                                            <span>{v10 ? 'Annual EPS growth %' : 'EPS CAGR %'}</span>
                                             <input aria-label={`${scenario.label} EPS CAGR percent`} type="number" step="any" inputMode="decimal" value={inputNumber(scenario.epsCagrPct)} onChange={(event) => updateScenario(scenario.id, 'epsCagrPct', event.target.value)} className={styles.input} />
                                         </label>
                                         <label className={styles.field}>
-                                            <span>Terminal P/E</span>
+                                            <span>{v10 ? 'Exit P/E' : 'Terminal P/E'}</span>
                                             <input aria-label={`${scenario.label} terminal PE`} type="number" step="any" inputMode="decimal" value={inputNumber(scenario.terminalPe)} onChange={(event) => updateScenario(scenario.id, 'terminalPe', event.target.value)} className={styles.input} />
                                         </label>
                                     </div>
@@ -372,30 +392,56 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
                 <div className={styles.header}>
                     <div className={styles.titleGroup}>
                         <h3>Valuation sensitivity</h3>
-                        {sensitivity && <p>Present value per share with starting EPS {plan.currentEps}, a {plan.years}-year horizon and a {plan.annualDiscountRatePct}% discount rate. The center is the selected case.</p>}
+                        {sensitivity && <p>Present value per share with starting EPS {plan.currentEps}, a {plan.years}-year horizon and a {plan.annualDiscountRatePct}% discount rate. {v10
+                            ? 'Each step changes annual EPS growth by 2 percentage points or the exit P/E by 2×.' : 'The center is the selected case.'}</p>}
                     </div>
-                    <label className={styles.field}>
-                        <span>Sensitivity case</span>
-                        <select className={styles.input} value={sensitivityCase} onChange={event => setSensitivityCase(event.target.value)}>
-                            {plan.scenarios.map(scenario => <option key={scenario.id} value={scenario.id}>{scenario.label}</option>)}
-                        </select>
-                    </label>
+                    {v10 ? <div className={styles.sensitivityControls}>
+                        {caseControl}
+                        {marketPrice !== null && <label className={styles.field}>
+                            <span>Compare with</span>
+                            <select className={styles.input} value={sensitivityComparison}
+                                onChange={event => setSensitivityComparison(event.target.value === 'price' ? 'price' : 'case')}>
+                                <option value="case">Selected case</option>
+                                <option value="price">Market price</option>
+                            </select>
+                        </label>}
+                    </div> : caseControl}
                 </div>
                 {sensitivity ? <>
                     <table className={styles.sensitivityTable} aria-label={`${sensitivity.label} valuation sensitivity`}>
+                        {v10 && sensitivityReference !== null && <caption>
+                            Difference vs {compareMarket ? 'market price' : `${sensitivity.label} case`} · {formatResearchPrice(sensitivityReference, epsCurrency)}
+                        </caption>}
                         <thead><tr>
                             <th scope="col">EPS growth</th>
                             {sensitivity.terminalPes.map(pe => <th key={pe} scope="col">P/E {axisNumber.format(pe)}×</th>)}
                         </tr></thead>
                         <tbody>{sensitivity.rows.map((row, r) => <tr key={row.epsCagrPct}>
                             <th scope="row">{axisNumber.format(row.epsCagrPct)}%</th>
-                            {row.values.map((value, c) => <td key={sensitivity.terminalPes[c]} className={r === 1 && c === 1 ? styles.centerValue : undefined}>
-                                {formatResearchPrice(value, epsCurrency)}
-                            </td>)}
+                            {row.values.map((value, c) => {
+                                const center = r === 1 && c === 1;
+                                const difference = v10 && sensitivityReference !== null && sensitivityReference > 0 && value !== null
+                                    ? (value - sensitivityReference) / sensitivityReference * 100 : null;
+                                return <td key={sensitivity.terminalPes[c]} className={center ? styles.centerValue : undefined}>
+                                    {formatResearchPrice(value, epsCurrency)}
+                                    {difference !== null && <small className={styles.cellDifference}>{gapNumber.format(difference)}%{center && ' · Selected case'}</small>}
+                                </td>;
+                            })}
                         </tr>)}</tbody>
                     </table>
                     {sensitivity.rows.some(row => row.values.includes(null)) && <p className={styles.status}>Unavailable cells fall outside the model’s growth or terminal P/E limits.</p>}
                 </> : <p className={styles.status}>Valuation sensitivity unavailable. Enter valid assumptions for the scenarios above.</p>}
+                {v10 && <details className={styles.calculation}>
+                    <summary>View calculation</summary>
+                    <ol>
+                        <li>Project earnings per share using starting EPS × (1 + annual growth rate)<sup>years</sup>.</li>
+                        <li>Multiply projected EPS by exit P/E to get the share value at the end of the forecast.</li>
+                        <li>Divide that value by (1 + annual discount rate)<sup>years</sup> to get present value per share.</li>
+                    </ol>
+                    {selectedInputs && selectedCalculation && <p><strong>{selectedInputs.label} case</strong> · Projected EPS {formatResearchPrice(selectedCalculation.terminalEps, epsCurrency)}
+                        {' · '}Value at exit {formatResearchPrice(selectedCalculation.terminalValue, epsCurrency)}
+                        {' · '}Present value {formatResearchPrice(selectedCalculation.presentValue, epsCurrency)}</p>}
+                </details>}
             </section>
 
             <div className={styles.footerRow}>
