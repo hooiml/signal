@@ -70,7 +70,10 @@ assert.equal(project(usd).end, '2027-03-25');
 const repeated = [0.25, 0.35].map(rate => ({
     ...payment(holdings[0], today, rate), source: 'provider-confirmed', providerEvidence: { providerEventId: 'same-event' },
 }));
-assert.equal(dividendProjection(usd, snapshot, repeated, today).gross, 50);
+const ambiguous = dividendProjection(usd, snapshot, repeated, today);
+assert.equal(ambiguous.gross, null);
+assert.equal(ambiguous.excluded.filter(line => line.includes('conflicting payment records')).length, 2);
+assert.equal(dividendProjection(usd, snapshot, [repeated[0], repeated[0]], today).gross, 50);
 assert.equal(dividendProjection(usd, snapshot, [{ ...saved.events[0], kind: 'cash-flow' }], today).gross, null);
 for (const reason of ['missing payment date', 'no matching holding', 'missing amount', 'possible duplicate']) {
     assert.ok(project(usd).excluded.some(line => line.includes(reason)), reason);

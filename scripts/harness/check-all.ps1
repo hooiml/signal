@@ -115,6 +115,21 @@ foreach ($check in @(
     "v1033-regression.mjs",
     "v1034-chart-view-regression.mjs",
     "../v1035-internals.test.mjs",
+    "v1036-account-regression.mjs",
+    "v1036-bnm-regression.mjs",
+    "v1036-malaysia-csv-regression.mjs",
+    "v1037-malaysia-trends-regression.mjs",
+    "v1038-regimes-regression.mjs",
+    "v1039-performance-regression.mjs",
+    "v1040-combined-shocks-regression.mjs",
+    "v1041-income-regression.mjs",
+    "v1042-nport-regression.mjs",
+    "v1043-insider-regression.mjs",
+    "v1044-financial-quality-regression.mjs",
+    "v1045-peer-percentiles.mjs",
+    "v1046-journal-regression.mjs",
+    "v1047-personal-brief-regression.mjs",
+    "v1048-quotes-regression.mjs",
     "../v10-cold-score.test.mjs"
 )) {
     node (Join-Path $PSScriptRoot $check)

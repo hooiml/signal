@@ -1,8 +1,8 @@
 import { filingItems, filingSourceKind, isDiscoveryForm } from './sec-filing-events';
-import type { SecDiscoveryFiling } from './sec-filings';
+import type { SecDiscoveryFiling, SecFilingDiscovery } from './sec-filings';
 
 export type SecFilingDiscoveryResult =
-    | { readonly status: 'ready'; readonly issuer: string; readonly filings: readonly SecDiscoveryFiling[]; readonly hasInvalidRows: boolean }
+    | (SecFilingDiscovery & { readonly status: 'ready'; readonly hasInvalidRows: boolean })
     | { readonly status: 'degraded'; readonly message: string; readonly retryable: boolean };
 
 export const isSecAccessionNumber = (value: unknown): value is string =>
@@ -39,12 +39,13 @@ export async function readRecentSecFilings(symbol: string, signal: AbortSignal):
             return { status: 'degraded', message: typeof body.error === 'string' ? body.error : fallback, retryable: body.reason !== 'configuration' };
         }
         const data = asObject(body.data);
-        if (data.symbol !== symbol || typeof data.cik !== 'string' || !/^\d{10}$/.test(data.cik) || !Array.isArray(data.filings)) {
+        if (data.symbol !== symbol || typeof data.cik !== 'string' || !/^\d{10}$/.test(data.cik)
+            || Number(data.cik) === 0 || !Array.isArray(data.filings)) {
             return { status: 'degraded', message: 'SEC filing discovery returned an invalid response.', retryable: true };
         }
         const cik = String(Number(data.cik));
         const filings = data.filings.map(value => parseFiling(value, cik)).filter((filing): filing is SecDiscoveryFiling => filing !== null);
-        return { status: 'ready', issuer: typeof data.issuer === 'string' ? data.issuer : '', filings,
+        return { status: 'ready', symbol, cik, issuer: typeof data.issuer === 'string' ? data.issuer : '', filings,
             hasInvalidRows: filings.length !== data.filings.length };
     } catch {
         return { status: 'degraded', message: fallback, retryable: true };

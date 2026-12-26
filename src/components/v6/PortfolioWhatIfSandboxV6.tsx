@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
 import { portfolioQuoteFromItem } from './research-snapshot-v6';
+import { portfolioAccountLabels } from '@/lib/portfolio/holdings';
 import {
     PORTFOLIO_HOLDINGS_CHANGE_EVENT,
     PORTFOLIO_HOLDINGS_STORAGE_KEY,
@@ -125,10 +126,7 @@ export const PortfolioWhatIfSandboxV6 = ({ records, recordsAvailable = true, ite
 
     const snapshot = restore.status === 'ready' ? restore.snapshot : null;
     const accounts = useMemo(() => snapshot
-        ? [...new Set([
-            ...snapshot.holdings.map((holding) => holding.accountLabel),
-            ...snapshot.cashBalances.map((cash) => cash.accountLabel),
-        ])].sort()
+        ? [...portfolioAccountLabels([...snapshot.holdings, ...snapshot.cashBalances]).values()].sort()
         : [], [snapshot]);
     const researchInputs = useMemo(() => {
         const itemByIdentity = new Map(items.map((item) => [`${item.market}:${item.symbol}`, item]));

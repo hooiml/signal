@@ -165,6 +165,7 @@ export function V9MarketView({
         onOpenBrief={onOpenBrief}
         config={{ market, mode, enableSocial: social }}
         signal={signal}
+        otherMarketHistory={v10 ? activeSlot.otherMarketHistory : undefined}
         savedPulse={savedPulse}
         loading={loading}
         error={error && retained ? `${error} ${retained}` : error}

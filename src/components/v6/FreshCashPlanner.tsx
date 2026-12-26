@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { deploymentListings, guardrailComparison, planFreshCash, type CashAllocation } from '@/lib/portfolio/fresh-cash';
 import { assessHoldingQuote } from '@/lib/portfolio/holding-quote';
+import { portfolioCashIdentity } from '@/lib/portfolio/holdings';
 import type { PortfolioSimulationResearchInput } from '@/lib/portfolio/simulation';
 import { buildPortfolioSimulationPreviews } from '@/lib/portfolio/simulation-preview';
 import type { InvestmentPolicy } from '@/lib/research/investment-policy';
@@ -26,9 +27,10 @@ export function FreshCashPlanner({ snapshot, accounts, research, recordsAvailabl
     const listings = useMemo(() => deploymentListings(snapshot, research, account), [snapshot, research, account]);
     const plan = useMemo(() => planFreshCash(snapshot, research, policy, account, currency, deposit, rows),
         [snapshot, research, policy, account, currency, deposit, rows]);
+    const selected = portfolioCashIdentity({ accountLabel: account, currency });
     const previews = useMemo(() => recordsAvailable && plan.result
-        ? buildPortfolioSimulationPreviews(plan.result, research, policy).filter(p => p.accountLabel === account && p.currency === currency)
-        : [], [plan.result, research, recordsAvailable, policy, account, currency]);
+        ? buildPortfolioSimulationPreviews(plan.result, research, policy).filter(p => portfolioCashIdentity(p) === selected)
+        : [], [plan.result, research, recordsAvailable, policy, selected]);
     const money = (amount: number) => new Intl.NumberFormat('en', { style: 'currency', currency }).format(amount);
     const change = (index: number, patch: Partial<CashAllocation>) =>
         setRows(current => current.map((row, i) => i === index ? { ...row, ...patch } : row));
@@ -38,8 +40,8 @@ export function FreshCashPlanner({ snapshot, accounts, research, recordsAvailabl
         setDeposit('');
         setRows([blankRow(), blankRow()]);
     };
-    const before = plan.result?.before.buckets.find(b => b.accountLabel === account && b.currency === currency);
-    const after = plan.result?.after.buckets.find(b => b.accountLabel === account && b.currency === currency);
+    const before = plan.result?.before.buckets.find(b => portfolioCashIdentity(b) === selected);
+    const after = plan.result?.after.buckets.find(b => portfolioCashIdentity(b) === selected);
     return (
         <details className={presentation === 'v9' ? v9Styles.option : 'mt-4 rounded-md border p-3 text-sm ' + styles.panelUtility}>
             <summary className="cursor-pointer font-semibold">{presentation === 'v9' ? 'Plan new cash' : 'Fresh-cash deployment planner'}</summary>

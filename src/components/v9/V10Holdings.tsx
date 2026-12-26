@@ -10,6 +10,7 @@ import type { V9QuoteBatchStatus } from './useV9QuoteBatch';
 import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadiness';
 import { V10IssuerMark } from './V10IssuerMark';
 import { V10AccountValuation } from './V10AccountValuation';
+import { V10DatedPerformance } from './V10DatedPerformance';
 import { V10PortfolioExposure } from './V10PortfolioExposure';
 import { V10HoldingDetails, type HoldingDetailsMode, type MatchHolding, type SaveHolding } from './V10HoldingDetails';
 import styles from './v10-portfolio.module.css';
@@ -231,6 +232,7 @@ export function V10Holdings({ rows, summaries, snapshot, readiness, quotes, quot
                 details.current?.close();
                 onOpen(position.row.holding.symbol, position.row.holding.market);
             }} />}
+        {!unpricedOnly && <V10DatedPerformance />}
         <section id="portfolio-holdings-evidence" className={styles.evidence} aria-labelledby="portfolio-holdings-evidence-title">
             <h2 id="portfolio-holdings-evidence-title">Portfolio evidence</h2>
             {children}

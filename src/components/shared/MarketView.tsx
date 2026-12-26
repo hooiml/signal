@@ -107,6 +107,7 @@ type EmbeddedMarket = {
     marketReady: boolean;
     v10?: boolean;
     signal: MarketSignal | null;
+    otherMarketHistory?: MarketSignal['metadata']['score_history'];
     savedPulse?: SavedMarketPulse | null;
     loading: boolean;
     error: string;
@@ -757,8 +758,10 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
             <details className={layout.historyDetails}>
                 <summary>{v10 ? 'History table' : 'History and comparison details'}</summary>
                 {v10 && !historical && <V10HistoryEvidence points={chartPoints} recalculated={recalculated}
+                    currentHistory={data.metadata.score_history} otherMarketHistory={embedded?.otherMarketHistory} enableSocial={social}
                     market={market} mode={mode} calibration={data.metadata.historical_validation} />}
-                {v10 && <V10ScoreRegimeHistory points={chartPoints} mode={mode} recalculated={recalculated} missingDates={missingDates}
+                {v10 && <V10ScoreRegimeHistory points={historical ? chartPoints.filter(point => point.date <= historical.date) : chartPoints}
+                    mode={mode} recalculated={recalculated} missingDates={missingDates}
                     benchmark={activeBenchmarkOverlay} requireNewsVersion={market === 'MY' && social}
                     archive={archiveData?.states ? archiveData : undefined} />}
                 {v10 && chartPoints.length > 0 && <div className={v10Styles.historyTable}>

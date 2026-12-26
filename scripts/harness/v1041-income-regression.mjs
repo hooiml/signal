@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { researchReadFixture } from './research-read-fixture.mjs';
+import { incomeFixture } from './v1041-income-fixture.mjs';
+
+const { load } = researchReadFixture();
+const { dividendAccounts, dividendIncome, incomeYears, incomeScenario } = load('src/lib/portfolio/dividend-income.ts');
+const { holdings, ledger, plans, plan } = incomeFixture(load, 2024);
+const original = structuredClone({ holdings, ledger, plans });
+const accounts = dividendAccounts(holdings.holdings, ledger.transactions, plans.events);
+assert.equal(accounts.length, 3);
+const [main] = accounts;
+const today = '2024-06-15';
+assert.deepEqual(incomeYears(main, today), ['2025', '2024', '2023']);
+const current = dividendIncome(main, '2024', today);
+assert.deepEqual([current.received, current.previous, current.growth, current.expected], [3000, 2000, 50, 900]);
+assert.deepEqual(current.concentration, [['US:ACME', 2400], ['US:SOLD', 600]]);
+assert.deepEqual(current.reductions, [{ listing: 'US:ACME', from: '2023-01-02', to: '2024-01-01', before: 2, after: 1.5 }]);
+assert.equal(current.comparisons, 1);
+assert.equal(current.months.length, 12);
+assert.deepEqual(current.months[0], { received: 3000, expected: 0 });
+assert.deepEqual(current.months[11], { received: 0, expected: 900 });
+assert.match(current.gaps.join(' '), /missing payment date/);
+assert.match(current.gaps.join(' '), /same-day receipt/);
+assert.equal(dividendIncome(main, '2024', '2024-01-01').expected, 900);
+assert.equal(dividendIncome(main, '2024', '2024-12-31').previous, 7000);
+const prior = dividendIncome(main, '2023', today);
+assert.deepEqual([prior.received, prior.expected, prior.growth], [7000, 0, null]);
+assert.match(prior.gaps.join(' '), /past plan/);
+const future = dividendIncome(main, '2025', today);
+assert.deepEqual([future.received, future.expected, future.growth], [0, 600, null]);
+assert.equal(dividendIncome(accounts.find(item => item.currency === 'MYR'), '2024', today).received, 1100);
+assert.equal(dividendIncome(accounts.find(item => item.accountLabel === 'Fixture other'), '2024', today).received, 9000);
+assert.deepEqual({ holdings, ledger, plans }, original);
+
+const check = events => dividendIncome({ ...main, plans: events }, '2024', today);
+const [before, after, upcoming] = plans.events;
+assert.equal(check([before, after, plan(6, '2024-01-31', 1)]).reductions.length, 0);
+assert.equal(check([before, after, plan(6, '2024-01-31', 1)]).comparisons, 0);
+assert.equal(check([before, { ...after, amountPerShare: 2 }]).comparisons, 1);
+assert.equal(check([before, { ...after, amountPerShare: 2 }]).reductions.length, 0);
+assert.equal(check([{ ...before, market: 'MY' }, after]).reductions.length, 0);
+assert.equal(check([{ ...before, paymentDate: '2023-02-01' }, after]).reductions.length, 0);
+assert.equal(check([before, { ...after, amountPerShare: null }]).reductions.length, 0);
+const duplicate = check([upcoming, plan(7, '2024-12-31', 0.75)]);
+assert.equal(duplicate.expected, 900);
+assert.match(duplicate.gaps.join(' '), /duplicate/);
+assert.equal(check([upcoming, plan(8, '2024-12-31', 2)]).expected, 0);
+const evidence = { providerEventId: 'ACME:123' };
+const conflict = check([{ ...upcoming, providerEvidence: evidence }, plan(9, '2024-12-30', 2, { providerEvidence: evidence })]);
+assert.equal(conflict.expected, 0);
+assert.match(conflict.gaps.join(' '), /conflicting/);
+const missing = check([plan(10, '2024-10-01', null), plan(11, '2024-11-01', 2, { market: 'MY' })]);
+assert.equal(missing.expected, 0);
+assert.match(missing.gaps.join(' '), /missing amount per share/);
+assert.match(missing.gaps.join(' '), /no matching holding/);
+assert.equal(dividendAccounts([], [], [{ kind: 'cash-flow' }]).length, 0);
+assert.equal(dividendIncome({ ...main, holdings: [] }, '2024', today).received, 3000);
+assert.equal(dividendIncome({ ...main, receipts: [] }, '2024', today).growth, null);
+assert.equal(check([plan(12, '2024-12-01', 0.000001)]).expected, 0);
+assert.deepEqual(incomeScenario(3000, '40', '12'), {
+    progress: 75, remaining: 1000, shares: 2.5, invalidGoal: false, invalidPrice: false,
+});
+assert.equal(incomeScenario(3000, '25', '').remaining, 0);
+assert.equal(incomeScenario(0, '25', '5').progress, null);
+for (const invalid of ['0', '0.00', '-2', 'NaN', '1e4', '2.222', '1000000000000']) {
+    const result = incomeScenario(3000, invalid, invalid);
+    assert.ok(result.invalidGoal && result.invalidPrice);
+    assert.equal(result.shares, null);
+    assert.equal(result.progress, null);
+}
+console.log('PASS V10.41 local dividend income');

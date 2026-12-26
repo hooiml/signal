@@ -41,9 +41,27 @@ export type UsMarketContext = {
     readonly breadth: BreadthContext | null;
 };
 
+export type BnmObservation = {
+    readonly date: string;
+    readonly value: number;
+    readonly stale: 'age' | 'refresh' | null;
+};
+
+export type MalaysiaSeries = {
+    readonly opr: BnmObservation | null;
+    readonly myor: (BnmObservation & { readonly published: string }) | null;
+    readonly bills: BnmObservation | null;
+    readonly mgs: (BnmObservation & {
+        readonly threeYear: number;
+        readonly tenYear: number;
+        readonly gap: { readonly date: string; readonly missing: string } | null;
+    }) | null;
+};
+
 export type MalaysiaMarketContext = {
     readonly market: 'MY';
     readonly malaysia_rates: MalaysiaRatesContext | null;
+    readonly malaysia_series?: MalaysiaSeries;
 };
 
 export type MarketContextData = UsMarketContext | MalaysiaMarketContext;

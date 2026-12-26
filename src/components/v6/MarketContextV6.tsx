@@ -1,3 +1,4 @@
+import { BnmReadings } from '@/components/shared/BnmReadings';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { formatCompactDateV6 } from './market-v6';
 import { getThemeV6, type ResearchThemeV6 } from './research-v6';
@@ -20,8 +21,9 @@ type ContextCardProps = {
 export const MarketContextV6 = ({ context, theme }: { context: MarketContext; theme: ResearchThemeV6 }) => {
     const t = getThemeV6(theme);
     const isUs = context.market === 'US';
-    const cards = isUs ? buildUsCards(context, theme) : buildMalaysiaCards(context, theme);
-    if (cards.length === 0) return null;
+    const series = !isUs && context.malaysia_series;
+    const cards = isUs ? buildUsCards(context, theme) : series ? [] : buildMalaysiaCards(context, theme);
+    if (!series && cards.length === 0) return null;
 
     return (
         <details className={'group overflow-hidden rounded-lg border ' + t.panelSolid} aria-labelledby="market-context-title" data-testid="market-context" data-surface-tier="utility">
@@ -41,9 +43,10 @@ export const MarketContextV6 = ({ context, theme }: { context: MarketContext; th
                     ? 'Independent checks that frame the market story without changing the composite score.'
                     : 'Native BNM rates keep Malaysia context local instead of applying US macro proxies.'}</p>
 
-                <div className="grid gap-3 p-4 sm:p-5 md:grid-cols-3">
+                {series ? <div className={'p-5 text-sm ' + t.textSecondary}><BnmReadings series={series} /></div>
+                : <div className="grid gap-3 p-4 sm:p-5 md:grid-cols-3">
                     {cards.map((card) => <ContextCard key={card.label} {...card} theme={theme} />)}
-                </div>
+                </div>}
 
                 <div className={'border-t px-5 py-4 ' + t.divider}>
                     <p className={'text-xs leading-5 ' + t.textMuted}>{isUs

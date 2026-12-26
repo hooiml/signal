@@ -1,6 +1,6 @@
 import { marketClockTime, parseMarketReportDate } from '../market-observation-date';
 import type { PortfolioCurrency, PortfolioHoldingsSnapshot } from '../types/portfolio-holdings';
-import { buildPortfolioActualSummary, type PortfolioReconciledHolding } from './holdings';
+import { buildPortfolioActualSummary, normalizeAccountKey, type PortfolioReconciledHolding } from './holdings';
 
 export type FxRate = { date: string; myrPerUsd: number };
 
@@ -20,11 +20,12 @@ export function manualRate(date: string, text: string, today: string) {
 }
 
 const multiplier = (base: PortfolioCurrency, rate: FxRate) => base === 'MYR' ? rate.myrPerUsd : 1 / rate.myrPerUsd;
-export const accountKey = (label: string) => label.trim().toLocaleLowerCase('en');
+export const accountKey = normalizeAccountKey;
 
 export function accountValuation(snapshot: PortfolioHoldingsSnapshot, rows: readonly PortfolioReconciledHolding[],
     account: string, base: PortfolioCurrency, rate: FxRate | null) {
-    const matches = ({ accountLabel }: { accountLabel: string }) => !account || accountKey(accountLabel) === account;
+    const key = accountKey(account);
+    const matches = ({ accountLabel }: { accountLabel: string }) => !account || accountKey(accountLabel) === key;
     const positions = rows.filter(row => matches(row.holding));
     const cashBalances = snapshot.cashBalances.filter(matches);
     const books = buildPortfolioActualSummary({ ...snapshot, holdings: positions.map(row => row.holding), cashBalances }, positions);

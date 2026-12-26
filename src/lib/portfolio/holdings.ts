@@ -102,7 +102,17 @@ const validTimestamp = (value: unknown): value is string =>
     typeof value === 'string' && value.length <= 40 && !Number.isNaN(Date.parse(value));
 
 const normalizeText = (value: string) => value.trim();
-const normalizeAccountKey = (value: string) => value.trim().toLocaleLowerCase('en');
+export const normalizeAccountKey = (value: string) => value.trim().toLocaleLowerCase('en');
+
+/** Keep the first imported spelling for selectors and calculations. Never rewrite saved rows. */
+export function portfolioAccountLabels(rows: readonly { accountLabel: string }[]) {
+    const labels = new Map<string, string>();
+    for (const { accountLabel } of rows) {
+        const key = normalizeAccountKey(accountLabel);
+        if (!labels.has(key)) labels.set(key, accountLabel);
+    }
+    return labels;
+}
 
 export const portfolioHoldingIdentity = (
     value: Pick<PortfolioCsvHoldingRow, 'accountLabel' | 'market' | 'symbol'>,

@@ -884,3 +884,7 @@
     .chartCompareButton { min-height: 44px; font-size: .75rem; padding-inline: 6px; }
     .v10Chart .priceControlRow { gap: 5px; }
 }
+
+.page[data-compact=true], .page[data-compact=true] .v10Overview { gap: 8px; }
+.page[data-compact=true] .v10Overview :is(.assessment, .activity, .thesis, .chartContent) { padding: 10px 12px; }
+.page[data-compact=true] .v10Overview .activityRow { padding-block: 6px; }

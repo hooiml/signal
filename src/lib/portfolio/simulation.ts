@@ -1,12 +1,14 @@
 import { holdingQuotePrice, portfolioCurrenciesMatch, type PortfolioQuote } from './holding-quote';
 import {
     escapeSpreadsheetCell,
+    normalizeAccountKey,
     parsePortfolioAccountLabel,
     parsePortfolioCurrency,
     parsePortfolioFiniteNumber,
     parsePortfolioHoldingsSnapshot,
     parsePortfolioMarket,
     parsePortfolioSymbol,
+    portfolioAccountLabels,
     portfolioHoldingIdentity,
 } from './holdings';
 import { assessInvestmentPolicy, type InvestmentPolicy, type InvestmentPolicyViolationKind } from '../research/investment-policy';
@@ -144,7 +146,7 @@ const validLegId = (value: unknown, index: number): string => {
 const validateLeg = (
     input: PortfolioSimulationLegInput,
     index: number,
-    accounts: ReadonlySet<string>,
+    accounts: ReadonlyMap<string, string>,
 ): MutableLeg => {
     const errors: string[] = [];
     let accountLabel = '';
@@ -156,7 +158,9 @@ const validateLeg = (
     let assumedPrice: number | null = null;
     try {
         accountLabel = parsePortfolioAccountLabel(input.accountLabel);
-        if (!accounts.has(accountLabel)) errors.push('Select an exact account from the accepted holdings snapshot.');
+        const selected = accounts.get(accountLabel);
+        if (!selected) errors.push('Select an exact account from the accepted holdings snapshot.');
+        else accountLabel = selected;
     } catch (error) {
         errors.push(error instanceof Error ? error.message : 'Account label is invalid.');
     }
@@ -372,11 +376,14 @@ export const simulatePortfolioScenario = (
     today = new Date().toISOString().slice(0, 10),
     deposit?: { readonly accountLabel: string; readonly currency: PortfolioCurrency; readonly amount: number },
 ): PortfolioSimulationResult => {
-    const snapshot = parsePortfolioHoldingsSnapshot(snapshotInput);
-    const accounts = new Set([
-        ...snapshot.holdings.map((holding) => holding.accountLabel),
-        ...snapshot.cashBalances.map((cash) => cash.accountLabel),
-    ]);
+    const parsed = parsePortfolioHoldingsSnapshot(snapshotInput);
+    const rows = [...parsed.holdings, ...parsed.cashBalances];
+    const labels = portfolioAccountLabels(rows);
+    // Only accept spellings present in the import. Use one spelling in every derived bucket,
+    // including new cash from a full sale and the matching before/after previews.
+    const accounts = new Map(rows.map(({ accountLabel }) => [accountLabel, labels.get(normalizeAccountKey(accountLabel))!]));
+    const scoped = <T extends { accountLabel: string }>(row: T) => ({ ...row, accountLabel: accounts.get(row.accountLabel)! });
+    const snapshot = { ...parsed, holdings: parsed.holdings.map(scoped), cashBalances: parsed.cashBalances.map(scoped) };
     const research = researchMap(researchInputs);
     const mutableLegs = legInputs.map((input, index) => validateLeg(input, index, accounts));
     const globalErrors: string[] = [];
@@ -439,7 +446,7 @@ export const simulatePortfolioScenario = (
     const cashDeltas = new Map<string, number>();
 
     if (!invalid) {
-        if (deposit) cashDeltas.set(bucketIdentity(deposit.accountLabel, deposit.currency), deposit.amount);
+        if (deposit) cashDeltas.set(bucketIdentity(accounts.get(deposit.accountLabel)!, deposit.currency), deposit.amount);
         for (const leg of mutableLegs) {
             const value = leg.validated!;
             const index = working.findIndex((holding) => portfolioHoldingIdentity(holding) === value.identity);

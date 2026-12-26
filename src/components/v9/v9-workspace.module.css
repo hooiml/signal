@@ -2449,6 +2449,18 @@ a.ghostBtn { color: var(--link); }
 .factorSegMixed { --segment: var(--caution-mark); }
 .factorSegDown { --segment: var(--down-mark); }
 .factorBarTrack > span { background: linear-gradient(165deg, var(--segment), color-mix(in srgb, var(--segment) 80%, transparent)); }
+.quoteCheck {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 14px;
+    color: var(--muted);
+    font-size: .8125rem;
+    overflow-wrap: anywhere;
+}
+.quoteCheck summary, .quoteCheck button { min-height: 40px; align-content: center; cursor: pointer; color: var(--link); }
+.quoteCheck button[aria-disabled=true] { color: var(--muted); cursor: wait; }
+.quoteCheck ul { margin: 0 0 8px; padding-inline-start: 18px; }
 .factorTableScroll {
     /* Keep absolutely positioned cell descriptions inside the scrolling matrix. */
     position: relative;
@@ -2473,6 +2485,20 @@ a.ghostBtn { color: var(--link); }
 .factorTable thead th { color: var(--muted); font-weight: 600; white-space: nowrap; }
 .factorTable tbody th { padding-left: 0; white-space: nowrap; }
 .factorTable tbody th small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
+:global([data-signal-version="10"]) .factorTableScroll { scroll-padding-inline-start: 104px; }
+:global([data-signal-version="10"]) .factorTable th:first-child {
+    position: sticky;
+    min-width: 80px;
+    inset-inline-start: 0;
+    z-index: 1;
+    background: var(--surface);
+    box-shadow: 1px 0 var(--line);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+:global([data-signal-version="10"]) .factorTable th:first-child > * { max-width: 84px; white-space: normal; overflow-wrap: anywhere; }
+:global([data-signal-version="10"]) .factorTable button { min-height: 44px; }
+:global([data-signal-version="10"]) .factorTable button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .factorDash { color: var(--subtle); }
 .factorCellBtn {
     display: inline-grid;

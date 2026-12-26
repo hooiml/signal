@@ -15,6 +15,7 @@ import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadi
 import { V9PortfolioLoading } from './V9PortfolioLoading';
 
 const dividendLoading = <V9PortfolioLoading message="Loading browser-local holdings and planning events…" layout="form" />;
+const DividendIncome = dynamic(() => import('./V10DividendIncome').then(module => module.V10DividendIncome), { ssr: false });
 const DividendCashFlowCalendar = dynamic(() => import('@/components/v6/DividendCashFlowCalendarV6').then(module => module.DividendCashFlowCalendarV6), {
     loading: () => dividendLoading,
 });
@@ -76,6 +77,7 @@ export function V9PortfolioPlanningViews({ records, recordsStatus, items, theme,
                 scroll={false}
             >{label}</Link>)}
         </nav>
+        {v10 && active === 'dividends' && <DividendIncome />}
         {!records ? <div className={`${styles.card} ${portfolio.embedded}`}>
             {recordsStatus === 'error' ? <p role="alert">Saved research is unavailable.</p>
                 : <V9PortfolioLoading message="Loading saved research…" layout="form" />}

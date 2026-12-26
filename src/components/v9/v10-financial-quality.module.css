@@ -1,0 +1,32 @@
+.panel { margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--line); }
+.panel p { margin: 6px 0; }
+.panel h4 { margin: 18px 0 0; font-size: 15px; }
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 8px;
+    margin: 10px 0;
+}
+.grid > div, .entry {
+    min-width: 0;
+    padding: 12px;
+    background: var(--surface-subtle);
+    border-radius: 10px;
+}
+.grid dt, .entry label { font-weight: 600; }
+.grid dd { margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+.grid dd small { margin-top: 4px; font-size: 13px; }
+.entry textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 6px;
+    padding: 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    resize: vertical;
+    font: 14px/1.5 monospace;
+    background: var(--surface);
+    color: var(--ink);
+}
+.panel :is(textarea, button):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }

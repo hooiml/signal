@@ -18,6 +18,20 @@
     margin-top: 10px;
 }
 
+.coverage {
+    margin-top: 12px;
+    font-size: .81rem;
+    line-height: 1.5;
+}
+
+.coverage summary {
+    cursor: pointer;
+    padding-block: 10px;
+    color: var(--selected-ink);
+    font-weight: 600;
+}
+
+.coverage summary:focus-visible,
 .toggle:focus-visible {
     outline: 2px solid var(--selected-ink);
     outline-offset: 2px;

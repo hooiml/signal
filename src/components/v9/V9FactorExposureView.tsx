@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { reconcilePortfolioHoldings } from '@/lib/portfolio/holdings';
 import {
@@ -35,6 +36,20 @@ const directionTone = (direction: ResearchFactorDirection): 'up' | 'down' | 'neu
 const formatMoney = (value: number, currency: string): string =>
     new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 2 }).format(value);
 
+function moveAlongRow(event: KeyboardEvent<HTMLTableElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !(event.target instanceof HTMLButtonElement)) return;
+    const row = event.target.closest('tr');
+    if (!row) return;
+    const buttons = Array.from(row.querySelectorAll('button'));
+    const index = buttons.indexOf(event.target);
+    const next = event.key === 'ArrowLeft' ? index - 1 : event.key === 'ArrowRight' ? index + 1
+        : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : -1;
+    if (buttons[next]) {
+        event.preventDefault();
+        buttons[next].focus();
+    }
+}
+
 export function V9FactorExposureView({
     records,
     recordsStatus,
@@ -52,9 +67,13 @@ export function V9FactorExposureView({
     readonly stressHref?: string;
     readonly onOpenStock: (symbol: string, market: ResearchMarket) => void;
 }) {
-    const [materialityFilter, setMaterialityFilter] = useState<'all' | 'high'>('all');
+    const v10 = useV10();
+    const params = useSearchParams();
+    const [localFilter, setLocalFilter] = useState<'all' | 'high'>('all');
+    const materialityFilter = v10 ? (params.get('factorLevel') === 'high' ? 'high' : 'all') : localFilter;
     const [selectedCell, setSelectedCell] = useState<{
         readonly account: string;
+        readonly market: ResearchMarket;
         readonly symbol: string;
         readonly factor: ResearchFactorId;
     } | null>(null);
@@ -74,7 +93,15 @@ export function V9FactorExposureView({
         };
     }, []);
 
-    const v10 = useV10();
+    function setMaterialityFilter(level: 'all' | 'high') {
+        if (!v10) return setLocalFilter(level);
+        setSelectedCell(null);
+        const url = new URL(window.location.href);
+        if (level === 'high') url.searchParams.set('factorLevel', level);
+        else url.searchParams.delete('factorLevel');
+        window.history.replaceState(null, '', url);
+    }
+
     const positions = useMemo(() => {
         if (!loaded || loaded.status !== 'ready') return [];
         return reconcilePortfolioHoldings(loaded.snapshot, records ?? [], quotes);
@@ -189,7 +216,8 @@ export function V9FactorExposureView({
                             || group.rows.some(row => row.cells[factor]?.assumption.materiality === 'high'),
                         );
                         const activeDetail = selectedCell && selectedCell.account === `${group.accountLabel}:${group.currency}`
-                            ? group.rows.find(row => row.holding.symbol === selectedCell.symbol)?.cells[selectedCell.factor] ?? null
+                            ? group.rows.find(row => row.holding.market === selectedCell.market
+                                && row.holding.symbol === selectedCell.symbol)?.cells[selectedCell.factor] ?? null
                             : null;
                         const valueWeighted = group.knownValue > 0;
 
@@ -219,7 +247,8 @@ export function V9FactorExposureView({
                                         </div>
 
                                         <div className={styles.factorTableScroll} tabIndex={0} role="region" aria-label={`Scroll factor matrix for ${group.accountLabel} ${group.currency}`}>
-                                            <table className={styles.factorTable} aria-label={`Factor matrix for ${group.accountLabel} ${group.currency}`}>
+                                            <table className={styles.factorTable} onKeyDown={v10 ? moveAlongRow : undefined}
+                                                aria-label={`Factor matrix for ${group.accountLabel} ${group.currency}`}>
                                                 <thead>
                                                     <tr>
                                                         <th scope="col">Holding</th>
@@ -256,6 +285,7 @@ export function V9FactorExposureView({
                                                                     );
                                                                 }
                                                                 const isSelected = selectedCell?.account === `${group.accountLabel}:${group.currency}`
+                                                                    && selectedCell.market === row.holding.market
                                                                     && selectedCell.symbol === row.holding.symbol
                                                                     && selectedCell.factor === factor;
                                                                 return (
@@ -264,12 +294,13 @@ export function V9FactorExposureView({
                                                                             type="button"
                                                                             className={styles.factorCellBtn}
                                                                             data-tone={directionTone(cell.assumption.direction)}
-                                                                            aria-label={`${row.holding.symbol}, ${researchFactorTaxonomy[factor].label}, ${researchFactorDirectionLabels[cell.assumption.direction]}, ${researchFactorMaterialityLabels[cell.assumption.materiality]} materiality`}
+                                                                            aria-label={`${row.holding.market} ${row.holding.symbol}, ${researchFactorTaxonomy[factor].label}, ${researchFactorDirectionLabels[cell.assumption.direction]}, ${researchFactorMaterialityLabels[cell.assumption.materiality]} materiality`}
                                                                             aria-pressed={isSelected}
                                                                             onClick={event => {
                                                                                 cellTrigger.current = event.currentTarget;
                                                                                 setSelectedCell(isSelected ? null : {
                                                                                     account: `${group.accountLabel}:${group.currency}`,
+                                                                                    market: row.holding.market,
                                                                                     symbol: row.holding.symbol,
                                                                                     factor,
                                                                                 });
@@ -291,7 +322,7 @@ export function V9FactorExposureView({
                                             <div className={styles.factorDetailBar} role="status" data-testid="v9-factor-detail">
                                                 <div>
                                                     <strong>
-                                                        {selectedCell.symbol} · {researchFactorTaxonomy[selectedCell.factor].label}
+                                                        {selectedCell.market} {selectedCell.symbol} · {researchFactorTaxonomy[selectedCell.factor].label}
                                                     </strong>
                                                     <span>
                                                         {researchFactorDirectionLabels[activeDetail.assumption.direction]} · {researchFactorMaterialityLabels[activeDetail.assumption.materiality]} materiality · Dated {activeDetail.assumption.evidenceDate}

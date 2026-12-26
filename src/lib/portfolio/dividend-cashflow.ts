@@ -17,6 +17,7 @@ import {
     parsePortfolioFiniteNumber,
     parsePortfolioMarket,
     parsePortfolioSymbol,
+    portfolioCashIdentity,
 } from './holdings';
 
 export const dividendCashFlowLimits = {
@@ -321,7 +322,7 @@ export const filterDividendCashFlowEvents = (
     accountLabel: string,
     currency: DividendCashFlowEvent['currency'],
 ): readonly DividendCashFlowEvent[] => events
-    .filter((event) => event.accountLabel === accountLabel && event.currency === currency)
+    .filter((event) => portfolioCashIdentity(event) === portfolioCashIdentity({ accountLabel, currency }))
     .sort((left, right) =>
         (dividendCashFlowEventDate(left) ?? '9999-12-31').localeCompare(dividendCashFlowEventDate(right) ?? '9999-12-31')
         || left.kind.localeCompare(right.kind)
@@ -339,8 +340,7 @@ export const calculateIllustrativeGrossDividend = (
 } | null => {
     if (event.amountPerShare === null) return null;
     const holding = holdings.holdings.find((item) =>
-        item.accountLabel === event.accountLabel
-        && item.currency === event.currency
+        portfolioCashIdentity(item) === portfolioCashIdentity(event)
         && item.market === event.market
         && item.symbol === event.symbol);
     if (!holding) return null;

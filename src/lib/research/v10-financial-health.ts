@@ -21,6 +21,20 @@ function conversion({ row, income, flow }: Annual) {
     return flow / income * 100;
 }
 
+export function annualShareChange(snapshot: ResearchSnapshot, latest: Annual, previous: Annual) {
+    const { row, shares } = latest;
+    const prior = previous.row;
+    const start = prior.reportingPeriod, end = row.reportingPeriod;
+    const issue = !shares || !Number.isFinite(row.shareChangePercent)
+        || (row.source === 'SEC EDGAR' && [prior, row].some(item => {
+            const from = item.secShare?.periodStart;
+            return !item.secShare || item.secShare.filedDate < item.reportingPeriod
+                || (shares.basis === 'diluted average' && (!from || !isAnnualShareSpan(from, item.reportingPeriod)
+                    || (item === row && Date.parse(from) - Date.parse(start) !== 86_400_000)));
+        })) ? 'Comparable share counts unavailable' : splitGap(snapshot.chart, row.currency, start, end);
+    return comparison('Share count', 'shares', prior.shares, row.shares, issue);
+}
+
 export function financialHealth(snapshot: ResearchSnapshot, now: number) {
     const f = snapshot.fundamentals;
     if (!f.history?.length) return null;
@@ -57,20 +71,14 @@ export function financialHealth(snapshot: ResearchSnapshot, now: number) {
             && annualMarginComparison(f, field);
         return comparison(label, 'percent', prior[field], row[field], valid ? null : 'Needs comparable margins and positive revenue');
     }
-    const shareIssue = !shares || !Number.isFinite(row.shareChangePercent)
-        || (row.source === 'SEC EDGAR' && [prior, row].some(item => {
-            const from = item.secShare?.periodStart;
-            return !item.secShare || item.secShare.filedDate < item.reportingPeriod
-                || (shares.basis === 'diluted average' && (!from || !isAnnualShareSpan(from, item.reportingPeriod)
-                    || (item === row && Date.parse(from) - Date.parse(start) !== 86_400_000)));
-        })) ? 'Comparable share counts unavailable' : splitGap(snapshot.chart, row.currency, start, end);
+    const shareChange = annualShareChange(snapshot, latest, previous);
     return {
         start, end, currency: row.currency, source: row.source,
         debtBasis: debt.issue === null ? latest.balance.debtBasis : null,
-        shareBasis: shareIssue ? null : shares?.basis,
+        shareBasis: shareChange.issue ? null : shares?.basis,
         debtUpIncomeDown: debt.issue === null && income.issue === null && debt.change > 0 && income.change < 0,
         metrics: [debt, income, cash, margin('Gross margin', 'grossMarginPercent'),
             margin('Operating margin', 'operatingMarginPercent'),
-            comparison('Share count', 'shares', prior.shares, row.shares, shareIssue)],
+            shareChange],
     };
 }

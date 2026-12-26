@@ -6,6 +6,7 @@ import { watchlistReview } from '@/lib/research/watchlist-review';
 import type { ResearchMarket } from '@/lib/types/research';
 import { isEarningsSource } from '@/lib/types/research-discovery';
 import { V9Navigation } from './v9-navigation';
+import { briefPersonalChanges } from './brief-personal';
 import { briefOpeningMoves, briefThesisChecks, type ThesisCheck } from './brief-review';
 import type { BriefWorkspace, useBriefEvidence } from './useBriefEvidence';
 import type { V9QuoteBatchState } from './useV9QuoteBatch';
@@ -14,7 +15,7 @@ import reviewStyles from './brief-attention.module.css';
 
 type Item = {
     symbol: string;
-    tab: 'review' | 'filings' | 'calendar' | 'monitoring' | 'overview' | 'gap';
+    tab: 'review' | 'filings' | 'calendar' | 'monitoring' | 'overview' | 'gap' | 'holdings' | 'financials' | 'range' | 'fx';
     title: string;
     reason?: string;
     details?: string[];
@@ -58,7 +59,9 @@ export function BriefAttention({ records, access, holdings, alerts, utcDay, day,
         .map(row => researchListingKey(row.market, row.symbol)));
     const hasHolding = (symbol: string) => held.has(researchListingKey(market, symbol));
     const heldCount = listings.filter(row => hasHolding(row.symbol)).length;
-    const items: Item[] = [];
+    const personal = quoteBatch && access === 'owner' && records && listings.length
+        ? briefPersonalChanges(listings, holdings, quoteBatch, utcDay, new Date().getTime()) : null;
+    const items: Item[] = [...(personal?.changes ?? [])];
     const notes: string[] = [];
     const loading = calendar.loading || filings.loading || quoteBatch?.status === 'loading';
     const current = (stamp: string) => {
@@ -72,7 +75,7 @@ export function BriefAttention({ records, access, holdings, alerts, utcDay, day,
         if (review.date && review.date <= utcDay) items.push({
             symbol: record.symbol, tab: 'review', date: review.date, priority: 3,
             title: review.status === 'overdue' ? 'Review overdue' : 'Review due today',
-            reason: quoteBatch ? (review.kind === 'stale' ? 'Review age limit reached' : 'Scheduled review') : undefined,
+            reason: quoteBatch ? (review.kind === 'stale' ? 'Thesis review age limit reached' : 'Scheduled thesis review') : undefined,
             source: 'Research journal · deadline (UTC)',
         });
     }
@@ -90,8 +93,9 @@ export function BriefAttention({ records, access, holdings, alerts, utcDay, day,
                 if (!windowDays || event.type !== 'earnings' || event.market !== market || !isEarningsSource(event.source)
                     || event.sourceDate !== event.displayDate || event.freshness !== 'scheduled') continue;
                 const days = (Date.parse(event.sourceDate) - Date.parse(utcDay)) / 86_400_000;
-                if (days >= 0 && days <= Math.min(6, windowDays)) items.push({
-                    symbol: event.symbol, tab: 'calendar', title: 'Estimated earnings', date: event.sourceDate,
+                const heldEvent = personal && hasHolding(event.symbol);
+                if (days >= 0 && days <= Math.min(heldEvent ? 30 : 6, windowDays)) items.push({
+                    symbol: event.symbol, tab: 'calendar', title: heldEvent ? 'Estimated earnings · held stock' : 'Estimated earnings', date: event.sourceDate,
                     reason: quoteBatch ? [days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`,
                         earningsTimingLabel(event.earningsTiming), earningsTicketContext(event.detail)].filter(Boolean).join(' · ') : undefined,
                     source: `${event.source} (UTC)`, priority: days <= 1 ? 1 : 2,
@@ -174,17 +178,25 @@ export function BriefAttention({ records, access, holdings, alerts, utcDay, day,
         const key = item.symbol + ':' + item.tab;
         if (!highlights.has(key)) highlights.set(key, item);
     }
+    const heldEstimates = [...highlights.values()].filter(item => item.tab === 'calendar' && hasHolding(item.symbol)).length;
+    function destination({ tab, symbol: ticker, date }: Item) {
+        if (tab === 'calendar') return href('discover', { market, ticker, discover: 'calendar', calendarDate: date });
+        if (tab === 'holdings') return href('portfolio', { market, ticker, tab: 'holdings' }) + '#research-holdings-title';
+        if (tab === 'financials') return href('research', { market, ticker, tab }) + '#v10-financial-evidence';
+        if (tab === 'range' || tab === 'fx' || tab === 'gap') {
+            const anchor = { range: 'v10-entry-guardrail', fx: 'v10-my-research', gap: 'research-price-chart' }[tab];
+            return href('research', { market, ticker, tab: 'overview' }) + '#' + anchor;
+        }
+        return href('research', { market, ticker, tab });
+    }
     const links = [...highlights].map(([key, item]) => <Link key={key} prefetch={false} onNavigate={close}
-        href={item.tab === 'calendar'
-            ? href('discover', { market, ticker: item.symbol, discover: 'calendar', calendarDate: item.date })
-            : item.tab === 'gap' ? href('research', { market, ticker: item.symbol, tab: 'overview' }) + '#research-price-chart'
-                : href('research', { market, ticker: item.symbol, tab: item.tab })}>
+        href={destination(item)}>
         <span><b>{item.symbol} · {market}</b>{hasHolding(item.symbol) && <em>· Held</em>}</span>
         <span><strong>{item.title}</strong>
             {item.reason && <small>{item.reason}</small>}
             {item.details?.map((detail, index) => <small key={index}>{detail}</small>)}
             <small>{item.source} · {item.date}</small>
-            {hasHolding(item.symbol) && <small>Holdings updated {holdings?.snapshot?.updatedAt.slice(0, 10)}</small>}</span>
+            {item.tab !== 'holdings' && hasHolding(item.symbol) && <small>Holdings updated {holdings?.snapshot?.updatedAt.slice(0, 10)}</small>}</span>
         <span aria-hidden="true">→</span>
     </Link>);
     return <section className={styles.attention} aria-label="Needs your attention">
@@ -219,6 +231,18 @@ export function BriefAttention({ records, access, holdings, alerts, utcDay, day,
                     {links.slice(0, previewLimit)}
                     {links.length > previewLimit && <MoreHighlights key={`${market}:${day}:${access}`}
                         links={links.slice(previewLimit)} />}
+                    {personal && <details className={reviewStyles.coverage}>
+                        <summary>Personal coverage · {utcDay} UTC</summary>
+                        {heldCount > 0 && <p>Imported units compared for {personal.quantities} of {heldCount} held listings. Two matching imports are required.
+                            Changes can reflect corrections or splits.</p>}
+                        {market === 'US' && heldCount > 0 && <p>Held earnings · {calendar.loading ? 'Checking dates…'
+                            : calendarError ? 'Dates unavailable.' : `Estimates within saved windows for ${heldEstimates} of ${heldCount} (up to 30 days).`}</p>}
+                        <p>Thesis reviews due · {items.filter(item => item.tab === 'review').length} of {listings.length}. Comparable annual figures in the last two reviews
+                            for {personal.annual} of {listings.length}. Highlights flag lower free cash flow or net income and higher debt.</p>
+                        <p>Buy zones checked at open · {personal.ranges} of {listings.length}. An entry requires a target saved before the opening date
+                            and a prior close outside the range.</p>
+                        <p>Dated USD/MYR assumptions for {personal.fx} of {listings.length}. No paired exchange rates to measure actual FX effects.</p>
+                    </details>}
                     {loading && <p role="status">Checking saved listings…</p>}
                     {notes.length > 0 && <p className={styles.coverage}>{[...new Set(notes)].join(' ')}{' '}
                         {market === 'US' && (calendarError || filingError) && <button type="button" onClick={() => {
