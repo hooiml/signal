@@ -733,13 +733,13 @@ export const AdvancedResearchDashboard = () => {
         const source = currentProductAnalyticsWorkflowSource();
         try {
             let expectedRevision = record.revision;
-            if (!records.some((item) => item.symbol === record.symbol)) {
+            if (!records.some((item) => researchListingKey(item.market, item.symbol) === key)) {
                 const created = await createOwnerResearchRecord({ symbol: record.symbol, market: record.market, companyName: record.companyName });
                 expectedRevision = created.revision;
             }
             const saved = await updateOwnerResearchRecord(record, mode, expectedRevision);
-            setRecords((current) => [...current.filter((item) => item.symbol !== saved.symbol), saved]);
-            setItems((current) => current.map((item) => item.symbol === saved.symbol ? applyResearchRecordV6(item, saved) : item));
+            setRecords((current) => [...current.filter((item) => researchListingKey(item.market, item.symbol) !== key), saved]);
+            setItems((current) => current.map((item) => researchListingKey(item.market, item.symbol) === key ? applyResearchRecordV6(item, saved) : item));
             if (mode === 'review') {
                 reviews.update(previous => {
                     const session = previous[key];
@@ -790,11 +790,12 @@ export const AdvancedResearchDashboard = () => {
         setSaveError(null);
         try {
             const saved = await createOwnerResearchRecord(input);
-            setRecords((current) => [...current.filter((item) => item.symbol !== saved.symbol), saved]);
-            setItems((current) => current.some((item) => item.symbol === saved.symbol)
-                ? current.map((item) => item.symbol === saved.symbol ? applyResearchRecordV6(item, saved) : item)
+            const key = researchListingKey(saved.market, saved.symbol);
+            setRecords((current) => [...current.filter((item) => researchListingKey(item.market, item.symbol) !== key), saved]);
+            setItems((current) => current.some((item) => researchListingKey(item.market, item.symbol) === key)
+                ? current.map((item) => researchListingKey(item.market, item.symbol) === key ? applyResearchRecordV6(item, saved) : item)
                 : [...current, createWatchlistItemV6(saved, 100 + current.length)]);
-            selectTicker(saved.symbol);
+            selectTicker(saved.symbol, false, 'overview', false, 'push', saved.market);
         } finally {
             setAdding(false);
         }
