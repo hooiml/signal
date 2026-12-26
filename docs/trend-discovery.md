@@ -85,7 +85,7 @@ Institutional ownership is separate supporting evidence and never changes the di
 
 Open **Sector heatmap** below the group tabs in Trending or Early trends. Select a sector to narrow the stock tiles, then select a stock for Preview. The map uses the completed US scan and the active group's filtered rows. Sector selection affects only the map. The list, comparison picks and original ranks stay in place. Recovery has no ranks.
 
-Switch between the scan's **3M** and **6M** price changes (63 and 126 observation intervals). Both use the same US quote session from the scan. Each quote must match that New York date and be no later than the scan. The response does not include individual baseline dates. The map cannot establish identical calendar start dates or a common closing time.
+Switch between the scan's **3M** and **6M** price changes. The scan compares the latest quote with closes 63 and 126 observations back from the end of each stock's chart. The chart can lag the quote. Each quote must match the scan's New York session date and be no later than the scan. The response does not include individual baseline dates. The map cannot establish identical calendar start dates or a common closing time.
 
 Each sector shows the arithmetic mean of measured changes and the measured count over the group members in that sector. These are filtered candidates, not whole-sector returns. Colour intensity stops increasing at ±30%. A missing session disables the map. Missing or mismatched quote dates, unavailable changes and older zero placeholders stay out of the mean. A measured zero counts. Opening the map and Preview needs no additional scan or saved data.
 
