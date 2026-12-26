@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { ReviewAnchorChoice } from '@/lib/research/review-chart-anchor';
 import { priceSpanChange } from '@/lib/research/reading-display';
@@ -13,20 +13,48 @@ import { ResearchChartSkeleton } from './V9ResearchLoading';
 import { useV10 } from './v9-navigation';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
+import chartStyles from './v10-price-chart.module.css';
+import { downloadChartImage } from './v10-chart-image';
+
+// Only display choices survive a client-side listing change. Reload starts fresh.
+let tabView: { range: ChartRange; volume: boolean } | undefined;
+function rememberView(range: ChartRange, volume: boolean) {
+    tabView = { range, volume };
+}
 
 const shortDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const fullDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-function ChartIcon({ name }: { readonly name: 'measure' | 'download' | 'expand' | 'options' }) {
+function ChartIcon({ name }: { readonly name: 'measure' | 'download' | 'expand' | 'options' | 'fullscreen' }) {
     const paths = {
         measure: 'm3 16 13-13 5 5L8 21zM7 13l3 3m0-6 2 2m1-5 2 2',
         download: 'M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4',
-        expand: 'M8 4H4v4m12-4h4v4m0 8v4h-4M4 16v4h4',
+        expand: 'M4 10V4h6M4 4l6 6m4 4 6 6m-6 0h6v-6',
+        fullscreen: 'M8 4H4v4m12-4h4v4m0 8v4h-4M4 16v4h4',
         options: 'M3 6h18M3 12h18M3 18h18m-12-14v4m6 2v4m-8 2v4',
     };
     return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d={paths[name]} />
     </svg>;
+}
+
+// The 5Y request can prepend older candles while the user is measuring the shorter series.
+function useDatedPoint(points: readonly ResearchChartPoint[]) {
+    const [selection, setSelection] = useState<{ time: string; occurrence: number } | null>(null);
+    const select = (next: number | null) => {
+        if (next === null || !points[next]) return setSelection(null);
+        const time = points[next].time;
+        let occurrence = 0;
+        for (let i = 0; i < next; i++) if (points[i].time === time) occurrence++;
+        setSelection({ time, occurrence });
+    };
+    if (selection) {
+        let occurrence = 0;
+        for (const [index, point] of points.entries()) {
+            if (point.time === selection.time && occurrence++ === selection.occurrence) return [index, select] as const;
+        }
+    }
+    return [null, select] as const;
 }
 
 export function V9ResearchPriceChart({
@@ -64,11 +92,16 @@ export function V9ResearchPriceChart({
 }) {
     const v10 = useV10();
     const gradId = `v9-price-grad-${useId().replace(/:/g, '')}`;
-    const [hoverIndex, setHoverIndex] = useState<number | null>(null);
-    const [focusIndex, setFocusIndex] = useState<number | null>(null);
+    const [showVolume, setShowVolume] = useState(() => !v10 || (tabView?.volume ?? true));
+    const [imageState, setImageState] = useState<'idle' | 'busy' | 'failed'>('idle');
+    const [placeholderHeight, setPlaceholderHeight] = useState<number | null>(null);
+    const fullscreen = placeholderHeight !== null;
+    const dialogRef = useRef<HTMLDialogElement>(null);
+    const openRef = useRef<HTMLButtonElement>(null);
+    const restoreFocus = useRef(false);
+    const restoredView = useRef(false);
+    const dailyRef = useRef<HTMLDivElement>(null);
     const [measureMode, setMeasureMode] = useState(false);
-    const [spanStart, setSpanStart] = useState<number | null>(null);
-    const [spanEnd, setSpanEnd] = useState<number | null>(null);
     const [draggingPointer, setDraggingPointer] = useState<number | null>(null);
     const [activeReviewId, setActiveReviewId] = useState<string | null>(null);
     const chartRef = useRef<HTMLDivElement>(null);
@@ -81,6 +114,26 @@ export function V9ResearchPriceChart({
     const chartOptionsId = useId();
     const chartCompareId = useId();
     const chartDailyId = useId();
+    const measurementId = useId();
+
+    useLayoutEffect(() => {
+        if (!v10 || restoredView.current) return;
+        restoredView.current = true;
+        if (tabView && tabView.range !== range) onRangeChange(tabView.range);
+    }, [v10, range, onRangeChange]);
+
+    useLayoutEffect(() => {
+        const dialog = dialogRef.current;
+        if (fullscreen && dialog) {
+            dialog.showModal();
+            restoreFocus.current = true;
+            return () => dialog.close();
+        }
+        if (restoreFocus.current) {
+            openRef.current?.focus({ preventScroll: true });
+            restoreFocus.current = false;
+        }
+    }, [fullscreen]);
 
     useEffect(() => {
         const chart = chartRef.current;
@@ -90,13 +143,24 @@ export function V9ResearchPriceChart({
         });
         observer.observe(chart);
         return () => observer.disconnect();
-    }, []);
+    }, [fullscreen]);
 
-    const plot = useV9PriceChartPlot(points, range, reviewHistory, selectedPeers, peerCharts, choice, plotWidth, provisionalDay, expanded);
+    const plot = useV9PriceChartPlot(points, range, reviewHistory, selectedPeers, peerCharts, choice, plotWidth, provisionalDay, expanded || fullscreen, showVolume);
     const {
         sliced, drawdown, milestones, rebased, reviewPins, hasPins, overlayActive, anchor,
         w, h, plotLeft, plotRight, coords, rebasedPeerPaths, volume,
     } = plot;
+
+    const plottedPoints = useMemo(() => coords.map(coord => coord.point), [coords]);
+    const [hoverIndex, setHoverIndex] = useDatedPoint(plottedPoints);
+    const [focusIndex, setFocusIndex] = useDatedPoint(plottedPoints);
+    const [spanStart, setSpanStart] = useDatedPoint(sliced);
+    const [spanEnd, setSpanEnd] = useDatedPoint(sliced);
+    const selectingDates = v10 && measureMode && !overlayActive;
+    useLayoutEffect(() => {
+        // Focus after the slider's instructions have mounted.
+        if (selectingDates) chartRef.current?.querySelector<SVGElement>('svg[role="slider"]')?.focus({ preventScroll: true });
+    }, [selectingDates]);
 
     const latestReturn = rebased?.subject.at(-1);
     const reviewReturn = latestReturn && anchor?.reviewClose && anchor.reviewClose !== anchor.baseline
@@ -117,6 +181,17 @@ export function V9ResearchPriceChart({
         setDraggingPointer(null);
     };
 
+    const selectMeasurementPoint = (index: number) => {
+        if (v10) setFocusIndex(index);
+        if (spanStart === null || (!v10 && spanEnd !== null)) {
+            setSpanStart(index);
+            setSpanEnd(null);
+        } else if (!v10 || index !== spanStart) {
+            setSpanEnd(index);
+            setMeasureMode(false);
+        }
+    };
+
     const validSpan = !overlayActive && spanStart !== null && spanEnd !== null && spanStart !== spanEnd
         && spanStart < sliced.length && spanEnd < sliced.length;
     const measured = useMemo(
@@ -131,6 +206,17 @@ export function V9ResearchPriceChart({
             : coords.length - 1;
     const active = coords[activeIdx]?.point ?? null;
     const first = coords[0]?.point ?? null;
+    const inspecting = hoverIndex !== null || focusIndex !== null;
+    useLayoutEffect(() => {
+        const table = dailyRef.current;
+        if (!table || !showDaily || !inspecting) return;
+        const selected = table.querySelector('tr[aria-current="true"]');
+        if (!selected) return;
+        const box = table.getBoundingClientRect();
+        const row = selected.getBoundingClientRect();
+        if (row.top < box.top) table.scrollTop += row.top - box.top;
+        else if (row.bottom > box.bottom) table.scrollTop += row.bottom - box.bottom;
+    }, [activeIdx, showDaily, inspecting, sliced, fullscreen]);
     const activeVolume = active ? reportedVolume(active) : null;
     const provisional = !!provisionalDay && active?.time === provisionalDay;
     const latestProvisional = !!provisionalDay && coords.at(-1)?.point.time === provisionalDay;
@@ -164,7 +250,7 @@ export function V9ResearchPriceChart({
     const peerReadouts = overlayActive ? selectedPeers.map(peer => {
         const status = peerCharts[peer];
         if (!status || status === 'loading') return `${peer} loading`;
-        const matched = rebased?.peers.find(series => series.symbol === peer)?.points.find(point => point.date === active?.time.slice(0, 10));
+        const matched = rebased?.peers.find(series => series.symbol === peer)?.points.find(point => point.index === activeIdx);
         return matched ? `${peer} ${matched.pct >= 0 ? '+' : ''}${matched.pct.toFixed(1)}%` : `${peer} unavailable for this date`;
     }) : [];
     const selectedPriceValue = active ? [
@@ -173,11 +259,15 @@ export function V9ResearchPriceChart({
         ...peerReadouts,
         provisional ? `Provisional price and volume, ${volumeLabel}` : volumeLabel,
     ].join(', ') : undefined;
-    const selectRange = (item: ChartRange) => {
+    const selectRange = (item: ChartRange, volumeBars = showVolume) => {
         setHoverIndex(null);
         setFocusIndex(null);
         clearMeasurement();
         setActiveReviewId(null);
+        if (v10) {
+            rememberView(item, volumeBars);
+            setShowVolume(volumeBars);
+        }
         onRangeChange(item);
     };
     const measureButton = coords.length > 1 && !overlayActive && (
@@ -191,7 +281,10 @@ export function V9ResearchPriceChart({
                     setMeasureMode(true);
                     setSpanStart(null);
                     setSpanEnd(null);
-                    if (v10) chartRef.current?.querySelector<SVGElement>('svg[role="slider"]')?.focus({ preventScroll: true });
+                    if (v10) {
+                        setHoverIndex(null);
+                        setFocusIndex(coords.length - 1);
+                    }
                 }
             }}
         >
@@ -210,8 +303,26 @@ export function V9ResearchPriceChart({
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
 
-    return (
-        <div id="research-price-chart" ref={chartRef} className={`${styles.chartBox} ${v10 ? researchStyles.v10Chart : ''}`} data-expanded={expanded || undefined}>
+    const exportImage = async () => {
+        const svg = chartRef.current?.querySelector<SVGSVGElement>('svg[role="slider"]');
+        const last = coords.at(-1)?.point;
+        if (!svg || !first || !last || imageState === 'busy') return;
+        setImageState('busy');
+        try {
+            const heading = `${symbol} · ${rebased ? 'Price return (%)' : currency ?? 'Close'}`;
+            const dates = `${first.time} – ${last.time}${latestProvisional ? ' · Latest provisional' : ''}`;
+            await downloadChartImage(svg, symbol, heading, dates);
+            setImageState('idle');
+        } catch {
+            setImageState('failed');
+        }
+    };
+
+    const chart = (
+        <div id="research-price-chart" ref={chartRef} className={`${styles.chartBox} ${v10 ? researchStyles.v10Chart : ''}`} data-expanded={expanded || undefined}
+            onBlur={v10 ? event => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setFocusIndex(null);
+            } : undefined}>
             {v10 && <div className={researchStyles.chartTitle}>
                 <h2>Share price</h2>
                 {periodPct !== null && !showRebased && <strong className={researchStyles.priceChange} data-direction={periodPct >= 0 ? 'up' : 'down'}>
@@ -242,11 +353,15 @@ export function V9ResearchPriceChart({
                             : <Link className={researchStyles.chartCompareButton} href={compareHref ?? '#'}>＋ Compare</Link>}
                         <div className={researchStyles.chartUtilities}>
                             <button type="button" className={researchStyles.rangeOptions} aria-label="Chart ranges and downloads" aria-expanded={showTools}
-                                aria-controls={chartOptionsId} onClick={() => setShowTools(value => !value)}><ChartIcon name="options" />Ranges &amp; CSV</button>
+                                aria-controls={chartOptionsId} onClick={() => setShowTools(value => !value)}><ChartIcon name="options" />Chart tools</button>
                             <button type="button" className={researchStyles.csvShortcut} aria-label="Download daily prices as CSV" title="Download daily prices as CSV"
                                 disabled={!coords.length} onClick={downloadPrices}><ChartIcon name="download" /></button>
-                            <button type="button" aria-label={expanded ? 'Restore chart' : 'Expand chart'} title={expanded ? 'Restore chart' : 'Expand chart'}
-                                aria-pressed={expanded} onClick={() => setExpanded(value => !value)}><ChartIcon name="expand" /></button>
+                            {!fullscreen && <>
+                                <button type="button" aria-label={expanded ? 'Restore chart' : 'Expand chart'} title={expanded ? 'Restore chart' : 'Expand chart'}
+                                    aria-pressed={expanded} onClick={() => setExpanded(value => !value)}><ChartIcon name="expand" /></button>
+                                <button type="button" ref={openRef} aria-label="Full screen" title="Full screen" aria-haspopup="dialog"
+                                    onClick={() => setPlaceholderHeight(chartRef.current?.offsetHeight ?? 0)}><ChartIcon name="fullscreen" /></button>
+                            </>}
                         </div>
                     </>}
                 </div>
@@ -284,6 +399,17 @@ export function V9ResearchPriceChart({
                     {(['1Y', '5Y'] as const).map(item => <button type="button" key={item} aria-pressed={range === item}
                         onClick={() => selectRange(item)}>{item}</button>)}
                     <button type="button" disabled={!coords.length} onClick={downloadPrices}>Download CSV</button>
+                    <button type="button" disabled={coords.length < 2 || loadingHistory || imageState === 'busy'} onClick={exportImage}>
+                        {imageState === 'busy' ? 'Preparing PNG…' : 'Download PNG'}
+                    </button>
+                    <button type="button" aria-pressed={showVolume} onClick={() => {
+                        rememberView(range, !showVolume);
+                        setShowVolume(!showVolume);
+                    }}>Volume bars</button>
+                </div>
+                {imageState === 'failed' && <p role="alert">Couldn’t create the chart image. Try again or download the CSV.</p>}
+                <div className={chartStyles.preference}>Range and volume apply to other stocks until reload.
+                    <button type="button" onClick={() => selectRange('3M', true)}>Reset view</button>
                 </div>
             </div>}
             {!!reviewHistory?.length && (!v10 || showTools || anchor) && (
@@ -354,7 +480,7 @@ export function V9ResearchPriceChart({
             )}
 
             {(measureMode || measured) && !overlayActive && (
-                <div className={styles.measureReadout} role="status" data-testid="v9-chart-measurement">
+                <div id={measurementId} className={styles.measureReadout} role="status" data-testid="v9-chart-measurement">
                     {measured ? (
                         <>
                             <span>
@@ -369,6 +495,13 @@ export function V9ResearchPriceChart({
                             </span>
                             <span className={styles.measureNote}>Exploring · not saved · Price change only</span>
                         </>
+                    ) : v10 ? (
+                        <span>
+                            {spanStart !== null && sliced[spanStart]
+                                ? `Start: ${sliced[spanStart].time.slice(0, 10)}. Choose a different date.`
+                                : 'Choose a start date.'}
+                            {' '}Click or tap the chart, or use the arrow keys and press Enter or Space. Esc cancels.
+                        </span>
                     ) : (
                         <span>
                             {spanStart !== null && sliced[spanStart]
@@ -393,15 +526,20 @@ export function V9ResearchPriceChart({
                         aria-valuemax={coords.length - 1}
                         aria-valuenow={activeIdx}
                         aria-valuetext={selectedPriceValue}
-                        onBlur={v10 ? () => setFocusIndex(null) : undefined}
+                        aria-describedby={selectingDates ? measurementId : undefined}
                         onKeyDown={event => {
                             if (event.key === 'Escape') {
                                 if (measureMode || validSpan || spanStart !== null) { event.preventDefault(); clearMeasurement(); }
                                 return;
                             }
+                            if (selectingDates && (event.key === 'Enter' || event.key === ' ')) {
+                                event.preventDefault();
+                                if (!event.repeat) selectMeasurementPoint(activeIdx);
+                                return;
+                            }
                             if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
                             event.preventDefault();
-                            const current = focusIndex ?? activeIdx;
+                            const current = v10 ? activeIdx : focusIndex ?? activeIdx;
                             const step = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 1 : -1;
                             const next = event.key === 'Home'
                                 ? 0
@@ -413,20 +551,16 @@ export function V9ResearchPriceChart({
                             if (event.shiftKey && !overlayActive) {
                                 if (spanStart === null) setSpanStart(current);
                                 setSpanEnd(next);
+                                if (selectingDates && next !== (spanStart ?? current)) setMeasureMode(false);
                             }
                         }}
                         onPointerDown={event => {
-                            if (overlayActive) return;
                             if (event.button !== 0 && event.pointerType === 'mouse') return;
                             const idx = indexFromClientX(event.clientX, event.currentTarget);
+                            if (v10 && event.pointerType === 'touch') setFocusIndex(idx);
+                            if (overlayActive) return;
                             if (measureMode) {
-                                if (spanStart === null || spanEnd !== null) {
-                                    setSpanStart(idx);
-                                    setSpanEnd(null);
-                                } else {
-                                    setSpanEnd(idx);
-                                    setMeasureMode(false);
-                                }
+                                selectMeasurementPoint(idx);
                                 return;
                             }
                             if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
@@ -438,7 +572,8 @@ export function V9ResearchPriceChart({
                         }}
                         onPointerMove={event => {
                             const idx = indexFromClientX(event.clientX, event.currentTarget);
-                            setHoverIndex(idx);
+                            if (idx !== hoverIndex) setHoverIndex(idx);
+                            if (v10 && event.pointerType === 'touch' && idx !== focusIndex) setFocusIndex(idx);
                             if (!overlayActive && draggingPointer === event.pointerId) setSpanEnd(idx);
                         }}
                         onPointerUp={event => {
@@ -463,10 +598,11 @@ export function V9ResearchPriceChart({
                         <V9PriceChartLayers
                             plot={plot} gradId={gradId} range={range} latestProvisional={latestProvisional}
                             spanLeft={spanLeft} spanRight={spanRight}
-                            activeCoord={hoverIndex !== null || focusIndex !== null ? activeCoord : null} validSpan={validSpan}
+                            activeCoord={inspecting ? activeCoord : null} validSpan={validSpan}
+                            syncIndex={v10 && inspecting ? activeIdx : undefined}
                             activeReviewId={activeReviewId} setActiveReviewId={setActiveReviewId}
                         />
-                        {targetY !== null && <line x1={plotLeft} x2={plotRight} y1={targetY} y2={targetY}
+                        {targetY !== null && <line data-chart-private="" x1={plotLeft} x2={plotRight} y1={targetY} y2={targetY}
                             stroke="var(--benchmark-line, var(--brand))" strokeWidth="1.15" strokeDasharray="5 4" aria-hidden="true" />}
                     </svg>
                     {hoverIndex !== null && !validSpan && active && activeCoord && (
@@ -501,17 +637,27 @@ export function V9ResearchPriceChart({
             </div>}
             {v10 && <div className={researchStyles.chartFooter}>
                 <div>
-                    {target !== null && <a className={researchStyles.chartTarget} href="#v10-entry-guardrail">
+                    {target !== null && <a className={researchStyles.chartTarget} href="#v10-entry-guardrail" onClick={() => setPlaceholderHeight(null)}>
                         {targetY !== null && <span aria-hidden="true" />}Entry {fmtPrice(target, currency)}
                     </a>}
                 {sliced.length > 0 && <button type="button" aria-expanded={showDaily} aria-controls={showDaily ? chartDailyId : undefined}
                         onClick={() => setShowDaily(value => !value)}>Daily prices <span aria-hidden="true">›</span></button>}
                 </div>
-                {showDaily && sliced.length > 0 && <div id={chartDailyId} className={researchStyles.dailyPrices}
+                {showDaily && sliced.length > 0 && <div id={chartDailyId} ref={dailyRef} className={`${researchStyles.dailyPrices} ${chartStyles.daily}`}
                     role="region" aria-label="Daily prices" tabIndex={0}>
                     <table>
                         <thead><tr><th scope="col">Date</th><th scope="col">Close</th><th scope="col">Volume</th></tr></thead>
-                        <tbody>{sliced.slice().reverse().map(point => <tr key={point.time}>
+                        <tbody onPointerLeave={() => setHoverIndex(null)}>{sliced.slice().reverse().map((point, index) => <tr key={`${point.time}-${index}`}
+                            aria-current={point === active || undefined}
+                            onPointerMove={event => {
+                                if (event.pointerType === 'touch') return;
+                                const next = plottedPoints.indexOf(point);
+                                if (next !== hoverIndex) setHoverIndex(next === -1 ? null : next);
+                            }}
+                            onPointerUp={() => {
+                                const next = plottedPoints.indexOf(point);
+                                if (next !== -1) setFocusIndex(next);
+                            }}>
                             <th scope="row">{point.time.slice(0, 10)}{provisionalDay === point.time && ' (Provisional)'}</th>
                             <td>{fmtPrice(point.close, currency)}</td><td>{reportedVolume(point)?.toLocaleString() ?? 'Unavailable'}</td>
                         </tr>)}</tbody>
@@ -524,7 +670,7 @@ export function V9ResearchPriceChart({
                 <span>{volume.count === 0 ? 'No reported volume in this range' : volume.count < coords.length
                     ? `Reported for ${volume.count} of ${coords.length} sessions`
                     : volume.max === 0 ? 'All reported volumes are zero' : 'Reported trading volume'}
-                    {volume.max > 0 && ' · By close direction'}</span>
+                    {showVolume && volume.max > 0 && ' · By close direction'}</span>
                 {provisionalDay && <span>Latest session provisional · Excluded from closing decline</span>}
             </p>}
             {(!v10 || showTools) && (!loadingHistory || coords.length > 1) && <div className={styles.drawdownSummary} data-testid="v9-chart-drawdown">
@@ -555,4 +701,16 @@ export function V9ResearchPriceChart({
             )}
         </div>
     );
+
+    if (!fullscreen) return chart;
+    return <div style={{ height: placeholderHeight }} data-expanded={expanded || undefined}>
+        <dialog className={chartStyles.fullscreen} ref={dialogRef} aria-label={`${symbol} share price`}
+            onCancel={event => { event.preventDefault(); setPlaceholderHeight(null); }}>
+            <div className={chartStyles.header}>
+                <strong>{symbol}</strong>
+                <button type="button" onClick={() => setPlaceholderHeight(null)}>Exit full screen</button>
+            </div>
+            {chart}
+        </dialog>
+    </div>;
 }

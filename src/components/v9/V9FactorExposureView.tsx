@@ -20,6 +20,7 @@ import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { V9QuoteBatchStatus } from './useV9QuoteBatch';
 import styles from './v9-workspace.module.css';
 import portfolio from './v9-portfolio.module.css';
+import { V9FactorExposureBar } from './V9FactorExposureBar';
 import { V9PortfolioLoading } from './V9PortfolioLoading';
 import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadiness';
 
@@ -129,7 +130,7 @@ export function V9FactorExposureView({
                 <div>
                     <h2>Factor exposure</h2>
                     <p>
-                        Uses your saved assumptions for exact market and symbol matches. Accounts and currencies stay separate.
+                        Directions reflect your saved assumptions when a factor rises. Only exact market and symbol matches count. Accounts and currencies stay separate.
                         {quoteStatus === 'loading' ? ' · Loading live prices…' : ''}
                     </p>
                 </div>
@@ -208,65 +209,10 @@ export function V9FactorExposureView({
                                     <p className={styles.factorEmpty}>No {materialityFilter === 'high' ? 'high-materiality ' : ''}factor assumptions declared in this account.</p>
                                 ) : (
                                     <>
-                                        <div className={styles.factorSummaryBars} aria-label={`${group.accountLabel} factor concentration`}>
-                                            {visibleFactors.map(factor => {
-                                                const matchingCells = group.rows.flatMap(row => {
-                                                    const cell = row.cells[factor];
-                                                    if (!cell) return [];
-                                                    if (materialityFilter === 'high' && cell.assumption.materiality !== 'high') return [];
-                                                    return [cell];
-                                                });
-                                                const benefits = matchingCells.filter(c => c.assumption.direction === 'benefits-when-rises');
-                                                const harmed = matchingCells.filter(c => c.assumption.direction === 'harmed-when-rises');
-                                                const mixed = matchingCells.filter(c => c.assumption.direction === 'mixed');
-
-                                                if (valueWeighted) {
-                                                    const sumVal = (cells: typeof matchingCells) => cells.reduce((sum, cell) => sum + (cell.marketValue ?? 0), 0);
-                                                    const benefitsVal = sumVal(benefits);
-                                                    const harmedVal = sumVal(harmed);
-                                                    const mixedVal = sumVal(mixed);
-                                                    const coveredVal = benefitsVal + harmedVal + mixedVal;
-                                                    const pct = (val: number) => Math.round((val / group.knownValue) * 100);
-                                                    return (
-                                                        <div key={factor} className={styles.factorBarRow}>
-                                                            <div className={styles.factorBarLabel}>
-                                                                <strong>{researchFactorTaxonomy[factor].label}</strong>
-                                                                <span>
-                                                                    {pct(coveredVal)}% of priced value · {matchingCells.length}/{group.rows.length} holdings
-                                                                    {benefitsVal > 0 ? ` · ${pct(benefitsVal)}% benefits` : ''}
-                                                                    {harmedVal > 0 ? ` · ${pct(harmedVal)}% harmed` : ''}
-                                                                    {mixedVal > 0 ? ` · ${pct(mixedVal)}% mixed` : ''}
-                                                                </span>
-                                                            </div>
-                                                            <div className={styles.factorBarTrack} aria-hidden="true">
-                                                                {benefitsVal > 0 && <span className={styles.factorSegUp} style={{ width: `${(benefitsVal / group.knownValue) * 100}%` }} />}
-                                                                {mixedVal > 0 && <span className={styles.factorSegMixed} style={{ width: `${(mixedVal / group.knownValue) * 100}%` }} />}
-                                                                {harmedVal > 0 && <span className={styles.factorSegDown} style={{ width: `${(harmedVal / group.knownValue) * 100}%` }} />}
-                                                            </div>
-                                                        </div>
-                                                    );
-                                                }
-
-                                                const total = Math.max(1, group.rows.length);
-                                                return (
-                                                    <div key={factor} className={styles.factorBarRow}>
-                                                        <div className={styles.factorBarLabel}>
-                                                            <strong>{researchFactorTaxonomy[factor].label}</strong>
-                                                            <span>
-                                                                {matchingCells.length}/{group.rows.length} holdings
-                                                                {benefits.length > 0 ? ` · ${benefits.length} benefits` : ''}
-                                                                {harmed.length > 0 ? ` · ${harmed.length} harmed` : ''}
-                                                                {mixed.length > 0 ? ` · ${mixed.length} mixed` : ''}
-                                                            </span>
-                                                        </div>
-                                                        <div className={styles.factorBarTrack} aria-hidden="true">
-                                                            {benefits.length > 0 && <span className={styles.factorSegUp} style={{ width: `${(benefits.length / total) * 100}%` }} />}
-                                                            {mixed.length > 0 && <span className={styles.factorSegMixed} style={{ width: `${(mixed.length / total) * 100}%` }} />}
-                                                            {harmed.length > 0 && <span className={styles.factorSegDown} style={{ width: `${(harmed.length / total) * 100}%` }} />}
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })}
+                                        <div className={styles.factorSummaryBars} role="group" aria-label={`${group.accountLabel} factor concentration`}>
+                                            {visibleFactors.map(factor => (
+                                                <V9FactorExposureBar key={factor} group={group} factor={factor} highOnly={materialityFilter === 'high'} />
+                                            ))}
                                         </div>
 
                                         <div className={styles.factorTableScroll} tabIndex={0} role="region" aria-label={`Scroll factor matrix for ${group.accountLabel} ${group.currency}`}>

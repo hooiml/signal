@@ -53,6 +53,7 @@ export function useV9PriceChartPlot(
     width: number,
     provisionalDay?: string,
     expanded = false,
+    showVolume = true,
 ) {
     const windowPoints = useMemo(() => {
         if (!points.length) return [];
@@ -168,7 +169,8 @@ export function useV9PriceChartPlot(
         }
         return { count: values.length, max, top, bottom, paths };
     }, [coords, plotBottom, plotRight, sliced]);
-    const h = (volume.count ? volume.bottom : plotBottom + 9) + padBottom;
+    const visibleVolume = showVolume && volume.count > 0;
+    const h = (visibleVolume ? volume.bottom : plotBottom + 9) + padBottom;
 
     const rebasedPeerPaths = useMemo(() => {
         if (!rebased || !coords.length) return [];
@@ -201,7 +203,7 @@ export function useV9PriceChartPlot(
 
     return {
         sliced, drawdown, milestones, rebased, reviewPins, hasPins, overlayActive, anchor,
-        w, h, padTop, plotLeft, plotRight, plotBottom, bounds, coords, rebasedPeerPaths, linePath, areaPath, volume,
+        w, h, padTop, plotLeft, plotRight, plotBottom, bounds, coords, rebasedPeerPaths, linePath, areaPath, volume, visibleVolume,
     };
 }
 
@@ -210,7 +212,7 @@ type ChartCoordinate = PriceChartPlot['coords'][number];
 
 export function V9PriceChartLayers({
     plot, gradId, range, latestProvisional, spanLeft, spanRight, activeCoord,
-    validSpan, activeReviewId, setActiveReviewId,
+    validSpan, activeReviewId, setActiveReviewId, syncIndex,
 }: {
     readonly plot: PriceChartPlot;
     readonly gradId: string;
@@ -220,12 +222,13 @@ export function V9PriceChartLayers({
     readonly spanRight: ChartCoordinate | null;
     readonly activeCoord: ChartCoordinate | null;
     readonly validSpan: boolean;
+    readonly syncIndex?: number;
     readonly activeReviewId: string | null;
     readonly setActiveReviewId: Dispatch<SetStateAction<string | null>>;
 }) {
     const {
         w, h, padTop, plotLeft, plotRight, plotBottom, bounds, coords, overlayActive, rebased,
-        areaPath, rebasedPeerPaths, linePath, hasPins, reviewPins, milestones, volume,
+        areaPath, rebasedPeerPaths, linePath, hasPins, reviewPins, milestones, volume, visibleVolume,
     } = plot;
     const stroke = 'var(--chart-line)';
     const latest = coords.at(-1);
@@ -286,10 +289,12 @@ export function V9PriceChartLayers({
             {areaPath && <path d={areaPath} fill={`url(#${gradId})`} />}
             {rebasedPeerPaths.map(peer => {
                 const end = peer.pts.at(-1);
+                const inspected = syncIndex === undefined ? undefined : peer.pts.find(point => point.index === syncIndex);
                 return peer.available && end ? (
                     <g key={peer.symbol} data-testid={`v9-peer-overlay-line-${peer.symbol}`} aria-hidden="true" pointerEvents="none">
                         <path
                             d={peer.d}
+                            data-chart-peer={peer.symbol}
                             fill="none"
                             stroke={peer.color}
                             strokeWidth="2"
@@ -298,6 +303,8 @@ export function V9PriceChartLayers({
                             strokeLinecap="round"
                         />
                         <circle cx={end.x} cy={end.y} r="3" fill="var(--surface)" stroke={peer.color} strokeWidth="1.5" />
+                        {inspected && <circle data-peer-point={peer.symbol} cx={inspected.x} cy={inspected.y}
+                            r="4" fill="var(--surface)" stroke={peer.color} strokeWidth="2" />}
                     </g>
                 ) : null;
             })}
@@ -320,7 +327,7 @@ export function V9PriceChartLayers({
                 </>
             )}
             {hasPins && (
-                <g aria-label="Saved review markers">
+                <g aria-label="Saved review markers" data-chart-private="">
                     <line x1="0" y1="14" x2={w} y2="14" stroke="var(--line)" strokeWidth="1" />
                     {reviewPins.map(pin => {
                         const pt = coords[pin.index];
@@ -350,7 +357,7 @@ export function V9PriceChartLayers({
                     })}
                 </g>
             )}
-            {volume.count > 0 && (
+            {visibleVolume && (
                 <g aria-hidden="true" pointerEvents="none" data-testid="v9-volume-histogram">
                     <line x1={plotLeft} x2={plotRight} y1={volume.bottom} y2={volume.bottom} stroke="var(--line-strong)" />
                     <path d={volume.paths.flat.join(' ')} fill="var(--muted)" fillOpacity=".48" />
@@ -363,9 +370,12 @@ export function V9PriceChartLayers({
                     </text>
                 </g>
             )}
-            {activeCoord && !validSpan && (
+            {activeCoord && (!validSpan || syncIndex !== undefined) && (
                 <>
-                    <line x1={activeCoord.x.toFixed(1)} y1={padTop - 4} x2={activeCoord.x.toFixed(1)} y2={volume.count ? volume.bottom : plotBottom} stroke="var(--line-strong)" strokeDasharray="3 4" />
+                    <line x1={activeCoord.x.toFixed(1)} y1={padTop - 4} x2={activeCoord.x.toFixed(1)} y2={visibleVolume ? volume.bottom : plotBottom} stroke="var(--line-strong)" strokeDasharray="3 4" />
+                    {syncIndex !== undefined && visibleVolume && reportedVolume(activeCoord.point) !== null &&
+                        <circle data-volume-point={syncIndex} cx={activeCoord.x} r="3.5" fill="var(--surface)" stroke={stroke} strokeWidth="2"
+                            cy={volume.bottom - (activeCoord.point.volume ?? 0) / (volume.max || 1) * (volume.bottom - volume.top)} />}
                     <circle cx={activeCoord.x.toFixed(1)} cy={activeCoord.y.toFixed(1)} r="8" fill={stroke} opacity="0.2" />
                     <circle cx={activeCoord.x.toFixed(1)} cy={activeCoord.y.toFixed(1)} r="4.5" fill="var(--surface)" stroke={stroke} strokeWidth="2.5" />
                 </>

@@ -146,6 +146,8 @@ export type DiscoveryPerformance = {
 export type DiscoveryComparisonRow = {
     readonly symbol: string;
     readonly rank: number;
+    /** Older comparison responses only include ranks and filter inputs. */
+    readonly discoveryScore?: number;
     readonly sector: string;
     readonly risk: DiscoveryRisk;
 };
@@ -163,6 +165,26 @@ export type DiscoveryRankHistoryScan = {
     readonly earlyCandidates: readonly DiscoveryRankHistoryRow[] | null;
     /** Symbols with enough ranking inputs to verify absence, with recorded filter evidence when available. */
     readonly checkedCandidates: readonly DiscoveryRankHistoryCoverage[];
+};
+
+export type DiscoveryTimelineRow = DiscoveryRankHistoryRow & {
+    readonly discoveryScore?: number;
+    readonly price?: number;
+    readonly priceObservedAt?: string;
+};
+
+export type DiscoveryTimelineDay = {
+    readonly generatedAt: string;
+    readonly candidates: readonly DiscoveryTimelineRow[] | null;
+    readonly earlyCandidates: readonly DiscoveryTimelineRow[] | null;
+    readonly checkedCandidates: readonly DiscoveryRankHistoryCoverage[];
+};
+
+export type DiscoveryRankTimeline = {
+    readonly market: 'US';
+    readonly universe: readonly string[];
+    readonly rankingVersion: string;
+    readonly days: readonly DiscoveryTimelineDay[];
 };
 
 export type DiscoveryRankHistoryEntry = { readonly generatedAt: string } & (
@@ -220,6 +242,8 @@ export type DiscoveryResponse = {
     readonly scanComparison?: DiscoveryScanComparison | null;
     readonly dailyChanges?: DiscoveryDailyChanges;
     readonly rankHistory?: readonly DiscoveryRankHistoryScan[];
+    /** Latest comparable scan per earlier UTC day. Omitted for unavailable or legacy history. */
+    readonly rankTimeline?: DiscoveryRankTimeline;
     readonly warnings: readonly string[];
 };
 

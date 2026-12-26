@@ -1,0 +1,79 @@
+import { addUtcDays, inRange } from '../research/calendar-reviews';
+import { researchListingKey } from '../research/listing-identity';
+import type { DividendCashFlowEvent } from '../types/dividend-cashflow';
+import type { PortfolioCurrency, PortfolioHoldingsSnapshot } from '../types/portfolio-holdings';
+import type { ResearchSnapshot } from '../types/research-snapshot';
+import { calculateIllustrativeGrossDividend, filterDividendCashFlowEvents } from './dividend-cashflow';
+import { portfolioSector } from './holding-sector';
+import type { PortfolioReconciledHolding } from './holdings';
+
+type Position = { listing: string; cents: number; sector: string };
+type AccountExposure = {
+    key: string;
+    accountLabel: string;
+    currency: PortfolioCurrency;
+    priced: Position[];
+    missing: string[];
+    cents: number;
+};
+
+export function accountExposures(rows: readonly PortfolioReconciledHolding[], quotes?: ReadonlyMap<string, ResearchSnapshot['quote']>) {
+    const accounts = new Map<string, AccountExposure>();
+    for (const { holding, marketValue } of rows) {
+        const { accountLabel, currency, market, symbol } = holding;
+        const key = currency + ':' + accountLabel;
+        const account: AccountExposure = accounts.get(key) ?? { key, accountLabel, currency, priced: [], missing: [], cents: 0 };
+        accounts.set(key, account);
+        const listing = researchListingKey(market, symbol);
+        if (marketValue === null) {
+            account.missing.push(listing);
+            continue;
+        }
+        const quote = quotes?.get(listing);
+        const sector = quote?.classification?.instrumentType === 'ETF' || quote?.instrumentType === 'ETF'
+            ? 'ETF' : portfolioSector(market, symbol, quote);
+        const cents = Math.round(marketValue * 100);
+        account.cents += cents;
+        account.priced.push({ listing, cents, sector });
+    }
+    return [...accounts.values()].map(account => {
+        const sectors = new Map<string, number>();
+        for (const { sector, cents } of account.priced) sectors.set(sector, (sectors.get(sector) ?? 0) + cents);
+        return { ...account, sectors: [...sectors].sort((a, b) => b[1] - a[1]) };
+    });
+}
+
+export function priceStress(account: AccountExposure, target: string, decline: number) {
+    if (!Number.isInteger(decline) || decline < 0 || decline > 100) return null;
+    const affected = account.priced.filter(({ listing, sector }) =>
+        target === 'all' || target === listing || target === 'sector:' + sector);
+    if (!affected.length || account.cents === 0) return null;
+    const exposed = affected.reduce((sum, row) => sum + row.cents, 0);
+    const loss = Math.round(exposed * decline / 100);
+    return { exposed, loss, after: account.cents - loss, count: affected.length };
+}
+
+export function dividendProjection(account: AccountExposure, snapshot: PortfolioHoldingsSnapshot,
+    events: readonly DividendCashFlowEvent[], today: string) {
+    const end = addUtcDays(today, 89);
+    const excluded: string[] = [];
+    const seen = new Set<string>();
+    const payments = filterDividendCashFlowEvents(events, account.accountLabel, account.currency).flatMap(event => {
+        if (event.kind !== 'dividend' || (event.paymentDate && !inRange(event.paymentDate, today, end))) return [];
+        const listing = researchListingKey(event.market, event.symbol);
+        const amount = calculateIllustrativeGrossDividend(event, snapshot);
+        const key = [listing, event.paymentDate, event.amountPerShare].join('|');
+        const sourceKey = event.providerEvidence && 'provider:' + event.providerEvidence.providerEventId;
+        if (!event.paymentDate || !amount || seen.has(key) || (sourceKey && seen.has(sourceKey))) {
+            const reason = !event.paymentDate ? 'missing payment date' : event.amountPerShare === null ? 'missing amount'
+                : !amount ? 'no matching holding' : 'possible duplicate';
+            excluded.push(`${listing} · ${event.paymentDate ?? 'Undated'} · ${reason}`);
+            return [];
+        }
+        seen.add(key);
+        if (sourceKey) seen.add(sourceKey);
+        return [{ id: event.id, listing, date: event.paymentDate, status: event.status, ...amount }];
+    });
+    const gross = payments.length ? payments.reduce((sum, item) => sum + Math.round(item.grossAmount * 100), 0) : null;
+    return { end, payments, gross, excluded, covered: new Set(payments.map(payment => payment.listing)).size };
+}

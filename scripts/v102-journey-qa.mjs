@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { v9PlatformReadFixture } from './harness/v9-platform-fixture.mjs';
 import { discoveryFixture, makeDiscoveryRow } from './harness/discover-rankings-fixture.mjs';
@@ -65,6 +65,7 @@ for (const width of process.env.QA_WIDTH ? [Number(process.env.QA_WIDTH)] : [128
                 if (failRefresh) return route.fulfill({ json: { success: false, error: 'Fixture scan unavailable' } });
                 const response = structuredClone(discoveryFixture);
                 const apple = response.data.candidates.find(item => item.symbol === 'AAPL');
+                response.data.scanComparison.candidates.find(item => item.symbol === 'AAPL').discoveryScore = 85;
                 apple.priceObservedAt = quoteObservedAt;
                 apple.qualityCoverage = {
                     availableCount: 5,
@@ -85,6 +86,14 @@ for (const width of process.env.QA_WIDTH ? [Number(process.env.QA_WIDTH)] : [128
                 response.data.scannedCount = symbols.length;
                 response.data.rankingVersion = 'fixture-v1';
                 response.data.scanCoverage = { universe: symbols, checkedSymbols: symbols };
+                response.data.rankTimeline = { market: 'US', universe: symbols, rankingVersion: 'fixture-v1',
+                    days: [1, 8, 34].map(offset => ({
+                        generatedAt: new Date(Date.parse(response.data.generatedAt) - offset * 86400000).toISOString(),
+                        candidates: [{ symbol: 'AAPL', sector: 'Technology', rank: 1, price: 100, discoveryScore: 85,
+                            priceObservedAt: offset === 1 ? undefined : new Date(Date.parse(quoteObservedAt) - offset * 86400000).toISOString() }],
+                        earlyCandidates: [], checkedCandidates: symbols.map(symbol => ({ symbol })),
+                    })),
+                };
                 if (laterScan) {
                     response.data.generatedAt = new Date(Date.parse(response.data.generatedAt) + 86400000).toISOString();
                     response.data.candidates.unshift(makeDiscoveryRow({ symbol: 'ORCL', name: 'Oracle', sector: 'Technology' }));
@@ -216,6 +225,29 @@ for (const width of process.env.QA_WIDTH ? [Number(process.env.QA_WIDTH)] : [128
                 await visible(ranks);
             });
             await check('quick preview evidence', async () => {
+                await page.getByRole('button', { name: /^Recent rank changes/ }).click();
+                const changes = page.getByTestId('discovery-scan-changes');
+                await visible(changes.getByText('Score and rank movement'));
+                assert.match(await changes.innerText(), /AAPL #3 → #1 · Score 85 → 90 \(\+5\)\. Passed 1 stock\./);
+                const timeline = page.getByTestId('discovery-rank-timeline');
+                await timeline.locator('summary').click();
+                for (const [days, dates] of [[7, 2], [30, 3], [90, 4]]) {
+                    await timeline.getByLabel('History window').selectOption(String(days));
+                    const status = await timeline.getByRole('status').innerText();
+                    assert.ok(status.includes('AAPL · ' + dates + ' of ' + days + ' UTC dates'));
+                    assert.ok(status.includes('No comparable scan on ' + (days - dates)));
+                    assert.equal(await timeline.locator('tbody tr').count(), dates);
+                    if (days === 7) assert.match(await timeline.innerText(), /Needs dated prices/);
+                    else {
+                        assert.match(await timeline.innerText(), /Quotes from .* to 2026-11-25 20:55:00 UTC/);
+                        assert.match(await timeline.innerText(), /\+129\.40%/);
+                    }
+                }
+                await timeline.scrollIntoViewIfNeeded();
+                await screenshot('timeline');
+                await timeline.locator('summary').click();
+                assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+                await page.keyboard.press('Escape');
                 await ranks.first().getByRole('button', { name: /^Preview / }).click();
                 await visible(page.getByTestId('discover-rank-context').getByText(/Now ahead of NVDA/));
                 await visible(page.getByTestId('discover-catalyst-risk'));
@@ -241,6 +273,29 @@ for (const width of process.env.QA_WIDTH ? [Number(process.env.QA_WIDTH)] : [128
                 await page.getByRole('link', { name: 'Return to filtered scan' }).click();
                 await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Preview AAPL');
                 await preview.click();
+                const origin = drawer.getByTestId('discover-research-origin');
+                await visible(origin);
+                assert.match(await origin.innerText(), /Trending · #1 · Score 90/);
+                assert.match(await origin.innerText(), /This visit only/);
+                const keep = origin.getByText('Keep a copy of this scan');
+                await keep.click();
+                const rationale = 'Check margins again\nwhen the next filing arrives.';
+                await origin.getByLabel('My rationale').fill(rationale);
+                await origin.getByLabel('My thesis assessment').selectOption({ label: 'Needs review' });
+                const review = origin.getByRole('button', { name: 'Review download' });
+                await review.click();
+                await origin.getByRole('button', { name: 'Back to edit' }).click();
+                assert.equal(await origin.getByLabel('My rationale').inputValue(), rationale);
+                await review.click();
+                const contents = await origin.getByLabel('Download preview').textContent();
+                assert.ok(contents.includes(rationale) && contents.includes('Needs review') && contents.includes('Trending · #1'));
+                const pending = page.waitForEvent('download');
+                await origin.getByRole('button', { name: 'Confirm download' }).click();
+                const copy = await pending;
+                assert.match(copy.suggestedFilename(), /^signal-discovery-US-AAPL-.*\.txt$/);
+                assert.equal(await readFile(await copy.path(), 'utf8'), contents);
+                await copy.delete();
+                await keep.click();
                 await drawer.getByText(/5\/7 SEC inputs reported/).click();
                 await drawer.getByRole('link', { name: 'Cash-flow statement and calculation' }).click();
                 await visible(page.getByRole('heading', { name: 'Profit and free cash flow' }));
@@ -249,6 +304,7 @@ for (const width of process.env.QA_WIDTH ? [Number(process.env.QA_WIDTH)] : [128
                 await visible(preview);
                 await page.getByRole('button', { name: 'Preview LLY' }).click();
                 await visible(drawer.getByText('Price observation date unavailable'));
+                assert.equal(await drawer.getByTestId('discover-research-origin').count(), 0);
                 await page.keyboard.press('Escape');
             });
             await check('shortlist comparison', async () => {

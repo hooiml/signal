@@ -45,7 +45,8 @@ const { calendarDownloadEvents, serializeResearchCalendar } = load('src/lib/rese
 const { createResearchRecord } = load('src/lib/research/records.ts');
 const { fetchUpcomingCatalysts, EARNINGS_COVERAGE_PARTIAL_WARNING } = load('src/lib/research/catalysts.ts');
 const { POST } = load('src/app/api/research/calendar/route.ts');
-const { parseEarningsCalendarTarget, earningsCalendarInput, nextEarningsEvent, earningsTimingLabel, reviewDateAfterEarnings } = load('src/lib/research/earnings-ticket.ts');
+const { parseEarningsCalendarTarget, earningsCalendarInput, earningsCalendarWindow, earningsTicketContext,
+    nextEarningsEvent, earningsTimingLabel, reviewDateAfterEarnings } = load('src/lib/research/earnings-ticket.ts');
 const now = new Date('2026-10-28T12:00:00.000Z');
 const identity = (symbol = 'AAPL', market = 'US') => ({
     symbol, market, nextReviewAt: null, lastReviewedAt: null, reviewAgeDays: null, earningsWithinDays: 30,
@@ -81,6 +82,17 @@ assert.deepEqual(requestedSymbols, ['AAPL'], 'An earnings ticket only requests i
 assert.equal(macroCalls, 0, 'An earnings-only read skips all macro work.');
 assert.deepEqual(result.events.map(event => event.symbol), ['AAPL']);
 assert.equal(result.events[0].earningsTiming, 'pre-market');
+assert.equal(earningsTicketContext(result.events[0].detail), 'Fiscal quarter Sep/2026 · EPS forecast 1.50');
+assert.equal(earningsTicketContext('After market close · EPS forecast 0'), 'EPS forecast 0');
+assert.equal(earningsTicketContext('Timing not supplied · EPS forecast ($0.25)'), 'EPS forecast ($0.25)');
+assert.equal(earningsTicketContext('Before market open · Fiscal quarter Dec/2026'), 'Fiscal quarter Dec/2026');
+assert.equal(earningsTicketContext('Timing not supplied'), '');
+assert.equal(earningsTicketContext('Unknown detail'), '');
+assert.deepEqual(earningsCalendarWindow({ generatedAt: '2026-12-26T23:59:59.000Z', rangeDays: 30 }),
+    { start: '2026-12-26', end: '2027-01-25' });
+const lastDay = { ...result.events[0], sourceDate: '2026-11-27', displayDate: '2026-11-27' };
+assert.equal(nextEarningsEvent({ ...result, events: [lastDay] }, 'AAPL', 'US', '2026-10-28'), lastDay,
+    'The final UTC date shown in the ticket window is included.');
 assert.equal(nextEarningsEvent(result, 'AAPL', 'US', '2026-10-28').displayDate, '2026-10-29');
 assert.equal(reviewDateAfterEarnings('2026-10-30'), '2026-10-31', 'Friday earnings schedule the Saturday UTC calendar date.');
 assert.equal(reviewDateAfterEarnings('2028-02-28'), '2028-02-29', 'The preset includes leap day.');

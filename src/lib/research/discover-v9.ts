@@ -3,6 +3,7 @@ import type {
     DiscoveryRankedList,
     DiscoveryRankHistoryEntry,
     DiscoveryResponse,
+    DiscoveryScanComparison,
     QualityDiscoveryResult,
 } from '../types/research-discovery';
 import { matchRules, type ScreenMatch, type ScreenRow, type ScreenRules } from './discovery-screen';
@@ -123,6 +124,54 @@ type RankChange = {
     previousRank: number | null;
     currentRank: number | null;
 };
+
+const validScore = (score: number | undefined): score is number =>
+    typeof score === 'number' && Number.isInteger(score) && score >= 0 && score <= 100;
+
+/** Compare the published order before filters. A stock can gain places even when its score falls. */
+export function explainDiscoveryRankMove(
+    comparison: DiscoveryScanComparison,
+    list: DiscoveryRankedList,
+    currentRows: readonly DiscoveryComparisonRow[],
+    symbol: string,
+) {
+    const previousRows = comparison[list];
+    const previous = previousRows?.find(row => row.symbol === symbol);
+    const current = currentRows.find(row => row.symbol === symbol);
+    if (!previousRows || !previous || !current || previous.rank === current.rank) return null;
+
+    const covered = (ticker: string) => comparison.previousScannedSymbols.includes(ticker)
+        && comparison.currentScannedSymbols.includes(ticker);
+    // A retained row need not have a quote aligned with both comparison sessions.
+    if (!covered(symbol)) return { score: null, passed: 0, passedBy: 0, enteredAhead: 0, leftAhead: 0, incomplete: true };
+    const before = previous.discoveryScore;
+    const after = current.discoveryScore;
+    const score = validScore(before) && validScore(after)
+        ? { before, after, delta: after - before } : null;
+
+    let passed = 0;
+    let passedBy = 0;
+    let enteredAhead = 0;
+    let leftAhead = 0;
+    let incomplete = false;
+    for (const peer of previousRows) {
+        if (peer.rank >= previous.rank) continue;
+        const now = currentRows.find(row => row.symbol === peer.symbol);
+        if (now && now.rank < current.rank) continue;
+        if (!covered(peer.symbol) || (!now && comparison.partialCoverage)) incomplete = true;
+        else if (now) passed++;
+        else leftAhead++;
+    }
+    for (const peer of currentRows) {
+        if (peer.rank >= current.rank) continue;
+        const then = previousRows.find(row => row.symbol === peer.symbol);
+        if (then && then.rank < previous.rank) continue;
+        if (!covered(peer.symbol)) incomplete = true;
+        else if (then) passedBy++;
+        else enteredAhead++;
+    }
+    return { score, passed, passedBy, enteredAhead, leftAhead, incomplete };
+}
 
 export function discoveryRankChanges(
     comparison: DiscoveryResponse['scanComparison'],

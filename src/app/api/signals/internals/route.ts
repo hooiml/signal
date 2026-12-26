@@ -32,6 +32,7 @@ export type MarketInternalsPayload = {
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const TRAILING_WINDOW = 60;
 const cache = new Map<'US' | 'MY', { readonly payload: MarketInternalsPayload; readonly expiresAt: number }>();
+const pending = new Map<'US' | 'MY', Promise<MarketInternalsPayload>>();
 
 const round = (value: number, decimals = 2) => {
     const factor = 10 ** decimals;
@@ -328,6 +329,13 @@ async function computeMyInternals(): Promise<readonly MarketInternalItem[]> {
     return items;
 }
 
+async function refreshInternals(market: 'US' | 'MY', startedAt: number): Promise<MarketInternalsPayload> {
+    const items = market === 'MY' ? await computeMyInternals() : await computeUsInternals();
+    const payload = { market, available: items.length > 0, updatedAt: new Date(startedAt).toISOString(), items };
+    if (payload.available) cache.set(market, { payload, expiresAt: startedAt + CACHE_TTL_MS });
+    return payload;
+}
+
 export const GET = async (request: Request): Promise<NextResponse> => {
     const rawMarket = new URL(request.url).searchParams.get('market')?.toUpperCase();
     if (rawMarket !== 'US' && rawMarket !== 'MY') {
@@ -341,17 +349,13 @@ export const GET = async (request: Request): Promise<NextResponse> => {
     }
 
     try {
-        const items = rawMarket === 'MY' ? await computeMyInternals() : await computeUsInternals();
-        const payload: MarketInternalsPayload = {
-            market: rawMarket,
-            available: items.length > 0,
-            updatedAt: new Date(now).toISOString(),
-            items,
-        };
-        if (items.length > 0) {
-            cache.set(rawMarket, { payload, expiresAt: now + CACHE_TTL_MS });
+        // Share only an active public cache fill. Each caller gets its own response body.
+        let refresh = pending.get(rawMarket);
+        if (!refresh) {
+            refresh = refreshInternals(rawMarket, now).finally(() => pending.delete(rawMarket));
+            pending.set(rawMarket, refresh);
         }
-        return NextResponse.json({ success: true, data: payload });
+        return NextResponse.json({ success: true, data: await refresh });
     } catch {
         return NextResponse.json({
             success: true,

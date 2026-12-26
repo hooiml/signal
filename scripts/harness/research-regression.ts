@@ -4,6 +4,7 @@ import './v9-command-search-regression';
 import './v9-discover-pr4-regression';
 import './discover-scan-changes-regression';
 import './discover-rank-history-regression';
+import './discover-rank-movement-regression';
 import './discover-ranked-visit-regression';
 import './forward-validation-regression';
 import { assessCurrentResearch } from '../../src/lib/research/current-assessment';

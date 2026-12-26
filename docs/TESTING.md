@@ -21,6 +21,58 @@ Recovery has no ranking. Only changes for current group members appear in the hi
 Complete changes and exits remain in the history dialog. Tracking from Preview lasts until workspace reload.
 Check that Research returns to the selected row and that global search opens a separate visit.
 
+### V10 follow-up checks
+
+Use the loopback production build and `SIGNAL_QA_URL` from the V10 checks above.
+The focused scripts intercept provider and account data with local fixtures.
+
+- `node scripts/v9-pr4-discover-qa.mjs --v10 --screens-only` checks keyboard
+  removal of both range bounds on desktop and individual bounds on phones,
+  applying a starter screen and saving a first comparable visit.
+  Check the filter captures under `.tmp/v9-pr4/` and confirm no new scan.
+- `node scripts/v1016-chart-qa.mjs` checks keyboard selection, cancellation,
+  duplicate dates, a delayed five-year response, full screen, PNG downloads,
+  cross-stock view settings and synchronized peer and volume inspection.
+- `node scripts/v10-financial-evidence-qa.mjs` exercises comparable US and MY
+  annual figures, negative values, revenue and margin tables and the Bursa
+  handoff. It also checks Explore Malaysia, including an explicit MY search,
+  local filtering, absence of US scans and navigation to the selected listing.
+  Inspect `.tmp/v10-financial-evidence/` at desktop, tablet and phone sizes.
+- Run `node scripts/v9-workspace-qa.mjs --daily-brief-only` and
+  `node scripts/v9-workspace-qa.mjs --workflows-only` for expanded highlights
+  and the V10 stocks sidebar. The brief fixture verifies thesis, calendar and
+  opening gap links and follows the gap to Research. Check keyboard focus.
+- Run `node scripts/v9-pr1-quotes-qa.mjs`, `node scripts/research-earnings-qa.mjs`
+  and `node scripts/v9-pr2-overview-qa.mjs` for factor exposure, account stress
+  and earnings. The journey script checks all three dated rank windows and
+  compares the confirmed download with the review preview. Pulse checks
+  score bands, simulation, invalid inputs, reset and both navigation layouts.
+
+The harness includes the offline follow-up regressions. Use the cold Market
+procedure below for end-to-end diagnostics. Each normal hit or miss should
+record one score read. Recovery should record exactly two reads, with a
+nonnegative gap before the single bypass.
+
+For overlapping Market internals requests, run
+`node --test scripts/v10-internals-refresh.test.mjs`. This fixture counts
+chart reads by market and exercises expiry, partial data and recovery.
+The browser Pulse fixture intercepts those requests and cannot measure them.
+
+The [validation replay](../scripts/harness/forward-validation-regression.ts)
+and [earnings history](../scripts/harness/v1018-earnings-history-regression.mjs)
+regressions use synthetic data only. They exercise corrections, interruptions,
+dated estimates and post-release prices. They do not enable collection or
+establish live historical results. The [prospective evaluation policy](FORWARD_VALIDATION_V220.md)
+remains subject to separate approval.
+
+To inspect the synthetic validation summary and earnings comparisons directly, run
+
+```powershell
+node node_modules/typescript/bin/tsc --rewriteRelativeImportExtensions --target ES2022 --module CommonJS --moduleResolution node --esModuleInterop --skipLibCheck --strict --types "node,next" --rootDir . --outDir .tmp/v1020-fixtures --noEmitOnError scripts/harness/forward-validation-regression.ts
+node .tmp/v1020-fixtures/scripts/harness/forward-validation-regression.js --summary
+node scripts/harness/v1018-earnings-history-regression.mjs
+```
+
 ### V10.2 loading and research checks
 
 Run the V10.2 scripts against a loopback production build with `SIGNAL_QA_URL`

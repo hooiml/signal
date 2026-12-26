@@ -1,5 +1,8 @@
 import type { ResearchSnapshot } from '../types/research-snapshot';
 import { alignedBalanceSheet } from './balance-sheet';
+import { businessQuality } from './business-quality';
+import { verifiedResearchInstrument } from './instrument-classification';
+import { toYahooSymbol } from './listing-identity';
 
 export type PeerBenchmarkMetricKey =
     | 'revenueGrowth'
@@ -63,6 +66,42 @@ const median = (values: readonly number[]): number | null => {
         : sorted[middle];
     return value === undefined ? null : Number(value.toFixed(2));
 };
+
+function annualMargin(snapshot: ResearchSnapshot, now: number) {
+    if (verifiedResearchInstrument(snapshot.quote, now) !== 'EQUITY') return null;
+    const industry = snapshot.quote.classification?.industry?.trim();
+    const row = businessQuality(snapshot, now).rows[0]?.row;
+    if (!industry || !row || row.annualRevenue == null || row.annualRevenue <= 0 || !Number.isFinite(row.annualRevenue)
+        || row.annualRevenue !== snapshot.fundamentals.annualRevenue
+        || row.operatingMarginPercent == null || !Number.isFinite(row.operatingMarginPercent)
+        || row.operatingMarginPercent !== snapshot.fundamentals.operatingMarginPercent) return null;
+    return { industry, period: row.reportingPeriod, source: row.source, currency: row.currency, margin: row.operatingMarginPercent };
+}
+
+export function comparablePeerMargins(subject: ResearchSnapshot, peers: readonly ResearchSnapshot[], now: number) {
+    const current = annualMargin(subject, now);
+    if (!current) return null;
+    const seen = new Set([toYahooSymbol(subject.symbol, subject.market)]);
+    const included: { symbol: string; margin: number }[] = [];
+    const excluded: string[] = [];
+    for (const peer of peers) {
+        const identity = toYahooSymbol(peer.symbol, peer.market);
+        const candidate = annualMargin(peer, now);
+        const reason = peer.market !== subject.market ? 'different market'
+            : seen.has(identity) ? 'duplicate listing'
+            : !candidate ? 'current equity, industry or annual data unavailable'
+            : current.industry.toLowerCase() !== candidate.industry.toLowerCase() ? 'different industry'
+            : current.period !== candidate.period ? `year ended ${candidate.period}`
+            : current.source !== candidate.source || current.currency !== candidate.currency ? 'different source or currency' : null;
+        if (reason || !candidate) excluded.push(`${peer.symbol} (${reason})`);
+        else {
+            seen.add(identity);
+            included.push({ symbol: peer.symbol, margin: candidate.margin });
+        }
+    }
+    const peerMedian = median(included.map(peer => peer.margin));
+    return { current, included, excluded, peerMedian, difference: peerMedian === null ? null : current.margin - peerMedian };
+}
 
 const percentile = (
     subject: number | null,

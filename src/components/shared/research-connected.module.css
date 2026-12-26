@@ -302,6 +302,13 @@
 .planMarkerLegend li small { color: var(--muted); font-size: var(--text-xs); }
 
 .historicalValuation { margin-top: 12px; }
+.filingBand { margin: 14px 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; font-size: var(--text-sm); }
+.filingBand p { margin-bottom: 0; }
+.filingScale { position: relative; height: 6px; margin: 14px 7px 10px; border-radius: 3px; background: var(--line-strong); }
+.filingScale :is(i, b) { position: absolute; top: 50%; transform: translate(-50%, -50%); }
+.filingScale i { width: 2px; height: 18px; background: var(--ink); }
+.filingScale b { width: 12px; height: 12px; border-radius: 50%; background: var(--signal-mark); outline: 2px solid var(--surface); }
+.filingLabels { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; font-variant-numeric: tabular-nums; }
 .capabilityGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
 .capabilityCard { padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-subtle); min-width: 0; }
 .capabilityTop { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }

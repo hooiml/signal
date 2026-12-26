@@ -72,6 +72,10 @@ export async function runBriefAttention({ setup, scenario, base, output, load, c
                 assert.match(text, /Held/i);
                 assert.match(text, /Holdings updated \d{4}-\d{2}-\d{2}/);
                 assert.match(text, /US highlights · Checks both markets/);
+                assert.match(text, /2 saved US listings/);
+                assert.match(text, /1 held/);
+                assert.match(text, /2 highlights/);
+                assert.equal(await section.locator('button[aria-expanded]').count(), 0);
                 assert.ok(text.includes(date(-1)) && text.includes(date(3)), 'filing and earnings dates shown');
                 assert.equal(await page.locator('html').getAttribute('data-v8-theme'), theme, 'requested theme applied');
                 if (width >= 768) {
@@ -114,9 +118,33 @@ export async function runBriefAttention({ setup, scenario, base, output, load, c
                 const triggerHref = await trigger.getAttribute('href');
                 assert.ok(triggerHref.includes('ticker=MSFT') && triggerHref.includes('market=US') && triggerHref.includes('tab=monitoring'));
                 const scannedLinks = section.getByRole('link');
-                assert.equal(await scannedLinks.count(), 3, 'attention list is capped at three');
+                assert.equal(await scannedLinks.count(), 3, 'preview starts with the top three');
                 assert.match(await scannedLinks.first().innerText(), /AAPL[\s\S]*Held[\s\S]*Fixture risk condition/i, 'held listing wins equal-priority tie');
                 const count = reads.length;
+                const more = section.getByRole('button', { name: 'Show 1 more highlight', exact: true });
+                await more.waitFor();
+                assert.match(await section.innerText(), /4 highlights/);
+                assert.equal(await more.getAttribute('aria-expanded'), 'false');
+                await more.press('Enter');
+                const less = section.getByRole('button', { name: 'Show top 3 only' });
+                await less.waitFor();
+                assert.equal(await less.getAttribute('aria-expanded'), 'true');
+                assert.equal(await scannedLinks.count(), 4);
+                const extra = scannedLinks.last();
+                assert.equal(await extra.evaluate(node => node.parentElement.id), await less.getAttribute('aria-controls'));
+                assert.equal(await extra.getAttribute('href'), links.find(href => href.includes('discover=calendar')),
+                    'fourth row restores the original direct earnings link');
+                await page.keyboard.press('Tab');
+                assert.ok(await extra.evaluate(node => node === document.activeElement));
+                const toggleBox = await less.boundingBox(), extraBox = await extra.boundingBox();
+                assert.ok(toggleBox && extraBox && toggleBox.height >= 44 && toggleBox.y + toggleBox.height <= extraBox.y + 1);
+                assert.ok(await section.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+                await dialog.screenshot({ path: `${output}/brief-attention-expanded-${width}-${theme}.png` });
+                await less.press('Space');
+                await more.waitFor();
+                assert.ok(await more.evaluate(node => node === document.activeElement));
+                assert.equal(await scannedLinks.count(), 3);
+                assert.equal(reads.length, count, 'expanding and collapsing use only existing evidence');
                 await dialog.getByRole('button', { name: 'Close daily market brief' }).click();
                 await page.getByRole('button', { name: 'Open daily market brief' }).click();
                 await section.waitFor();
@@ -139,6 +167,44 @@ export async function runBriefAttention({ setup, scenario, base, output, load, c
                     await page.waitForURL(url => url.searchParams.get('market') === 'MY' && url.searchParams.get('tab') === 'review');
                     await dialog.waitFor({ state: 'hidden' });
                 }
+            });
+            await scenario('V10 connected review ' + width + ' ' + theme, async () => {
+                const fetchedAt = now.toISOString();
+                await page.route('**/api/research/quotes', route => {
+                    const items = route.request().postDataJSON().map(({ symbol, market }) => ({ success: true, data: {
+                        symbol, market, providerSymbol: market === 'US' ? symbol : symbol + '.KL', fetchedAt,
+                        quote: { name: 'Fixture ' + symbol, currency: market === 'US' ? 'USD' : 'MYR',
+                            price: 105, dailyChangePercent: 5, fiftyTwoWeekHigh: 150, observedAt: fetchedAt,
+                            openingGap: { open: symbol === 'AAPL' ? 96 : 100, close: 100, closeDate: date(-1), openDate: date(0) } },
+                    } }));
+                    return route.fulfill({ json: { success: true, data: { fetchedAt, items } } });
+                });
+                await page.goto(base + '/v10?market=US&mode=standard&enableSocial=false', { waitUntil: 'domcontentloaded' });
+                const more = page.getByRole('button', { name: 'More workspace options' });
+                if (await more.isVisible()) {
+                    await more.click();
+                    await page.getByRole('button', { name: 'Daily market brief', exact: true }).click();
+                } else await page.getByRole('button', { name: 'Open daily market brief' }).click();
+                const section = page.getByRole('region', { name: 'Needs your attention' });
+                await section.getByText(/10-Q/).first().waitFor();
+                await section.getByRole('button', { name: /Check alerts/i }).click();
+                await section.getByText('Review thesis rules').waitFor();
+                await section.getByRole('button', { name: /^Show \d+ more/ }).press('Enter');
+                const target = async name => new URL(await section.getByRole('link', { name }).getAttribute('href'), base);
+                const rule = await target(/Review thesis rules/);
+                assert.equal(rule.searchParams.get('tab'), 'monitoring');
+                assert.equal(rule.searchParams.get('ticker'), 'MSFT');
+                assert.match(await section.innerText(), /Matched · Fixture threshold met/);
+                const calendar = await target(/Nasdaq/);
+                assert.equal(calendar.searchParams.get('calendarDate'), date(3));
+                assert.equal(calendar.searchParams.get('discover'), 'calendar');
+                const gap = await target(/Overnight gap down 4/);
+                assert.equal(gap.searchParams.get('ticker'), 'AAPL');
+                assert.equal(gap.hash, '#research-price-chart');
+                assert.ok(await section.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+                await section.screenshot({ path: output + '/v10-review-' + width + '-' + theme + '.png' });
+                await section.getByRole('link', { name: /Overnight gap down 4/ }).click();
+                await page.waitForURL(url => url.hash === '#research-price-chart' && url.searchParams.get('market') === 'US');
             });
         } finally { await context.close(); }
     }

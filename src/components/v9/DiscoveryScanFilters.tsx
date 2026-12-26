@@ -1,7 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { defaultDiscoveryFilterState, matchDiscoveryFilters, type DiscoveryFilterState } from '@/lib/research/discover-v9';
-import { describeRules, parseScreenRules } from '@/lib/research/discovery-screen';
-import { compareScreen, nextVisits, readVisits, screenKey, screenVisit, type Preset } from '@/lib/research/discovery-screen-visits';
+import { describeRules, parseScreenRules, type ScreenRules } from '@/lib/research/discovery-screen';
+import {
+    compareScreen, maxScreenVisits, nextVisits, readVisits, screenKey, screenRuns, screenVisit,
+    starterScreens, visitSequence, type Preset, type Visits,
+} from '@/lib/research/discovery-screen-visits';
 import type { QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { DiscoveryScan } from '@/components/shared/ResearchDiscover';
 import { retrievedAt } from '@/components/shared/research-connected-data';
@@ -10,6 +13,7 @@ import { DiscoveryScreenRules } from './DiscoveryScreenRules';
 import type { ScanList } from './discover-scan-navigation';
 import styles from '@/components/shared/research-discover.module.css';
 import discover from './v9-discover.module.css';
+import activeStyles from './discovery-active-filters.module.css';
 
 const storageKey = 'signal-discover-filters-v1';
 const maxSets = 12;
@@ -67,12 +71,57 @@ function pruneVisits(presets: readonly Preset[]) {
         if (!visits) continue;
         if (!keys.size) localStorage.removeItem(key);
         else {
-            for (const visit of [visits.current, visits.previous]) {
-                if (visit) visit.screens = visit.screens.filter(screen => keys.has(screen.key));
+            for (const visit of visitSequence(visits)) {
+                visit.screens = visit.screens.filter(screen => keys.has(screen.key));
             }
             localStorage.setItem(key, JSON.stringify(visits));
         }
     }
+}
+
+function MatchChanges({ result, comparable = true }: { result: NonNullable<ReturnType<typeof compareScreen>>; comparable?: boolean }) {
+    return <>
+        {!!result.entered.length && <><br /><b>New matches</b> · {result.entered.join(', ')}</>}
+        {!!result.exited.length && <><br /><b>Stopped matching</b> · {result.exited.join(', ')}</>}
+        {comparable && !result.entered.length && !result.exited.length && <><br />No confirmed match changes</>}
+        {!!result.ranking.length && <><br />Ranked on one visit only · {result.ranking.join(', ')}</>}
+        {!!result.missing.length && <><br />Missing observations · {result.missing.join(', ')}</>}
+    </>;
+}
+
+function ScreenHistory({ history, item, savedSymbols }: { history: Visits; item: Preset; savedSymbols: ReadonlySet<string> }) {
+    const [date, setDate] = useState('');
+    const [latest, ...earlier] = screenRuns(history, item, savedSymbols);
+    if (!latest) return 'Checking visit history…';
+    const prior = earlier.find(run => run.visit.date === date) ?? earlier[0];
+    const result = prior && compareScreen({ current: latest.visit, previous: prior.visit }, item, savedSymbols);
+    const count = (n: number) => `${n} ${n === 1 ? 'match' : 'matches'}`;
+    const comparable = prior && [...latest.known].filter(symbol => prior.known.has(symbol)).length;
+    return <>
+        <b>{count(latest.matches.length)}</b> · {retrievedAt(latest.visit.date)}
+        {latest.visit.partial && ' · Partial scan coverage'}
+        {latest.unverified > 0 && <> · {latest.unverified} unverified</>}
+        {latest.matches.length > 0 && <><br />{latest.matches.join(', ')}</>}
+        {!prior || !result ? <><br />No earlier visit with the same rules and scan scope.</> : <>
+            {earlier.length > 1 && <label className={activeStyles.baseline}>
+                Compare with
+                <select aria-label={`Compare ${item.name} with an earlier scan`} value={prior.visit.date}
+                    onChange={event => setDate(event.target.value)}>
+                    {earlier.map(run => <option key={run.visit.date} value={run.visit.date}>
+                        {retrievedAt(run.visit.date)} · {count(run.matches.length)}{run.visit.partial && ' · Partial'}
+                    </option>)}
+                </select>
+            </label>}
+            <span className={activeStyles.feedback} role="status">
+                {count(prior.matches.length)} on {retrievedAt(prior.visit.date)}
+                {prior.visit.partial && ' · Partial scan coverage'}
+                {prior.unverified > 0 && <> · {prior.unverified} unverified</>}
+                <br />{comparable === 0 ? 'No stocks comparable across both scans' :
+                    `${comparable} ${comparable === 1 ? 'stock' : 'stocks'} checked and ranked with known results on both scans`}
+                <MatchChanges result={result} comparable={comparable > 0} />
+            </span>
+        </>}
+    </>;
 }
 
 function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSymbols }: Controls) {
@@ -82,7 +131,7 @@ function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSym
     const [name, setName] = useState('');
     const [message, setMessage] = useState('');
     const [history, setHistory] = useState<ReturnType<typeof nextVisits> | string>(null);
-    const { data, enrichmentPending } = scan;
+    const { data, enrichmentPending, earningsPending, retainedAt } = scan;
     useEffect(() => {
         if (!data || enrichmentPending) return;
         const key = visitKey(list);
@@ -91,7 +140,10 @@ function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSym
             if (!active) return null;
             const presets = readPresets();
             if (typeof presets === 'string' || !presets.length) return null;
-            const current = screenVisit(data, rows, presets);
+            if (earningsPending && presets.some(item => item.rules?.earningsDays !== undefined)) {
+                return 'Waiting for earnings dates before saving this scan.';
+            }
+            const current = screenVisit(data, rows, presets, retainedAt);
             if (!current) return 'Scan coverage or ranking version unavailable. No comparison saved.';
             const raw = localStorage.getItem(key);
             const visits = nextVisits(readVisits(raw), current);
@@ -105,7 +157,7 @@ function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSym
         void update.then(result => { if (active) setHistory(result); })
             .catch(() => { if (active) setHistory('Visit history is unavailable on this device.'); });
         return () => { active = false; };
-    }, [data, enrichmentPending, list, rows, saved]);
+    }, [data, enrichmentPending, earningsPending, retainedAt, list, rows, saved]);
 
     function changes(item: Preset) {
         if (enrichmentPending) return 'Waiting for the completed scan.';
@@ -113,15 +165,12 @@ function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSym
         if (item.hideSaved && scan.watchlistStatus === 'loading') return 'Waiting for the watchlist to compare matches.';
         if (typeof history === 'string') return history;
         if (!history || history.current.date !== data?.generatedAt) return 'Checking visit history…';
+        if (v10) return <ScreenHistory key={history.current.date + screenKey(item)} history={history} item={item} savedSymbols={savedSymbols} />;
         const result = compareScreen(history, item, savedSymbols);
         if (!result) return 'No earlier visit with the same rules and scan scope.';
         return <>
             Since {retrievedAt(result.date)}{result.partial && ' · Partial scan coverage'}
-            {!!result.entered.length && <><br /><b>New matches</b> · {result.entered.join(', ')}</>}
-            {!!result.exited.length && <><br /><b>Stopped matching</b> · {result.exited.join(', ')}</>}
-            {!result.entered.length && !result.exited.length && <><br />No confirmed match changes</>}
-            {!!result.ranking.length && <><br />Ranked on one visit only · {result.ranking.join(', ')}</>}
-            {!!result.missing.length && <><br />Missing observations · {result.missing.join(', ')}</>}
+            <MatchChanges result={result} />
         </>;
     }
 
@@ -155,13 +204,26 @@ function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSym
         <button type="button" className={styles.filterChip} aria-expanded={saved !== null} aria-controls={id}
             onClick={() => { setSaved(saved === null ? readPresets() : null); setMessage(''); }}>{v10 ? <>Saved<span className={discover.filterSuffix}> filters</span></> : 'Saved filters'}</button>
         <div className={discover.presets} id={id} hidden={saved === null}>
+            {v10 && saved !== null && <section aria-label="Starter screens" className={activeStyles.starters}>
+                <p>Choose a preset to replace custom rules. Sector and quick filters stay unchanged.</p>
+                {starterScreens.map(({ name, rules }) => <button key={name} type="button" className={styles.filterChip}
+                    onClick={() => {
+                        setFilters({ ...filters, rules });
+                        setMessage(`Applied ${name}.`);
+                    }}>
+                    <b>{name}</b>
+                    <small>{describeRules(rules).join(' · ')}</small>
+                </button>)}
+            </section>}
             {saved === 'blocked' ? <p role="alert">Device storage is unavailable. You can still filter this scan.</p>
                 : saved === 'invalid' ? <>
                     <p role="alert">Saved filters could not be read. Reset them to remove the damaged list on this device.</p>
                     <button type="button" className={styles.filterChip} onClick={() => write([], 'Saved filters reset.')}>Reset saved filters</button>
                 </> : saved && <>
-                    <p>Both lists share saved filters on this device. Each compares its last two distinct scans.
-                        Updating a screen restarts its comparison.{saved.some(item => item.hideSaved) && ' “Hide saved stocks” uses today’s watchlist for both scans.'}</p>
+                    <p>Both lists share saved filters on this device. {v10
+                        ? `Each keeps up to ${maxScreenVisits} distinct scans across all ranked groups. Updating a screen restarts its history.`
+                        : 'Each compares its last two distinct scans. Updating a screen restarts its comparison.'}
+                        {saved.some(item => item.hideSaved) && ' “Hide saved stocks” uses today’s watchlist for all scans.'}</p>
                     <form onSubmit={event => {
                         event.preventDefault();
                         const trimmed = name.trim();
@@ -199,15 +261,23 @@ function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSym
     </>;
 }
 
-function activeFilters(filters: DiscoveryFilterState) {
+function activeFilters(filters: DiscoveryFilterState, mobile: boolean) {
     const chips: { label: string; next: DiscoveryFilterState }[] = [];
-    if (filters.sector !== 'all') chips.push({ label: filters.sector, next: { ...filters, sector: 'all' } });
-    if (filters.lowRiskOnly) chips.push({ label: 'No risk warnings', next: { ...filters, lowRiskOnly: false } });
-    if (filters.hideSaved) chips.push({ label: 'Hide saved stocks', next: { ...filters, hideSaved: false } });
+    if (mobile) {
+        if (filters.sector !== 'all') chips.push({ label: filters.sector, next: { ...filters, sector: 'all' } });
+        if (filters.lowRiskOnly) chips.push({ label: 'No risk warnings', next: { ...filters, lowRiskOnly: false } });
+        if (filters.hideSaved) chips.push({ label: 'Hide saved stocks', next: { ...filters, hideSaved: false } });
+    }
+    // More filters counts a bounded move once. Phones already count each bound separately.
+    const groups: Record<string, ScreenRules> = {};
     for (const [key, value] of Object.entries(filters.rules ?? {})) {
+        const group = mobile ? key : key.replace(/^(min|max)(3m|6m)$/, '$2');
+        groups[group] = { ...groups[group], [key]: value };
+    }
+    for (const group of Object.values(groups)) {
         const remaining = { ...filters.rules };
-        delete remaining[key as keyof typeof remaining];
-        const label = describeRules({ [key]: value })[0];
+        for (const key of Object.keys(group)) delete remaining[key as keyof ScreenRules];
+        const label = describeRules(group)[0];
         if (label) chips.push({ label, next: { ...filters, rules: Object.keys(remaining).length ? remaining : undefined } });
     }
     return chips;
@@ -218,8 +288,15 @@ export function DiscoveryScanFilters({ label, children, mobileCount, coverage, .
 }) {
     const { filters, setFilters, sectors, rows, scan, savedSymbols } = controls;
     const opener = useRef<HTMLButtonElement>(null);
+    const v10 = useV10();
     const mobile = mobileCount !== undefined;
-    const chips = mobile ? activeFilters(filters) : [];
+    const chips = mobile || v10 ? activeFilters(filters, mobile) : [];
+    const resetInRow = v10 && chips.length > 0;
+    const reset = (filters.sector !== 'all' || filters.lowRiskOnly || filters.hideSaved || filters.rules) &&
+        <button type="button" className={styles.link} onClick={() => {
+            setFilters(defaultDiscoveryFilterState);
+            if (v10) opener.current?.focus();
+        }}>{v10 ? 'Reset all filters' : 'Reset'}</button>;
     const unknown = filters.rules && rows.filter(row =>
         matchDiscoveryFilters(row, filters, savedSymbols, scan.data?.generatedAt) === 'unknown').length;
     return <div className={styles.filterBar} data-testid="discover-filter-bar" role="group" aria-label={label}>
@@ -240,16 +317,18 @@ export function DiscoveryScanFilters({ label, children, mobileCount, coverage, .
             mobileCount={mobile ? chips.length - Number(filters.sector !== 'all') : undefined} />
         {/* Keep the dialog in place on rotation. Moving an open native dialog drops its modal state. */}
         <SavedFilters {...controls} />
-        {chips.length > 0 && <div className={discover.activeFilters}>
+        {chips.length > 0 && <div className={v10 ? activeStyles.row : discover.activeFilters}
+            role={v10 ? 'group' : undefined} aria-label={v10 ? 'Active filters' : undefined}>
             {chips.map(({ label, next }) => <button key={label} type="button" className={styles.filterChip}
                 aria-label={`Remove ${label}`} onClick={() => { setFilters(next); opener.current?.focus(); }}>
                 {label} <span aria-hidden="true">×</span>
             </button>)}
+            {resetInRow && reset}
         </div>}
-        {(filters.sector !== 'all' || filters.lowRiskOnly || filters.hideSaved || filters.rules) &&
-            <button type="button" className={styles.link} onClick={() => setFilters(defaultDiscoveryFilterState)}>Reset</button>}
-        {filters.rules && (!mobile || !!unknown) && <small className={discover.filterHint} role="status">{!mobile && describeRules(filters.rules).join(' · ')}
-            {!!unknown && <>{!mobile && ' · '}{unknown} ranked {unknown === 1 ? 'stock lacks' : 'stocks lack'} required evidence</>}</small>}
+        {!resetInRow && reset}
+        {filters.rules && (!mobile || !!unknown) && <small className={v10 && !unknown ? styles.srOnly : discover.filterHint} role="status">
+            {!mobile && <span className={v10 ? styles.srOnly : undefined}>{describeRules(filters.rules).join(' · ')}{!!unknown && ' · '}</span>}
+            {!!unknown && <>{unknown} ranked {unknown === 1 ? 'stock lacks' : 'stocks lack'} required evidence</>}</small>}
         {filters.lowRiskOnly && <small className={discover.filterHint}>Includes partial checks when no warning added risk points.</small>}
         {filters.hideSaved && scan.watchlistStatus !== 'ready' && <small className={discover.filterHint}>
             {scan.watchlistStatus === 'error' ? 'Watchlist unavailable.' : 'Loading watchlist…'} Saved stocks may still appear.</small>}

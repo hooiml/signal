@@ -10,6 +10,7 @@ import type { ResearchMarket } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import {
     createResearchValuationPlan,
+    discountRateSensitivity,
     evaluateResearchValuationPlan,
     epsReportingBases,
     parseResearchValuationPlan,
@@ -124,6 +125,7 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
     const compareMarket = marketPrice !== null && sensitivityComparison === 'price';
     const sensitivityReference = compareMarket ? marketPrice : selectedCase?.presentValue ?? null;
     const sensitivity = researchValuationSensitivity(result, sensitivityCase);
+    const rates = v10 ? discountRateSensitivity(result, sensitivityCase) : null;
 
     const rangePlot = useMemo(() => {
         if (!result || !result.scenarioResults.length) return null;
@@ -430,6 +432,16 @@ function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false
                         </tr>)}</tbody>
                     </table>
                     {sensitivity.rows.some(row => row.values.includes(null)) && <p className={styles.status}>Unavailable cells fall outside the model’s growth or terminal P/E limits.</p>}
+                    {v10 && (rates ? <div className={styles.calculation} aria-label="Discount rate sensitivity" role="group">
+                        <strong>{sensitivity.label} case · Discount rate sensitivity</strong>
+                        <p>Present value per share if only the discount rate changes by two percentage points.</p>
+                        <div className={styles.scenarioGrid}>
+                            {rates.map(({ annualDiscountRatePct, presentValue }, index) => <div key={index} className={styles.scenarioCol}>
+                                <span>{axisNumber.format(annualDiscountRatePct)}%{index === 1 && ' · Selected'}</span>
+                                <strong>{presentValue === null ? 'Outside 0–50% range' : formatResearchPrice(presentValue, epsCurrency)}</strong>
+                            </div>)}
+                        </div>
+                    </div> : <p className={styles.status}>Enter the EPS currency to compare discount rates.</p>)}
                 </> : <p className={styles.status}>Valuation sensitivity unavailable. Enter valid assumptions for the scenarios above.</p>}
                 {v10 && <details className={styles.calculation}>
                     <summary>View calculation</summary>

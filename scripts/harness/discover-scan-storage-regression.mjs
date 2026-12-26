@@ -29,8 +29,11 @@ const queryHistory = async (statement, values, { fetchOptions }) => {
     const query = statement.trim().replace(/\s+/g, ' ');
     statements.push(query.split(' ')[0]);
     if (query.startsWith('CREATE ')) return [];
-    if (query.startsWith('SELECT generated_at, candidates FROM discovery_snapshots ')) {
-        assert.match(query, /'35 days' AND NOW\(\) ORDER BY generated_at DESC LIMIT 841$/);
+    if (query.startsWith('SELECT generated_at, candidates, FALSE AS timeline_only FROM discovery_snapshots ')) {
+        assert.match(query, /'35 days' AND NOW\(\) UNION ALL \( SELECT DISTINCT ON/);
+        assert.match(query, /'90 days' AND generated_at < NOW\(\) - INTERVAL '35 days'/);
+        assert.match(query, /'scope' = \$1::jsonb ORDER BY .* AT TIME ZONE 'UTC'.* ORDER BY generated_at DESC LIMIT 897$/);
+        assert.equal(JSON.parse(values[0]).market, 'US');
         failRead?.();
         return structuredClone([...stored.values()]);
     }
@@ -172,7 +175,7 @@ assert.equal(partial.scannedCount, partial.universeSize - 3);
 assert.deepEqual(partial.scanCoverage.missingSymbols, ['AAPL', 'MSFT', 'GOOGL']);
 assert.equal([...partial.candidates, ...partial.contenders].some(({ symbol }) => symbol === 'AAPL'), false, 'the existing missing-volume fallback excludes AAPL from Trending');
 assert.equal(partial.scanComparison.previousGeneratedAt, first.generatedAt);
-assert.deepEqual(partial.scanComparison.candidates[0], { symbol: 'AAPL', rank: 1, sector: 'Technology', risk: 'low' });
+assert.deepEqual(partial.scanComparison.candidates[0], { symbol: 'AAPL', rank: 1, sector: 'Technology', risk: 'low', discoveryScore: first.candidates[0].discoveryScore });
 assert.equal(partial.scanComparison.partialCoverage, true);
 assert.deepEqual(partial.scanCoverage.checkedSymbols, partial.scanComparison.currentScannedSymbols, 'coverage uses evidence for this scan, even when every price was scanned');
 assert.equal(partial.scanComparison.previousScannedSymbols.length, first.universeSize);
@@ -224,6 +227,8 @@ riskGaps = false;
 
 const parse = (data) => parseDiscoveryResponseV6({ success: true, data });
 const parsed = parse(restored);
+assert.equal(parse(partial).scanComparison.candidates[0].discoveryScore, first.candidates[0].discoveryScore,
+    'the client keeps the same-scan score from storage');
 assert.deepEqual(parse(partial).scanCoverage, partial.scanCoverage);
 assert.equal(parse({ ...first, scanCoverage: { ...first.scanCoverage, unrankedReasons: undefined } }).scanCoverage.unrankedReasons, undefined);
 assert.deepEqual(parse({ ...first, scanCoverage: { ...first.scanCoverage, unrankedReasons: {
@@ -281,6 +286,8 @@ const oldArchive = [
     ['2026-11-30T10:00:00.000Z', unversionedRows],
 ];
 for (const [generated_at, candidates] of oldArchive) stored.set(generated_at, { generated_at, candidates });
+const olderDate = '2026-10-03T12:00:00.000Z';
+stored.set(olderDate, { generated_at: olderDate, candidates: recordedRows, timeline_only: true });
 
 now = '2026-12-30T10:00:00.000Z';
 shortHistory = false;
@@ -288,6 +295,12 @@ const firstCurrentVersion = parse(await getTrendDiscovery());
 assert.equal(firstCurrentVersion.rankingVersion, '4');
 assert.equal(firstCurrentVersion.scanComparison, null, 'Scan changes withholds all incompatible history');
 assert.deepEqual(firstCurrentVersion.rankHistory, [], 'Quick Peek and comparison receive no incompatible history');
+assert.deepEqual(firstCurrentVersion.rankTimeline.days.map(day => day.generatedAt), [olderDate],
+    'an older daily result reaches the timeline without affecting recent comparisons or first-seen dates');
+assert.equal(firstCurrentVersion.rankTimeline.days[0].candidates[0].price, recordedRows[0].price);
+assert.equal(firstCurrentVersion.rankTimeline.days[0].candidates[0].discoveryScore, recordedRows[0].discoveryScore);
+assert.equal(firstCurrentVersion.historySnapshotCount, oldArchive.length);
+stored.delete(olderDate);
 for (const row of [...firstCurrentVersion.candidates, ...firstCurrentVersion.contenders, ...firstCurrentVersion.emergingCandidates]) {
     assert.deepEqual([row.scoreChange1Day, row.scoreChange1Week, row.scoreChange1Month, row.rankChange1Week], [null, null, null, null]);
     assert.equal(row.isNewToRankedList, false, 'incompatible absence cannot produce a New badge');
@@ -311,6 +324,21 @@ assert.deepEqual(parse({ ...sameVersionHistory, dailyChanges: { ...sameVersionHi
     warningHistory: [{ symbol: 'AAPL', warnings: [{ key: 'volumeSpikeRatio', status: 'persistent', sessions: 1 }] }],
 } }).dailyChanges.warningHistory, []);
 assert.deepEqual(sameVersionHistory.rankHistory.map(({ generatedAt }) => generatedAt), [firstCurrentVersion.generatedAt]);
+const timeline = sameVersionHistory.rankTimeline;
+assert.deepEqual(timeline.days.map(day => day.generatedAt), [firstCurrentVersion.generatedAt]);
+for (const invalid of [undefined, { ...timeline, market: 'MY' }, { ...timeline, rankingVersion: '3' },
+    { ...timeline, universe: [...timeline.universe].reverse() }, { ...timeline, days: [...timeline.days, ...timeline.days] },
+    { ...timeline, days: [{ ...timeline.days[0], generatedAt: sameVersionHistory.generatedAt }] },
+    { ...timeline, days: [{ ...timeline.days[0], generatedAt: '2026-02-30T00:00:00.000Z' }] }]) {
+    assert.equal(parse({ ...sameVersionHistory, rankTimeline: invalid }).rankTimeline, undefined);
+}
+const badDay = parse({ ...sameVersionHistory, rankTimeline: { ...timeline, days: [{
+    ...timeline.days[0], checkedCandidates: [{ symbol: 'UNKNOWN' }], earlyCandidates: [{ symbol: 'UNKNOWN', rank: 1 }],
+    candidates: [{ symbol: 'AAPL', rank: 1, price: -1, discoveryScore: 120 }],
+}] } }).rankTimeline.days[0];
+assert.deepEqual(badDay.checkedCandidates, []);
+assert.equal(badDay.earlyCandidates, null);
+assert.deepEqual(badDay.candidates, [{ symbol: 'AAPL', rank: 1 }]);
 assert.equal(sameVersionHistory.candidates[0].scoreChange1Day, 0, 'a same-version unchanged score is measured');
 assert.equal(sameVersionHistory.performance[0].trackedCount, firstCurrentVersion.candidates.length, 'same-version leader outcomes remain comparable');
 
@@ -435,7 +463,9 @@ ownershipGate.resolve();
 
 const complete = await nextEvent(reader);
 assert.equal(complete.phase, 'complete');
-assert.deepEqual(withoutEnrichment(complete.data), withoutEnrichment(ranked.data), 'lead, contender and Early rows preserve all ranking, history and identity fields');
+const { rankTimeline, ...completedRankings } = complete.data;
+assert.ok(rankTimeline && !ranked.data.rankTimeline, 'the longer history travels once, with the completed scan');
+assert.deepEqual(withoutEnrichment(completedRankings), withoutEnrichment(ranked.data), 'all interim rankings, history and identity fields are preserved');
 assert.deepEqual(candidate(complete.data, 'AAPL').ownership, ownership);
 assert.deepEqual(candidate(complete.data, 'AAPL').catalyst, catalyst);
 assert.equal(candidate(parse(complete.data), 'MSFT').nextEarnings.date, '2027-03-01');
@@ -536,6 +566,7 @@ failRead = () => { throw outage('42501'); };
 const failedRead = await getTrendDiscovery();
 assert.equal(failedRead.scanComparison, null);
 assert.equal(failedRead.historySnapshotCount, 0);
+assert.equal(failedRead.rankTimeline, undefined);
 assert.match(historyWarnings(failedRead).join(), /could not be loaded/);
 assert.ok(stored.has(now), 'the current scan still saves after a failed read');
 

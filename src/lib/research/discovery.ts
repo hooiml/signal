@@ -2,7 +2,7 @@ import type { DiscoveryCandidate, DiscoveryCatalyst, DiscoveryContender, Discove
 import { DISCOVERY_EARNINGS_UNAVAILABLE_WARNING } from '../types/research-discovery';
 import { scoreDiscoveryQuality } from './discovery-quality';
 import { discoveryScoreBreakdown, scoreDiscoveryCandidate } from './discovery-score';
-import { calculateCohortPerformance, calculateHistorySignals, DISCOVERY_RANKING_VERSION, selectDiscoveryDailyChanges, selectDiscoveryRankHistory, selectDiscoveryScanComparison, snapshotForPeriod, type DiscoveryScanMetadata } from './discovery-history';
+import { calculateCohortPerformance, calculateHistorySignals, DISCOVERY_RANKING_VERSION, selectDiscoveryDailyChanges, selectDiscoveryRankHistory, selectDiscoveryRankTimeline, selectDiscoveryScanComparison, snapshotForPeriod, type DiscoveryScanMetadata } from './discovery-history';
 import { captureDiscoverySession } from './discovery-sessions';
 import { sectorForSymbol, sectorRelativeStrength } from './discovery-sectors';
 import { listDiscoverySnapshots, saveDiscoverySnapshot } from './discovery-store';
@@ -266,7 +266,7 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
     const historyController = new AbortController();
     const readHistory = listDiscoverySnapshots(AbortSignal.any([
         historyController.signal, AbortSignal.timeout(historyReadBudgetMs),
-    ])).catch(() => null);
+    ]), discoveryScanScope).catch(() => null);
     const attempted = new Set<string>();
     const results = await collectObservations(discoveryUniverse, 8, chartBudgetMs, (symbol, signal) => {
         attempted.add(symbol);
@@ -322,7 +322,7 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
         historyController.abort();
         return null;
     });
-    const history = storedHistory ?? [];
+    const history = storedHistory?.filter(snapshot => !snapshot.timelineOnly) ?? [];
     const rankedRow = (candidate: EnrichedCandidate, index: number, list?: 'earlyCandidates' | 'recoveryCandidates'): QualityDiscoveryResult => ({
         ...candidate,
         ...calculateHistorySignals(candidate.symbol, candidate.discoveryScore, index + 1, generatedAt, discoveryScanScope, history, list),
@@ -437,6 +437,7 @@ export const getTrendDiscovery = async (onRanked?: (result: DiscoveryResponse) =
     ].filter((warning): warning is string => warning !== null);
     return {
         ...rankedResponse,
+        rankTimeline: storedHistory ? selectDiscoveryRankTimeline(generatedAt, scan, storedHistory) : undefined,
         candidates: candidates.map(withEnrichment),
         contenders: contenders.map(withEnrichment),
         emergingCandidates: emergingCandidates.map(withEnrichment),

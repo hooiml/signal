@@ -29,11 +29,25 @@ export async function runWorkflows({ setup, scenario, base, output }) {
                 await checkActions(watchlist, watchlist.getByRole('button', { name: 'Find stocks' }),
                     watchlist.getByRole('button', { name: 'Open Discover' }));
                 await page.screenshot({ path: `${output}/v10-empty-watchlist-${width}-${theme}.png` });
+                const sidebar = page.getByRole('complementary', { name: 'Workspace sidebar' });
+                const apple = sidebar.getByRole('button', { name: /AAPL/ });
+                if (width > 900) {
+                    const quick = sidebar.getByRole('button', { name: 'Quick Stocks', exact: true });
+                    await apple.waitFor();
+                    await quick.press('Space');
+                    await apple.waitFor({ state: 'hidden' });
+                    assert.equal(await quick.getAttribute('aria-expanded'), 'false');
+                    assert.ok(await quick.evaluate(node => node === document.activeElement));
+                    await checkActions(sidebar, quick, sidebar.getByRole('button', { name: 'Search stocks', exact: true }));
+                } else {
+                    assert.equal(await sidebar.isVisible(), false);
+                }
                 await watchlist.getByRole('button', { name: 'Find stocks' }).press('Enter');
                 await page.getByRole('dialog', { name: 'Search stocks or pages' }).waitFor();
                 await page.keyboard.press('Escape');
                 await watchlist.getByRole('button', { name: 'Open Discover' }).click();
                 await page.waitForURL(url => url.searchParams.get('view') === 'discover');
+                if (width > 900) await sidebar.getByRole('button', { name: 'Quick Stocks', expanded: false }).waitFor();
                 await page.evaluate(() => localStorage.setItem('signal.guest-research.v1', JSON.stringify({
                     version: 1, guestId: '309e7b4a-bf95-4e20-a5d3-28032526d295',
                     records: ['AAPL', 'MSFT'].map(symbol => ({ symbol, market: 'US', companyName: symbol, notes: '' })),
@@ -42,6 +56,18 @@ export async function runWorkflows({ setup, scenario, base, output }) {
                 await watchlist.getByRole('searchbox', { name: 'Filter saved listings' }).waitFor();
                 await watchlist.getByRole('heading', { name: 'Compare watchlist stocks' }).waitFor();
                 assert.equal(await watchlist.getByTestId('watchlist-row').count(), 2);
+                if (width > 900) {
+                    const saved = sidebar.getByRole('button', { name: 'Saved stocks', exact: true });
+                    assert.equal(await saved.getAttribute('aria-expanded'), 'true');
+                    await apple.waitFor();
+                    await saved.click();
+                    await apple.waitFor({ state: 'hidden' });
+                    await checkActions(sidebar, saved, sidebar.getByRole('link', { name: 'View all saved stocks' }));
+                    assert.equal(await watchlist.getByTestId('watchlist-row').count(), 2);
+                    await saved.press('Enter');
+                    await apple.waitFor();
+                    assert.equal(await saved.getAttribute('aria-expanded'), 'true');
+                }
 
                 await page.goto(`${base}/v10?view=portfolio`);
                 const holdings = page.getByRole('region', { name: 'No holdings yet' });

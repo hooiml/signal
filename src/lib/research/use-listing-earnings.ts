@@ -1,7 +1,7 @@
 'use client';
 
 import type { ResearchMarket } from '../types/research';
-import { earningsCalendarInput } from './earnings-ticket';
+import { earningsCalendarInput, earningsCalendarWindow } from './earnings-ticket';
 import { researchPanelCoverage } from './reading-display';
 import { useCalendarRead } from './use-calendar-read';
 
@@ -11,6 +11,7 @@ export function useListingEarnings(symbol: string | null, market: ResearchMarket
     const body = symbol ? JSON.stringify(earningsCalendarInput(symbol, market)) : '[]';
     const read = useCalendarRead(query, body, 30, symbol ? { symbol, market, today } : undefined);
     const current = !query || read.pending ? null : {
+        calendarWindow: read.data && !read.error ? earningsCalendarWindow(read.data) : null,
         event: read.event, failed: !!read.error, timedOut: read.error === 'timeout',
         partial: read.error === 'partial' || !!read.data?.warnings.length,
     };

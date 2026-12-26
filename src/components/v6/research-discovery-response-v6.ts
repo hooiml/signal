@@ -1,4 +1,4 @@
-import { parseDiscoveryRankCoverage, recentDiscoveryRankHistory } from '@/lib/research/discovery-history';
+import { discoveryUtcDay, parseDiscoveryRankCoverage, recentDiscoveryRankHistory, validDiscoveryQuoteTime } from '@/lib/research/discovery-history';
 import { recordedTradingChecks, validSessionDates } from '@/lib/research/discovery-sessions';
 import { isSecShareProvenance } from '@/lib/research/snapshot-input';
 import { discoveryQualityKeys, discoveryTechnicalRiskKeys, discoveryValuationGaps, isEarningsSource, type DiscoveryQualityCoverage } from '@/lib/types/research-discovery';
@@ -10,6 +10,9 @@ import type {
     DiscoveryDailyChanges,
     DiscoveryRankHistoryRow,
     DiscoveryRankHistoryScan,
+    DiscoveryRankTimeline,
+    DiscoveryTimelineDay,
+    DiscoveryTimelineRow,
     DiscoveryResponse,
     EarlyTrendStage,
     InstitutionalOwnershipBuyer,
@@ -170,6 +173,48 @@ function parseRankHistory(value: unknown, generatedAt: string): readonly Discove
     return recentDiscoveryRankHistory(generatedAt, scans);
 }
 
+function parseRankTimeline(value: unknown, generatedAt: string, rankingVersion: unknown,
+    coverage: DiscoveryResponse['scanCoverage']): DiscoveryRankTimeline | undefined {
+    if (!coverage || !isRecord(value) || value.market !== 'US' || !Array.isArray(value.days) || value.days.length > 89
+        || typeof rankingVersion !== 'string' || !rankingVersion.trim() || value.rankingVersion !== rankingVersion
+        || !isSymbolList(value.universe) || value.universe.length !== coverage.universe.length
+        || !value.universe.every((symbol, index) => symbol === coverage.universe[index])) return undefined;
+    const today = discoveryUtcDay(generatedAt);
+    if (!Number.isFinite(today)) return undefined;
+    const universe = new Set(coverage.universe);
+    const rows = (input: unknown, limit: number, scanTime: string): readonly DiscoveryTimelineRow[] | null => {
+        if (!Array.isArray(input) || input.length > limit) return null;
+        const ranks = rankHistoryRows(input);
+        if (!ranks?.every(row => universe.has(row.symbol))) return null;
+        return ranks.map((row, index) => {
+            const { discoveryScore, price, priceObservedAt } = input[index];
+            return {
+                ...row,
+                ...(Number.isInteger(discoveryScore) && discoveryScore >= 0 && discoveryScore <= 100 && { discoveryScore }),
+                ...(Number.isFinite(price) && price > 0 && { price }),
+                ...(validDiscoveryQuoteTime(priceObservedAt, scanTime) && { priceObservedAt }),
+            };
+        });
+    };
+    const days: DiscoveryTimelineDay[] = [];
+    let lastDay = today;
+    for (const day of value.days) {
+        if (!isRecord(day) || typeof day.generatedAt !== 'string' || !Number.isFinite(Date.parse(day.generatedAt))
+            || new Date(day.generatedAt).toISOString() !== day.generatedAt) return undefined;
+        const date = discoveryUtcDay(day.generatedAt);
+        if (date >= lastDay || date <= today - 90) return undefined;
+        lastDay = date;
+        const checked = parseDiscoveryRankCoverage(day.checkedCandidates);
+        days.push({
+            generatedAt: day.generatedAt,
+            candidates: rows(day.candidates, 20, day.generatedAt),
+            earlyCandidates: rows(day.earlyCandidates, 8, day.generatedAt),
+            checkedCandidates: checked?.every(row => universe.has(row.symbol)) ? checked : [],
+        });
+    }
+    return { market: 'US', universe: coverage.universe, rankingVersion, days };
+}
+
 function parseScanComparison(value: unknown, generatedAt: string, universeSize: number, scannedCount: number): DiscoveryResponse['scanComparison'] {
     if (!isRecord(value) || typeof value.previousGeneratedAt !== 'string'
         || !(Date.parse(value.previousGeneratedAt) < Date.parse(generatedAt))
@@ -230,16 +275,18 @@ export const parseDiscoveryResponseV6 = (payload: unknown): DiscoveryResponse =>
         throw new Error('Invalid trend discovery data.');
     }
     const ranked = [...data.candidates, ...data.contenders, ...data.emergingCandidates, ...(data.recoveryCandidates ?? [])];
+    const scanCoverage = parseScanCoverage(data.scanCoverage, data.universeSize, data.scannedCount,
+        [...data.candidates, ...data.contenders], [...data.emergingCandidates, ...(data.recoveryCandidates ?? [])]);
     return {
         generatedAt: data.generatedAt,
         ...(typeof data.rankingVersion === 'string' && data.rankingVersion.trim() ? { rankingVersion: data.rankingVersion } : {}),
         scanComparison: parseScanComparison(data.scanComparison, data.generatedAt, data.universeSize, data.scannedCount),
         dailyChanges: parseDailyChanges(data.dailyChanges, data.generatedAt, data.universeSize, data.scannedCount, ranked),
         rankHistory: parseRankHistory(data.rankHistory, data.generatedAt),
+        rankTimeline: parseRankTimeline(data.rankTimeline, data.generatedAt, data.rankingVersion, scanCoverage),
         universeSize: data.universeSize,
         scannedCount: data.scannedCount,
-        scanCoverage: parseScanCoverage(data.scanCoverage, data.universeSize, data.scannedCount,
-            [...data.candidates, ...data.contenders], [...data.emergingCandidates, ...(data.recoveryCandidates ?? [])]),
+        scanCoverage,
         ...(data.recoveryCandidates && { recoveryCandidates: data.recoveryCandidates }),
         candidates: data.candidates,
         contenders: data.contenders,

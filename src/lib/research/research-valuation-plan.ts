@@ -146,6 +146,17 @@ export const researchValuationSensitivity = (result: ResearchValuationPlanResult
     return { label: scenario.label, terminalPes, rows };
 };
 
+export function discountRateSensitivity(result: ResearchValuationPlanResult | null, caseId: string) {
+    const scenario = result?.plan.scenarios.find(item => item.id === caseId);
+    if (!scenario || !result?.plan.currentEps || !result.plan.epsProvenance.currency) return null;
+    return [-2, 0, 2].map(step => {
+        const annualDiscountRatePct = scenario.annualDiscountRatePct + step;
+        const presentValue = annualDiscountRatePct < 0 || annualDiscountRatePct > 50 ? null
+            : calculateResearchMemoryValuation({ ...scenario, annualDiscountRatePct }).presentValue;
+        return { annualDiscountRatePct, presentValue };
+    });
+}
+
 const marketComparisonIssue = (eps: EpsProvenance, price: number | null, quoteCurrency: string | null) => {
     if (!eps.basis || !eps.period) return 'Enter the EPS reporting basis and period to compare with the market price.';
     if (!eps.currency) return 'Enter the EPS currency to compare with the market price.';

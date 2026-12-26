@@ -43,19 +43,28 @@ const historyQuery = async (signal: AbortSignal, statement: string, params: stri
 const objectValue = (value: unknown): Record<string, unknown> | null =>
     typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null;
 
-export const listDiscoverySnapshots = async (signal: AbortSignal): Promise<readonly DiscoveryHistorySnapshot[]> => {
-    // The two partial hours at the ends of the window can both have a snapshot.
+type HistoryRead = DiscoveryHistorySnapshot & { readonly timelineOnly: boolean };
+
+export const listDiscoverySnapshots = async (signal: AbortSignal, scope: DiscoveryScanMetadata['scope']): Promise<readonly HistoryRead[]> => {
+    // Preserve both partial hours for the existing signals. Older days only need the last same-scope scan.
     const rows = await historyQuery(signal, `
-        SELECT generated_at, candidates FROM discovery_snapshots
+        SELECT generated_at, candidates, FALSE AS timeline_only FROM discovery_snapshots
         WHERE generated_at BETWEEN NOW() - INTERVAL '35 days' AND NOW()
-        ORDER BY generated_at DESC LIMIT 841
-    `);
-    return rows.flatMap((value): DiscoveryHistorySnapshot[] => {
+        UNION ALL (
+            SELECT DISTINCT ON ((generated_at AT TIME ZONE 'UTC')::date)
+                generated_at, candidates, TRUE AS timeline_only FROM discovery_snapshots
+            WHERE generated_at >= NOW() - INTERVAL '90 days' AND generated_at < NOW() - INTERVAL '35 days'
+                AND candidates -> -1 -> 'scan' -> 'scope' = $1::jsonb
+            ORDER BY (generated_at AT TIME ZONE 'UTC')::date DESC, generated_at DESC
+        )
+        ORDER BY generated_at DESC LIMIT 897
+    `, [JSON.stringify(scope)]);
+    return rows.flatMap((value): HistoryRead[] => {
         const row = objectValue(value);
         const generated = row?.generated_at;
         const generatedAt = generated instanceof Date ? generated : typeof generated === 'string' ? new Date(generated) : null;
         return generatedAt && Number.isFinite(generatedAt.getTime())
-            ? [parseDiscoverySnapshot(generatedAt.toISOString(), row?.candidates)] : [];
+            ? [{ ...parseDiscoverySnapshot(generatedAt.toISOString(), row?.candidates), timelineOnly: row?.timeline_only === true }] : [];
     });
 };
 
@@ -70,7 +79,7 @@ export const saveDiscoverySnapshot = async (
 ) => {
     const snapshotHour = new Date(generatedAt);
     snapshotHour.setUTCMinutes(0, 0, 0);
-    const stored = encodeDiscoverySnapshot(candidates, earlyCandidates, scannedSymbols, scan, recoveryCandidates);
+    const stored = encodeDiscoverySnapshot(candidates, earlyCandidates, scannedSymbols, scan, recoveryCandidates, generatedAt);
     // Keep retention and the upsert atomic. Replaying a lost acknowledgement
     // cannot replace an equal or newer scan in the same UTC hour.
     await historyQuery(signal, `

@@ -86,4 +86,26 @@ if ($LASTEXITCODE -ne 0) { throw "V8 first-visit regression failed with exit cod
 node (Join-Path $PSScriptRoot "legacy-routes-regression.mjs")
 if ($LASTEXITCODE -ne 0) { throw "Legacy route regression failed with exit code $LASTEXITCODE" }
 
+foreach ($check in @(
+    "discover-timeline-regression.mjs",
+    "v1011-financial-comparisons.mjs",
+    "v1012-pulse-regression.mjs",
+    "v1013-brief-review-regression.mjs",
+    "v1014-account-exposure-regression.mjs",
+    "v1018-earnings-history-regression.mjs",
+    "v1019-malaysia-discovery-regression.mjs",
+    "v1021-workspace-layout-regression.mjs",
+    "../v10-internals-refresh.test.mjs",
+    "statement-trend-regression.mjs",
+    "v10-score-regime-history-regression.mjs",
+    "v1014-portfolio-exposure-regression.mjs",
+    "discover-research-origin-regression.mjs",
+    "v1017-discovery-filters-regression.mjs",
+    "v1019-malaysia-coverage-regression.mjs",
+    "../v10-cold-score.test.mjs"
+)) {
+    node (Join-Path $PSScriptRoot $check)
+    if ($LASTEXITCODE -ne 0) { throw "$check failed with exit code $LASTEXITCODE" }
+}
+
 Write-Host "Repo harness checks passed."

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { addUtcDays } from '../../src/lib/research/calendar-reviews';
 import { DISCOVERY_RANKING_VERSION, encodeDiscoverySnapshot } from '../../src/lib/research/discovery-history';
 import { fixtureOutcome, fixtureRankings, type FixtureBar, type OutcomeFixture } from './forward-outcomes';
-import { fixtureScores, type ScoreFixture } from './forward-score';
+import { fixtureCollection, fixtureScores, type ScoreFixture, type SourceCorrection } from './forward-score';
 
 // Explicit synthetic Arca schedule fragments. No provider calls or inferred trading dates.
 const calendar = new Map<string, string | null>();
@@ -63,6 +63,36 @@ for (const bad of [{ close: 0 }, { close: NaN }, { close: Infinity }, { currency
     const outcome = resolve({ bars: [entry, { ...exit, ...bad }] });
     assert.equal(outcome.state, 'unresolved');
     assert.equal(outcome.returnPct, null);
+}
+
+// Receipts can arrive out of array order. A new vintage must cover both selected endpoints.
+const start2 = { ...entry, close: 80, vintage: 'v2', receivedAt: '2026-12-03T00:00:00Z',
+    correction: { supersedes: entry.vintage, reason: 'revised split adjustment' } };
+const end2 = { ...start2, date: exit.date, close: 100, receivedAt: '2026-12-03T00:01:00Z' };
+const start3 = { ...entry, vintage: 'v3', receivedAt: '2026-12-04T00:00:00Z',
+    correction: { supersedes: 'v2', reason: 'corrected closing series' } };
+const end3 = { ...start3, date: exit.date, close: 75 };
+const revisions = [end3, entry, start2, exit, start3, end2];
+const corrected = (asOf: string) => resolve({ bars: revisions, asOf });
+assert.equal(corrected(start2.receivedAt).reason, 'mixed or unknown vintage');
+assert.equal(corrected(end2.receivedAt).returnPct, 25);
+const latest = corrected(start3.receivedAt);
+assert.ok(latest.state === 'resolved');
+assert.equal(latest.returnPct, -25);
+assert.deepEqual(latest.histories, { starts: [entry, start2, start3], ends: [exit, end2, end3] });
+assert.deepEqual(corrected(fixture.asOf), spring);
+assert.deepEqual(resolve({ bars: [...revisions].reverse(), asOf: start3.receivedAt }), latest);
+assert.equal(resolve({ bars: [start2, end2], asOf: end2.receivedAt }).reason, 'invalid price correction');
+assert.equal(resolve({ bars: [entry, exit, start2, { ...end2, comparable: false }], asOf: end2.receivedAt }).reason,
+    'incomparable series', 'a bad correction cannot fall back to the old pair');
+for (const bad of [
+    { vintage: entry.vintage }, { receivedAt: start2.receivedAt }, { receivedAt: 'invalid' },
+    { correction: { ...start3.correction, supersedes: entry.vintage } },
+    { correction: { ...start3.correction, reason: ' ' } },
+]) {
+    const broken = resolve({ asOf: start3.receivedAt, bars: [entry, start2, { ...start3, ...bad }, exit, end2, end3] });
+    assert.equal(broken.reason, 'invalid price correction');
+    assert.equal(broken.returnPct, null);
 }
 
 function attempt(day: string): ScoreFixture {
@@ -128,6 +158,60 @@ assert.equal(pending.horizons[0].zones[1].resolutionCoverage, 0);
 assert.equal(pending.horizons[1].zones[1].immature, 1);
 assert.equal(pending.horizons[1].zones[1].resolutionCoverage, null);
 
+// The Friday retry is the first valid commitment. A mid-window stop on Tuesday
+// leaves Monday missed and Tuesday rejected. Only the next two weekdays are paused.
+const failed = { ...original, score: 51, committedAt: day + 'T22:31:30Z' };
+const duplicate = { ...original, committedAt: day + 'T22:33:00Z',
+    vix: { ...original.vix, observedAt: original.evaluatedAt } };
+const interrupted = { from: day, declaredAt: day + 'T22:29:59Z',
+    suspension: { at: '2026-03-03T22:40:00Z', reason: 'fixture interruption' } };
+const restart = { from: '2026-03-06', declaredAt: '2026-03-06T22:29:59Z' };
+const resumed = attempt(restart.from);
+const atClose = { ...resumed, committedAt: restart.from + 'T23:00:00Z',
+    vix: { ...resumed.vix, observedAt: resumed.evaluatedAt } };
+const attempts = new Map([
+    [day, [duplicate, original, failed]],
+    ['2026-03-03', [{ ...attempt('2026-03-03'), committedAt: interrupted.suspension.at }]],
+    ['2026-03-04', [attempt('2026-03-04')]],
+    [restart.from, [atClose]],
+    ['2026-03-09', [{ ...attempt('2026-03-09'), committedAt: '2026-03-09T23:00:00.001Z' }]],
+]);
+const collection = fixtureCollection(fixture, '2026-03-09', [interrupted, restart], attempts);
+const [first, second] = collection.reports;
+assert.deepEqual(first.slots[0].checks.map(check => check.result.reason), ['score discrepancy', null, 'already captured']);
+assert.deepEqual(first.slots[0].attempt, valid);
+assert.deepEqual(first.slots.map(slot => slot.attempt?.reason), [null, undefined, 'suspended']);
+assert.deepEqual([first.scheduled, first.accepted, first.missed, first.rejected, first.captureCoverage], [3, 1, 1, 1, 1 / 3]);
+assert.deepEqual(collection.suspended, [
+    { date: '2026-03-04', ignoredAttempts: 1 }, { date: '2026-03-05', ignoredAttempts: 0 },
+]);
+assert.deepEqual(second.slots.map(slot => slot.attempt?.reason), [null, 'outside window']);
+assert.equal(second.captureCoverage, 1 / 2);
+assert.equal(first.horizons[0].outcomes[0].returnPct, 0, 'resolve original captures even after suspension');
+assert.deepEqual(fixtureCollection(fixture, '2026-03-09', [interrupted, restart],
+    new Map(attempts).set(day, [failed, original, duplicate])), collection);
+assert.throws(() => fixtureScores(fixture, day, day, new Map([[day, [original, { ...original, score: 51 }]]])),
+    /Ambiguous fixture retry order/);
+assert.throws(() => fixtureScores({ ...fixture, asOf: day + 'T22:59:59Z' }, day, day, attempts), /Invalid fixture interval/);
+assert.equal(fixtureScores({ ...fixture, asOf: '2026-03-09T23:00:00Z' }, '2026-03-09', '2026-03-09', attempts).missed, 1);
+for (const declaredAt of [interrupted.suspension.at, restart.from + 'T22:30:00Z', 'invalid']) {
+    assert.throws(() => fixtureCollection(fixture, restart.from, [interrupted, { ...restart, declaredAt }], attempts),
+        /Invalid fixture segment/);
+}
+const stopped = fixtureCollection(fixture, '2026-03-09', [interrupted], attempts);
+assert.equal(stopped.suspended.length, 4, 'no implicit restart from a later attempt or weekend');
+const earlyCutoff = { ...fixture, asOf: day + 'T23:00:00Z' };
+assert.deepEqual(fixtureCollection(earlyCutoff, day, [interrupted, restart], attempts),
+    fixtureCollection(earlyCutoff, day, [{ from: day, declaredAt: interrupted.declaredAt }], attempts));
+const beforeOpen = fixtureCollection(fixture, '2026-03-03', [
+    { ...interrupted, suspension: { ...interrupted.suspension, at: '2026-03-03T22:29:59Z' } },
+], attempts);
+assert.deepEqual(beforeOpen.suspended, [{ date: '2026-03-03', ignoredAttempts: 1 }]);
+assert.equal(beforeOpen.reports[0].scheduled, 2);
+assert.throws(() => fixtureCollection(fixture, restart.from, [
+    { from: day, declaredAt: interrupted.declaredAt }, restart,
+], attempts), /Invalid fixture segment/, 'a restart must follow a suspension');
+
 const dates = [...calendar].filter(([, close]) => close).map(([date]) => date);
 const cohort = new Map(dates.slice(0, 21).map(date => [date, attempt(date)]));
 cohort.set(day, { ...original, aaii: { ...original.aaii, value: 20 }, score: 38 });
@@ -143,6 +227,104 @@ assert.deepEqual(stats?.group, { count: 20, medianPct: 12.5, positivePct: 50 });
 assert.deepEqual(stats?.baseline, { count: 21, medianPct: 0, positivePct: 1000 / 21 });
 assert.equal(report.horizons[0].outcomes[0].returnPct, -50);
 assert.equal(report.horizons[1].zones[1].preliminary, null);
+
+// Late price revisions have no evidence of supersession. Neither version can win by arrival order.
+const revisedEntry = { ...entry, close: 175, vintage: 'fixture-2', receivedAt: '2026-12-03T00:00:00Z' };
+const revisedNext = { ...bar('2026-03-03', 125), vintage: 'fixture-2', receivedAt: '2026-12-04T00:00:00Z' };
+const replayAt = (asOf: string) => fixtureScores({
+    ...sample, asOf, bars: [...sample.bars, revisedEntry, revisedNext],
+}, day, dates[20], cohort);
+
+// The disputed loss leaves the baseline. All 20 mixed-zone outcomes are still comparable.
+const disputed = replayAt(revisedEntry.receivedAt);
+const firstConflict = disputed.horizons[0];
+assert.equal(firstConflict.outcomes[0].reason, 'ambiguous price');
+assert.equal(firstConflict.outcomes[0].returnPct, null);
+assert.deepEqual(firstConflict.zones[1].preliminary, { group: stats?.group, baseline: stats?.group });
+
+// Losing a flat return in the mixed zone drops it below the reporting floor without losing a capture.
+const secondConflict = replayAt(revisedNext.receivedAt);
+assert.equal(secondConflict.captureCoverage, 1);
+assert.deepEqual(secondConflict.slots, report.slots);
+assert.equal(secondConflict.horizons[0].outcomes[1].reason, 'ambiguous price');
+const mixed = secondConflict.horizons[0].zones[1];
+assert.deepEqual([mixed.mature, mixed.resolved, mixed.unresolved], [20, 19, 1]);
+assert.equal(mixed.resolutionCoverage, 19 / 20);
+assert.equal(mixed.preliminary, null);
+assert.deepEqual(replayAt(sample.asOf), report, 'later receipts must not rewrite an earlier report');
+
+// Source corrections never replace the committed score or create a spare retry.
+const withdrawal: SourceCorrection = {
+    date: day, provider: 'aaii', version: 'notice-1', receivedAt: revisedEntry.receivedAt,
+    correction: { supersedes: original.aaii.reference, reason: 'survey withdrawn' },
+};
+const amendment = { ...withdrawal, version: 'notice-2', receivedAt: revisedNext.receivedAt,
+    correction: { supersedes: 'notice-1', reason: 'withdrawal scope clarified' } };
+const another = { ...withdrawal, date: dates[1], receivedAt: '2026-12-05T00:00:00Z' };
+const withNotices = (asOf: string, notices = [another, amendment, withdrawal]) =>
+    fixtureScores({ ...sample, asOf }, day, dates[20], cohort, notices);
+assert.deepEqual(withNotices(sample.asOf), report);
+const amended = withNotices(amendment.receivedAt);
+assert.deepEqual(amended.corrections, [withdrawal, amendment]);
+assert.equal(amended.invalidated, 1, 'count captures, not notices');
+assert.deepEqual(amended.horizons[0].zones[1].preliminary, { group: stats?.group, baseline: stats?.group });
+const invalidated = withNotices(another.receivedAt);
+assert.deepEqual(invalidated.slots, report.slots);
+assert.deepEqual([invalidated.accepted, invalidated.invalidated, invalidated.eligible], [21, 2, 19]);
+assert.equal(invalidated.captureCoverage, 1);
+assert.equal(invalidated.eligibleCoverage, 19 / 21);
+for (const horizon of invalidated.horizons) {
+    assert.equal(horizon.outcomes.length, 19);
+    const zone = horizon.zones[1];
+    assert.deepEqual([zone.accepted, zone.invalidated, zone.eligible], [20, 1, 19]);
+    assert.equal(zone.preliminary, null);
+}
+for (const broken of [
+    [amendment], [withdrawal, { ...amendment, provider: 'vix' as const }],
+    [withdrawal, { ...amendment, correction: withdrawal.correction }],
+    [{ ...withdrawal, date: '2026-02-28' }], [{ ...withdrawal, receivedAt: original.committedAt }],
+]) assert.throws(() => withNotices(another.receivedAt, broken), /source correction/i);
+
+// Two consecutive segments cannot pool their samples to pass the 20-outcome floor.
+const split = fixtureCollection(sample, dates[20], [
+    { ...interrupted, suspension: { ...interrupted.suspension, at: dates[10] + 'T23:01:00Z' } },
+    { from: dates[11], declaredAt: dates[11] + 'T22:00:00Z' },
+], cohort);
+assert.deepEqual(split.suspended, []);
+assert.deepEqual(split.reports.map(segment => segment.horizons[0].zones[1].resolved), [10, 10]);
+assert.ok(split.reports.every(segment => segment.horizons[0].zones[1].preliminary === null));
+
+function evidenceSummary() {
+    const summarize = (result: typeof report) => ({
+        from: result.from, through: result.through, asOf: result.asOf,
+        scheduled: result.scheduled, accepted: result.accepted, rejected: result.rejected, missed: result.missed,
+        invalidated: result.invalidated, eligible: result.eligible,
+        captureCoverage: result.captureCoverage, eligibleCoverage: result.eligibleCoverage,
+        horizons: result.horizons.map(({ days, zones, outcomes }) => ({
+            days, zones: zones.filter(zone => zone.accepted),
+            unresolved: outcomes.filter(item => item.state === 'unresolved')
+                .map(item => ({ committedAt: item.committedAt, reason: item.reason })),
+        })),
+    });
+    return {
+        origin: report.origin, policy: report.policy, policyStatus: report.policyStatus,
+        scope: 'Synthetic examples only. Full-input selection and overlapping periods limit interpretation. Price returns exclude distributions and costs.',
+        interrupted: collection.reports.map(segment => ({
+            ...summarize(segment), declaredAt: segment.declaredAt, suspension: segment.suspension,
+            windows: segment.slots.map(slot => ({
+                date: slot.date, status: slot.attempt ? slot.attempt.reason ?? 'accepted' : 'missed',
+                attempts: slot.checks.map(check => ({ at: check.committedAt, status: check.result.reason ?? 'accepted' })),
+            })),
+        })),
+        suspended: collection.suspended,
+        sourceCorrections: { ...summarize(invalidated), notices: invalidated.corrections },
+        priceCorrections: [fixture.asOf, start2.receivedAt, end2.receivedAt, start3.receivedAt].map(asOf => {
+            const { state, reason, returnPct } = corrected(asOf);
+            return { asOf, state, reason, returnPct };
+        }),
+        unlinkedPrices: [report, disputed, secondConflict].map(summarize),
+    };
+}
 
 const universe = ['ONE', 'TWO', 'THREE'];
 const scope = { universe, market: 'US' as const, rankingVersion: DISCOVERY_RANKING_VERSION };
@@ -162,4 +344,5 @@ assert.equal(ranks.lists[1].rows?.[0].rank, 1);
 assert.equal(fixtureRankings({ ...fixture, bars: prices }, scan, 7).lists[0].matched, 0);
 assert.throws(() => fixtureRankings(fixture, { ...scan, origin: 'observed' }, 7));
 assert.throws(() => fixtureRankings(fixture, { ...scan, stored: ranked }, 7));
-console.log('Forward outcome fixtures passed (synthetic only, excluded from validation).');
+if (process.argv.includes('--summary')) console.log(JSON.stringify(evidenceSummary(), null, 2));
+else console.log('Forward outcome fixtures passed (synthetic only, excluded from validation).');

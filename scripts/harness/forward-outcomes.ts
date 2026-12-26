@@ -3,6 +3,23 @@ import { addUtcDays } from '../../src/lib/research/calendar-reviews';
 import { DISCOVERY_RANKING_VERSION, parseDiscoverySnapshot } from '../../src/lib/research/discovery-history';
 
 // Synthetic evidence only. A closed date must be explicit. Absent calendar entries are unknown.
+export type Correction = { supersedes: string; reason: string };
+
+// The caller scopes receipts to one session and symbol, or one capture and provider.
+export function validCorrectionChain(receipts: readonly {
+    version: string; receivedAt: string; correction?: Correction;
+}[]) {
+    const seen = new Set<string>();
+    return receipts.every(({ version, receivedAt, correction }, index) => {
+        const previous = receipts[index - 1];
+        if (!version.trim() || seen.has(version) || !Number.isFinite(marketClockTime(receivedAt))) return false;
+        seen.add(version);
+        if (!previous) return correction === undefined;
+        return correction?.supersedes === previous.version && !!correction.reason.trim()
+            && marketClockTime(receivedAt) > marketClockTime(previous.receivedAt);
+    });
+}
+
 export type FixtureBar = {
     symbol: string;
     date: string;
@@ -12,6 +29,7 @@ export type FixtureBar = {
     vintage: string;
     receivedAt: string;
     comparable: boolean;
+    correction?: Correction;
 };
 export type OutcomeFixture = {
     asOf: string;
@@ -51,22 +69,30 @@ export function fixtureOutcome(fixture: OutcomeFixture, symbol: string, committe
     // Select dates before consulting prices. Never use a later candle to fill a hole.
     // A timestamp we cannot parse must fail the receipt check, never hide a duplicate.
     const barsAt = (date: string) => fixture.bars.filter(bar => bar.symbol === symbol && bar.date === date
-        && !(marketClockTime(bar.receivedAt) > cutoff));
+        && !(marketClockTime(bar.receivedAt) > cutoff))
+        .sort((a, b) => marketClockTime(a.receivedAt) - marketClockTime(b.receivedAt));
     const starts = barsAt(entry.date);
     const ends = barsAt(exit.date);
     if (!starts.length || !ends.length) return unavailable('unresolved', !starts.length ? 'missing entry' : 'missing exit');
-    if (starts.length !== 1 || ends.length !== 1) return unavailable('unresolved', 'ambiguous price');
-    const [start] = starts;
-    const [end] = ends;
-    if (!(marketClockTime(start.receivedAt) >= entry.close && marketClockTime(end.receivedAt) >= exit.close))
+    const histories = { starts, ends };
+    for (const bars of [starts, ends]) {
+        if (bars.some(bar => bar.correction)) {
+            if (!validCorrectionChain(bars.map(bar => ({ ...bar, version: bar.vintage }))))
+                return { ...unavailable('unresolved', 'invalid price correction'), histories };
+        } else if (bars.length > 1) return unavailable('unresolved', 'ambiguous price');
+    }
+    const start = starts[starts.length - 1];
+    const end = ends[ends.length - 1];
+    if (!(marketClockTime(starts[0].receivedAt) >= entry.close && marketClockTime(ends[0].receivedAt) >= exit.close))
         return unavailable('unresolved', 'invalid receipt');
-    if (!start.vintage.trim() || start.vintage !== end.vintage) return unavailable('unresolved', 'mixed or unknown vintage');
+    if (!start.vintage.trim() || start.vintage !== end.vintage)
+        return { ...unavailable('unresolved', 'mixed or unknown vintage'), histories };
     if ([start, end].some(bar => bar.currency !== 'USD' || bar.basis !== 'regular-split-only' || !bar.comparable))
         return unavailable('unresolved', 'incomparable series');
     const returnPct = 100 * (end.close / start.close - 1);
     if (![start.close, end.close].every(price => Number.isFinite(price) && price > 0) || !Number.isFinite(returnPct))
         return unavailable('unresolved', 'invalid price');
-    return { ...context, state: 'resolved' as const, reason: null, start, end, returnPct };
+    return { ...context, state: 'resolved' as const, reason: null, start, end, histories, returnPct };
 }
 
 // Diagnostic only. The proposed Market policy does not register Discover rankings.

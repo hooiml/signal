@@ -14,7 +14,10 @@ import { DiscoveryScanFilters } from './DiscoveryScanFilters';
 import { DiscoveryScanChanges } from './DiscoveryScanChanges';
 import { ScanCoverageNote } from './DiscoveryScanSummary';
 import { DiscoveryCandidateComparison } from './DiscoveryCandidateComparison';
-import { V9DiscoverQuickPeekDrawer } from './V9DiscoverQuickPeekDrawer';
+import { ResearchOrigin, V9DiscoverQuickPeekDrawer } from './V9DiscoverQuickPeekDrawer';
+import { previewExceptions } from './DiscoveryCandidateEvidence';
+import { discoveryOrigin, type DiscoveryOrigin, type DiscoveryReview } from './discover-research-origin';
+import { stageLabels } from '@/lib/research/discovery-screen';
 import { discoveryEarningsUnavailable, discoveryTrendText, earningsDisplay, financialInputsText, nextCatalystText, sharedScanGaps, signedPercent } from './discovery-evidence-text';
 import { readScanFilters, scanControls, selectedGroup, writeGroup, type ScanList, type ScanGroup, type ScanParams } from './discover-scan-navigation';
 import { newlyRankedSinceVisit, priorScanRank, rankedVisit, readRankedVisit } from './discover-ranked-visit';
@@ -42,6 +45,7 @@ function loadVisit(list: ScanList) {
 let handoff: {
     scope: string; symbol: string; anchorTop?: number; viewportWidth: number;
     chosen: string[]; momentum: boolean; baseline: ReturnType<typeof loadVisit>;
+    origin?: DiscoveryOrigin;
 } | undefined;
 
 export function V10RankingsLoading({ list }: { list: ScanList }) {
@@ -113,6 +117,10 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
     const market = new URLSearchParams(href?.('discover').split('?')[1]).get('market');
     const returnScope = JSON.stringify([market, list, scanControls(params ?? new URLSearchParams())]);
     const [resume] = useState(() => handoff?.scope === returnScope && handoff.symbol === selected ? handoff : undefined);
+    const researchOrigin = resume?.scope === returnScope && resume.symbol === selected ? resume.origin : undefined;
+    // Keep edits through closing and reopening the matching preview. Never put personal text in the handoff.
+    const [review, setReview] = useState<DiscoveryReview>({ rationale: '', assessment: '' });
+    const originProps = researchOrigin && { origin: researchOrigin, review, onReview: setReview };
     const [baseline] = useState(() => resume ? resume.baseline : loadVisit(list));
     const currentVisit = useMemo(() => pending || recovery ? null : rankedVisit(data, list === 'early'
         ? data.emergingCandidates : [...data.candidates.slice(0, 10), ...data.contenders.slice(0, 10)]), [pending, recovery, data, list]);
@@ -138,7 +146,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
         ? 'Earnings may be stale' : unavailable ? 'Earnings incomplete' : '';
     const gaps = sharedScanGaps(recovery ? recovering : visible, early, pending, unavailable, scan.earningsPending);
     const [peek, setPeek] = useState<{
-        row: Stock; generatedAt: string; history: readonly DiscoveryRankHistoryEntry[]; fromHeatmap: boolean;
+        row: Stock; generatedAt: string; rankingVersion?: string; history: readonly DiscoveryRankHistoryEntry[]; fromHeatmap: boolean;
         unavailable: boolean; retained: boolean; pending: boolean; earningsPending?: boolean;
         ranking?: { rank: number; prior: ReturnType<typeof priorScanRank>; newSince?: string };
     } | null>(null);
@@ -174,19 +182,28 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
         return () => cancelAnimationFrame(frame);
     }, [list, pending, resume, returnScope, selected, selectedRef, selectedVisible]);
 
-    function rememberReturn(symbol: string) {
+    function rememberReturn(symbol: string, origin?: DiscoveryOrigin) {
+        // A drawer may still show an older scan. Only direct row and comparison links need a fresh reading.
+        const row = !origin && rows.find(candidate => candidate.symbol === symbol);
+        if (row) origin = discoveryOrigin({
+            row, generatedAt: data.generatedAt, list: title, rank: row.rank,
+            group: early ? stageLabels[row.earlyTrendStage] : row.rank <= leaders.length ? names.leaders : names.contenders,
+            rankingVersion: data.rankingVersion,
+            ...previewExceptions(row, awaitingEarnings, unavailable),
+            earningsPending: awaitingEarnings, retainedEarnings: scan.retainedAt?.has(symbol),
+        });
         const target = scanRoot.current?.querySelector<HTMLButtonElement>(`[data-scan-preview="${CSS.escape(symbol)}"]`);
         // A tile can open Research while its list row is far below the viewport.
         const anchorTop = peek?.fromHeatmap ? window.innerHeight / 2 : target?.getBoundingClientRect().top;
-        handoff = { scope: returnScope, symbol, anchorTop,
+        handoff = { scope: returnScope, symbol, anchorTop, origin,
             viewportWidth: window.innerWidth, chosen, momentum, baseline };
     }
-    function openResearch(symbol: string) {
-        rememberReturn(symbol);
+    function openResearch(symbol: string, origin?: DiscoveryOrigin) {
+        rememberReturn(symbol, origin);
         onSelect(symbol);
     }
-    function openStatement(symbol: string) {
-        rememberReturn(symbol);
+    function openStatement(symbol: string, origin?: DiscoveryOrigin) {
+        rememberReturn(symbol, origin);
         const url = new URL(window.location.href);
         url.searchParams.set('scanRow', symbol);
         window.history.replaceState(null, '', url);
@@ -198,7 +215,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
     function preview(row: Stock, fromHeatmap = false) {
         setMessage('');
         const ranked = recovery ? undefined : rows.find(candidate => candidate.symbol === row.symbol);
-        setPeek({ row, fromHeatmap, generatedAt: data.generatedAt, unavailable, retained: !!scan.retainedAt?.has(row.symbol),
+        setPeek({ row, fromHeatmap, generatedAt: data.generatedAt, rankingVersion: data.rankingVersion, unavailable, retained: !!scan.retainedAt?.has(row.symbol),
             pending, earningsPending: scan.earningsPending, ranking: ranked && rankContext(ranked),
             history: pending || recovery ? [] : discoveryCandidateRankHistory(data.rankHistory, key, row.symbol, filters, savedSet) });
     }
@@ -267,6 +284,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
             {!empty && !pending && <V10DiscoveryHeatmap group={names[group]} rows={recovery ? recovering : visible}
                 date={data.dailyChanges?.date} generatedAt={data.generatedAt} onPreview={row => preview(row, true)} />}
             {selected && !selectedVisible && !pending && <p className={ui.note} role="status">{selected} is absent from the current results for this group and filters.</p>}
+            {originProps && !selectedVisible && !pending && <div className={ui.note}><ResearchOrigin {...originProps} /></div>}
             {message && !current && <p role="alert">{message}</p>}
             {!recovery && options.length === 1 && !empty && <p className={ui.note}>Select this stock, then pick a second one from another group or widen the filters.</p>}
             {recovery && <p className={ui.note}>These stocks are up over three months and above their 50-day average. They remain outside the ranked list and Stock Picker.</p>}
@@ -370,7 +388,8 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
         </section>
         {data.warnings.filter(w => !isEarningsWarning(w)).map(w => <p key={w}>{w}</p>)}
         <V9DiscoverQuickPeekDrawer list={key} generatedAt={peek?.generatedAt} row={current} recovery={recovery}
-            v10Evidence ranking={currentRanked ? rankContext(currentRanked) : peek?.ranking}
+            v10Evidence researchOrigin={originProps} rankingVersion={peek?.rankingVersion}
+            ranking={currentRanked ? rankContext(currentRanked) : peek?.ranking}
             history={sameScan && current && !pending && !recovery ? discoveryCandidateRankHistory(data.rankHistory, key, current.symbol, filters, savedSet) : peek?.history ?? []}
             enrichmentPending={sameScan ? pending : !!peek?.pending} earningsPending={sameScan ? scan.earningsPending : peek?.earningsPending} earningsUnavailable={sameScan ? unavailable : !!peek?.unavailable}
             retainedEarnings={sameScan && current ? scan.retainedAt?.has(current.symbol) : peek?.retained} isSaved={!!current && savedSet.has(current.symbol)}

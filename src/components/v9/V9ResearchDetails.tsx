@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ResearchConnectedPanel } from '@/components/shared/ResearchConnectedPanels';
 import connected from '@/components/shared/research-connected.module.css';
 import research from '@/components/shared/research.module.css';
+import { isResearchCalendarDate } from '@/lib/research/calendar-input';
+import { toYahooSymbol } from '@/lib/research/listing-identity';
 import { annualReportingDates, financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { researchCoverageNote } from '@/lib/research/reading-display';
 import { companyResearchScope, researchInstrumentLabel, type ResearchInstrument } from '@/lib/research/instrument-classification';
@@ -73,6 +75,7 @@ export function V9ResearchDetails({ detail, symbol, market, snapshot, instrument
     const coverageNote = detail === 'sources' && instrument === 'EQUITY' ? researchCoverageNote(market) : null;
     const personalPlanOnly = !!snapshot && instrument !== 'EQUITY' && !!ownerRecord;
     const evidenceReady = v10 && companyFinancials && !!snapshot;
+    const reportingPeriod = snapshot?.fundamentals.reportingPeriod;
     useEffect(() => {
         if (!evidenceReady) return;
         // The requested anchor can arrive after the URL while the snapshot loads.
@@ -101,11 +104,18 @@ export function V9ResearchDetails({ detail, symbol, market, snapshot, instrument
             tabIndex={-1} data-financial-evidence-anchor=""
             aria-labelledby="v10-financial-evidence-title">
             <h3 id="v10-financial-evidence-title">Statements and calculations</h3>
+            {market === 'MY' && <p>
+                Yahoo Finance symbol <strong>{toYahooSymbol(symbol, market)}</strong>.{' '}
+                {reportingPeriod && isResearchCalendarDate(reportingPeriod)
+                    ? `Check the issuer’s annual report on Bursa Malaysia for the year ended ${reportingPeriod}.`
+                    : 'Annual reporting period unavailable. Check the issuer’s annual report on Bursa Malaysia.'}{' '}
+                SEC filing searches, filing-aligned valuations and earnings dates cover US listings only.
+            </p>}
             <nav aria-label="Supporting financial evidence">
                 {detail === 'financials'
                     ? <a href="#v9-profit-title">Annual statements and cash-flow bridge</a>
                     : <Link href={`${href('financials')}#v10-financial-evidence`}>Annual statements and cash-flow bridge</Link>}
-                {market === 'US' && <Link href={href('filings')}>Issuer filings</Link>}
+                <Link href={href('filings')}>{market === 'MY' ? 'Open Filings for the Bursa link' : 'Issuer filings'}</Link>
                 <Link href={href('sources')}>Sources and coverage</Link>
                 {detail === 'valuation' ? <a href="#v10-valuation-assumptions">Scenario assumptions and sensitivity</a>
                     : <Link href={`${href('valuation')}#v10-valuation-assumptions`}>Scenario assumptions and sensitivity</Link>}

@@ -181,7 +181,7 @@ export function ResearchHoldingsV8({
         const evidence = (row: PortfolioReconciledHolding) =>
             <HoldingQuoteEvidence row={row} recordsAvailable={records !== null} quoteStatus={quoteStatus} />;
         return <V10Holdings key={String(editDeviceHoldings)} rows={reconciled} summaries={summaries} readiness={readiness}
-            cashBalances={snapshot.cashBalances} onEdit={editDeviceHoldings ? editHolding : undefined}
+            snapshot={snapshot} onEdit={editDeviceHoldings ? editHolding : undefined}
             onMatch={readiness?.recordsStatus === 'ready' ? onMatchHolding : undefined}
             quotes={quotes} quoteStatus={quoteStatus} unpricedOnly={unpricedOnly} href={v9Href} onOpen={onOpen}
             evidence={evidence} byStock={(positions, positionAction) => <HoldingsByStock rows={positions}

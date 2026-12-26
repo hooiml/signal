@@ -1,6 +1,6 @@
 import type { ResearchMarket } from '../types/research';
 import type { ResearchCalendarCatalyst, ResearchCalendarEvent, ResearchCalendarInput, ResearchCalendarRange, ResearchCalendarResponse } from '../types/research-calendar';
-import { inRange, listingHref } from './calendar-reviews';
+import { addUtcDays, inRange, listingHref } from './calendar-reviews';
 import { researchListingKey } from './listing-identity';
 import { EARNINGS_COVERAGE_PARTIAL_WARNING, isEarningsSource } from '../types/research-discovery';
 import { isResearchCalendarDate } from './calendar-input';
@@ -39,11 +39,21 @@ export const earningsEvent = (input: CalendarListing, catalyst: ResearchCalendar
     };
 };
 
+// Calendar sends the optional quarter and forecast as display text alongside timing.
+// Keep the provider's units and precision. The ticket already labels timing separately.
+export function earningsTicketContext(detail: string) {
+    return detail.split(' · ').filter(part => part.startsWith('Fiscal quarter ') || part.startsWith('EPS forecast ')).join(' · ');
+}
+
+export function earningsCalendarWindow(data: Pick<ResearchCalendarResponse, 'generatedAt' | 'rangeDays'>) {
+    const start = data.generatedAt.slice(0, 10);
+    return { start, end: addUtcDays(start, data.rangeDays) };
+}
+
 export function nextEarningsEvent(data: ResearchCalendarResponse, symbol: string, market: ResearchMarket, today: string, range: ResearchCalendarRange = 30) {
     if (data.rangeDays !== range || data.events.some(event => event.symbol !== symbol || event.market !== market || event.type !== 'earnings' || !isEarningsSource(event.source) || event.sourceDate !== event.displayDate)) throw new Error('Earnings response did not match the selected security.');
-    const end = new Date(`${data.generatedAt.slice(0, 10)}T00:00:00Z`);
-    end.setUTCDate(end.getUTCDate() + data.rangeDays);
-    const event = data.events.filter(event => event.displayDate >= today && event.displayDate <= end.toISOString().slice(0, 10))
+    const { end } = earningsCalendarWindow(data);
+    const event = data.events.filter(event => event.displayDate >= today && event.displayDate <= end)
         .sort((a, b) => a.displayDate.localeCompare(b.displayDate))[0] ?? null;
     if (data.warnings.some((warning) => warning !== EARNINGS_COVERAGE_PARTIAL_WARNING)) throw new Error('Earnings coverage is temporarily unavailable.');
     if (!event && data.warnings.length) throw new Error(EARNINGS_COVERAGE_PARTIAL_WARNING);

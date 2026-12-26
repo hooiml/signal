@@ -106,12 +106,34 @@ if (mode === 'fixture' || mode === 'provider') {
         if (url.href === 'https://api.discovery.invalid/sql') {
             const { query, params } = await new Request(input, init).json();
             const statement = query.trim().replace(/\s+/g, ' ');
-            if (statement.startsWith('SELECT generated_at, candidates FROM discovery_snapshots ')) {
+            const timeline = statement.startsWith('SELECT generated_at, candidates, FALSE AS timeline_only FROM discovery_snapshots ');
+            if (timeline || statement.startsWith('SELECT generated_at, candidates FROM discovery_snapshots ')) {
+                if ((params?.length ?? 0) !== (timeline ? 1 : 0)) throw new Error('Unexpected discovery history parameters.');
+                const scope = timeline ? JSON.parse(params[0]) : null;
+                if (timeline && (!scope || !Array.isArray(scope.universe) || !scope.market || !scope.rankingVersion)) {
+                    throw new Error('Missing discovery history scope.');
+                }
+                const { isDeepStrictEqual } = await import('node:util');
                 const now = Date.now();
-                const rows = [...history.values()].filter(([time]) => Date.parse(time) >= now - 35 * 86_400_000 && Date.parse(time) <= now)
-                    .sort((a, b) => b[0].localeCompare(a[0])).slice(0, 841);
+                const days = new Set();
+                const rows = [];
+                for (const [time, snapshot] of [...history.values()].sort((a, b) => Date.parse(b[0]) - Date.parse(a[0]))) {
+                    const age = now - Date.parse(time);
+                    if (age < 0 || age > 90 * 86_400_000) continue;
+                    const older = age > 35 * 86_400_000;
+                    if (older) {
+                        if (!timeline) continue;
+                        const day = new Date(time).toISOString().slice(0, 10);
+                        if (days.has(day) || !isDeepStrictEqual(JSON.parse(snapshot).at(-1)?.scan?.scope, scope)) continue;
+                        days.add(day);
+                    }
+                    rows.push(timeline ? [time, snapshot, older ? 't' : 'f'] : [time, snapshot]);
+                    if (rows.length === (timeline ? 897 : 841)) break;
+                }
+                const fields = [{ name: 'generated_at', dataTypeID: 25 }, { name: 'candidates', dataTypeID: 3802 }];
+                if (timeline) fields.push({ name: 'timeline_only', dataTypeID: 16 });
                 console.log('SIGNAL_DISCOVERY_HISTORY read', rows.length);
-                return Response.json({ fields: [{ name: 'generated_at', dataTypeID: 25 }, { name: 'candidates', dataTypeID: 3802 }], rows });
+                return Response.json({ fields, rows });
             }
             if (statement.startsWith("WITH expired AS ( DELETE FROM discovery_snapshots WHERE generated_at < NOW() - INTERVAL '90 days' ) INSERT INTO discovery_snapshots ")) {
                 const [hour, generatedAt, snapshot] = params;

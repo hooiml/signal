@@ -128,8 +128,8 @@ export function V9BriefContent({ market, day, ready, slot, workspace, evidence, 
                 : reading && brief ? <BriefSummary signal={reading.signal} brief={brief} snapshotDate={snapshotDate} />
                     : <div role="alert"><p>The latest brief is unavailable.</p>
                         <button type="button" onClick={retry}>Try again</button></div>}
-            <BriefAttention {...workspace} market={market} day={day} evidence={evidence}
-                close={closeBrief} />
+            <BriefAttention key={`${workspace.access}:${day}:${workspace.utcDay}`} {...workspace}
+                market={market} day={day} evidence={evidence} quoteBatch={enhancements?.quoteBatch} close={closeBrief} />
             {enhancements && (workspace.access === 'guest' || workspace.access === 'owner') &&
                 <SavedQuoteSummary records={workspace.records} market={market} batch={enhancements.quoteBatch} />}
             {reading && brief && <BriefMarketContext signal={reading.signal} brief={brief} />}
