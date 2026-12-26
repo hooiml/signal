@@ -16,7 +16,7 @@ const primary = { discover: '/api/research/discovery', market: '/api/signals/v2'
 
 // Keep browser caching enabled. Only documents and static resources go to Next.
 // All timings here are controlled response profiles, not measurements of provider latency.
-async function preview(base) {
+export async function preview(base, timeoutMs = 30000) {
     let origin;
     const state = { cold: true };
     const server = createServer(async (req, res) => {
@@ -27,13 +27,26 @@ async function preview(base) {
                 res.writeHead(response.statusCode, response.headers);
                 response.pipe(res);
             });
-            upstream.on('error', () => res.writeHead(502).end());
+            const deadline = setTimeout(() => upstream.destroy(new Error('Preview request timed out')), timeoutMs);
+            res.once('close', () => {
+                clearTimeout(deadline);
+                if (!res.writableFinished) upstream.destroy();
+            });
+            upstream.on('error', () => {
+                if (res.destroyed) return;
+                if (res.headersSent) res.destroy();
+                else res.writeHead(502).end();
+            });
             req.pipe(upstream);
             return;
         }
         try {
             res.setHeader('cache-control', 'no-store');
             res.setHeader('content-type', 'application/json');
+            if (url.pathname === primary.market && state.readScore) {
+                const { status, headers, body } = await state.readScore(url);
+                return res.writeHead(status, headers).end(JSON.stringify(body));
+            }
             const cold = state.cold;
             if (Object.values(primary).includes(url.pathname)) await wait(cold ? 600 : 25);
             if (url.pathname === primary.discover) {
@@ -136,7 +149,7 @@ export async function measureWorkspace({ baseUrl, evidenceDir, runCount, throttl
     assert.ok(routeFilter === 'all' || Object.hasOwn(paths, routeFilter));
     await mkdir(evidenceDir, { recursive: true });
     const browser = await chromium.launch();
-    const { origin, server, state } = await preview(base.origin);
+    const { origin, server, state } = await preview(base.origin, timeoutMs);
     const report = [];
     try {
         for (const phone of throttle ? [false, true] : [false]) {
