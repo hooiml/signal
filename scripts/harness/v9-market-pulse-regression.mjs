@@ -159,7 +159,7 @@ unavailable = true;
 assert.equal(await readSavedMarketPulses(), null);
 console.log('Saved Market Pulse regression passed for config batches, bounded reads, positive evidence, archive ordering, persisted provenance and fallbacks.');
 
-const { getLivePulseSnapshot, getLongerTermComparison, isCompletePulse, socialScoreExplanation } = load('src/lib/v9-live-market-pulse.ts');
+const { getLivePulseSnapshot, getLongerTermComparison, isCompletePulse, isOlderPulse, socialScoreExplanation } = load('src/lib/v9-live-market-pulse.ts');
 const savedDate = '2026-11-26';
 const savedAt = `${savedDate}T20:01:30.000Z`;
 const nextDate = '2026-11-27';
@@ -190,6 +190,12 @@ assert.deepEqual(getLivePulseSnapshot(refreshed), {
     history: [priorPoint, point],
 });
 assert.equal(isCompletePulse(refreshed, config, baseline), true);
+const older = { updatedAt: savedDate + 'T19:00:00.000Z' };
+assert.equal(isOlderPulse(livePulse(older), config, baseline), true);
+assert.equal(isOlderPulse(refreshed, config, baseline), false);
+assert.equal(isOlderPulse(livePulse({ ...older, market: 'MY' }), config, baseline), false);
+assert.equal(isOlderPulse(livePulse({ ...older, history: [] }), config, baseline), false);
+assert.equal(isOlderPulse(livePulse({ updatedAt: undefined }), config, baseline), false);
 assert.equal(isCompletePulse(refreshed, config, getLivePulseSnapshot(refreshed)), true, 'A valid retry can return the same stored reading');
 assert.equal(isCompletePulse(livePulse({ date: nextDate, updatedAt: undefined, history: [point, { ...point, date: nextDate }] }), config, baseline), true, 'A later UTC day establishes freshness');
 assert.equal(isCompletePulse(livePulse({ history: [point] }), config, { ...baseline, history: [point] }), true, 'An archive can start with a single point');

@@ -375,7 +375,8 @@ try {
         assertTimings(result);
         assert.equal(result.status, failure === 'providers' ? 500 : 200);
         if (failure === 'providers') {
-            assert.equal(fixture.calls.length, 0);
+            assert.equal(fixture.calls.length, baseline ? 0 : 2);
+            assert.ok(fixture.calls.every(call => call.query.startsWith('SELECT')), 'Provider failure never writes a snapshot');
             fixture.setFailure('');
             assert.equal((await request(fixture)).cache, 'miss', 'Engine errors must not be cached');
         } else if ([previousSnapshotQuery, historySnapshotQuery, 'INSERT INTO signal_snapshots'].includes(failure)) {
@@ -411,6 +412,9 @@ try {
         concurrent.setHold(new Promise(resolve => { releaseProviders = resolve; }));
         const pending = request(concurrent);
         assert.deepEqual(concurrent.events, ['providers', 'institutional'], 'Start independent inputs together');
+        assert.equal(concurrent.calls.filter(c => c.query.includes('FROM signal_snapshots')).length, 2,
+            'Read the previous score and full chart while providers are pending');
+        assert.ok(concurrent.calls.every(c => c.query.startsWith('SELECT')));
         releaseProviders();
         await pending;
         const snapshots = marketRequestFixture();
@@ -422,6 +426,14 @@ try {
         assert.equal(snapshots.calls.some(c => c.query.startsWith('INSERT')), false, 'Do not write until reads resolve');
         releaseSql();
         await snapshotRequest;
+        const modes = marketRequestFixture({ providerOverrides: {} });
+        const pair = await Promise.all([request(modes, 'mode=standard'), request(modes, 'mode=contrarian')]);
+        assert.deepEqual(pair.map(r => r.body.data.mode), ['standard', 'contrarian']);
+        for (const provider of ['fetchVIX', 'fetchMarketNews']) {
+            assert.equal(modes.events.filter(e => e === provider).length, 1, 'Share concurrent inputs across modes');
+        }
+        await request(modes, 'mode=standard&refresh=true');
+        assert.equal(modes.events.filter(e => e === 'fetchVIX').length, 2, 'Completed reads cannot delay fresh observations');
         const legacy = marketRequestFixture();
         const full = await legacy.signal.getSmartSignal();
         assert.ok(full.marketAura, 'Legacy callers retain Aura');

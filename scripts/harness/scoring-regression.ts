@@ -12,7 +12,7 @@ import { reconstructUsMarketScores } from '../../src/lib/market-score-reconstruc
 import { recalculateUsScoreV220 } from '../../src/lib/market-score-history';
 import { isAuraCacheFresh } from '../../src/lib/aura-cache';
 import { getRedditOAuthConfiguration } from '../../src/lib/reddit';
-import { isStockTwitsEnabled, isStockTwitsRateLimitStatus } from '../../src/lib/stocktwits';
+import { isStockTwitsEnabled, isStockTwitsRateLimitStatus, parseTrendingMessages } from '../../src/lib/stocktwits';
 
 function indicator(overrides: Partial<IndicatorData> & Pick<IndicatorData, 'name' | 'score' | 'value'>): IndicatorData {
     return {
@@ -157,6 +157,8 @@ function runProviderBoundaryTests() {
         REDDIT_USER_AGENT: 'web:signal-dashboard:0.1.0 (by /u/signal)',
     })?.clientId, 'client', 'Reddit accepts complete application OAuth configuration');
     assertEqual(isStockTwitsEnabled({}), false, 'StockTwits is disabled by default');
+    const post = { id: 7, body: 'Market update', created_at: '2026-09-12T00:00:00Z', user: { username: 'fixture' } };
+    assertEqual(parseTrendingMessages([{ ...post, body: '' }, post])[0]?.id, 7, 'Malformed posts do not discard usable StockTwits evidence');
     assertEqual(isStockTwitsEnabled({ STOCKTWITS_ENABLED: 'true' }), true, 'StockTwits requires explicit provider opt-in');
     assertEqual(isStockTwitsRateLimitStatus(429), true, 'StockTwits rate limits trigger provider cooldown');
     assertEqual(isStockTwitsRateLimitStatus(500), false, 'StockTwits transient server errors do not create a long cooldown');

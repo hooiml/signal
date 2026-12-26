@@ -24,7 +24,7 @@ export async function readFailure(response: Response): Promise<ReadFailure> {
 }
 
 /** Two attempts maximum; transport recovery never retries parsed-data validation. */
-export async function readData(url: string, signal: AbortSignal, policy: { attemptMs: number; budgetMs: number } = readPolicies.score): Promise<unknown> {
+export async function readData(url: string, signal: AbortSignal, policy: { attemptMs: number; budgetMs: number; retry?: boolean } = readPolicies.score): Promise<unknown> {
     const operation = new AbortController();
     const cancel = () => operation.abort(signal.reason);
     if (signal.aborted) cancel();
@@ -45,7 +45,7 @@ export async function readData(url: string, signal: AbortSignal, policy: { attem
                 operation.signal.throwIfAborted();
                 const retryable = error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError')
                     || (error instanceof ReadFailure && [408, 502, 503, 504].includes(error.status) && readOwnerAccessIssue(error) !== 'unconfigured');
-                if (attempt === 1 || !retryable) throw error;
+                if (policy.retry === false || attempt === 1 || !retryable) throw error;
             } finally {
                 clearTimeout(timer); operation.signal.removeEventListener('abort', abort);
             }

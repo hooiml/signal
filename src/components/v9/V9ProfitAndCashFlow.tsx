@@ -39,7 +39,7 @@ export function V9ProfitAndCashFlow({ snapshot }: { readonly snapshot: ResearchS
     const dates = annualReportingDates(snapshot.fundamentals).reverse().slice(0, 3);
     const providerSymbol = toYahooSymbol(snapshot.symbol, snapshot.market);
     return <section className={`${styles.profitHistory} ${researchStyles.financialHistory}`} aria-labelledby="v9-profit-title">
-        <h3 id="v9-profit-title">Profit and free cash flow</h3>
+        <h3 id="v9-profit-title" tabIndex={-1} data-financial-evidence-anchor="">Profit and free cash flow</h3>
         {!dates.length ? <p>Annual history unavailable.</p> : <div className={styles.tableScroll}>
             <table aria-labelledby="v9-profit-title">
                 <thead><tr><th scope="col">Fiscal year end</th><th scope="col">Net income</th><th scope="col">Free cash flow</th></tr></thead>

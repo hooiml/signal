@@ -5,6 +5,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { computeVixStress } from '@/components/shared/MarketStressTest';
 import { indexName } from '@/components/shared/MarketContextSummary';
 import { signed } from '@/components/shared/market-display';
+import chartStyles from '@/components/shared/market.module.css';
 import { marketReadingLabel, marketTimestampLabel } from '@/lib/market-display';
 import { getIndicatorBaseWeights, getIndicatorDisplayName } from '@/lib/indicator-registry';
 import { marketEvidenceDay } from '@/lib/market-evidence-coverage';
@@ -110,7 +111,15 @@ export function V9PulsePendingRail({ mode, upcomingEvents, v10 }: { mode: Market
     </section>;
 }
 
-export function V9PulsePendingChart() {
+export function V9PulsePendingChart({ v10 }: { v10?: boolean }) {
+    if (v10) return <div className={`${chartStyles.chart} ${styles.chart} ${styles.pendingHistoryChart}`} data-compact aria-hidden="true">
+        <div className={`${chartStyles.chartTopline} ${styles.chartReadout}`}>
+            <span className={placeholder} /><span className={placeholder} /><span className={placeholder} />
+        </div>
+        <div className={styles.axisCaptions}><span className={placeholder} /></div>
+        <div className={styles.pendingPlot} data-testid="score-history-plot" />
+        <div className={styles.pendingDates}><span className={placeholder} /><span className={placeholder} /></div>
+    </div>;
     return <div className={styles.chartPlaceholder} aria-hidden="true">
         <div><span className={placeholder} /><span className={placeholder} /><span className={placeholder} /></div>
         <span />

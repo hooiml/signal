@@ -4,6 +4,7 @@ import { type discoveryRankChanges } from '@/lib/research/discover-v9';
 import { retrievedAt } from '@/components/shared/research-connected-data';
 import { rankedFinancialCoverage } from './discovery-evidence-text';
 import { RankChanges } from './DiscoveryScanChanges';
+import { ScanCacheNote } from './DiscoveryScanSummary';
 import ui from './v10-scan.module.css';
 
 type Changes = ReturnType<typeof discoveryRankChanges>;
@@ -87,7 +88,9 @@ export function V10ScanSummary({ data, early, rows, activeGroup, moves, details,
                 <p>Scores combine trend and available quality evidence. Missing financial inputs can leave only trend points. Open a stock preview for its checks.</p>
             </Disclosure>
             <div className={ui.scanMeta}>
-                <time dateTime={data.generatedAt}>US · {scanDate}</time>
+                <div>US scan · <time dateTime={data.generatedAt}>{scanDate}</time>
+                    <ScanCacheNote key={data.generatedAt} generatedAt={data.generatedAt} showRecent />
+                </div>
                 <div role="status" className={warning && !pending && !checking ? ui.warning : undefined}>
                     {newerRankings ? <Disclosure title="Newer scan" className={ui.new} trigger="Preview newer rankings ›">
                         {newerRankings}

@@ -178,9 +178,15 @@ export const fetchSubredditPosts = async (subreddit: string, limit = 10): Promis
         }
 
         const data = await response.json();
-        if (!data?.data?.children) return [];
+        if (!Array.isArray(data?.data?.children)) return [];
 
-        const allPosts = data.data.children.map((child: { data: Record<string, unknown> }) => ({
+        // A deleted or malformed post should not discard the rest of the feed.
+        const usable = data.data.children.filter((child: { data?: Record<string, unknown> } | null) =>
+            typeof child?.data?.title === 'string' && child.data.title.trim()
+            && (child.data.score == null || Number.isFinite(child.data.score))
+            && (child.data.selftext == null || typeof child.data.selftext === 'string')
+            && (child.data.subreddit_name_prefixed == null || typeof child.data.subreddit_name_prefixed === 'string'));
+        const allPosts = usable.map((child: { data: Record<string, unknown> }) => ({
             title: child.data.title,
             selftext: child.data.selftext || '',
             score: child.data.score || 0,

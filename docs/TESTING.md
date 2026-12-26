@@ -34,7 +34,8 @@ at 1280, 768 and 375 pixels in light and dark mode.
 - `node scripts/v102-journey-qa.mjs` checks a saved market, an explicit
   listing override, a guest's Research summary, retry,
   statements link, valuation sensitivity and a dated price change. It checks
-  Discover's retry, rank evidence, shortlist, comparison, return position and
+  Discover's retry, rank evidence, scan and price dates, missing financial inputs,
+  direct links to Research statements, shortlist, comparison, return position and
   a newly ranked listing. Inspect both mobile and desktop captures.
 - For `node scripts/v102-loading-qa.mjs`, start a second build process using
   the PR-52 saved Market fixture below with `SIGNAL_QA_SLOW_ARCHIVE=1` in
@@ -42,9 +43,12 @@ at 1280, 768 and 375 pixels in light and dark mode.
   saved score by 1,250 ms. The browser separately holds the current score
   while checking the pending and saved screens, then releases it, fails a
   refresh and retries. Navigation, gauge, score history, calendar and indicator
-  grid positions and widths must agree within 2 px across all three stages.
+  grid positions and widths must agree within 2 px through the benchmark and
+  late turning-point response. Check the inner plot position and height too.
   Verify one date label for one saved point, distinct chart endpoints once
-  current data arrives and one score request per load, refresh and retry.
+  current data arrives and one score request per normal load, refresh and retry.
+  An older complete reading allows one additional `refresh=true` request.
+  Check the workspace and score performance entries including recovery and failure.
   Inspect the reports and screenshots under `.tmp/v102-*`. Use `QA_MODE=baseline`
   only when capturing the original generic screen for comparison.
 
@@ -86,6 +90,9 @@ Check Quick Stocks, empty Alerts with and without portfolio holdings, market-qua
 Compare, mobile More and Back, and the beginner task links at 1280, 768 and 375 pixels
 in both themes. Inspect `.tmp/v9-workspace/` and `.tmp/v9-learn-glossary/`.
 The portfolio check downloads the existing template and previews it without saving.
+The V10 first-use check opens Search and Discover from an empty Watchlist, verifies
+filters and comparison after listings are saved, and previews the template's holding
+and cash rows from Portfolio at 1280 and 375 pixels.
 Check Settings with both empty and populated data using `node scripts/v9-pr55-qa.mjs`
 for cancel, confirmed clear, import and access changes. Use `node scripts/v9-pr49-scope-qa.mjs`
 for saved-listing filters, exclusions and partial coverage.

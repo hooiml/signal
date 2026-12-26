@@ -65,7 +65,7 @@ span.placeholder {
 .chartPlaceholder > div { display: flex; gap: 10px; }
 .chartPlaceholder > div:last-child { justify-content: space-between; }
 .chartPlaceholder > div .placeholder { width: min(14%, 58px); }
-.chartPlaceholder > span {
+.chartPlaceholder > span, .pendingPlot {
     min-height: clamp(154px, 13vw, 218px);
     border: 1px solid var(--line);
     border-radius: 6px;
@@ -669,17 +669,23 @@ aside.headlines, .fearGreed, .fearGreedModal, aside.inspector, dialog.inspector,
     gap: 16px;
     margin-bottom: 20px;
 }
-/* Reserve the ordinary coverage note and the late archive status in every
-   loading state. Longer notices and expanded details can still grow. */
-:global([data-market-version='10']) .stage[data-rewound='false'] > .scorePanel { min-height: 600px; }
+/* Keep the chart anchored while saved/benchmark/turning-point evidence arrives.
+   Expanded details and longer notices can still grow. */
+:global([data-market-version='10']) .stage[data-rewound='false'] > .scorePanel {
+    --pulse-plot-height: clamp(166px, 14vw, 220px);
+    min-height: 610px;
+}
+:global([data-market-version='10']) .stage[data-rewound='false'] .scorePanel .chartPlot { flex: none; min-height: 0; }
+:global([data-market-version='10']) .stage[data-rewound='false'] .scorePanel :is(.plotSurface:has(> svg[role="slider"]), .plotSurface > svg[role="slider"], .pendingPlot) {
+    height: var(--pulse-plot-height);
+    min-height: 0;
+}
 :global([data-market-version='10']) .sentiment.savedSentiment { padding: 14px 20px 10px; }
 :global([data-market-version='10']) .sentimentHead { min-height: 42px; }
 :global([data-market-version='10']) .sentiment .savedDates { margin: 6px 0 8px; }
 :global([data-market-version='10']) .sentiment .savedStatus { min-height: 98px; }
 :global([data-market-version='10']) .sentiment .scoreActions { min-height: 49px; }
 :global([data-market-version='10']) .scoreActions > .placeholder { width: 30%; }
-:global([data-market-version='10']) .stage .chartPlaceholder { padding: 44px 49px 12px 20px; gap: 43px; }
-:global([data-market-version='10']) .chartPlaceholder > span { min-height: clamp(154px, 15vw, 245px); }
 :global([data-market-version='10']) .stage[data-pending] .stageFoot { margin: auto 20px 0; padding-inline: 0; min-height: 54px; }
 :global([data-market-version='10']) .indicators .panelHead { min-height: 36px; }
 :global([data-market-version='10']) .indicatorSlot,
@@ -689,7 +695,16 @@ aside.headlines, .fearGreed, .fearGreedModal, aside.inspector, dialog.inspector,
 :global([data-market-version='10']) .stage .scorePanel > details { margin-inline: 20px; }
 :global([data-market-version='10']) .stage .scorePanel > details > summary { min-height: 42px; }
 :global([data-market-version='10']) .chart[data-compact] { padding-inline: 20px; }
-:global([data-market-version='10']) .chart .chartReadout { padding-top: 8px; margin-bottom: 5px; }
+:global([data-market-version='10']) .chart[data-compact] .chartReadout {
+    margin: 3px 0 5px;
+    padding-top: 8px;
+    min-block-size: calc(1lh + 14px);
+}
+.pendingHistoryChart :is(.chartReadout, .axisCaptions, .pendingDates) { display: flex; align-items: center; }
+.pendingHistoryChart .axisCaptions { min-block-size: 1lh; }
+.pendingHistoryChart .placeholder { width: min(16%, 58px); }
+.pendingHistoryChart :is(.axisCaptions, .pendingDates, .pendingPlot) { margin-inline-end: 29px; }
+.pendingDates { justify-content: space-between; margin-top: 8px; }
 :global([data-market-version='10']) .chartMeta { margin-top: 9px; border-top: 0; }
 :global([data-market-version='10']) .chartRange[role='group'] { padding: 2px; }
 :global([data-market-version='10']) .chartRange[role='group'] button { min-width: 35px; min-height: 30px; }
@@ -724,8 +739,10 @@ aside.headlines, .fearGreed, .fearGreedModal, aside.inspector, dialog.inspector,
 @media (max-width: 960px) {
     :global([data-market-version='10']) .stage[data-rewound='false'] { grid-template-columns: minmax(0, 1fr); gap: 10px; }
     :global([data-market-version='10']) .stage .sentiment { min-height: 550px; }
-    :global([data-market-version='10']) .stage .chartPlaceholder { padding-inline: 14px 43px; }
-    :global([data-market-version='10']) .chartPlaceholder > span { min-height: 154px; }
+    :global([data-market-version='10']) .stage[data-rewound='false'] > .scorePanel {
+        --pulse-plot-height: 154px;
+        min-height: 620px;
+    }
 }
 @media (max-width: 900px) {
     :global([data-market-version='10']) .toolbarSlot:global(#market-settings) { margin-bottom: 9px; }
@@ -740,7 +757,14 @@ aside.headlines, .fearGreed, .fearGreedModal, aside.inspector, dialog.inspector,
     :global([data-market-version='10']) .chartRange[role='group'][data-size] > button { min-width: 0; min-height: 40px; padding: 0; }
     :global([data-market-version='10']) .chartRange[role='group'][data-size] > button[aria-pressed='true'] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
 }
+@media (max-width: 680px) {
+    :global([data-market-version='10']) .stage[data-rewound='false'] > .scorePanel { --pulse-plot-height: 168px; }
+    /* The benchmark reading can wrap onto a second line on phones. */
+    :global([data-market-version='10']) .chart[data-compact] .chartReadout {
+        min-block-size: calc(2lh + 16px);
+        align-content: start;
+    }
+}
 @media (max-width: 550px) {
-    :global([data-market-version='10']) .stage[data-rewound='false'] > .scorePanel { min-height: 688px; }
-    :global([data-market-version='10']) .chartPlaceholder > span { min-height: 168px; }
+    :global([data-market-version='10']) .stage[data-rewound='false'] > .scorePanel { min-height: 736px; }
 }

@@ -116,6 +116,7 @@ const eligibility = load('src/lib/source-indicator.ts');
 const now = Date.parse('2026-09-12T00:00:00.000Z');
 const { fetchSubredditPosts } = load('src/lib/reddit.ts');
 redditEntries = [
+    null, { title: 42 }, { title: 'Invalid', selftext: {} },
     { title: 'Fresh', created_utc: (now - 3_600_000) / 1000 },
     { title: 'Missing' },
     { title: 'Malformed', created_utc: String(now / 1000) },

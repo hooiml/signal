@@ -78,6 +78,7 @@ export type DiscoveryCandidate = {
     readonly symbol: string;
     readonly name: string;
     readonly price: number;
+    readonly priceObservedAt?: string;
     readonly momentum3MonthPercent: number;
     readonly momentum6MonthPercent: number;
     readonly momentum3MonthAvailable?: boolean;

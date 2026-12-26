@@ -509,15 +509,16 @@ export const PortfolioHoldingsImportV6 = ({ records, items, theme, onOpen, plann
     if (v9Href) return (
         <section className={importStyles.importPanel} aria-labelledby="portfolio-import-title" data-testid="portfolio-import">
             <h2 id="portfolio-import-title" ref={focusV9Import} tabIndex={-1} className={importStyles.heading}>Import holdings</h2>
-            <p>Choose a CSV to preview before saving. The file stays in this browser. No broker connection or orders.</p>
-            {fields}
+            <p>Keep the template headers and replace the example rows with your own. Choose the edited CSV to preview it before saving. The file stays in this browser, with no broker connection or orders.</p>
             <div className={importStyles.template}>
                 {templateButton}
                 <p>Up to {portfolioImportLimits.maxRows} rows · {portfolioImportLimits.maxFileBytes.toLocaleString()} bytes</p>
             </div>
+            {fields}
             <details className={importStyles.columns}>
-                <summary>Required CSV columns</summary>
-                <p>{csvColumns}</p>
+                <summary>Holdings and cash fields</summary>
+                <p>{csvColumns} Use US or MY for market and USD or MYR for currency.</p>
+                <p>For an optional cash row, set <code>row_type</code> to <code>cash</code> and enter the account label, currency and <code>cash_balance</code>. Leave symbol, market, quantity and average cost blank on that row.</p>
             </details>
             <p>Only the current and previous copies are kept. Clearing holdings removes both.</p>
             {storageStatus}

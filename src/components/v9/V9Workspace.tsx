@@ -158,6 +158,12 @@ export function V9Workspace({ savedPulses: archive }: WorkspaceProps) {
     const [restoredRevisions, setRestoredRevisions] = useState<Record<string, number>>({});
     const [portfolioHoldings, setPortfolioHoldings] = useState<PortfolioHoldingsLoadResult | null>(null);
 
+    // Document-local timing only. Never include URL parameters, symbols or holdings.
+    useEffect(() => {
+        if (!v10 || performance.getEntriesByName('signal:workspace').length) return;
+        performance.measure?.('signal:workspace', { start: 0, detail: { view: showingWatchlist ? 'watchlist' : view } });
+    }, [v10, showingWatchlist, view]);
+
     // Sync initial user defaults & Today continuation
     useEffect(() => {
         if (returnsToToday) writeTodayContinuation(createTodayMarketContinuation(new Date().toISOString()));

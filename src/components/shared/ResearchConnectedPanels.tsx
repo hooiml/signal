@@ -89,10 +89,11 @@ type ConnectedPanelProps = {
     snapshot: ResearchSnapshot | null;
     loading: boolean;
     providerError?: boolean;
+    linkableStatements?: boolean;
 } & (ChartStateProps | { tab: Exclude<ResearchTab, 'Overview'> });
 
 export function ResearchConnectedPanel(props: ConnectedPanelProps) {
-    const { tab, record, editHref, market, snapshot, loading, providerError = false, advanced, onBenchmarkRequest, benchmarkError, benchmarkLoading } = props;
+    const { tab, record, editHref, market, snapshot, loading, providerError = false, linkableStatements = false, advanced, onBenchmarkRequest, benchmarkError, benchmarkLoading } = props;
     const fundamentals = snapshot?.fundamentals;
     const shareSeries = annualShareSeries(fundamentals, snapshot?.chart);
     const latestShareChange = fundamentals?.source === 'SEC EDGAR'
@@ -136,16 +137,17 @@ export function ResearchConnectedPanel(props: ConnectedPanelProps) {
             {!snapshot && <p role={loading ? 'status' : undefined}>{loading ? 'Loading annual financial figures…' : 'Annual financial figures are unavailable. Retry provider data above.'}</p>}
             <ResearchFinancialSummary fundamentals={fundamentals} />
             <ResearchQualityAndCushion fundamentals={fundamentals} shareSeries={shareSeries} latestShareChange={latestShareChange} />
-            <details className={connected.evidence}><summary>More financial measures and reporting dates</summary><h3>Annual margins</h3><Metrics rows={[
+            <details className={connected.evidence}><summary>More financial measures and reporting dates</summary>
+                <h3 id={linkableStatements ? 'v10-annual-margins' : undefined} tabIndex={linkableStatements ? -1 : undefined} data-financial-evidence-anchor={linkableStatements || undefined}>Annual margins</h3><Metrics rows={[
                 ['Gross margin', number(fundamentals?.grossMarginPercent, '%'), annualPeriod], ['Operating margin', number(fundamentals?.operatingMarginPercent, '%'), annualPeriod],
-            ]} /><h3>Reported balances and shares</h3><p>Each value keeps the dates of the facts used. A newer response does not make an older reported balance current.</p><Metrics rows={[
+            ]} /><h3 id={linkableStatements ? 'v10-reported-balances' : undefined} tabIndex={linkableStatements ? -1 : undefined} data-financial-evidence-anchor={linkableStatements || undefined}>Reported balances and shares</h3><p>Each value keeps the dates of the facts used. A newer response does not make an older reported balance current.</p><Metrics rows={[
                 ['Debt', money(fundamentals?.debt, fundamentals?.metricProvenance?.debt.currency), researchMetricPeriodLabel(fundamentals, 'debt')],
                 ['Cash', money(fundamentals?.cash, fundamentals?.metricProvenance?.cash.currency), researchMetricPeriodLabel(fundamentals, 'cash')],
                 [fundamentals?.source === 'Yahoo Finance' ? 'Annual diluted average shares' : 'Shares outstanding', number(fundamentals?.shares), researchMetricPeriodLabel(fundamentals, 'shares')],
                 ['Annual share count change', number(latestShareChange, '%'), researchMetricPeriodLabel(fundamentals, 'shareChange')],
             ]} /></details>
             <details><summary>What do these measures tell you?</summary><p>Revenue measures sales. Margins describe the share left after different costs. Free cash flow is cash remaining after capital spending; it can diverge from accounting profit. Debt, cash and changes in share count add context. These measures alone do not establish business quality; company fundamentals may be inapplicable to funds.</p></details>
-            <details className={connected.evidence}><summary>Reported financial history</summary>{fundamentals?.history.length ? <div className={connected.tableScroll} tabIndex={0} role="region" aria-label="Reported financial history"><table><caption>Actual periods returned by the service · no interpolated observations</caption><thead><tr><th>Period / source</th><th>Revenue</th><th>Free cash flow</th><th>Net income</th></tr></thead><tbody>{fundamentals.history.map((period, index) => <tr key={`${period.reportingPeriod}-${index}`}><th>{date(period.reportingPeriod)}<small>{period.source}</small></th><td>{money(period.annualRevenue, period.currency)}</td><td>{money(period.freeCashFlow, period.currency)}</td><td>{money(period.annualNetIncome, period.currency)}</td></tr>)}</tbody></table></div> : <p className={styles.gapNote}>{loading ? 'Loading financial history…' : 'No comparable financial history returned. Missing values are not zero.'}</p>}</details>
+            <details className={connected.evidence}><summary id={linkableStatements ? 'v10-reported-revenue' : undefined} data-financial-evidence-anchor={linkableStatements || undefined}>Reported financial history</summary>{fundamentals?.history.length ? <div className={connected.tableScroll} tabIndex={0} role="region" aria-label="Reported financial history"><table><caption>Actual periods returned by the service · no interpolated observations</caption><thead><tr><th>Period / source</th><th>Revenue</th><th>Free cash flow</th><th>Net income</th></tr></thead><tbody>{fundamentals.history.map((period, index) => <tr key={`${period.reportingPeriod}-${index}`}><th>{date(period.reportingPeriod)}<small>{period.source}</small></th><td>{money(period.annualRevenue, period.currency)}</td><td>{money(period.freeCashFlow, period.currency)}</td><td>{money(period.annualNetIncome, period.currency)}</td></tr>)}</tbody></table></div> : <p className={styles.gapNote}>{loading ? 'Loading financial history…' : 'No comparable financial history returned. Missing values are not zero.'}</p>}</details>
         </>}
         {tab === 'Thesis' && record && <>
             <span className={base.eyebrow}>Your saved reasoning</span><h2>A thesis you can test</h2><p>These are your saved judgments, not conclusions generated from the current quote.</p><div className={styles.thesisGrid}>{([['Why interested', record.whyInterested], ['Bull case', record.bullCase], ['Bear case', record.bearCase], ['What would invalidate the thesis?', record.thesisBreak], ['Buy trigger', record.buyTrigger], ['Sell trigger', record.sellTrigger]] as const).map(([label, value]) => <div key={label}><h3>{label}</h3><p className={connected.authored}>{value || 'Not recorded.'}</p></div>)}</div>
@@ -168,7 +170,7 @@ export function ResearchConnectedPanel(props: ConnectedPanelProps) {
                 ['Price / sales', number(valuation?.priceSales, '×'), missingValuationContext('ps', snapshot, market)],
                 ['Free cash flow yield', number(valuation?.freeCashFlowYieldPercent, '%'), missingValuationContext('fcfYield', snapshot, market), 'fcf-yield'],
             ]} />
-            <details className={connected.evidence}><summary>What the ratios mean · exact inputs</summary>
+            <details className={connected.evidence}><summary id={linkableStatements ? 'v10-valuation-ratios' : undefined} data-financial-evidence-anchor={linkableStatements || undefined}>What the ratios mean · exact inputs</summary>
                 {ratioMeanings.map(([label, meaning]) => <p key={label}><b>{label}:</b> {meaning}</p>)}
                 <p>These current-price ratios combine the returned price and share count with reported annual amounts. The quote, shares and financial statements may have different observation dates; no currency conversion is applied.</p>
                 <p>Market capitalization = price × shares = {price(snapshot?.quote.price, snapshot?.quote.currency)} × {number(valuationShares)} = {money(valuation?.marketCap, snapshot?.quote.currency)}.</p>

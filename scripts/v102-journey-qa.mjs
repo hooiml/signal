@@ -15,6 +15,7 @@ const output = `${process.env.QA_OUTPUT_DIR || '.tmp/v102-journey'}/${label}-jou
 await mkdir(output, { recursive: true });
 const report = [];
 const browser = await chromium.launch();
+const quoteObservedAt = '2026-11-25T20:55:00.000Z';
 
 for (const width of process.env.QA_WIDTH ? [Number(process.env.QA_WIDTH)] : [1280, 768, 375]) {
     for (const theme of process.env.QA_THEME ? [process.env.QA_THEME] : ['light', 'dark']) {
@@ -63,6 +64,20 @@ for (const width of process.env.QA_WIDTH ? [Number(process.env.QA_WIDTH)] : [128
             if (url.pathname === '/api/research/discovery') {
                 if (failRefresh) return route.fulfill({ json: { success: false, error: 'Fixture scan unavailable' } });
                 const response = structuredClone(discoveryFixture);
+                const apple = response.data.candidates.find(item => item.symbol === 'AAPL');
+                apple.priceObservedAt = quoteObservedAt;
+                apple.qualityCoverage = {
+                    availableCount: 5,
+                    checks: [
+                        { key: 'revenueGrowthPercent', value: 8 },
+                        { key: 'grossMarginPercent', value: null, missingReason: 'Requires annual gross profit and nonzero revenue for the same period.' },
+                        { key: 'operatingMarginPercent', value: 21 },
+                        { key: 'freeCashFlow', value: null, missingReason: 'Requires operating cash flow and capital spending for the same annual period and currency.' },
+                        { key: 'debt', value: 100, currency: 'USD' },
+                        { key: 'cash', value: 300, currency: 'USD' },
+                        { key: 'shareChangePercent', value: 0 },
+                    ].map(check => ({ reportingPeriods: ['2026-09-30'], missingReason: null, ...check })),
+                };
                 const symbols = [...new Set([...response.data.candidates, ...response.data.contenders,
                     ...response.data.emergingCandidates, ...(response.data.recoveryCandidates || [])]
                     .map(item => item.symbol).concat('ORCL'))];
@@ -205,6 +220,35 @@ for (const width of process.env.QA_WIDTH ? [Number(process.env.QA_WIDTH)] : [128
                 await visible(page.getByTestId('discover-rank-context').getByText(/Now ahead of NVDA/));
                 await visible(page.getByTestId('discover-catalyst-risk'));
                 await screenshot('preview');
+                await page.keyboard.press('Escape');
+            });
+            await check('Discover observation date and statement links', async () => {
+                const scanSummary = page.getByRole('region', { name: 'US stock scan' });
+                await visible(scanSummary.locator('[data-scan-age="stale"]:visible'));
+                const preview = page.getByRole('button', { name: 'Preview AAPL' });
+                const drawer = page.getByTestId('discover-quick-peek-drawer');
+                await preview.click();
+                await visible(drawer.locator(`time[datetime="${quoteObservedAt}"]`));
+                await drawer.getByText(/5\/7 SEC inputs reported/).click();
+                await visible(drawer.getByText('Requires annual gross profit and nonzero revenue for the same period.'));
+                await visible(drawer.getByText(/SEC periods checked · 2026-09-30/));
+                await drawer.getByRole('link', { name: 'Annual margins' }).click();
+                const margins = page.getByRole('heading', { name: 'Annual margins' });
+                await visible(margins);
+                await page.waitForFunction(() => document.activeElement?.id === 'v10-annual-margins');
+                assert.equal(new URL(page.url()).searchParams.get('ticker'), 'AAPL');
+                assert.equal(new URL(page.url()).hash, '#v10-annual-margins');
+                await page.getByRole('link', { name: 'Return to filtered scan' }).click();
+                await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Preview AAPL');
+                await preview.click();
+                await drawer.getByText(/5\/7 SEC inputs reported/).click();
+                await drawer.getByRole('link', { name: 'Cash-flow statement and calculation' }).click();
+                await visible(page.getByRole('heading', { name: 'Profit and free cash flow' }));
+                await page.waitForFunction(() => document.activeElement?.id === 'v9-profit-title');
+                await page.goBack();
+                await visible(preview);
+                await page.getByRole('button', { name: 'Preview LLY' }).click();
+                await visible(drawer.getByText('Price observation date unavailable'));
                 await page.keyboard.press('Escape');
             });
             await check('shortlist comparison', async () => {

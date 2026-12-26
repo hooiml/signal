@@ -62,6 +62,7 @@ export function ResearchWatchlistV8({
     workspace?: 'v9';
     v10?: {
         readonly filterActions?: ReactNode;
+        readonly onFindStock?: () => void;
         readonly listId: string;
         readonly lists: readonly { id: string; name: string }[];
         readonly onList: (id: string) => void;
@@ -104,10 +105,22 @@ export function ResearchWatchlistV8({
                     ? 'Price sorts use live quotes; missing values sort last. Currencies are not combined.'
                     : 'Live quotes returned no price-change or 52-week-high figures for these stocks.';
 
+    if (v10 && records?.length === 0) return <section className={`${watchlistV10.listCard} ${watchlistV10.emptyStart}`} aria-labelledby="v10-saved-listings">
+        <h2 id="v10-saved-listings">{queue ? 'No reviews scheduled' : 'Your watchlist is empty.'}</h2>
+        {status}
+        <p>Open a stock in Research and choose {owner ? 'Save stock' : 'Save to watchlist'} to add it here.</p>
+        {!owner && <p>Guest bookmarks have no review schedule or review history.</p>}
+        <div className={watchlistV10.emptyActions}>
+            {v10.onFindStock && <button type="button" className={watchlistV10.solid} onClick={v10.onFindStock}>Find stocks</button>}
+            <button type="button" className={watchlistV10.outlined} onClick={onOpenDiscover}>Open Discover</button>
+        </div>
+    </section>;
+
     if (v10) return <section className={watchlistV10.listCard} aria-labelledby="v10-saved-listings">
         <div className={watchlistV10.controls}>
             <h2 id="v10-saved-listings">{queue ? 'Scheduled reviews' : 'Saved listings'}</h2>
             {status}
+            {!!records?.length && <>
             <div className={watchlistV10.fields}>
                 <label>Filter saved listings<span className={watchlistV10.searchField}><V10WatchlistIcon name="search" />
                     <input type="search" value={query} onChange={event => onQuery(event.target.value)} placeholder="Ticker or name" />
@@ -141,6 +154,7 @@ export function ResearchWatchlistV8({
             {queue && <p className={watchlistV10.listNote}>Overdue and scheduled reviews through {reviewWeekEnd(today)} (Sunday, UTC). Review-age deadlines enter after they pass.</p>}
             {queue && ordered.length > 0 && onStartWeeklyReview && <button type="button" className={watchlistV10.solid}
                 onClick={() => onStartWeeklyReview(ordered)}>Start weekly review</button>}
+            </>}
         </div>
         {records ? <>
             <div className={watchlistV10.caption}>
@@ -189,16 +203,10 @@ export function ResearchWatchlistV8({
                     </li>;
                 })}
             </ul> : <div className={watchlistV10.empty}>
-                {records.length === 0 ? <>
-                    <b>Your watchlist is empty.</b>
-                    <p>Find a stock in Discover or search for a ticker and save it to your watchlist.</p>
-                    <button type="button" className={watchlistV10.outlined} onClick={onOpenDiscover}>Open Discover</button>
-                </> : <>
-                    <b>{extraEmptyMessage ?? (queue ? 'No reviews due this week match these filters.' : 'No watchlist stocks match these filters.')}</b>
-                    <button type="button" className={watchlistV10.outlined} onClick={() => {
-                        onQuery(''); onMarket('All'); onView('all'); onClearExtraFilter?.();
-                    }}>Show all saved stocks</button>
-                </>}
+                <b>{extraEmptyMessage ?? (queue ? 'No reviews due this week match these filters.' : 'No watchlist stocks match these filters.')}</b>
+                <button type="button" className={watchlistV10.outlined} onClick={() => {
+                    onQuery(''); onMarket('All'); onView('all'); onClearExtraFilter?.();
+                }}>Show all saved stocks</button>
             </div>}
         </> : status ? <div className={watchlistV10.empty}>
             <ActionIconButton icon="refresh" label="Reload watchlist" className={watchlistV10.outlined} disabled={loading} busy={loading} onClick={onReload} />

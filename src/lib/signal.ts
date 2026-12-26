@@ -65,7 +65,7 @@ export function calculateRedditSentiment(posts: RedditPost[]): number {
 export type MarketType = 'US' | 'MY';
 type MarketMode = 'standard' | 'contrarian';
 
-type SignalTimingStage = 'providers' | 'aura' | 'institutional' | 'snapshot_previous' | 'snapshot_history' | 'snapshot_write' | 'snapshot' | 'calibration';
+type SignalTimingStage = 'providers' | 'core_inputs' | 'sentiment_inputs' | 'aura' | 'institutional' | 'snapshot_previous' | 'snapshot_history' | 'snapshot_write' | 'snapshot' | 'calibration';
 export type SignalTimingObserver = (stage: SignalTimingStage, durationMs: number) => void;
 
 async function measureSignalStage<T>(stage: SignalTimingStage, work: () => PromiseLike<T>, onTiming?: SignalTimingObserver): Promise<T> {
@@ -228,25 +228,38 @@ export const fetchSocialData = async (market: MarketType) => {
     return { redditPosts, newsItems, stockTwits };
 };
 
-/**
- * Step 1 (Legacy): Gather all raw data - uses both Core and Social
- */
+// Different score modes can request identical inputs at once. Never reuse completed reads.
+function shareMarketRead<T>(read: (market: MarketType) => Promise<T>) {
+    const pending = new Map<MarketType, Promise<T>>();
+    return (market: MarketType) => {
+        const active = pending.get(market);
+        if (active) return active;
+        const request = read(market).finally(() => pending.delete(market));
+        pending.set(market, request);
+        return request;
+    };
+}
+
+const readCore = shareMarketRead(fetchCoreMarketData);
+const readSentiment = shareMarketRead(fetchSocialData);
+
 export const fetchRawMarketData = async (
     market: MarketType,
     enableSocial = true,
-    loadSocialData = enableSocial
+    loadSocialData = enableSocial,
+    onTiming?: SignalTimingObserver,
 ): Promise<AggregateMarketData> => {
 
     // FETCH CORE + SOCIAL IN PARALLEL
     const [coreData, socialData] = await Promise.all([
-        fetchCoreMarketData(market),
+        measureSignalStage('core_inputs', () => readCore(market), onTiming),
         loadSocialData
-            ? enableSocial
-                ? fetchSocialData(market)
-                : fetchSocialData(market).catch(error => {
+            ? measureSignalStage('sentiment_inputs', () => enableSocial
+                ? readSentiment(market)
+                : readSentiment(market).catch(error => {
                     console.warn('Counterfactual social fetch failed:', error);
                     return { redditPosts: [], newsItems: [], stockTwits: [] };
-                })
+                }), onTiming)
             : Promise.resolve({ redditPosts: [], newsItems: [], stockTwits: [] })
     ]);
 
@@ -339,12 +352,10 @@ export const fetchRawMarketData = async (
     };
 };
 
-async function persistSignalSnapshot(
-    signal: MarketSignal,
-    options: { market: MarketType; mode: MarketMode; enableSocial: boolean },
-    onTiming?: SignalTimingObserver,
-) {
-    let persistence: SignalSnapshotPersistence = { status: 'unavailable', snapshot_date: null };
+type SnapshotOptions = { market: MarketType; mode: MarketMode; enableSocial: boolean };
+
+async function readSnapshotContext(options: SnapshotOptions, onTiming?: SignalTimingObserver) {
+    const day = new Date().toISOString().slice(0, 10);
     const includeRecalculatedHistory = options.market === 'US' && options.mode === 'standard' && !options.enableSocial;
     try {
         const [previousRows, historyBefore] = await Promise.all([
@@ -372,6 +383,28 @@ async function persistSignalSnapshot(
         `, onTiming) as Promise<SnapshotSummaryRow[]>,
         ]);
 
+        return { day, previousRows, historyBefore, includeRecalculatedHistory };
+    } catch (error) {
+        // Reads can finish before providers. A database failure must not discard the live score.
+        return { day, error };
+    }
+}
+
+async function persistSignalSnapshot(
+    signal: MarketSignal,
+    options: SnapshotOptions,
+    onTiming?: SignalTimingObserver,
+    pending?: ReturnType<typeof readSnapshotContext>,
+) {
+    let persistence: SignalSnapshotPersistence = { status: 'unavailable', snapshot_date: null };
+    try {
+        let contextRows = await (pending ?? readSnapshotContext(options, onTiming));
+        // Yesterday's "today" becomes the comparison point across UTC midnight.
+        if (contextRows.day !== new Date().toISOString().slice(0, 10)) {
+            contextRows = await readSnapshotContext(options, onTiming);
+        }
+        if ('error' in contextRows) throw contextRows.error;
+        const { previousRows, historyBefore, includeRecalculatedHistory } = contextRows;
         const componentsSnapshot = Object.fromEntries(
             Object.entries(signal.components).map(([key, component]) => [
                 key,
@@ -640,8 +673,12 @@ export const getSmartSignal = async (market: MarketType = 'US', mode: 'standard'
     const fetchStart = Date.now();
 
     try {
+        // The interactive endpoint needs the same archive regardless of provider results.
+        // Only read ahead. Writes and calibration still require a successful score.
+        const pendingContext = options.includeAura === false
+            ? readSnapshotContext({ market, mode, enableSocial }, onTiming) : undefined;
         const [marketData, institutionalData] = await Promise.all([
-            measureSignalStage('providers', () => fetchRawMarketData(market, enableSocial, true), onTiming),
+            measureSignalStage('providers', () => fetchRawMarketData(market, enableSocial, true, onTiming), onTiming),
             measureSignalStage('institutional', () => getLatestInstitutionalData(), onTiming),
         ]);
         const retrievedAt = new Date().toISOString();
@@ -1147,7 +1184,7 @@ export const getSmartSignal = async (market: MarketType = 'US', mode: 'standard'
             note: 'Historical score snapshots are needed before this dashboard can show signal changes and hit-rate evidence.'
         };
 
-        const snapshotResult = await measureSignalStage('snapshot', () => persistSignalSnapshot(v2Signal, { market, mode, enableSocial }, onTiming), onTiming);
+        const snapshotResult = await measureSignalStage('snapshot', () => persistSignalSnapshot(v2Signal, { market, mode, enableSocial }, onTiming, pendingContext), onTiming);
         v2Signal.metadata.snapshot_persistence = snapshotResult.persistence;
         const snapshotState = snapshotResult.context;
         if (snapshotState) {

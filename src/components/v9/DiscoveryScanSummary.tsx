@@ -6,7 +6,7 @@ import styles from './v9-discover.module.css';
 import loading from './v9-loading.module.css';
 import list from '../shared/research-discover.module.css';
 
-export function ScanCacheNote({ generatedAt, compact }: { generatedAt: string; compact?: boolean }) {
+export function ScanCacheNote({ generatedAt, compact, showRecent }: { generatedAt: string; compact?: boolean; showRecent?: boolean }) {
     const [age, setAge] = useState(() => Date.now() - Date.parse(generatedAt));
     const hour = 3_600_000;
     useEffect(() => {
@@ -15,8 +15,9 @@ export function ScanCacheNote({ generatedAt, compact }: { generatedAt: string; c
         return () => clearTimeout(timer);
     }, [age]);
     if (!Number.isFinite(age) || age < 0) return <small data-scan-age="unknown">Scan age unknown.</small>;
-    if (compact && age < hour) return null;
-    return <small data-scan-age={age >= hour ? 'stale' : 'recent'}>{age >= hour ? 'Scan may be stale · at least one hour old.' : 'Scans are cached for one hour.'}</small>;
+    if (compact && age < hour && !showRecent) return null;
+    return <small data-scan-age={age >= hour ? 'stale' : 'recent'}>{age >= hour ? 'Scan may be stale · at least one hour old.'
+        : showRecent ? 'Scan less than one hour old.' : 'Scans are cached for one hour.'}</small>;
 }
 
 export function DiscoveryScanLoading({ ranked, early }: { ranked?: DiscoveryResponse; early: boolean }) {

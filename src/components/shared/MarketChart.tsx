@@ -418,7 +418,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
         </div>}
         <div className={`${styles.chartPlot} ${pulse ? pulseStyles.chartPlot : ''}`}>
             <div className={`${styles.axis}${pulse ? ` ${pulseStyles.scoreAxis}` : ''}`} data-testid={pulse ? 'score-history-axis' : undefined}>{(pulse ? [maximum, maximum - (maximum - minimum) / 4, (maximum + minimum) / 2, minimum + (maximum - minimum) / 4, minimum] : [maximum, (maximum + minimum) / 2, minimum]).map(value => <span key={value}>{value.toFixed(0)}</span>)}</div>
-            <div className={`${styles.chartSvgWrap}${pulse ? ` ${pulseStyles.plotSurface}` : ''}`}>
+            <div className={`${styles.chartSvgWrap}${pulse ? ` ${pulseStyles.plotSurface}` : ''}`} data-testid={v10 && pulse ? 'score-history-plot' : undefined}>
                 <svg viewBox="-8 -8 816 242" preserveAspectRatio="none" role={onSelect ? 'slider' : 'img'} tabIndex={onSelect ? 0 : undefined} aria-label={name} aria-valuemin={onSelect ? 0 : undefined} aria-valuemax={onSelect ? points.length - 1 : undefined} aria-valuenow={onSelect ? at : undefined} aria-valuetext={onSelect ? `${fullDate(active.date)}, score ${active.value}.${historyView || compact ? ` ${readoutOrigin}.${missing ? ` ${missing}.` : ''}` : ''}${trendReading !== undefined ? ` ${trendLabel} ${trendReading} out of 100.` : ''} Arrow keys preview, Enter selects a preview.` : undefined}
                     onKeyDown={event => {
                         if (!onSelect) return;

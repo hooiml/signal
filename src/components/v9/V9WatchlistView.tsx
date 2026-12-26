@@ -225,7 +225,8 @@ export function V9WatchlistView({
     }).length : null;
 
     const empty = records?.length === 0 && !loading && !error;
-    const Layout = v10 ? V10WatchlistLayout : Fragment;
+    const showRail = v10 && records !== null && (records.length > 0 || session?.paused);
+    const Layout = v10 && (records === null || showRail) ? V10WatchlistLayout : Fragment;
     const filters = !health && records && records.length > 0 && <div className={v10 ? v10Styles.filterActions : styles.watchlistFilterBar}>
         <button type="button" className={v10 ? v10Styles.outlined : styles.watchlistFilterBtn} aria-pressed={heldOnly}
             disabled={!portfolioHoldings} onClick={() => setHeldOnly(!heldOnly)}>Held in portfolio</button>
@@ -249,7 +250,7 @@ export function V9WatchlistView({
                 <V10WatchlistIcon name="clock" />{records ? dueRecords.length + ' due this week' : 'Review queue'}
             </Link> : <span className={v10Styles.reviewCue}>{records ? 'Saved on this device' : 'Saved research'}</span>}
             <div className={v10Styles.toolbarActions}>
-                {findStock && <button type="button" className={`${v10Styles.outlined} ${v10Styles.findStocks}`} onClick={findStock}>
+                {findStock && (health || !empty) && <button type="button" className={`${v10Styles.outlined} ${v10Styles.findStocks}`} onClick={findStock}>
                     <V10WatchlistIcon name="search" /><span>Find stocks</span>
                 </button>}
                 <button type="button" className={v10Styles.outlined} aria-haspopup="dialog" disabled={!lists.ready}
@@ -339,7 +340,7 @@ export function V9WatchlistView({
             onSort={setSort}
             view={view}
             onView={setView}
-            v10={v10 ? { filterActions: filters, listId, lists: lists.lists,
+            v10={v10 ? { filterActions: filters, onFindStock: empty ? findStock ?? undefined : undefined, listId, lists: lists.lists,
                 onList: id => {
                     setSelection({ owner, id: id === 'due' ? 'all' : id });
                     setView(id === 'due' ? 'due' : 'all');
@@ -405,10 +406,10 @@ export function V9WatchlistView({
                 window.scrollTo(0, 0);
             }}
         />
-        {v10 && records && <V10WatchlistRail>
+        {showRail && <V10WatchlistRail>
             <V10WeeklyCard due={dueRecords} today={today} owner={owner} queue={view === 'due'} queueHref={queueHref}
                 paused={!!session?.paused} onStart={startWeeklyReview} onResume={resumeWeeklyReview} />
-            {view === 'all' && <section className={v10Styles.compareCard} aria-labelledby="v10-watchlist-compare-title">
+            {view === 'all' && records.length > 0 && <section className={v10Styles.compareCard} aria-labelledby="v10-watchlist-compare-title">
                 <h2 id="v10-watchlist-compare-title">Compare watchlist stocks</h2>
                 <p>{canCompare ? 'Select two listings using the compare icon.' : 'Save another listing to select a pair from your watchlist.'}</p>
                 {canCompare && <div className={v10Styles.compareSlots} aria-live="polite">
@@ -421,7 +422,7 @@ export function V9WatchlistView({
                     {compareHref ? 'Compare selected stocks' : 'Open Compare'}
                 </Link>
             </section>}
-            <V10QuoteCoverage records={records} quotes={quotes} pending={quoteStatus === 'loading' && !quotes.size} />
+            {records.length > 0 && <V10QuoteCoverage records={records} quotes={quotes} pending={quoteStatus === 'loading' && !quotes.size} />}
         </V10WatchlistRail>}
         </Layout>
         {v10 && view === 'all' && first && <div className={v10Styles.mobileCompare} role="status">
