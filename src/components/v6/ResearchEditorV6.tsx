@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState, type ComponentProps } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import type { AcceptedResearchEvidence, ResearchRecord } from '@/lib/types/research';
 import type { ResearchBenchmark } from '@/lib/types/research-snapshot';
 import { calculatePositionPlanRisk, positionPlanCurrencyIssue, positionPlanPriceFields, positionPlanValueCount } from '@/lib/research/position-plan';
@@ -101,6 +101,8 @@ export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssu
     const [isExpanded, setIsExpanded] = useState(startEditing);
     const [showPlanCurrencyIssue, setShowPlanCurrencyIssue] = useState(false);
     const [strategyTemplateId, setStrategyTemplateId] = useState<ResearchStrategyTemplateId>('core');
+    const latestDraft = useRef(draft);
+    useLayoutEffect(() => { latestDraft.current = draft; }, [draft]);
     const styles = getThemeV6(theme);
     const workflowTemplate = workflowTemplateId ? getResearchWorkflowTemplate(workflowTemplateId) : null;
     const strategyTemplate = getResearchStrategyTemplate(strategyTemplateId);
@@ -147,7 +149,9 @@ export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssu
         }
         const saved = await onSave(draft);
         if (saved) {
+            const unchanged = latestDraft.current === draft;
             review.clear();
+            if (!unchanged) return;
             setStrategyTemplateId('core');
             setIsEditing(false);
             setIsExpanded(false);
@@ -308,7 +312,7 @@ export const ResearchEditorV6 = ({ initial, theme, saving, error, saveAccessIssu
                                             ))}
                                         </div>
                                     </div>
-                                    {isEditing ? <button type="button" onClick={() => setDraft((current) => ({ ...current, acceptedEvidence: current.acceptedEvidence.filter((candidate) => candidate.id !== item.id) }))} className={'min-h-10 shrink-0 px-2 text-xs font-semibold ' + styles.risk} aria-label={`Remove evidence ${item.title}`}>Remove</button> : null}
+                                    {isEditing ? <button type="button" disabled={saving} onClick={() => setDraft((current) => ({ ...current, acceptedEvidence: current.acceptedEvidence.filter((candidate) => candidate.id !== item.id) }))} className={'min-h-10 shrink-0 px-2 text-xs font-semibold disabled:opacity-50 ' + styles.risk} aria-label={`Remove evidence ${item.title}`}>Remove</button> : null}
                                 </div>
                             </li>
                         ))}

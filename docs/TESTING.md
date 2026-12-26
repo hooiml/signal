@@ -1969,6 +1969,15 @@ node scripts/market-clarity-qa.mjs
 Use 1280px, 768px and 375px. Verify locked/unconfigured/transient states, return URL,
 expired Save and draft retention, no automatic denied Memory writes, bookmarks without
 review claims, quote units/dates, mixed balance periods and the legacy chart error state.
+In Advanced Research, reselect Overview and check that the same editor stays open.
+Change sections, stocks and workspaces, then resume the correct listing and check the
+exact text, decision step and position plan. Verify Back and Forward, dismiss reload
+and exit warnings, and cancel without a write. Check first-review links for owner
+bookmarks, saved links for authored and legacy reviews, and guest note isolation.
+Stage evidence for two untouched reviews and verify that each listing has its own
+unsaved draft. Delay one review save, resume the other draft, and verify its contents,
+evidence and edit URL after the first save completes. Check that the demo's setup link
+opens Advanced Research through a document navigation.
 Market checks include narrow-screen accounting, explicit raw and score units, offsetting
 effects, descriptive scenario/replay tiers, loading/empty/partial/failed archive states
 with local retry, legacy unknown provenance, keyboard order and modal return focus.

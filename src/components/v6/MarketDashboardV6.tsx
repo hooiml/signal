@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useSignalConfig } from '@/hooks/use-signal-config';
 import { marketRouteConfig } from '@/lib/legacy-routes';
@@ -201,7 +200,7 @@ export const MarketToolsDashboard = () => {
                             <p className={'text-xs font-bold uppercase tracking-[0.1em] ' + themeClasses.positive}>Opened from Today</p>
                             <p className={'mt-1 text-sm ' + themeClasses.textSecondary}>Market Conditions remains read-only context and does not change a ticker decision.</p>
                         </div>
-                        <Link href="/research?workspace=today" prefetch={false} className={'inline-flex min-h-10 shrink-0 items-center justify-center rounded border px-4 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ' + themeClasses.selectedRow}>Back to Today</Link>
+                        <a href="/research?workspace=today" className={'inline-flex min-h-10 shrink-0 items-center justify-center rounded border px-4 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ' + themeClasses.selectedRow}>Back to Today</a>
                     </section>
                 ) : null}
                 {!signal && loading ? <MarketSkeletonV7 /> : null}

@@ -5,7 +5,6 @@ import { useContext, useEffect, useRef, useState, useSyncExternalStore, type Rea
 import { WorkspaceNavigation } from '@/components/navigation/WorkspaceNavigation';
 import { useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { createTodayMarketContinuation } from '@/lib/research/since-last-visit';
 import { writeTodayContinuation } from '@/lib/research/since-last-visit-client';
 import { V8Settings } from './Settings';
@@ -818,7 +817,7 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
         </>}
         <div className={embedded ? undefined : styles.canvas}>
             {(!embedded || params.get('tour') === '1') && <V8FirstVisit surface="market" mode={mode} ready={!!data && Number.isFinite(data.composite_score) && hasScore && !loading && !loadError && !historical} researchHref={embedded ? `${researchHref()}&tour=1` : undefined} />}
-            {returnsToToday && <nav className={layout.todayReturn} aria-label="Today continuation" data-testid="today-return-context"><span>Opened from Today</span><Link className={styles.textButton} href="/research?workspace=today" prefetch={false}>Back to Today</Link></nav>}
+            {returnsToToday && <nav className={layout.todayReturn} aria-label="Today continuation" data-testid="today-return-context"><span>Opened from Today</span><a className={styles.textButton} href="/research?workspace=today">Back to Today</a></nav>}
             {!embedded && <div className={styles.toolbar}><div className={styles.marketControls}><label className={styles.visuallyHidden} htmlFor="market-select">Market</label><select id="market-select" value={market} onChange={event => { setMarket(event.target.value as Market); resetView(); }}><option value="US">US Market</option><option value="MY">Malaysia</option></select><V8SegmentedControl kind="pressed" label="Interpretation mode" className={styles.segment} legendClassName={styles.visuallyHidden} value={mode} onChange={value => { setMode(value); resetView(); }} options={[{ value: 'standard', label: 'Momentum' }, { value: 'contrarian', label: 'Contrarian' }]} /><label className={styles.sourceToggle}><input type="checkbox" checked={social} onChange={event => { setSocial(event.target.checked); resetView(); }} />{market==='MY'?'Include news in score':'Include social in score'}</label><V8Disclosure className={`${styles.muted} ${layout.controlHelp}`} summary="About these settings"><div><p data-testid="mode-explanation">{mode === 'standard' ? 'Momentum: high scores read as trend confirmation' : 'Contrarian: high scores read as crowding risk, low scores as opportunity'}</p><p data-testid="social-inclusion-status">{marketSourceToggleStatus(market, social, data, loading, loadError)}</p></div></V8Disclosure></div><div className={styles.depthActions}><button className={styles.secondaryButton} aria-pressed={advanced} onClick={toggleAdvanced}><>Detailed<span className={layout.longLabel}> view</span></></button><ActionIconButton icon="refresh" label={loading ? 'Loading…' : 'Reload data'} className={styles.secondaryButton} disabled={loading} busy={loading} onClick={reload} /></div></div>}
             <MarketContent id="market-content" tabIndex={-1} className={`${styles.workspace} ${layout.layout}`}>
                 <div className={styles.mainColumn}>
