@@ -4,6 +4,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { researchReadFixture, researchSnapshotFixture } from './harness/research-read-fixture.mjs';
 import { v9PlatformReadFixture } from './harness/v9-platform-fixture.mjs';
+import { fulfillPulseCalendarRead } from './qa-pulse-calendar-fixture.mjs';
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:3000';
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -105,7 +106,11 @@ const main = async () => {
                 const fixture = researchReadFixture({ allowSchema: args.includes('--baseline-schema') });
                 if (fixtureMode || v9FixtureMode) {
                     fixture.parseSnapshot(researchSnapshotFixture);
-                    await context.route('**/*', v9PlatformReadFixture(origin, { ownerWatchlist: fixture.route.GET }));
+                    const platformRead = v9PlatformReadFixture(origin, { ownerWatchlist: fixture.route.GET });
+                    await context.route('**/*', async request => {
+                        if (route.id === 'v9-market' && await fulfillPulseCalendarRead(request)) return;
+                        return platformRead(request);
+                    });
                 }
                 const client = await context.newCDPSession(page);
                 await client.send('Network.enable');
@@ -140,9 +145,9 @@ const main = async () => {
                             if (expected.price && document.querySelector('[data-testid="research-price"]')?.textContent === expected.price) metrics.quoteReadyMs ??= performance.now();
                         }
                         if (version === 9 && surface === 'research' && selected === expected.symbol && expected.providerValidated) {
-                            const quote = document.querySelector('[aria-label="Security price and key metrics"]');
-                            if (quote?.querySelector('h1')?.textContent === expected.company
-                                && quote.querySelector('strong')?.textContent === (expected.price ?? 'Unavailable')
+                            const quote = [...document.querySelectorAll('header')].find(header =>
+                                header.querySelector('h1')?.textContent === expected.company);
+                            if (quote && quote.querySelector('strong')?.textContent === (expected.price ?? 'Unavailable')
                                 && quote.getBoundingClientRect().width > 0) {
                                 metrics.providerSettledMs ??= performance.now();
                                 if (expected.price) metrics.quoteReadyMs ??= performance.now();

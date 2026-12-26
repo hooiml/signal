@@ -6,7 +6,7 @@ import { computeVixStress } from '@/components/shared/MarketStressTest';
 import { indexName } from '@/components/shared/MarketContextSummary';
 import { signed } from '@/components/shared/market-display';
 import { marketReadingLabel, marketTimestampLabel } from '@/lib/market-display';
-import { getIndicatorBaseWeights } from '@/lib/indicator-registry';
+import { getIndicatorBaseWeights, getIndicatorDisplayName } from '@/lib/indicator-registry';
 import { marketEvidenceDay } from '@/lib/market-evidence-coverage';
 import { computeScoreAnatomy } from '@/lib/market-score-anatomy';
 import { MARKET_SCORE_TIER_THRESHOLDS } from '@/lib/market-score-thresholds';
@@ -14,6 +14,7 @@ import { tierForMarketScore } from '@/lib/market-sensitivity';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { getLivePulseSnapshot } from '@/lib/v9-live-market-pulse';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
+import type { pulseMovers } from '@/lib/v9-pulse-context';
 import { V9MarketGauge } from './V9MarketGauge';
 import loading from './v9-loading.module.css';
 import styles from './v9-market-pulse.module.css';
@@ -41,7 +42,10 @@ export function V9PulseTicker({ market, signal, pending = false, v10 = false, sa
     if (v10) {
         const indexNameForTicker = (symbol: string) => symbol === '^IXIC' ? 'Nasdaq' : symbol === '^DJI' ? 'Dow' : indexName(symbol);
         return <div className={`${styles.ticker} ${v10Styles.ticker}`}>
-            {pending ? <span role="status">Loading index moves…</span> : indices.length > 0 ? <ul aria-label="Index moves">
+            {pending ? <ul className={v10Styles.indexLoading} aria-label="Loading index moves" aria-busy="true">
+                {Array.from({ length: market === 'US' ? 4 : 2 }, (_, i) =>
+                    <li key={i} aria-hidden="true"><span className={placeholder} /><span className={placeholder} /></li>)}
+            </ul> : indices.length > 0 ? <ul aria-label="Index moves">
                 {indices.map(({ symbol, price, changePercent }) => <li key={symbol}>
                     <span>{indexNameForTicker(symbol)}</span>
                     {Number.isFinite(price) && <b>{number.format(price)}</b>}
@@ -86,7 +90,17 @@ export function PendingMarketDrivers() {
     </div>;
 }
 
-export function V9PulsePendingRail({ mode, upcomingEvents }: { mode: MarketSignal['mode']; upcomingEvents: ReactNode }) {
+export function V9PulsePendingRail({ mode, upcomingEvents, v10 }: { mode: MarketSignal['mode']; upcomingEvents: ReactNode; v10?: boolean }) {
+    if (v10) return <section className={`${styles.sentiment} ${v10Styles.sentiment}`} aria-label="Market assessment" aria-busy="true">
+        <header className={styles.sentimentHead}><h2>Market sentiment</h2></header>
+        <V9MarketGauge score={null} mode={mode} tone="neutral" label="" />
+        <div className={v10Styles.pendingEvidence} aria-hidden="true">
+            <span className={placeholder} />
+            <div><b>Evidence coverage</b><span className={placeholder} /><span className={placeholder} /></div>
+        </div>
+        {upcomingEvents}
+        <div className={styles.scoreActions} aria-hidden="true"><span className={placeholder} /><span className={placeholder} /></div>
+    </section>;
     return <section className={`${styles.sentiment} ${styles.savedSentiment}`} aria-label="Market assessment" aria-busy="true">
         <header className={styles.sentimentHead}><h2>Market sentiment</h2></header>
         <V9MarketGauge score={null} mode={mode} tone="neutral" label="" />
@@ -110,9 +124,36 @@ export function savedCoverageLabel(saved: SavedMarketPulse) {
     return `Recorded coverage · ${number.format(coverage * 100)}% of score weight`;
 }
 
-export function V9PulseIndicatorSlots({ market, social, pending, saved }: {
-    market: 'US' | 'MY'; social: boolean; pending: boolean; saved?: SavedMarketPulse;
+export function V9PulseIndicatorSlots({ market, social, pending, saved, v10 }: {
+    market: 'US' | 'MY'; social: boolean; pending: boolean; saved?: SavedMarketPulse; v10?: boolean;
 }) {
+    const keys = Object.entries(getIndicatorBaseWeights(market, { enableSocial: social }))
+        .filter(([, weight]) => weight > 0).sort((a, b) => b[1] - a[1]).slice(0, v10 ? 4 : 3).map(([key]) => key);
+    if (v10) {
+        const indicators = saved?.indicators ?? [];
+        const note = saved?.history.find(point => point.date === saved.snapshotDate)?.coverageNote;
+        const slots = [...new Set([...indicators.map(item => item.key), ...keys])];
+        return <section className={`${styles.indicators} ${styles.indicatorSlots}`} aria-label="Explore indicators"
+            aria-busy={pending} data-testid={saved ? 'v9-archived-indicators' : undefined}>
+            <div className={styles.panelHead}><h2>{saved ? 'Archived indicators' : 'Scored indicators'}</h2>
+                {saved && <time dateTime={saved.snapshotDate}>{marketTimestampLabel(saved.snapshotDate)}</time>}
+            </div>
+            <div className={styles.indicatorGrid}>
+                {slots.map(key => {
+                    const item = indicators.find(entry => entry.key === key);
+                    return <article key={key} className={styles.indicatorSlot} data-signal-metric={item && pulseMetricKey(market, key, item.unit)}>
+                        <h3>{item?.name ?? getIndicatorDisplayName(key)}</h3>
+                        {item ? <>
+                            <strong>{number.format(item.value)} {item.unit || '· Unit not recorded'}</strong>
+                            <span>Score {number.format(item.score)}/100 · Weight {number.format(item.weight * 100)}%</span>
+                            <span>{item.observedAt ? <>Observed <time dateTime={item.observedAt}>{marketTimestampLabel(item.observedAt)}</time></> : 'Observation date unknown'}</span>
+                        </> : pending ? <><span className={placeholder} /><span className={placeholder} /></> : <p>No saved observation</p>}
+                    </article>;
+                })}
+            </div>
+            {saved && <p>{savedCoverageLabel(saved)}. {note}</p>}
+        </section>;
+    }
     if (saved && (!pending || saved.indicators?.length)) {
         const indicators = saved.indicators ?? [];
         const note = saved.history.find(point => point.date === saved.snapshotDate)?.coverageNote;
@@ -129,8 +170,6 @@ export function V9PulseIndicatorSlots({ market, social, pending, saved }: {
             </div>
         </section>;
     }
-    const keys = Object.entries(getIndicatorBaseWeights(market, { enableSocial: social }))
-        .filter(([, weight]) => weight > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([key]) => key);
     return <section className={`${styles.indicators} ${styles.indicatorSlots}`} aria-label="Explore indicators" aria-busy={pending}>
         <div className={styles.panelHead}><h2>Scored indicators</h2></div>
         <div className={styles.indicatorGrid} aria-hidden="true">
@@ -217,7 +256,8 @@ export function briefIndexMoves(signal: MarketSignal) {
     ].filter(Boolean).join(', while ');
 }
 
-export function V9PulseFooter({ signal, verified, social, loading, error, onRetry, onScenarios, v10 = false }: {
+export function V9PulseFooter({ signal, verified, social, loading, error, onRetry, onScenarios, v10 = false, movers }: {
+    movers?: ReturnType<typeof pulseMovers>;
     signal: MarketSignal; verified: boolean; social: boolean; loading: boolean; error: string; onRetry: () => void; onScenarios: () => void; v10?: boolean;
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
@@ -238,7 +278,19 @@ export function V9PulseFooter({ signal, verified, social, loading, error, onRetr
     return <div className={`${styles.stageFoot} ${v10 ? v10Styles.stageFoot : ''}`}>
         {loading ? <p className={styles.refreshNote} role="status">Refreshing market data. The previous reading remains visible with its original date.</p>
             : error ? <div className={styles.refreshNote} role="alert"><p><b>Refresh failed.</b> {error} Displaying the previous reading.</p><button type="button" className={styles.link} onClick={onRetry}>Retry</button></div>
-            : <p>{threshold !== null && verified && <b>{threshold} {threshold === 1 ? 'point' : 'points'} to the constructive range. </b>}
+            : movers ? <details className={v10Styles.movers}>
+                <summary>Largest move · {movers.rows[0].name} <b data-direction={direction(movers.rows[0].delta)}>{signed(movers.rows[0].delta, 2)} pts</b></summary>
+                <h3>What moved the score?</h3>
+                <p>Score {signed(movers.delta, 0)} pts since {marketTimestampLabel(movers.previous_date)}. Largest changes in weighted contributions</p>
+                <ol>{movers.rows.map(row => <li key={row.key} data-direction={direction(row.delta)}>
+                    <span>{row.name}</span>
+                    <span aria-hidden="true"><i style={{ width: Math.abs(row.delta / movers.rows[0].delta) * 100 + '%' }} /></span>
+                    <strong>{signed(row.delta, 2)} pts</strong>
+                </li>)}</ol>
+                <p>{movers.explanation} The total includes all inputs, fallback and rounding.</p>
+                {threshold !== null && <p>{threshold} {threshold === 1 ? 'point' : 'points'} to the constructive range.</p>}
+                {leading && <p>{leading.name} contributes {signed(leading.impact, 2)} pts relative to neutral 50.</p>}
+            </details> : <p>{threshold !== null && verified && <b>{threshold} {threshold === 1 ? 'point' : 'points'} to the constructive range. </b>}
             {leading && Math.abs(leading.impact) >= 0.005
                 ? v10 ? <><b>{leading.name}</b> <strong data-direction={direction(leading.impact)}>{signed(leading.impact, 2)} pts</strong> vs neutral 50</>
                     : <span>{leading.name} contributed {signed(leading.impact, 2)} points relative to the neutral baseline of 50.</span>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Point } from './market-display';
 import { fullDate } from './MarketConnectedData';
 import { getIndicatorDisplayName } from '@/lib/indicator-registry';
@@ -195,6 +195,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
         return initial >= 0 ? initial : points.length - 1;
     });
     const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+    const scrub = useRef<{ pointer: number; start: number; dragging: boolean } | null>(null);
     // Only embedded V9 enables this view; V8 retains the original chart.
     const trendAvailable = enableTrend && sourced && !raw;
     const showTrend = useSyncExternalStore(
@@ -434,12 +435,39 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                             } else onSelect(points[at]);
                         }
                     }}
-                    onPointerMove={event => {
-                        if (event.pointerType === 'mouse' && onSelect) setHoverIndex(nearestIndex(event.clientX, event.currentTarget));
+                    onPointerDown={event => {
+                        if (!v10 || !event.isPrimary || !onSelect) return;
+                        scrub.current = event.pointerType === 'mouse' ? null
+                            : { pointer: event.pointerId, start: event.clientX, dragging: false };
                     }}
+                    onPointerMove={event => {
+                        if (!onSelect) return;
+                        if (event.pointerType === 'mouse') {
+                            setHoverIndex(nearestIndex(event.clientX, event.currentTarget));
+                            return;
+                        }
+                        const gesture = scrub.current;
+                        if (!gesture || gesture.pointer !== event.pointerId) return;
+                        if (!gesture.dragging && Math.abs(event.clientX - gesture.start) < 8) return;
+                        gesture.dragging = true;
+                        setHoverIndex(nearestIndex(event.clientX, event.currentTarget));
+                    }}
+                    onPointerUp={event => {
+                        if (!onSelect || !scrub.current?.dragging || scrub.current.pointer !== event.pointerId) return;
+                        const next = nearestIndex(event.clientX, event.currentTarget);
+                        setHoverIndex(null);
+                        setCursor(next);
+                        onSelect(points[next]);
+                    }}
+                    onPointerCancel={() => { scrub.current = null; setHoverIndex(null); }}
                     onPointerLeave={() => setHoverIndex(null)}
                     onClick={event => {
                         if (!onSelect) return;
+                        // A touch drag previews the date. Only a deliberate tap enters replay.
+                        if (scrub.current?.dragging && event.detail > 0) {
+                            scrub.current = null;
+                            return;
+                        }
                         const nearest = nearestIndex(event.clientX, event.currentTarget);
                         setHoverIndex(null);
                         setCursor(nearest); (onRewind ?? onSelect)(points[nearest]);
@@ -597,8 +625,9 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                 ))}
                 {hoverIndex !== null && (
                     <div
-                        className={styles.chartTooltip}
+                        className={`${styles.chartTooltip} ${v10 ? pulseStyles.previewTip : ''}`}
                         data-flip={position.x > 460 ? 'true' : 'false'}
+                        data-low={v10 && position.y < 113 || undefined}
                         style={{ left: `${((position.x + 8) / 816) * 100}%` }}
                         aria-hidden="true"
                     >
@@ -620,7 +649,7 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
                             <div className={styles.chartTooltipRow}>
                                 <span className={styles.chartTooltipSwatch} style={{ background: 'var(--benchmark-line, var(--subtle))' }} />
                                 <span>{overlayData.shortLabel}</span>
-                                <b>{overlayData.unitPrefix}{overlayData.matched.close.toFixed(overlayData.matched.close >= 1000 ? 0 : 2)} ({overlayData.matched.pct >= 0 ? '+' : ''}{overlayData.matched.pct.toFixed(1)}%)</b>
+                                <b>{overlayData.unitPrefix}{overlayData.matched.close.toFixed(overlayData.matched.close >= 1000 ? 0 : 2)} ({overlayData.matched.pct >= 0 ? '+' : ''}{overlayData.matched.pct.toFixed(v10 ? 2 : 1)}%)</b>
                             </div>
                         )}
                     </div>
@@ -628,7 +657,12 @@ export function MarketChart({ points, selectedDate, onSelect, onRewind, turningD
             </div>
             {overlayData && <div className={`${styles.axisRight}${pulse ? ` ${pulseStyles.benchmarkAxis}` : ''}`} data-testid="benchmark-overlay-axis" aria-hidden="true">{overlayData.ticks.map((tick, index) => <span key={index}>{tick}</span>)}</div>}
         </div>
-        <div className={`${styles.chartDates}${overlayData ? ` ${styles.chartDatesWithRight}` : ''}${pulse ? ` ${pulseStyles.plotDates}` : ''}`} data-testid={pulse ? 'score-history-dates' : undefined}><span>{fullDate(firstDate)}</span><span className={pulse ? pulseStyles.plotMidDate : undefined}>{fullDate(middleDate)}</span><span>{fullDate(lastDate)}</span></div>
+        <div className={`${styles.chartDates}${overlayData ? ` ${styles.chartDatesWithRight}` : ''}${pulse ? ` ${pulseStyles.plotDates}` : ''}`} data-testid={pulse ? 'score-history-dates' : undefined}>
+            <span>{fullDate(firstDate)}</span>
+            {(!v10 || (middleDate !== firstDate && middleDate !== lastDate)) &&
+                <span className={pulse ? pulseStyles.plotMidDate : undefined}>{fullDate(middleDate)}</span>}
+            {(!v10 || lastDate !== firstDate) && <span>{fullDate(lastDate)}</span>}
+        </div>
         {pulse && <div className={pulseStyles.chartMeta}>
             <div className={pulseStyles.zoneKey} aria-label="Score ranges">
                 <span>{contrarian ? 'Low risk' : 'Defensive'} &lt; {MARKET_SCORE_TIER_THRESHOLDS.neutralLower}</span>

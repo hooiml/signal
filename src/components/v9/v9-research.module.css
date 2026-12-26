@@ -572,7 +572,7 @@
 
 .v10Security {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(min(33%, 264px), auto) minmax(0, 1fr) auto;
     grid-template-areas: "identity quote actions" "meta meta meta";
     justify-content: start;
     align-items: center;
@@ -597,6 +597,9 @@
 .v10Identity p { margin: 4px 0 0; color: var(--muted); font-size: .75rem; }
 .v10Quote { grid-area: quote; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; border-inline-start: 1px solid var(--line); padding-inline-start: clamp(12px, 2vw, 26px); color: var(--muted); font-size: .75rem; }
 .v10Quote > span:first-child { display: flex; align-items: baseline; gap: 5px; }
+.v10Quote .skeletonQuote { width: min(100%, 12ch); height: 1.8rem; margin: 0; }
+.v10SecurityActions .pendingNote { width: 105px; height: 40px; border-radius: 9px; }
+.v10QuoteMeta .skeletonQuoteTime { width: min(100%, 35ch); margin: 0; }
 .v10Quote strong { color: var(--ink); font-size: clamp(1.25rem, 2vw, 1.65rem); line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
 .quoteChange { display: inline-flex; gap: 4px 7px; flex-wrap: wrap; font-weight: 650; font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .returnCompare { display: inline-flex; align-items: center; justify-self: start; min-height: 40px; color: var(--link); font-size: var(--text-sm); text-decoration: underline; text-underline-offset: 3px; }
@@ -650,7 +653,7 @@
     font-size: .8125rem;
 }
 .listingDetails p { margin: 0; color: var(--muted); }
-.v10QuoteMeta { grid-area: meta; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; color: var(--muted); font-size: .75rem; }
+.v10QuoteMeta { grid-area: meta; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; min-height: 1.5em; color: var(--muted); font-size: .75rem; }
 .v10QuoteMeta a { color: var(--link); text-decoration: none; }
 .v10QuoteMeta a::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-inline-end: 5px; vertical-align: 1px; border-radius: 50%; background: var(--brand); }
 
@@ -669,14 +672,19 @@
 .v10Overview { grid-template-columns: minmax(260px, .46fr) minmax(0, 1fr); gap: 14px; }
 .v10Overview .assessmentColumn { grid-area: 1 / 1; display: block; }
 .v10Overview .chartPanel { grid-area: 1 / 2; }
-.v10Overview > .thesis { grid-area: 2 / 1; }
-.v10Overview > .activity { grid-area: 2 / 2; }
+.v10Overview[aria-busy] .chartPanel { min-height: 464px; }
+.v10Overview .pendingChanges { min-height: 79px; padding: 16px 18px; }
+.v10Overview .pendingChanges h2 { margin: 0; font-size: 1rem; }
+.v10Overview > [id="v10-listing-changes"] { grid-area: 2 / 1 / auto / -1; }
+.v10Overview > .thesis { grid-area: 3 / 1; }
+.v10Overview > .activity { grid-area: 3 / 2; }
 .v10Overview .chartContent { padding: 16px 18px 8px; }
 .v10Overview :is(.assessment, .activity, .thesis) { padding: 17px 18px; }
 .v10Overview .assessment { background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 4%, var(--surface)), var(--surface) 64%); }
 .v10Overview .fullResearchRow, .v10Overview .planning, .v10Overview > :not(.assessmentColumn, .chartPanel, .thesis, .activity) { grid-column: 1 / -1; min-width: 0; }
 .v10Overview .chartPanel:has([data-expanded="true"]) { grid-area: 2 / 1 / auto / -1; }
-.v10Overview:has(.chartPanel [data-expanded="true"]) > :is(.thesis, .activity) { grid-row: 3; }
+.v10Overview:has(.chartPanel [data-expanded="true"]) > [id="v10-listing-changes"] { grid-row: 3; }
+.v10Overview:has(.chartPanel [data-expanded="true"]) > :is(.thesis, .activity) { grid-row: 4; }
 .v10Overview [id] { scroll-margin-top: 84px; }
 .v10Overview :is(.assessment, .activity, .thesis, .chartTitle) h2 {
     margin: 0;
@@ -690,6 +698,22 @@
 .v10Assessment h2 { padding-inline-end: 62px; }
 .assessmentLead { margin: 10px 0 6px; color: var(--ink); font-size: .875rem; line-height: 1.45; }
 .assessmentMeta { margin: 0 0 9px; color: var(--muted); font-size: .75rem; }
+.v10Assessment > .assessmentMeta { margin-top: 5px; }
+.summaryRows { margin: 5px 0 9px; }
+.summaryRows[aria-hidden] > div { min-height: 50px; align-items: center; }
+.summaryRows[aria-hidden] > div:nth-child(even) > :last-child { width: 68%; }
+.summaryRows > div {
+    display: grid;
+    grid-template-columns: minmax(88px, .65fr) minmax(0, 1.35fr);
+    gap: 6px 12px;
+    align-items: baseline;
+    padding: 7px 0;
+    border-top: 1px solid var(--line);
+    font-size: .79rem;
+    line-height: 1.4;
+}
+.summaryRows a { display: inline-block; padding-block: 3px; color: var(--link); font-weight: 650; }
+.summaryRows dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .assessmentWarning {
     display: flex;
     justify-content: space-between;
@@ -805,9 +829,9 @@
 
 @media (max-width: 1023px) {
     .v10Overview { grid-template-columns: minmax(0, 1fr); }
-    .v10Overview > :is(.assessmentColumn, .chartPanel, .thesis, .activity),
+    .v10Overview > :is(.assessmentColumn, .chartPanel, .thesis, .activity, [id="v10-listing-changes"]),
     .v10Overview .chartPanel:has([data-expanded="true"]),
-    .v10Overview:has(.chartPanel [data-expanded="true"]) > :is(.thesis, .activity) { grid-area: auto; }
+    .v10Overview:has(.chartPanel [data-expanded="true"]) > :is(.thesis, .activity, [id="v10-listing-changes"]) { grid-area: auto; }
     .v10Overview .assessmentColumn { display: contents; }
 }
 
@@ -819,7 +843,7 @@
         gap: 6px 8px;
         padding-block: 0 4px;
     }
-    .v10Identity { gap: 8px; }
+    .v10Identity { gap: 8px; min-height: 61px; }
     .v10Identity h1 { font-size: 1.225rem; }
     .v10Identity p { margin-top: 2px; }
     .listingMark { width: 39px; height: 39px; }
@@ -828,6 +852,7 @@
     .v10QuoteMeta { justify-content: space-between; }
     .v10SecurityActions { gap: 5px; }
     .v10SecurityActions .addNote { order: -1; padding-inline: 8px; }
+    .v10SecurityActions .pendingNote { order: -1; width: 74px; height: 44px; }
     .addNote svg { display: none; }
     .savedStock { padding-inline: 1px; }
     .v10SecurityActions :is(.addNote, .listingDetails > summary) { min-height: 44px; }
@@ -848,7 +873,7 @@
     .assessmentFigures > div + div { border-inline-start: 1px solid var(--line); }
     .assessmentFigures dd { text-align: start; font-size: .9rem; line-height: 1.15; }
     .assessmentFigures dt, .assessmentFigures small { font-size: .67rem; }
-    .assessmentFoot { display: none; }
+    .assessmentFoot a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
     .chartTitle { gap: 3px 5px; font-size: .65rem; }
     .chartTitle strong { margin-inline-start: auto; }
     .chartUtilities { gap: 0; }

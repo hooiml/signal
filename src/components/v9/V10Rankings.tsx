@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useState, useRef, type ReactNode } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
 import { V9Navigation } from './v9-navigation';
 import { discoveryQualityKeys } from '@/lib/types/research-discovery';
@@ -16,7 +16,9 @@ import { ScanCoverageNote } from './DiscoveryScanSummary';
 import { DiscoveryCandidateComparison } from './DiscoveryCandidateComparison';
 import { V9DiscoverQuickPeekDrawer } from './V9DiscoverQuickPeekDrawer';
 import { discoveryEarningsUnavailable, discoveryTrendText, earningsDisplay, financialInputsText, nextCatalystText, sharedScanGaps, signedPercent } from './discovery-evidence-text';
-import { selectedGroup, writeGroup, type ScanList, type ScanGroup, type ScanParams } from './discover-scan-navigation';
+import { readScanFilters, scanControls, selectedGroup, writeGroup, type ScanList, type ScanGroup, type ScanParams } from './discover-scan-navigation';
+import { newlyRankedSinceVisit, priorScanRank, rankedVisit, readRankedVisit } from './discover-ranked-visit';
+import { V10DataNotice } from './V10DataNotice';
 import { V10IssuerMark } from './V10IssuerMark';
 import { V10ScanSummary, V10ScanSummarySkeleton, RankMove } from './V10ScanSummary';
 import loading from './v9-loading.module.css';
@@ -25,6 +27,21 @@ import ui from './v10-scan.module.css';
 
 const names = { leaders: 'Leaders', contenders: 'Contenders', recovery: 'Recovery', emerging: 'Early uptrend', confirmed: 'Uptrend' };
 const groups: Record<ScanList, ScanGroup[]> = { trending: ['leaders', 'contenders', 'recovery'], early: ['emerging', 'confirmed'] };
+
+function visitKey(list: ScanList) {
+    return `signal-discover-ranked-visit-v1-${list}`;
+}
+
+function loadVisit(list: ScanList) {
+    try { return readRankedVisit(localStorage.getItem(visitKey(list))); }
+    catch { return null; }
+}
+
+// An in-tab handoff to the next return. The URL carries the existing filter and row markers.
+let handoff: {
+    scope: string; symbol: string; anchorTop?: number; viewportWidth: number;
+    chosen: string[]; momentum: boolean; baseline: ReturnType<typeof loadVisit>;
+} | undefined;
 
 export function V10RankingsLoading({ list }: { list: ScanList }) {
     return <div className={ui.scan} data-v10-scan-loading="">
@@ -74,8 +91,12 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
     const rows = early ? data.emergingCandidates.map((row, i) => ({ ...row, rank: i + 1 }))
         : trending.map(({ row, rank }) => ({ ...row, rank }));
     const rebounds = data.recoveryCandidates ?? [];
-    const sectors = extractDiscoverySectors([...rows, ...(early ? [] : rebounds), ...(data.scanComparison?.[key] ?? [])]);
-    const { filters, setFilters, selected, selectedRef } = useDiscoverScanList(list, params, sectors, true);
+    const scanRow = params?.get('scanRow');
+    const selected = scanRow && /^[A-Z0-9.-]{1,15}$/.test(scanRow) ? scanRow : null;
+    const scannedSectors = extractDiscoverySectors([...rows, ...(early ? [] : rebounds), ...(data.scanComparison?.[key] ?? [])]);
+    const returnSector = selected ? readScanFilters(params, list).sector : 'all';
+    const sectors = returnSector !== 'all' && !scannedSectors.includes(returnSector) ? [...scannedSectors, returnSector] : scannedSectors;
+    const { filters, setFilters, selectedRef } = useDiscoverScanList(list, params, sectors, false);
     const matched = filterDiscoveryRows(rows, filters, savedSet, data.generatedAt);
     const recovering = filterDiscoveryRows(rebounds, filters, savedSet, data.generatedAt);
     const inGroup = (id: ScanGroup) => matched.filter(r => early ? r.earlyTrendStage === id
@@ -87,6 +108,29 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
     const changes = discoveryRankChanges(data.scanComparison, key, rows, filters, savedSet);
     const moves = changes?.filter(c => visible.some(row => row.symbol === c.symbol)) ?? null;
     const pending = scan.enrichmentPending;
+    const href = useContext(V9Navigation);
+    const market = new URLSearchParams(href?.('discover').split('?')[1]).get('market');
+    const returnScope = JSON.stringify([market, list, scanControls(params ?? new URLSearchParams())]);
+    const [resume] = useState(() => handoff?.scope === returnScope && handoff.symbol === selected ? handoff : undefined);
+    const [baseline] = useState(() => resume ? resume.baseline : loadVisit(list));
+    const currentVisit = useMemo(() => pending || recovery ? null : rankedVisit(data, list === 'early'
+        ? data.emergingCandidates : [...data.candidates.slice(0, 10), ...data.contenders.slice(0, 10)]), [pending, recovery, data, list]);
+    const newSinceVisit = new Set(newlyRankedSinceVisit(baseline, currentVisit));
+    useEffect(() => {
+        if (!currentVisit) return;
+        let active = true;
+        const key = visitKey(list);
+        function record() {
+            if (!active || !currentVisit) return;
+            const latest = loadVisit(list);
+            if (!latest || Date.parse(latest.generatedAt) < Date.parse(currentVisit.generatedAt)) {
+                localStorage.setItem(key, JSON.stringify(currentVisit));
+            }
+        }
+        const write = navigator.locks ? navigator.locks.request(key, record) : Promise.resolve().then(record);
+        void write.catch(() => {}); // Storage can be disabled without affecting rankings.
+        return () => { active = false; };
+    }, [currentVisit, list]);
     const awaitingEarnings = pending || !!scan.earningsPending;
     const unavailable = discoveryEarningsUnavailable(data);
     const earningsStatus = awaitingEarnings ? 'Updating earnings…' : scan.retainedAt?.size
@@ -95,25 +139,63 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
     const [peek, setPeek] = useState<{
         row: Stock; generatedAt: string; history: readonly DiscoveryRankHistoryEntry[];
         unavailable: boolean; retained: boolean; pending: boolean; earningsPending?: boolean;
+        ranking?: { rank: number; prior: ReturnType<typeof priorScanRank>; newSince?: string };
     } | null>(null);
     const [busy, setBusy] = useState('');
     const [message, setMessage] = useState('');
-    const [chosen, setChosen] = useState<string[]>([]);
-    const [momentum, setMomentum] = useState(false);
-    const href = useContext(V9Navigation);
+    const [chosen, setChosen] = useState(() => resume?.chosen ?? []);
+    const [momentum, setMomentum] = useState(() => resume?.momentum ?? false);
+    const scanRoot = useRef<HTMLDivElement>(null);
+    const restored = useRef<string | null>(null);
     const bar = useRef<HTMLDivElement>(null);
     const firstRow = useRef<HTMLDivElement>(null);
     const picks = chosen.flatMap(symbol => matched.filter(r => r.symbol === symbol));
+    const comparisonAnchor = picks.find(pick => visible.some(row => row.symbol === pick.symbol)) ?? picks[0];
     // Only explicit picks can cross groups. Recovery has no comparable ranks.
     const options = [...picks, ...visible.filter(r => !chosen.includes(r.symbol))];
+    const selectedVisible = (recovery ? recovering : visible).some(row => row.symbol === selected);
+    useLayoutEffect(() => {
+        if (!selected) { restored.current = null; return; }
+        if (restored.current === selected || (!selectedVisible && pending)) return;
+        const frame = requestAnimationFrame(() => {
+            if (new URLSearchParams(location.search).get('view') !== 'discover') return;
+            const target = selectedRef.current;
+            if (target && resume?.scope === returnScope && resume.symbol === selected
+                && resume.anchorTop !== undefined && resume.viewportWidth === window.innerWidth) {
+                target.focus({ preventScroll: true });
+                window.scrollBy({ top: target.getBoundingClientRect().top - resume.anchorTop, behavior: 'instant' });
+            } else {
+                (target ?? document.getElementById(`discover-tab-${list}`))?.focus();
+            }
+            if (handoff === resume) handoff = undefined;
+            restored.current = selected;
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [list, pending, resume, returnScope, selected, selectedRef, selectedVisible]);
+
+    function rememberReturn(symbol: string) {
+        const target = scanRoot.current?.querySelector<HTMLButtonElement>(`[data-scan-preview="${CSS.escape(symbol)}"]`);
+        handoff = { scope: returnScope, symbol, anchorTop: target?.getBoundingClientRect().top,
+            viewportWidth: window.innerWidth, chosen, momentum, baseline };
+    }
+    function openResearch(symbol: string) {
+        rememberReturn(symbol);
+        onSelect(symbol);
+    }
+    function rankContext(row: Stock & { rank: number }) {
+        return { rank: row.rank, prior: pending ? null : priorScanRank(data, key, row.symbol, row.rank, rows),
+            newSince: newSinceVisit.has(row.symbol) ? baseline?.generatedAt : undefined };
+    }
     function preview(row: Stock) {
         setMessage('');
+        const ranked = recovery ? undefined : rows.find(candidate => candidate.symbol === row.symbol);
         setPeek({ row, generatedAt: data.generatedAt, unavailable, retained: !!scan.retainedAt?.has(row.symbol),
-            pending, earningsPending: scan.earningsPending,
+            pending, earningsPending: scan.earningsPending, ranking: ranked && rankContext(ranked),
             history: pending || recovery ? [] : discoveryCandidateRankHistory(data.rankHistory, key, row.symbol, filters, savedSet) });
     }
     const sameScan = peek?.generatedAt === data.generatedAt;
     const current = (sameScan && (recovery ? rebounds : rows).find(row => row.symbol === peek.row.symbol)) || peek?.row || null;
+    const currentRanked = sameScan && !recovery ? rows.find(row => row.symbol === current?.symbol) : undefined;
     function choose(id: ScanGroup) {
         if (id === group) return;
         const el = bar.current;
@@ -141,7 +223,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
         ? <button type="button" className={compareUi.open} title="Available when the scan finishes" disabled>{compareLabel}</button>
         : <DiscoveryCandidateComparison rows={options} data={data} earningsPending={scan.earningsPending}
             list={key} filters={filters} savedSymbols={savedSet} onSave={onSave} label={compareLabel} />);
-    return <div className={ui.scan}>
+    return <div className={ui.scan} ref={scanRoot}>
         <V10ScanSummary data={data} early={early} rows={rows} activeGroup={names[group]} moves={moves}
             rules={!!filters.rules} pending={pending} checking={checking} newerRankings={newerRankings}
             recovery={recovery} matches={filtered ? matched.length : undefined}
@@ -150,7 +232,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                 <ScanUniverse coverage={data.scanCoverage} rows={trending} recoveries={rebounds} early={data.emergingCandidates} />
                 <ScanCoverageNote gaps={gaps} count={recovery ? recovering.length : visible.length} mobile={false} />
             </>} />
-        {scan.error && <p role="alert">{scan.error} <button type="button" onClick={scan.retry}>Retry scan</button></p>}
+        {scan.error && <V10DataNotice title="Showing the last completed scan" action="Retry scan" onAction={scan.retry}>{scan.error}</V10DataNotice>}
         <section className={ui.ranking} aria-label={title}>
             <div className={ui.head}>
                 <h2>{title}</h2>
@@ -173,13 +255,16 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                 </button>)}
             </div>
             <div className={ui.sr} role="status">{names[group]} · {recovery ? recovering.length : visible.length} stocks</div>
+            {selected && !selectedVisible && !pending && <p className={ui.note} role="status">{selected} is absent from the current results for this group and filters.</p>}
             {message && !current && <p role="alert">{message}</p>}
             {!recovery && options.length === 1 && !empty && <p className={ui.note}>Select this stock, then pick a second one from another group or widen the filters.</p>}
             {recovery && <p className={ui.note}>These stocks are up over three months and above their 50-day average. They remain outside the ranked list and Stock Picker.</p>}
-            {empty ? <div className={ui.empty}>{filtered ? <>No {names[group].toLowerCase()} match. <button type="button" onClick={() => setFilters(defaultDiscoveryFilterState)}>Clear filters</button></>
-                : recovery && !data.recoveryCandidates ? 'Recovery data is unavailable for this scan.' : 'No stocks in this group this scan.'}</div>
+            {empty ? <V10DataNotice empty title={filtered ? `No ${names[group].toLowerCase()} match.`
+                : recovery && !data.recoveryCandidates ? 'Recovery data is unavailable for this scan.' : 'No stocks in this group this scan.'}
+                action="Clear filters" onAction={filtered ? () => setFilters(defaultDiscoveryFilterState) : undefined} />
             : recovery ? <ul className={ui.rebounds}>{recovering.map(r => <li key={r.symbol}>
-                <button type="button" ref={selected === r.symbol ? selectedRef : undefined} aria-label={'Preview '+r.symbol} onClick={() => preview(r)}>
+                <button type="button" ref={selected === r.symbol ? selectedRef : undefined} aria-label={'Preview '+r.symbol} onClick={() => preview(r)}
+                    data-scan-preview={r.symbol} data-scan-return-row={selected === r.symbol || undefined}>
                     <b>{r.symbol} · {r.name}</b><span>3M {signedPercent(r.momentum3MonthPercent)} · 6M {signedPercent(r.momentum6MonthPercent)}</span>
                     <span>{!r.aboveMa200 ? 'At or below 200D' : 'Flat or negative 6M'}</span>
                     <small>{nextCatalystText(r, pending || !!scan.earningsPending, unavailable, scan.retainedAt)}</small>
@@ -201,7 +286,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                     const qualityGap = !coverage ? 'Inputs unknown'
                         : coverage.balanceComparisonGap ? 'Cash/debt gap'
                         : coverage.availableCount < discoveryQualityKeys.length ? `${coverage.availableCount}/${discoveryQualityKeys.length} inputs` : '';
-                    return <li key={symbol} data-scan-row={symbol} value={r.rank} onClick={event => {
+                    return <li key={symbol} data-scan-row={symbol} data-scan-return-row={selected === symbol || undefined} value={r.rank} onClick={event => {
                         // Leave controls and text selection alone. Keep the native Preview button as the single keyboard target.
                         if (!(event.target instanceof Element) || event.target.closest('button, label, input, a') || window.getSelection()?.type === 'Range') return;
                         event.currentTarget.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')?.click();
@@ -210,7 +295,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                             disabled={!picked && picks.length === 2} /></label>
                         <span className={ui.rank}>#{r.rank}{!pending && <RankMove move={move} />}</span>
                         <button type="button" className={ui.stock} ref={selected === symbol ? selectedRef : undefined} aria-label={'Preview '+symbol}
-                            aria-haspopup="dialog" title={r.name} data-testid={'discover-peek-'+symbol} onClick={event => {
+                            aria-haspopup="dialog" title={r.name} data-scan-preview={symbol} data-testid={'discover-peek-'+symbol} onClick={event => {
                                 event.currentTarget.focus({ preventScroll: true });
                                 preview(r);
                             }}>
@@ -240,8 +325,12 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                                 disabled={saved || !!busy || !onSave || scan.watchlistStatus !== 'ready'} onClick={() => save(symbol, r.name)}>
                                 {busy === symbol ? '…' : <Bookmark saved={saved}/>}
                             </button>
-                            <button type="button" aria-label={'Open '+symbol+' research'} onClick={() => onSelect(symbol)}>›</button>
+                            <button type="button" aria-label={'Open '+symbol+' research'} onClick={() => openResearch(symbol)}>›</button>
                         </span>
+                        {(r.reasons[0] || newSinceVisit.has(symbol)) && <span className={ui.rowContext}>
+                            {newSinceVisit.has(symbol) && <span className={ui.visitMark} data-scan-new-since-visit="">New since last visit</span>}
+                            {r.reasons[0] && <span>{r.reasons[0]}</span>}
+                        </span>}
                         {early && momentum && <span className={ui.momentum}>
                             <span>3M <b>{discoveryTrendText(r.momentum3MonthPercent, r.momentum3MonthAvailable)}</b></span>
                             <span>6M <b>{discoveryTrendText(r.momentum6MonthPercent, r.momentum6MonthAvailable)}</b></span>
@@ -250,21 +339,31 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                 })}
             </ol>
             </>}
-            {!!picks.length && <div className={ui.choice}>
+            {!recovery && !!picks.length && <div className={ui.choice} role="group" aria-label="Comparison shortlist">
                 {picks.map(r => <button key={r.symbol} type="button" onClick={() => toggle(r.symbol)} aria-label={'Remove '+r.symbol}>{r.symbol} ×</button>)}
                 {picks.length === 2 ? <>
-                    {comparison}
-                    {href && <Link prefetch={false} href={href('research', { tab: 'compare', market: 'US', ticker: picks[0].symbol,
+                    {pending ? <button type="button" className={compareUi.open} disabled>Compare shortlist</button>
+                        : <DiscoveryCandidateComparison shortlist label="Compare shortlist" rows={picks} data={data}
+                            earningsPending={scan.earningsPending} retainedEarnings={scan.retainedAt}
+                            list={key} filters={filters} savedSymbols={savedSet} onSave={onSave} />}
+                    {href && <Link prefetch={false} onNavigate={() => {
+                        rememberReturn(comparisonAnchor.symbol);
+                        const origin = new URL(window.location.href);
+                        origin.searchParams.set('scanRow', comparisonAnchor.symbol);
+                        window.history.replaceState(null, '', origin);
+                    }}
+                        href={href('research', { tab: 'compare', market: 'US', ticker: comparisonAnchor.symbol, scanRow: comparisonAnchor.symbol,
                         compareFirst: 'US:'+picks[0].symbol, comparePeer: 'US:'+picks[1].symbol })}>Compare in Research ↗</Link>}
                 </> : <span>Choose one more stock</span>}
             </div>}
         </section>
         {data.warnings.filter(w => !isEarningsWarning(w)).map(w => <p key={w}>{w}</p>)}
         <V9DiscoverQuickPeekDrawer list={key} generatedAt={peek?.generatedAt} row={current} recovery={recovery}
+            v10Evidence ranking={currentRanked ? rankContext(currentRanked) : peek?.ranking}
             history={sameScan && current && !pending && !recovery ? discoveryCandidateRankHistory(data.rankHistory, key, current.symbol, filters, savedSet) : peek?.history ?? []}
             enrichmentPending={sameScan ? pending : !!peek?.pending} earningsPending={sameScan ? scan.earningsPending : peek?.earningsPending} earningsUnavailable={sameScan ? unavailable : !!peek?.unavailable}
             retainedEarnings={sameScan && current ? scan.retainedAt?.has(current.symbol) : peek?.retained} isSaved={!!current && savedSet.has(current.symbol)}
             saving={!!busy} saveError={message} canSave={!!onSave && scan.watchlistStatus === 'ready'}
-            onClose={() => { setPeek(null); setMessage(''); }} onOpenResearch={onSelect} onSaveToWatchlist={save} />
+            onClose={() => { setPeek(null); setMessage(''); }} onOpenResearch={openResearch} onSaveToWatchlist={save} />
     </div>;
 }

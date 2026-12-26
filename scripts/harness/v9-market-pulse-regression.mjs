@@ -377,6 +377,16 @@ for (const settings of [config, { ...config, mode: 'contrarian' }, myConfig, { .
         reading.metadata.score_history = [...rows, current];
         return pulseHistory(reading, settings);
     };
+    const annual = Array.from({ length: 182 }, (_, i) => pointFor(i + 1, i < 120 ? 0 : 100));
+    compare([...annual, pointFor(366), { ...pointFor(190), origin: 'reconstructed' },
+        { ...pointFor(200), model_version: 'old' }, pointFor(220), pointFor(220)]);
+    assert.equal(pulseHistory(reading, settings, 365).percentile, null);
+    compare([...annual, pointFor(365), pointFor(366)]);
+    const year = pulseHistory(reading, settings, 365);
+    assert.equal(year.start, pointFor(365).date);
+    assert.equal(year.count, 183);
+    assert.equal(year.atOrBelow, 121);
+    assert.equal(year.percentile, 66);
     const result = compare([...sample, pointFor(-1), pointFor(31), { ...pointFor(17), origin: 'reconstructed' },
         { ...pointFor(18), model_version: null }, { ...pointFor(19), model_version: 'old' }, pointFor(20, 101),
         { ...pointFor(21), date: '2026-11-00' }, { ...pointFor(22), origin: undefined }]);

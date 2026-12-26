@@ -141,6 +141,20 @@ In Trending or Early trends, choose **Compare candidates** when at least two sto
 
 The Discovery score row shows each candidate’s weighted trend and quality points. The scan rounds their sum once. A trend score of 80 contributes 52 points. When quality is unavailable, those 52 points are the whole score. A measured quality score of zero appears as **Quality 0 pts**.
 
+In V10.2, **New since last visit** compares completed visits to the same list.
+The scan must be newer and use the same universe and ranking version. Both
+scans must have checked the stock. The browser keeps only public scan times,
+ranking versions, universes, checked symbols and ranked symbols in local storage.
+Blocked storage leaves ranking and preview available without the visit badge.
+Preview separates current ranking evidence from the prior scan, names peers
+whose order reversed, and shows the next estimated earnings date beside risk.
+
+**Compare shortlist** opens a compact comparison of two explicit picks with
+the full evidence available on demand. Returning from a listing restores the
+filtered scan, selected row and in-tab picks. At the same viewport width the
+selected row returns to its previous screen position. A missing row is reported
+without clearing the original filters.
+
 Preview and comparison show up to five earlier UTC scan times from the 35-day Discovery history window for the same market, universe, ranking version and list. Sector and risk use the values recorded for each scan. Hide saved stocks uses the watchlist when the detail was opened. A rank keeps its published position. **Checked but unranked** requires a usable list and evidence that the scan checked the listing under the active filters. **Outside active filters** identifies a known mismatch. **Unknown coverage** means the archive cannot establish the result. A scan with no comparable history shows no earlier dates.
 
 ## Early Trends

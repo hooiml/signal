@@ -342,6 +342,7 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                             : <>{key === 'aaii' && item && <span>bullish</span>}{threshold && <small>{threshold.label}</small>}</>}</span>
                         {onReviewEvidence && scored && <span className={v10Styles.indicatorStats}><span>Score <b>{Number(item.score.toFixed(1))}</b></span><span>Weight <b>{weight.toFixed(1)}%</b></span></span>}
                         <small className={pulse.indicatorDate}>{observedAt ? <time dateTime={observedAt} title={fullDate(marketEvidenceDay(observedAt))}>{observationDate.format(new Date(observedAt))}</time> : 'Undated'}{frequency && ` · ${frequency[0].toUpperCase()}${frequency.slice(1)}`}</small>
+                        {onReviewEvidence && !disabled && <small className={v10Styles.nextUpdate}>{clock.release?.expectation ?? 'Release schedule unverified'}</small>}
                         {hasPlot ? <IndicatorMiniSpark indicatorKey={key} series={series} unit={item?.metadata?.unit} showThreshold={showThreshold} descriptionId={plotDescriptionId} />
                             : <span className={pulse.noIndicatorPlot}>{hasDeltaHint && changeRow
                                 ? `Prior ${changeRow.previous_raw_value} → ${changeRow.current_raw_value}${changeRow.current_unit ? ` ${changeRow.current_unit}` : ''}`
@@ -402,6 +403,7 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
                                     : <small>{disabled ? 'Switched off in market settings' : 'No current reading'}</small>}
                             </span>
                         </span>
+                        {onReviewEvidence && !disabled && <small className={v10Styles.nextUpdate}>{schedule ?? 'Release schedule unverified'}</small>}
                         <span id={scoringDetailsId} className={pulse.missingWeight}>
                             <span className={styles.v9UnavailablePill}>{disabled ? 'Disabled' : 'Unavailable'}</span>
                             {!disabled && configuredPct > 0 && <small>{Number(configuredPct.toFixed(1))}% {neutralFallbackScore === undefined ? 'configured weight' : `weight · counted at ${neutralFallbackScore}/100 (neutral)`}</small>}

@@ -35,6 +35,7 @@ const V9MarketCompareStrip = dynamic(() => import('./V9MarketCompareStrip').then
 export function V9MarketView({
     onOpenBrief,
     market,
+    marketReady,
     utcDay,
     today,
     mode,
@@ -52,6 +53,7 @@ export function V9MarketView({
     onReload,
 }: {
     readonly market: Market;
+    readonly marketReady: boolean;
     readonly onOpenBrief: () => void;
     readonly utcDay: string;
     readonly today: V9MarketTodayState;
@@ -88,7 +90,7 @@ export function V9MarketView({
     const internalsLoading = currentInternals === null;
 
     useEffect(() => {
-        if (currentInternals) return;
+        if (!marketReady || !online || currentInternals) return;
         const controller = new AbortController();
         void (async () => {
             try {
@@ -111,7 +113,7 @@ export function V9MarketView({
             }
         })();
         return () => controller.abort();
-    }, [currentInternals, market]);
+    }, [currentInternals, market, marketReady, online]);
 
     const comparison = compareTab && <V9MarketCompareStrip
         tab={compareTab}
@@ -130,6 +132,7 @@ export function V9MarketView({
 
     return <EmbeddedMarketView
         v10={v10}
+        marketReady={marketReady}
         onOpenBrief={onOpenBrief}
         config={{ market, mode, enableSocial: social }}
         signal={signal}

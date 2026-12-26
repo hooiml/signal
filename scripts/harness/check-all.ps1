@@ -37,6 +37,8 @@ node (Join-Path $PSScriptRoot "v9-market-pulse-regression.mjs")
 if ($LASTEXITCODE -ne 0) { throw "Saved Market Pulse regression failed with exit code $LASTEXITCODE" }
 node (Join-Path $PSScriptRoot "workspace-read-regression.mjs")
 if ($LASTEXITCODE -ne 0) { throw "Workspace read regression failed with exit code $LASTEXITCODE" }
+node (Join-Path $PSScriptRoot "v10-listing-visit-regression.mjs")
+if ($LASTEXITCODE -ne 0) { throw "Listing visit regression failed with exit code $LASTEXITCODE" }
 node (Join-Path $PSScriptRoot "market-assessment-regression.mjs")
 if ($LASTEXITCODE -ne 0) { throw "Market assessment regression failed with exit code $LASTEXITCODE" }
 node (Join-Path $PSScriptRoot "market-social-toggle-regression.mjs")

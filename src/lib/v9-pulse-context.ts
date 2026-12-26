@@ -8,6 +8,7 @@ import { getLivePulseSnapshot } from './v9-live-market-pulse';
 
 const day = 86_400_000;
 export const minimumPulseDays = 15;
+export const minimumYearDays = 183;
 
 /** A recorded pair can establish a score difference, but cannot explain its cause. */
 export function pulseScoreChange(signal: MarketSignal, brief: MarketBrief, config?: SignalConfig) {
@@ -23,8 +24,21 @@ export function pulseScoreChange(signal: MarketSignal, brief: MarketBrief, confi
     return { previous_date: brief.comparisonDate, delta: change.delta };
 }
 
+/** A difference between two recorded totals cannot establish its cause. */
+export function pulseMovers(signal: MarketSignal, brief: MarketBrief) {
+    const account = signal.metadata.change_reconciliation;
+    if (!account || !brief.accountingVerified || brief.status === 'unavailable') return null;
+    const change = pulseScoreChange(signal, brief);
+    if (!change) return null;
+    const rows = account.components
+        .filter(row => Number.isFinite(row.delta) && Math.abs(row.delta) >= .005)
+        .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.key.localeCompare(b.key))
+        .slice(0, 3);
+    return rows.length ? { ...change, rows, explanation: brief.change.text } : null;
+}
+
 /** Compare recorded scores only. The history query is scoped to the requested configuration. */
-export function pulseHistory(signal: MarketSignal, config: SignalConfig) {
+export function pulseHistory(signal: MarketSignal, config: SignalConfig, days: 30 | 365 = 30) {
     const { metadata, composite_score: score } = signal;
     const date = getLivePulseSnapshot(signal)?.snapshotDate;
     const model = metadata.scoring_model_version;
@@ -38,7 +52,7 @@ export function pulseHistory(signal: MarketSignal, config: SignalConfig) {
         || (checkNews && (!Number.isSafeInteger(news) || !news || news < 1))) return null;
 
     const ago = (days: number) => new Date(Date.parse(date) - days * day).toISOString().slice(0, 10);
-    const start = ago(30);
+    const start = ago(days);
     const history = metadata.score_history ?? [];
     const scores = new Map<string, number | null>();
     for (const point of history) {
@@ -61,7 +75,7 @@ export function pulseHistory(signal: MarketSignal, config: SignalConfig) {
         date, start, end: ago(1), model, news: checkNews ? news : undefined,
         previousScore: metadata.score_delta?.previous_date ? scores.get(metadata.score_delta.previous_date) : null,
         first: sample[0]?.[0], last: sample.at(-1)?.[0], count: sample.length, atOrBelow,
-        percentile: sample.length >= minimumPulseDays ? Math.round(atOrBelow / sample.length * 100) : null,
+        percentile: sample.length >= (days === 365 ? minimumYearDays : minimumPulseDays) ? Math.round(atOrBelow / sample.length * 100) : null,
         change: baseline ? { from: baseline[0], days: (Date.parse(date) - Date.parse(baseline[0])) / day, delta: score - baseline[1] } : null,
     };
 }

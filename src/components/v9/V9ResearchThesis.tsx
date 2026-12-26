@@ -2,16 +2,20 @@ import Link from 'next/link';
 import { useMemo } from 'react';
 import { OwnerAccessNotice } from '@/components/OwnerAccessNotice';
 import type { dueReviewReasons } from '@/lib/research/due-review';
+import { researchFactorDirectionLabels, researchFactorTaxonomy } from '@/lib/research/factor-exposure';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { useV9OwnerResearch } from './useV9OwnerResearch';
+import type { V10ListingVisit } from './useV10ListingVisit';
+import { visitHasDevelopments } from './V10ResearchChanges';
 import { useV10 } from './v9-navigation';
 import { fmtPrice } from './V9ResearchReview';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
+import refinementStyles from './v10-research-refinements.module.css';
 
 export function V9ResearchThesis({
     workspace, symbol, savedRecord, equity, loading, recordsLoaded,
-    dueReasons, todayUtc, panelHref, writer, saveOwnerStock, guestNote,
+    dueReasons, todayUtc, panelHref, writer, saveOwnerStock, guestNote, listingVisit,
 }: {
     readonly workspace: 'checking' | 'guest' | 'owner';
     readonly symbol: string;
@@ -21,6 +25,7 @@ export function V9ResearchThesis({
     readonly recordsLoaded: boolean;
     readonly dueReasons: ReturnType<typeof dueReviewReasons>;
     readonly todayUtc: string;
+    readonly listingVisit: V10ListingVisit;
     readonly panelHref: (tab: 'review' | 'evidence' | 'monitoring' | 'valuation') => string;
     readonly writer: Pick<ReturnType<typeof useV9OwnerResearch>, 'saving' | 'error' | 'accessIssue'>;
     readonly saveOwnerStock: () => Promise<void>;
@@ -64,6 +69,19 @@ export function V9ResearchThesis({
         editNote, handleSaveNote, keepNoteDraft, discardNote,
     } = guestNote;
     const showNoteConflict = dirtyNote && conflictingNote !== null;
+    const thesisFields = ownerRecord ? [
+        ['Why interested', ownerRecord.whyInterested], ['Bull case', ownerRecord.bullCase],
+        ['Bear case', ownerRecord.bearCase], ['Thesis invalidation', ownerRecord.thesisBreak],
+    ].filter(([, text]) => text.trim()) : [];
+    const assumptions = ownerRecord?.factorAssumptions.assumptions ?? [];
+    const developments = visitHasDevelopments(listingVisit);
+    const comparison = listingVisit.comparison;
+    const prompts = [
+        comparison?.annual && (comparison.annual.newPeriod || comparison.annual.moves.length > 0)
+            && 'Check the latest annual figures against your business assumptions.',
+        comparison?.earnings && 'Use the earnings calendar to plan when you’ll revisit your estimates.',
+        comparison?.price && (ownerRecord ? 'Compare the price move with your entry or invalidation level.' : 'Check the price move against your note.'),
+    ].filter(Boolean);
 
     return (
         <section id={v10 ? 'v10-my-research' : undefined} className={`${styles.card} ${researchStyles.thesis}`} aria-label="Thesis and note">
@@ -83,8 +101,19 @@ export function V9ResearchThesis({
                         <div><dt>Research note</dt><dd>{ownerRecord.notes.trim() ? 'Recorded' : 'Not written'}</dd></div>
                     </dl>}
                     <p style={{ margin: 0, color: 'var(--muted)', fontSize: 13 }}>
-                        {savedRecord?.notes?.trim() || 'No thesis note written yet for this stock.'}
+                        {savedRecord?.notes?.trim() || (v10 && thesisFields.length ? 'No additional research note.' : 'No thesis note written yet for this stock.')}
                     </p>
+                    {v10 && (thesisFields.length > 0 || assumptions.length > 0) && <details className={refinementStyles.guide}>
+                        <summary>Saved thesis and assumptions</summary>
+                        <dl className={refinementStyles.authored}>
+                            {thesisFields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+                            {assumptions.map(item => <div key={item.factor}>
+                                <dt>{researchFactorTaxonomy[item.factor].label}</dt>
+                                <dd>{researchFactorDirectionLabels[item.direction]} · {item.materiality}{item.evidenceDate && ` · ${item.evidenceDate}`}</dd>
+                                {item.evidenceNote && <dd>{item.evidenceNote}</dd>}
+                            </div>)}
+                        </dl>
+                    </details>}
                     {readinessItems.length > 0 && (
                         <div className={styles.readinessList} aria-label="Research readiness summary" data-testid="v9-research-readiness">
                             {readinessItems.map(item => (
@@ -145,6 +174,18 @@ export function V9ResearchThesis({
                     </div>
                 </div>
             )}
+            {v10 && savedRecord && (Boolean(savedRecord.notes.trim()) || thesisFields.length > 0 || assumptions.length > 0
+                || !!ownerRecord?.reviewHistory.length) && <section className={refinementStyles.thesis} aria-labelledby="v10-thesis-developments">
+                <h3 id="v10-thesis-developments">Developments to review</h3>
+                <p>{developments ? prompts.join(' ') : ownerRecord?.reviewHistory.length
+                    ? 'Compare current evidence with the assumptions and conditions in your completed review.'
+                    : 'Return to this listing to compare new readings with the evidence available today.'}</p>
+                <div className={refinementStyles.thesisLinks}>
+                    {developments && <a href="#v10-listing-changes">Changes since your last visit</a>}
+                    {!!ownerRecord?.reviewHistory.length && <a href="#v10-since-review">Changes since your review</a>}
+                    {ownerRecord && equity && <Link href={panelHref('valuation')}>Valuation assumptions</Link>}
+                </div>
+            </section>}
         </section>
     );
 }

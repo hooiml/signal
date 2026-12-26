@@ -244,6 +244,21 @@ button.sentimentDelta { color: var(--muted); font-size: .75rem; min-height: 32px
     .sentiment:has(.regime) .coverageWrap { margin-top: 0; }
 }
 .historyPlot { min-width: 0; }
+.plotSurface:has(.previewTip) { container-type: inline-size; }
+.plotSurface .previewTip { line-height: 1.35; font-size: .76rem; }
+.plotSurface .previewTip[data-low] { top: auto; bottom: 8px; }
+@container (max-width: 510px) {
+    .plotSurface .previewTip[data-flip] {
+        inset-inline: 0 auto !important;
+        transform: none;
+        max-width: 100%;
+        min-width: min(178px, 100%);
+        overflow-wrap: anywhere;
+        padding: 5px 8px;
+        gap: 2px;
+    }
+    .plotSurface .previewTip[data-flip='false'] { inset-inline: auto 0 !important; }
+}
 .chart[data-compact] {
     --benchmark-line: #386bb0;
     --axis-ink: #526378;
@@ -298,6 +313,11 @@ button.sentimentDelta { color: var(--muted); font-size: .75rem; min-height: 32px
     .zoneKey span { gap: 3px; }
     .zoneKey span::before { width: 5px; height: 5px; }
     .chart[data-compact] output > span:first-child { gap: 4px 8px; }
+}
+@media (max-width: 389px) {
+    /* Keep date, daily score and average together without shrinking the text. */
+    .chart[data-compact] output > span:first-child { column-gap: 4px; }
+    .chart[data-compact] output > span:first-child > span { column-gap: 2px; }
 }
 .axisCaptions { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; color: var(--axis-ink, var(--muted)); font-size: 13px; font-weight: 600; }
 .axisCaptions > :only-child { margin-inline-start: auto; }
@@ -649,7 +669,22 @@ aside.headlines, .fearGreed, .fearGreedModal, aside.inspector, dialog.inspector,
     gap: 16px;
     margin-bottom: 20px;
 }
-:global([data-market-version='10']) .stage:not([data-pending='true'], [data-saved='true']) > .scorePanel { min-height: 550px; }
+/* Reserve the ordinary coverage note and the late archive status in every
+   loading state. Longer notices and expanded details can still grow. */
+:global([data-market-version='10']) .stage[data-rewound='false'] > .scorePanel { min-height: 600px; }
+:global([data-market-version='10']) .sentiment.savedSentiment { padding: 14px 20px 10px; }
+:global([data-market-version='10']) .sentimentHead { min-height: 42px; }
+:global([data-market-version='10']) .sentiment .savedDates { margin: 6px 0 8px; }
+:global([data-market-version='10']) .sentiment .savedStatus { min-height: 98px; }
+:global([data-market-version='10']) .sentiment .scoreActions { min-height: 49px; }
+:global([data-market-version='10']) .scoreActions > .placeholder { width: 30%; }
+:global([data-market-version='10']) .stage .chartPlaceholder { padding: 44px 49px 12px 20px; gap: 43px; }
+:global([data-market-version='10']) .chartPlaceholder > span { min-height: clamp(154px, 15vw, 245px); }
+:global([data-market-version='10']) .stage[data-pending] .stageFoot { margin: auto 20px 0; padding-inline: 0; min-height: 54px; }
+:global([data-market-version='10']) .indicators .panelHead { min-height: 36px; }
+:global([data-market-version='10']) .indicatorSlot,
+:global([data-market-version='10']) .indicatorGrid button.indicator { min-height: 232px; overflow-wrap: anywhere; }
+:global([data-market-version='10']) .indicatorSlots > p { margin-top: 8px; }
 :global([data-market-version='10']) .stage .scorePanel > div:first-child { padding: 14px 20px 5px; }
 :global([data-market-version='10']) .stage .scorePanel > details { margin-inline: 20px; }
 :global([data-market-version='10']) .stage .scorePanel > details > summary { min-height: 42px; }
@@ -668,13 +703,14 @@ aside.headlines, .fearGreed, .fearGreedModal, aside.inspector, dialog.inspector,
 :global([data-market-version='10']) .regime summary::-webkit-details-marker { display: none; }
 :global([data-market-version='10']) .regime summary > * { margin: 0; }
 :global([data-market-version='10']) .regime summary > strong { margin-inline-end: auto; }
+.yearRank { display: block; font-size: .73rem; font-weight: 500; color: var(--muted); }
 :global([data-market-version='10']) .coverageWrap { margin: 2px 0 0; padding-bottom: 8px; border-radius: 10px; }
 :global([data-market-version='10']) .coverageWrap button.coverageReview { grid-template: 'title weight arrow' auto / minmax(0, 1fr) auto auto; min-height: 34px; padding: 5px 12px; }
 :global([data-market-version='10']) .coverageReview > svg { display: none; }
 :global([data-market-version='10']) .coverageTitle { font-size: .8rem; }
 :global([data-market-version='10']) .coverageWeight { color: var(--brand); font-size: .84rem; font-weight: 670; }
 :global([data-market-version='10']) .coverageWrap > [role='img'] { height: 5px; margin-inline: 12px; }
-:global([data-market-version='10']) .scoreActions { width: 100%; margin-top: auto; padding-top: 4px; justify-content: space-between; border-top: 1px solid var(--line); }
+:global([data-market-version='10']) .scoreActions { width: 100%; margin-top: 0; padding-top: 4px; justify-content: space-between; border-top: 1px solid var(--line); }
 :global([data-market-version='10']) .scoreActions button.link { color: var(--link); font-size: .82rem; }
 :global([data-market-version='10']) .scoreActions a.settingsLink { display: none; }
 :global([data-market-version='10']) .savedSentiment .scoreActions a.settingsLink { display: inline-flex; align-items: center; }
@@ -687,7 +723,9 @@ aside.headlines, .fearGreed, .fearGreedModal, aside.inspector, dialog.inspector,
 
 @media (max-width: 960px) {
     :global([data-market-version='10']) .stage[data-rewound='false'] { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-    :global([data-market-version='10']) .stage:not([data-pending='true'], [data-saved='true']) > .scorePanel { min-height: 0; }
+    :global([data-market-version='10']) .stage .sentiment { min-height: 550px; }
+    :global([data-market-version='10']) .stage .chartPlaceholder { padding-inline: 14px 43px; }
+    :global([data-market-version='10']) .chartPlaceholder > span { min-height: 154px; }
 }
 @media (max-width: 900px) {
     :global([data-market-version='10']) .toolbarSlot:global(#market-settings) { margin-bottom: 9px; }
@@ -696,9 +734,13 @@ aside.headlines, .fearGreed, .fearGreedModal, aside.inspector, dialog.inspector,
     :global([data-market-version='10']) .chart[data-compact] { padding-inline: 14px; }
     :global([data-market-version='10']) .sentiment .v9RadialGauge { width: min(100%, 210px); }
     :global([data-market-version='10']) .sentiment .gaugeReading strong { font-size: 2.75rem; }
-    :global([data-market-version='10']) .sentiment .scoreActions { margin-top: 4px; }
+    :global([data-market-version='10']) .sentiment.savedSentiment { padding: 12px 14px 6px; }
     :global([data-market-version='10']) .chartRange[role='group'][data-size] { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); width: 100%; }
     :global([data-market-version='10']) .chartRange[role='group'][data-size] > span { display: none; }
     :global([data-market-version='10']) .chartRange[role='group'][data-size] > button { min-width: 0; min-height: 40px; padding: 0; }
     :global([data-market-version='10']) .chartRange[role='group'][data-size] > button[aria-pressed='true'] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
+}
+@media (max-width: 550px) {
+    :global([data-market-version='10']) .stage[data-rewound='false'] > .scorePanel { min-height: 688px; }
+    :global([data-market-version='10']) .chartPlaceholder > span { min-height: 168px; }
 }

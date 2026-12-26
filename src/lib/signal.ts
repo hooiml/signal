@@ -368,7 +368,7 @@ async function persistSignalSnapshot(
               AND mode = ${options.mode}
               AND enable_social = ${options.enableSocial}
             ORDER BY snapshot_date DESC
-            LIMIT ${includeRecalculatedHistory ? null : 89}
+            LIMIT ${includeRecalculatedHistory ? null : 366}
         `, onTiming) as Promise<SnapshotSummaryRow[]>,
         ]);
 
@@ -505,7 +505,9 @@ async function persistSignalSnapshot(
             changeReconciliationNote: changeReconciliation ? null
                 : !previous ? 'No earlier snapshot is available for comparison.'
                 : 'The earlier snapshot did not archive per-component score and weight, so a complete accounting is unavailable.',
-            history: (includeRecalculatedHistory ? history : history.slice(0, 90))
+            // A prior-year comparison needs 365 earlier dates plus today's score.
+            // Keep the existing full series for the recalculable US profile.
+            history: (includeRecalculatedHistory ? history : history.slice(0, 366))
                 .reverse()
                 .map(row => ({
                     date: row.snapshot_date,

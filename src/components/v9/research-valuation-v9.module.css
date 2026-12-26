@@ -265,6 +265,58 @@
     min-width: 0;
 }
 
+.caseHeading {
+    color: var(--ink);
+    font-size: .9rem;
+    font-weight: 650;
+    margin: 0 0 -4px;
+}
+
+.sensitivityControls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.sensitivityControls > label {
+    min-width: min(100%, 9rem);
+}
+
+.sensitivityTable caption {
+    padding: 0 0 6px;
+    text-align: start;
+    color: var(--muted);
+}
+
+.cellDifference {
+    display: block;
+    color: var(--muted);
+    font-weight: 500;
+    margin-top: 4px;
+}
+
+.calculation {
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--surface-subtle);
+    padding: 2px 12px;
+    color: var(--muted);
+    font-size: .8125rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.calculation summary {
+    min-height: 38px;
+    align-content: center;
+    color: var(--link);
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.calculation ol { padding-inline-start: 18px; }
+
 .sensitivityTable {
     width: 100%;
     border-collapse: collapse;

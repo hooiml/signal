@@ -58,6 +58,8 @@ export async function checkV10Discover({ base, setupContext, assertNoOverflow, o
             await group('contenders').click();
             assert.equal(countScans(), before);
             await page.getByLabel('Filter by sector').selectOption('Consumer Defensive');
+            // URL-backed filters render on the following router update.
+            await totals.filter({ hasText: /5\s*total · 1 match/ }).waitFor();
             assert.match(await totals.innerText(), /5\s*total · 1 match/);
             await page.getByRole('button', { name: 'Preview COST', exact: true }).click();
             const drawer = page.getByRole('dialog');

@@ -8,6 +8,7 @@ import { V9Navigation } from './v9-navigation';
 import { retrievedAt } from '../shared/research-connected-data';
 import { formatDiscoveryBadges } from '@/lib/research/discover-v9';
 import { stageLabels } from '@/lib/research/discovery-screen';
+import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import type { DiscoveryContender, DiscoveryRankedList, DiscoveryRankHistoryEntry, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { DiscoveryRankHistory } from './DiscoveryRankHistory';
 import { previewExceptions, PreviewRankingEvidence, ScoreContributions, TechnicalRiskEvidence, ValuationEvidence, valuationScreenScope } from './DiscoveryCandidateEvidence';
@@ -15,7 +16,8 @@ import { ScanHelp } from './DiscoveryScanHelp';
 import { ScanCacheNote } from './DiscoveryScanSummary';
 import { QualityCoverage } from './DiscoveryQualityCoverage';
 import { discoveryConditions, earningsCheckpoint } from './assessment-conditions';
-import { discoveryTrendText, earningsDisplay, hasDiscoveryTrend, holderFilingsText, signedPercent, stockProfiles } from './discovery-evidence-text';
+import { discoveryTrendText, earningsDisplay, hasDiscoveryTrend, holderFilingsText, signedPercent, stockProfiles, tradingRiskSummary } from './discovery-evidence-text';
+import type { priorScanRank } from './discover-ranked-visit';
 import styles from './v9-workspace.module.css';
 import discover from './v9-discover.module.css';
 
@@ -57,8 +59,11 @@ export function V9DiscoverQuickPeekDrawer({
     onClose,
     onOpenResearch,
     onSaveToWatchlist, recovery = false,
+    v10Evidence, ranking,
 }: {
     readonly recovery?: boolean;
+    readonly v10Evidence?: boolean;
+    readonly ranking?: { rank: number; prior: ReturnType<typeof priorScanRank>; newSince?: string };
     readonly list: DiscoveryRankedList;
     readonly generatedAt?: string;
     readonly row: QualityDiscoveryResult | DiscoveryContender | null;
@@ -98,11 +103,26 @@ export function V9DiscoverQuickPeekDrawer({
     const badges = formatDiscoveryBadges(row);
     const contender = 'contenderReason' in row;
     const rankingTitle = contender ? 'Ranking details' : 'Why it ranked';
-    const earnings = !enrichmentPending && row.nextEarnings ? earningsDisplay(row.nextEarnings) : null;
+    const earningsEvent = v10Evidence ? row.nextEarnings ?? row.catalyst : row.nextEarnings;
+    const earnings = !enrichmentPending && earningsEvent ? earningsDisplay(earningsEvent) : null;
     const { warnings, gaps } = previewExceptions(row, enrichmentPending || !!earningsPending, earningsUnavailable);
     const exceptionTitle = warnings.length ? (gaps.length ? 'Warnings and missing data' : 'Warnings') : 'Missing data';
     const stage = recovery ? 'Recovery · Unranked' : list === 'earlyCandidates' ? stageLabels[row.earlyTrendStage] : 'Trending';
     const growth = row.qualityCoverage?.checks.find(check => check.key === 'revenueGrowthPercent')?.value;
+    const earningsDetails = enrichmentPending || (earningsPending && !earningsEvent) ? <p className={styles.quickPeekMeta}>Earnings loading…</p>
+        : earnings && earningsEvent ? (
+            <p className={styles.quickPeekCatalyst}>
+                <strong><time dateTime={earningsEvent.date}>{earnings.when}</time></strong>
+                <span>{earnings.source}</span>
+                {retainedEarnings && <span>Older earnings estimate · may be stale.</span>}
+                {href && <Link prefetch={false} href={href('discover', { discover: 'calendar', market: 'US', ticker: row.symbol, calendarDate: earningsEvent.date, window: '90' })}>View in Calendar →</Link>}
+            </p>
+        ) : <p className={styles.quickPeekMeta}>{earningsUnavailable ? 'Earnings coverage incomplete' : 'No earnings date supplied within 90 days.'}</p>;
+    const exceptions = (warnings.length > 0 || gaps.length > 0) && <div className={styles.quickPeekException} data-warning={warnings.length > 0}>
+        <h4>{exceptionTitle}</h4>
+        {warnings.length > 0 && <ul aria-label="Warnings">{warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
+        {gaps.length > 0 && <ul aria-label="Missing data">{gaps.map(gap => <li key={gap}>{gap}</li>)}</ul>}
+    </div>;
 
     return (
         <dialog
@@ -155,17 +175,37 @@ export function V9DiscoverQuickPeekDrawer({
                         </div>
                     </div>
 
+                    {ranking && <section className={`${styles.quickPeekSection} ${discover.rankContext}`} aria-label="Ranking context" data-testid="discover-rank-context">
+                        <h3>Why it ranks #{ranking.rank}</h3>
+                        <p>{row.reasons.length ? row.reasons.join(' · ') : `Trend score ${row.trendScore}/100`}
+                            {row.qualityScore === null ? ' · Quality unavailable' : ` · Quality ${row.qualityScore}/100`}</p>
+                        {ranking.newSince && <p className={discover.visitContext}>New since last visit. Checked and unranked in the scan from <time dateTime={ranking.newSince}>{retrievedAt(ranking.newSince)}</time>.</p>}
+                        {ranking.prior && <p className={styles.quickPeekMeta}>
+                            {ranking.prior.previousRank === null ? 'Checked and unranked' : `Ranked #${ranking.prior.previousRank}`} in the comparable scan from <time dateTime={ranking.prior.at}>{retrievedAt(ranking.prior.at)}</time>.
+                            {ranking.prior.peers.length > 0 && ranking.prior.previousRank !== null &&
+                                ` Now ${ranking.prior.previousRank > ranking.rank ? 'ahead of' : 'behind'} ${ranking.prior.peers.slice(0, 3).join(', ')}${ranking.prior.peers.length > 3 ? ` and ${ranking.prior.peers.length - 3} more` : ''}.`}
+                            {ranking.prior.previousRank !== ranking.rank && ' Rank also depends on the other stocks in the scan.'}
+                            {ranking.prior.partial && ' At least one scan had incomplete coverage.'}
+                        </p>}
+                    </section>}
+                    {v10Evidence && <section className={`${styles.quickPeekSection} ${discover.catalystRisk}`} aria-label="Catalyst and risk" data-testid="discover-catalyst-risk">
+                        <div><h3>Earnings catalyst</h3>{earningsDetails}</div>
+                        <div><h3>Potential risks</h3>
+                            <p>{tradingRiskSummary(discoveryTechnicalRiskEvidence(row))}</p>
+                            {(warnings[0] || gaps[0]) && <p className={discover.riskLead}>{warnings[0] ?? gaps[0]}</p>}
+                            {exceptions && <details className={discover.qualityDetail}>
+                                <summary>Trading, valuation and data gaps</summary>
+                                {exceptions}
+                            </details>}
+                        </div>
+                    </section>}
                     <section className={styles.quickPeekSection} aria-label="Candidate summary">
                         <h3>{recovery ? 'Short-term rebound' : contender ? 'Why it’s a contender' : 'Why it stands out'}</h3>
                         {contender ? <p>{row.contenderReason}</p> : <p>{stage}
                             {row.qualityScore !== null && (growth != null
                                 ? ` · Revenue growth ${signedPercent(growth)}` : ` · Business quality ${row.qualityScore}/100`)}
                         </p>}
-                        {(warnings.length > 0 || gaps.length > 0) && <div className={styles.quickPeekException} data-warning={warnings.length > 0}>
-                            <h4>{exceptionTitle}</h4>
-                            {warnings.length > 0 && <ul aria-label="Warnings">{warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
-                            {gaps.length > 0 && <ul aria-label="Missing data">{gaps.map(gap => <li key={gap}>{gap}</li>)}</ul>}
-                        </div>}
+                        {!v10Evidence && exceptions}
                         {!recovery && <ScreenChanges key={row.symbol} row={row} list={list} generatedAt={generatedAt}
                             showEarnings={!enrichmentPending && !earningsPending && !retainedEarnings} />}
                     </section>
@@ -201,19 +241,10 @@ export function V9DiscoverQuickPeekDrawer({
                         {row.valuation.guardrail === 'unavailable' && <a href={`https://www.sec.gov/edgar/search/#/q=${encodeURIComponent(row.symbol)}`} target="_blank" rel="noreferrer">Search SEC filings for {row.symbol}</a>}
                     </section>
 
-                    <section className={styles.quickPeekSection} aria-label="Earnings">
+                    {!v10Evidence && <section className={styles.quickPeekSection} aria-label="Earnings">
                         <h3>Earnings</h3>
-                        {enrichmentPending || (earningsPending && !row.nextEarnings) ? <p className={styles.quickPeekMeta}>Earnings loading…</p> : earnings && row.nextEarnings ? (
-                            <p className={styles.quickPeekCatalyst}>
-                                <strong><time dateTime={row.nextEarnings.date}>{earnings.when}</time></strong>
-                                <span>{earnings.source}</span>
-                                {retainedEarnings && <span>Older earnings estimate · may be stale.</span>}
-                                {href && <Link prefetch={false} href={href('discover', { discover: 'calendar', market: 'US', ticker: row.symbol, calendarDate: row.nextEarnings.date, window: '90' })}>View in Calendar →</Link>}
-                            </p>
-                        ) : (
-                            <p className={styles.quickPeekMeta}>{earningsUnavailable ? 'Earnings coverage incomplete' : 'No earnings date supplied within 90 days.'}</p>
-                        )}
-                    </section>
+                        {earningsDetails}
+                    </section>}
 
                     <section className={styles.quickPeekSection} aria-label="Institutional ownership">
                         <h3>Institutional ownership</h3>

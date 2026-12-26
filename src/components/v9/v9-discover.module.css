@@ -596,11 +596,28 @@
     .page [data-alert-details] summary { display: list-item; line-height: 44px; }
 }
 .drawer [data-score-meter] { width: 100%; height: 7px; }
+.drawer .rankContext { gap: 6px; overflow-wrap: anywhere; }
+.visitContext { color: var(--link); font-size: var(--text-sm); font-weight: 600; }
+.drawer .catalystRisk { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.catalystRisk > div {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+}
+.catalystRisk h3 { font-size: var(--text-sm); }
+.catalystRisk .riskLead { color: var(--caution); }
+@media (max-width: 480px) {
+    .drawer .catalystRisk { grid-template-columns: minmax(0, 1fr); }
+}
 :is(.drawer,.comparison) section[aria-label="Rank history"] { padding-block: 14px; border-top: 1px solid var(--line); }
 :is(.drawer,.comparison) [data-rank-status] { color: var(--muted); }
 :is(.drawer,.comparison) [data-rank-status="ranked"] { display: inline-block; padding: 3px 8px; color: var(--brand); background: var(--brand-soft); border-radius: 6px; font-weight: 650; }
-.comparison table[aria-label="Candidate comparison"] thead th:not(:first-child) { border-top: 2px solid var(--brand); }
-.comparison table[aria-label="Candidate comparison"] thead th:nth-child(3) { border-top-color: var(--benchmark-line); }
+.comparison table:is([aria-label="Candidate comparison"], [aria-label="Shortlist at a glance"]) thead th:not(:first-child) { border-top: 2px solid var(--brand); }
+.comparison table:is([aria-label="Candidate comparison"], [aria-label="Shortlist at a glance"]) thead th:nth-child(3) { border-top-color: var(--benchmark-line); }
 @media(max-width: 760px) {
     .page [data-score-meter] { margin-left: auto; }
     .page [data-picker-controls] { margin-inline: 10px; gap: 10px; }

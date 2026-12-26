@@ -1,5 +1,5 @@
 import { ActionIconButton } from '@/components/ActionIconButton';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ResearchEarningsTicketView } from '@/components/shared/ResearchEarningsTicket';
 import { useResearchPhone } from '@/components/shared/use-research-phone';
@@ -20,6 +20,9 @@ import { V9AnnualFinancialsCard, V9EntryGuardrailCard } from './V9ResearchOvervi
 import { fmtPrice } from './V9ResearchReview';
 import { useV10 } from './v9-navigation';
 import { V10IssuerMark } from './V10IssuerMark';
+import { V10DataNotice } from './V10DataNotice';
+import { V10ResearchChanges } from './V10ResearchChanges';
+import type { V10ListingVisit } from './useV10ListingVisit';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
 
@@ -57,10 +60,17 @@ export function V9SecurityHeading({
     const dailyChange = quote?.dailyChangePercent;
     const cold = loading && !snapshot;
     const phone = useResearchPhone();
+    const listingDetails = useRef<HTMLDetailsElement>(null);
     const facts = equity && snapshot ? [quote?.classification?.sector, snapshot.valuation.marketCap
         ? `Mkt Cap ${fmtCompact(snapshot.valuation.marketCap, quote?.currency)}` : null].filter(Boolean).join(' · ') : '';
     const refresh = onRefresh && <ActionIconButton icon="refresh" label={loading && snapshot ? 'Refreshing…' : 'Refresh snapshot'}
-        className={researchStyles.snapshotRefresh} disabled={loading || !snapshot} busy={loading && !!snapshot} onClick={onRefresh} />;
+        className={researchStyles.snapshotRefresh} disabled={loading || !snapshot} busy={loading && !!snapshot} onClick={() => {
+            if (listingDetails.current?.open) {
+                listingDetails.current.open = false;
+                listingDetails.current.querySelector('summary')?.focus({ preventScroll: true });
+            }
+            onRefresh();
+        }} />;
     const detail = equity && snapshot && <div id={v10 ? undefined : 'v9-company-and-earnings'} className={researchStyles.companyDetail}>
         {(v10 || !phone) && facts && <p>{facts}</p>}
         {earnings && (v10 ? <a className={styles.textLink} href="#v9-company-and-earnings">Earnings and activity</a> : earnings.supported
@@ -103,7 +113,7 @@ export function V9SecurityHeading({
                 <Link href={watchlistHref} className={researchStyles.watchlistShortcut} aria-label="Full watchlist" title="Full watchlist">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M3.5 6.5h6l2 2h9v10a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z" /></svg>
                 </Link>
-                <details className={researchStyles.listingDetails}>
+                <details ref={listingDetails} className={researchStyles.listingDetails}>
                     <summary>Details</summary>
                     <div>
                         {snapshot && <p>Retrieved {formatResearchTimestamp(snapshot.fetchedAt)}</p>}
@@ -114,10 +124,13 @@ export function V9SecurityHeading({
                         {tourSave}
                     </div>
                 </details>
-                {researchActions}
+                {cold ? <ResearchSkeletonLine className={researchStyles.pendingNote} /> : researchActions}
             </div>
             <div className={researchStyles.v10QuoteMeta}>
-                {cold ? <ResearchLoadingStatus>Loading {symbol} research…</ResearchLoadingStatus> : (
+                {cold ? <>
+                    <ResearchLoadingStatus>Loading {symbol} research…</ResearchLoadingStatus>
+                    <ResearchSkeletonLine className={researchStyles.skeletonQuoteTime} />
+                </> : (
                     <>
                         <span>{observed === 'Unavailable' ? 'Quote date unavailable' : observed}</span>
                         <Link href={sourcesHref}>{snapshot?.warnings.length ? 'Coverage warnings' : 'Sources & coverage'}</Link>
@@ -125,9 +138,8 @@ export function V9SecurityHeading({
                 )}
             </div>
             {loading && snapshot && <ResearchLoadingStatus>Refreshing research. The previous snapshot is still shown.</ResearchLoadingStatus>}
-            {refreshError && <p className={researchStyles.refreshNotice} role="alert">
-                Could not refresh. Showing the previous snapshot. {refreshError}
-            </p>}
+            {refreshError && <V10DataNotice title="Could not refresh. Showing the previous snapshot."
+                action="Retry refresh" onAction={onRefresh}>{refreshError}</V10DataNotice>}
         </header>;
     }
 
@@ -178,7 +190,7 @@ export function V9SecurityHeading({
 }
 
 export function V9ResearchOverview({
-    snapshot, instrument, assessmentTime, earnings, ownerRecord, savedRecord, panelHref, chart, children, splitChart, workspace, reviewCue, reviewDetail,
+    snapshot, instrument, assessmentTime, earnings, ownerRecord, savedRecord, panelHref, chart, children, splitChart, workspace, reviewCue, reviewDetail, listingVisit,
 }: {
     readonly snapshot: ResearchSnapshot;
     readonly splitChart: ResearchSnapshot['chart'];
@@ -186,6 +198,7 @@ export function V9ResearchOverview({
     readonly instrument: ResearchInstrument;
     readonly assessmentTime: number;
     readonly earnings: ListingEarnings;
+    readonly listingVisit: V10ListingVisit;
     readonly ownerRecord: ResearchRecord | null;
     readonly savedRecord?: ResearchRecord | null;
     readonly panelHref: (tab: 'sources' | 'financials' | 'technicals' | 'valuation' | 'filings' | 'review') => string;
@@ -235,6 +248,8 @@ export function V9ResearchOverview({
                 {!v10 && <V9ResearchKeyMetrics snapshot={snapshot} instrument={instrument} />}
             </section>
             {v10 && <>
+                <V10ResearchChanges visit={listingVisit} technicalsHref={panelHref('technicals')}
+                    financialsHref={`${panelHref('financials')}#v10-financial-evidence`} showAnnual={equity} showEarnings={equity && earnings.supported} />
                 {children}
                 <V10ResearchActivity instrument={instrument} snapshot={snapshot} earnings={earnings} record={savedRecord ?? null}
                     ownerRecord={ownerRecord} reviewHref={reviewHref} />
@@ -254,7 +269,9 @@ export function V9ResearchOverview({
                 {workspace !== 'checking' && <V9ResearchProgress key={`${workspace}:${snapshot.market}:${snapshot.symbol}`}
                     snapshot={snapshot} equity={equity} record={ownerRecord} />}
             </div>}
-            {ownerRecord && <V9SinceReview record={ownerRecord} snapshot={snapshot} now={assessmentTime} equity={equity} splitChart={splitChart} />}
+            {ownerRecord && (v10 ? <div id="v10-since-review">
+                <V9SinceReview record={ownerRecord} snapshot={snapshot} now={assessmentTime} equity={equity} splitChart={splitChart} />
+            </div> : <V9SinceReview record={ownerRecord} snapshot={snapshot} now={assessmentTime} equity={equity} splitChart={splitChart} />)}
             {v10 ? <div id="v10-entry-guardrail" className={researchStyles.fullResearchRow}>
                 <V9EntryGuardrailCard snapshot={snapshot} ownerRecord={ownerRecord} reviewHref={reviewHref} fmtPrice={fmtPrice} />
             </div> : <div className={researchStyles.planning}>

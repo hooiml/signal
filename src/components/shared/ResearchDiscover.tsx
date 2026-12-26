@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useV10 } from '../v9/v9-navigation';
 import { V10Rankings, V10RankingsLoading } from '../v9/V10Rankings';
+import { V10DataNotice } from '../v9/V10DataNotice';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useResearchPhone } from './use-research-phone';
@@ -232,7 +233,7 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
                     newerRankings={completed && ranked && <RankedRefreshPreview scan={ranked} view={view} />}
                     mobile={phone} saved={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSave={onSaveToWatchlist}>
                     {scanInfo}
-                </V10Rankings> : error ? <ScanStatus scan={scan} /> : <V10RankingsLoading list={view} />) : <>
+                </V10Rankings> : error ? <V10DataNotice title="No completed scan is available." action="Retry scan" onAction={retry}>{error}</V10DataNotice> : <V10RankingsLoading list={view} />) : <>
                 {view === 'trending' && <ResearchTrendingV8 key={listKey} layout={layout} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
                 {view === 'early' && <ResearchEarlyTrendsV8 key={listKey} layout={layout} scan={scan} scanParams={scanParams} savedSymbols={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSaveToWatchlist={onSaveToWatchlist} />}
             </>}

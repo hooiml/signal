@@ -171,6 +171,19 @@ Malaysia also requires matching news eligibility versions. Unknown versions,
 reconstructions and recalculated values cannot supply comparisons. Historical input
 coverage may differ, and the sample counts dates, not individual provider updates.
 
+V10.2 applies the same comparison rules to the prior 365 UTC days. It shows
+the sample size and requires at least 183 distinct comparable observations to
+display a percentile. The existing history read returns up to 366 daily points
+including the current reading. The US Momentum profile with social off retains
+its full recorded and recalculated series.
+
+**Largest move** shows up to three nonzero changes in weighted contributions
+since the dated comparison, ordered by absolute impact. A verified reconciliation
+must account for the change. Two scores alone can show the difference but cannot
+identify a driver. The current contribution relative to 50 stays separate.
+Expected release windows describe the normal provider schedule. They do not
+replace observation dates or change scores, confidence or fallback weights.
+
 Opening policy dates adds ticks for the 2026 meeting end dates published by the
 [Federal Reserve](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm)
 and [Bank Negara Malaysia](https://www.bnm.gov.my/en/our-roles/monetary-stability/monetary-policy-committee/mpc-meeting-calendar/).

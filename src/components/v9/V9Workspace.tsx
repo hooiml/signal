@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, use, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
@@ -37,39 +37,37 @@ import { V9ShortcutPreference } from './V9ShortcutPreference';
 import styles from './v9-workspace.module.css';
 import loading from './v9-loading.module.css';
 
-function WorkspaceLoading({ label }: { label: string }) {
-    return <div className={styles.workspaceSkeleton}>
-        <div aria-hidden="true"><span className={loading.bone} /><span className={loading.bone} /></div>
-        <section>
-            <div role="status">{label}</div>
-            <span aria-hidden="true" className={loading.bone} />
-            <span aria-hidden="true" className={loading.bone} />
-            <span aria-hidden="true" className={loading.bone} />
-        </section>
-    </div>;
-}
-
 const ResearchSecurityLookup = dynamic(() => import('@/components/shared/ResearchSecurityLookup').then(module => module.ResearchSecurityLookup), {
     loading: () => <p role="status">Loading stock lookup…</p>,
 });
-const V9MarketView = dynamic(() => import('./V9MarketView').then(module => module.V9MarketView), {
-    loading: () => <WorkspaceLoading label="Loading Market Pulse…" />,
-});
-const V9ResearchView = dynamic(() => import('./V9ResearchView').then(module => module.V9ResearchView), {
-    loading: () => <WorkspaceLoading label="Loading stock research…" />,
-});
-const V9WatchlistView = dynamic(() => import('./V9WatchlistView').then(module => module.V9WatchlistView), {
-    loading: () => <WorkspaceLoading label="Loading watchlist…" />,
-});
-const V9DiscoverView = dynamic(() => import('./V9DiscoverView').then(module => module.V9DiscoverView), {
-    loading: () => <WorkspaceLoading label="Loading Discover…" />,
-});
-const V9PortfolioView = dynamic(() => import('./V9PortfolioDiscoverViews').then(module => module.V9PortfolioView), {
-    loading: () => <WorkspaceLoading label="Loading portfolio…" />,
-});
-const LearnWorkspace = dynamic(() => import('@/components/learn/LearnWorkspaceV9').then(module => module.LearnWorkspaceV9), {
-    loading: () => <WorkspaceLoading label="Loading lessons…" />,
-});
+// Render each view's actual pending state in the initial HTML. A second generic
+// fallback here would replace it while the browser downloads the view chunk.
+const V9MarketView = dynamic(() => import('./V9MarketView').then(module => module.V9MarketView));
+const V9ResearchView = dynamic(() => import('./V9ResearchView').then(module => module.V9ResearchView));
+const V9WatchlistView = dynamic(() => import('./V9WatchlistView').then(module => module.V9WatchlistView));
+const V9DiscoverView = dynamic(() => import('./V9DiscoverView').then(module => module.V9DiscoverView));
+const V9PortfolioView = dynamic(() => import('./V9PortfolioDiscoverViews').then(module => module.V9PortfolioView));
+const LearnWorkspace = dynamic(() => import('@/components/learn/LearnWorkspaceV9').then(module => module.LearnWorkspaceV9));
+
+const viewNames = { market: 'Market Pulse', portfolio: 'Portfolio', discover: 'Discover', research: 'Stock Research', learn: 'Learn', watchlist: 'Watchlist' };
+
+// The first route is rendered by the server. On a later selection only the
+// content area waits for a new chunk, so navigation and open dialogs stay usable.
+function ViewTransition({ view, children }: { view: keyof typeof viewNames; children: ReactNode }) {
+    const [first] = useState(view);
+    const v10 = useV10();
+    if (view === first) return children;
+    // Keep the research stylesheet with its own view. Only the two leading cards
+    // are needed while the destination chunk is in flight.
+    const fallback = <div className={loading.transition} data-view={view}>
+        <span role="status">Loading {viewNames[view]}…</span>
+        {view === 'market' || view === 'research' ? <div className={view === 'market' ? loading.pulse : loading.research}>
+            <section className={styles.card}><h2>{view === 'market' ? 'Market sentiment' : v10 ? 'Research summary' : 'Research Assessment'}</h2><span className={loading.bone} /></section>
+            <section className={styles.card}><h2>{view === 'market' ? 'Score history' : v10 ? 'Share price' : 'Share Price'}</h2><span className={loading.bone} /></section>
+        </div> : [1, 2, 3, 4].map(row => <div key={row} className={loading.line}><span className={loading.bone} /><span className={loading.bone} /></div>)}
+    </div>;
+    return <Suspense key={view} fallback={fallback}>{children}</Suspense>;
+}
 
 const sidebarQuery = '(min-width: 861px)';
 function subscribeSidebar(notify: () => void, breakpoint = sidebarQuery) {
@@ -91,21 +89,24 @@ function subscribeConnection(notify: () => void) {
 
 type WorkspaceProps = { savedPulses: SavedMarketPulse[] | Promise<SavedMarketPulse[] | null> };
 
-// Stream the shell and scripts while the saved reading loads. Keep one workspace
-// instance so the initial live request and the archive checks cannot run twice.
-export function V9Workspace(props: WorkspaceProps) {
-    return <Suspense fallback={
-        <div className={styles.shell} data-collapsed={false} data-section="market">
-            <aside className={styles.sidebar} aria-hidden="true" />
-            <main className={styles.pageContent}><WorkspaceLoading label="Loading Market Pulse…" /></main>
-        </div>
-    }>
-        <WorkspaceContent {...props} />
-    </Suspense>;
+// The archive streams independently of the frame. Never compare a live result
+// against another navigation's archive or start a second request when it arrives.
+function useSavedPulses(source: WorkspaceProps['savedPulses']) {
+    const [resolved, setResolved] = useState<{ source: typeof source; pulses: SavedMarketPulse[] | null }>();
+    useEffect(() => {
+        if (Array.isArray(source)) return;
+        let active = true;
+        const publish = (pulses: SavedMarketPulse[] | null) => {
+            if (active) setResolved({ source, pulses });
+        };
+        source.then(publish, () => publish(null));
+        return () => { active = false; };
+    }, [source]);
+    return Array.isArray(source) ? source : resolved?.source === source ? resolved.pulses : undefined;
 }
 
-function WorkspaceContent({ savedPulses: archive }: WorkspaceProps) {
-    const savedPulses = Array.isArray(archive) ? archive : use(archive);
+export function V9Workspace({ savedPulses: archive }: WorkspaceProps) {
+    const savedPulses = useSavedPulses(archive);
     const searchParams = useSearchParams();
     const v10 = useV10();
     const returnsToToday = searchParams.get('returnTo') === 'today';
@@ -131,12 +132,13 @@ function WorkspaceContent({ savedPulses: archive }: WorkspaceProps) {
     const [isDark, setIsDark] = useState(false);
 
     const online = useSyncExternalStore(subscribeConnection, () => navigator.onLine, () => true);
-    const initialPulse = savedPulses?.find(({ config }) => config.market === market
-        && config.mode === mode && config.enableSocial === social);
+    const pulseReady = defaults !== null && savedPulses !== undefined;
+    const initialPulse = pulseReady ? savedPulses?.find(({ config }) => config.market === market
+        && config.mode === mode && config.enableSocial === social) : undefined;
     const reading = useV9MarketSignal({ market, mode, enableSocial: social },
-        view === 'market' && defaults !== null && online, revision, initialPulse, true);
+        view === 'market' && pulseReady && online, revision, initialPulse, true);
     const savedPulse = initialPulse ?? reading.archive;
-    const activeSlot = defaults ? reading : { ...reading, loading: true };
+    const activeSlot = pulseReady ? reading : { ...reading, loading: true };
     const [{ records: loadedRecords, workspace }, setWatchlist] = useState<{
         records: ResearchRecord[] | null;
         workspace: 'checking' | 'guest' | 'owner';
@@ -444,13 +446,15 @@ function WorkspaceContent({ savedPulses: archive }: WorkspaceProps) {
                     </div>
                 )}
 
+                <ViewTransition view={showingWatchlist ? 'watchlist' : view}>
                 {view === 'learn' && <LearnWorkspace href={href} />}
 
-                {view === 'market' && savedPulses === null && !activeSlot.signal && !savedPulse && (
+                {view === 'market' && savedPulses === null && !activeSlot.loading && !activeSlot.signal && !savedPulse && (
                     <p role="status">The saved market reading is unavailable.</p>
                 )}
                 {view === 'market' && (
                     <V9MarketView
+                        marketReady={!!route.market || defaults !== null}
                         otherSource={v10 ? market === 'US' ? myDefault : usDefault : social}
                         onOpenBrief={() => setBriefMarket(market)}
                         utcDay={utcDay}
@@ -461,7 +465,7 @@ function WorkspaceContent({ savedPulses: archive }: WorkspaceProps) {
                         social={social}
                         activeSlot={activeSlot}
                         online={online}
-                        savedPulses={savedPulses}
+                        savedPulses={savedPulses ?? null}
                         isDark={isDark}
                         exposureWorkspace={{ status: workspaceError ? 'error' : records ? 'ready' : 'loading', records: records ?? [], workspace: workspace === 'owner' ? 'owner' : 'guest' }}
                         onMarketChange={next => updateMarketPreference('market', next)}
@@ -527,10 +531,10 @@ function WorkspaceContent({ savedPulses: archive }: WorkspaceProps) {
                         setGuestTick(v => v + 1);
                         quoteBatch.retry();
                     }} onOpenStock={openStock} />}
-                {view === 'research' && !showingWatchlist && (v10 && !route.market && !defaults ?
-                    <WorkspaceLoading label="Loading stock research…" /> :
+                {view === 'research' && !showingWatchlist && (
                     <V9ResearchView
                         key={`${tickerMarket}:${ticker}:${restoredRevisions[researchListingKey(tickerMarket, ticker)] ?? 0}`}
+                        marketReady={!v10 || !!route.market || defaults !== null}
                         symbol={ticker}
                         market={tickerMarket}
                         records={records}
@@ -548,6 +552,7 @@ function WorkspaceContent({ savedPulses: archive }: WorkspaceProps) {
                         onSavedGuest={() => setGuestTick(v => v + 1)}
                     />
                 )}
+                </ViewTransition>
                 </V9OwnerReviewDrafts>
             </V9WorkspaceFrame>
             </V10Tracking>
