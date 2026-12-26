@@ -1,6 +1,117 @@
 import assert from 'node:assert/strict';
+import { discoveryFixture, makeDiscoveryRow } from './harness/discover-rankings-fixture.mjs';
+
+async function checkHeatmap({ base, setupContext, assertNoOverflow, output }, width, theme) {
+    const fixture = structuredClone(discoveryFixture);
+    const scan = fixture.data;
+    scan.scannedCount = scan.universeSize = 8;
+    scan.scanComparison = null;
+    scan.dailyChanges = { date: '2026-11-25', previousDate: '2026-11-24', comparison: null, warningHistory: [] };
+    const observed = '2026-11-25T21:00:00.000Z';
+    const [apple, lily, nvidia, cat] = scan.candidates;
+    Object.assign(apple, { priceObservedAt: observed, momentum3MonthPercent: 10, momentum6MonthPercent: 0, momentum6MonthAvailable: true });
+    Object.assign(lily, { priceObservedAt: '2026-11-24T21:00:00.000Z' });
+    Object.assign(nvidia, { priceObservedAt: '2026-11-26T00:30:00.000Z', momentum3MonthPercent: 30, momentum6MonthPercent: 0 });
+    Object.assign(cat, { priceObservedAt: observed, momentum3MonthAvailable: false, momentum6MonthPercent: 8 });
+    scan.candidates.push(makeDiscoveryRow({ symbol: 'AMD', name: 'AMD', priceObservedAt: '2026-11-26T03:00:00.000Z' }), makeDiscoveryRow({ symbol: 'MSFT' }));
+    scan.contenders[0].priceObservedAt = observed;
+    scan.emergingCandidates[1].priceObservedAt = observed;
+    scan.recoveryCandidates = [makeDiscoveryRow({ symbol: 'IBM', name: 'IBM', priceObservedAt: observed, momentum6MonthPercent: -8 })];
+    const { page, context, requests } = await setupContext({ width, theme, hasTouch: width <= 375,
+        discoveryHandler: route => route.fulfill({ json: fixture }) });
+    const label = `heatmap-${width}-${theme}`;
+    const warnings = [];
+    page.on('console', message => {
+        // setupContext deliberately blocks service workers to isolate fixture requests.
+        if (message.type() === 'warning' && message.text() !== 'Service Worker registration blocked by Playwright') warnings.push(message.text());
+    });
+    try {
+        await page.goto(base + '/v10?view=discover&discover=trending&market=MY', { waitUntil: 'networkidle' });
+        const group = id => page.locator(`[data-scan-group="${id}"]`);
+        const map = page.locator('details').filter({ has: page.locator('summary', { hasText: 'Sector heatmap' }) });
+        const stocks = map.getByRole('group', { name: 'Preview stocks' });
+        const technology = map.getByRole('button', { name: /^Technology/ });
+        const before = requests.length;
+        await map.locator('summary').click();
+        await map.getByText('US · 2026-11-25 · Leaders · 2/6 measured').waitFor();
+        assert.match(await technology.innerText(), /\+20\.0%\s*2\/4/);
+        assert.equal(await stocks.getByText('Unavailable').count(), 4);
+        const singleLine = await stocks.getByText('Unavailable').evaluateAll(labels =>
+            labels.every(node => node.getBoundingClientRect().height <= parseFloat(getComputedStyle(node).lineHeight) + 1));
+        assert.ok(singleLine, label + ' availability labels should fit on one line');
+        await assertNoOverflow(page, label);
+        const layout = await map.evaluate(root => {
+            const box = root.getBoundingClientRect();
+            const buttons = Array.from(root.querySelectorAll('button'));
+            const rects = buttons.map(button => button.getBoundingClientRect());
+            return buttons.every((button, i) => {
+                const r = rects[i];
+                return r.left >= box.left && r.right <= box.right && r.height >= 44
+                    && button.scrollWidth <= button.clientWidth + 1
+                    && [...button.children].every(child => child.getBoundingClientRect().right <= r.right + 1)
+                    && rects.slice(i + 1).every(s => s.top >= r.bottom || s.bottom <= r.top || s.left >= r.right || s.right <= r.left);
+            });
+        });
+        assert.ok(layout, label + ' button bounds and overlap');
+        await map.evaluate(root => root.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await map.screenshot({ path: `${output}/${label}.png` });
+        await technology.click();
+        assert.equal(await stocks.getByRole('button').count(), 4);
+        assert.equal(await page.locator('[data-scan-row]').count(), 6);
+        await map.getByRole('button', { name: '6M' }).click();
+        assert.match(await technology.innerText(), /\b0\.0%\s*1\/4/);
+        const nvda = stocks.getByRole('button', { name: /NVDA.*#3.*Unavailable/ });
+        await nvda.focus();
+        await page.keyboard.press('Enter');
+        await page.getByTestId('discover-rank-context').getByText('Why it ranks #3').waitFor();
+        await page.keyboard.press('Escape');
+        assert.ok(await nvda.evaluate(node => node === document.activeElement));
+        await map.getByRole('button', { name: 'Show all sectors' }).click();
+        await page.getByLabel('Filter by sector').selectOption('Technology');
+        await map.getByText(/Leaders · 2\/4 measured/).waitFor();
+        assert.equal(await stocks.getByRole('button').count(), 4);
+        await page.getByLabel('Filter by sector').selectOption('all');
+        await map.getByText(/Leaders · 2\/6 measured/).waitFor();
+        await group('contenders').click();
+        await stocks.getByRole('button', { name: /COST.*#7/ }).waitFor();
+        await group('recovery').click();
+        await map.getByText(/Recovery · 1\/1 measured/).waitFor();
+        await map.getByRole('button', { name: '6M' }).click();
+        assert.doesNotMatch(await stocks.innerText(), /#/);
+        const recovery = stocks.getByRole('button', { name: /IBM.*−8.0%/ });
+        if (width <= 375) await recovery.tap();
+        else await recovery.click();
+        await page.getByRole('dialog').getByText(/Recovery · Unranked/).waitFor();
+        assert.equal(await page.getByTestId('discover-rank-context').count(), 0);
+        await page.keyboard.press('Escape');
+        assert.deepEqual(requests.slice(before), [], 'Exploring the map should make no API calls');
+        await group('leaders').click();
+        await stocks.getByRole('button', { name: /MSFT.*#6/ }).click();
+        await page.getByRole('dialog').getByRole('button', { name: /Open full research/ }).click();
+        await page.getByRole('link', { name: 'Return to filtered scan' }).click();
+        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Preview MSFT');
+        const returned = await page.locator('[data-scan-preview="MSFT"]').boundingBox();
+        assert.ok(returned.y >= 105 && returned.y + returned.height <= 900 - (width <= 900 ? 70 : 0),
+            `Returned row is outside the usable viewport at ${returned.y}`);
+        await page.getByRole('tab', { name: 'Early trends' }).click();
+        await group('confirmed').click();
+        await map.locator('summary').click();
+        await stocks.getByRole('button', { name: /NVDA.*#2/ }).waitFor();
+        assert.deepEqual(warnings, []);
+        console.log('Passed', label);
+    } catch (error) {
+        await page.screenshot({ path: `${output}/${label}-failure.png` });
+        throw error;
+    } finally { await context.close(); }
+}
 
 export async function checkV10Discover({ base, setupContext, assertNoOverflow, output }) {
+    if (!process.argv.includes('--tools-only')) {
+        for (const width of [375, 768, 1280, 320, 900]) for (const theme of ['light', 'dark']) {
+            await checkHeatmap({ base, setupContext, assertNoOverflow, output }, width, theme);
+        }
+        if (process.argv.includes('--heatmap-only')) return;
+    }
     for (const width of process.argv.includes('--tools-only') ? [] : [320, 375, 768, 900, 1280]) for (const theme of ['light', 'dark']) {
         const { page, context, requests } = await setupContext({ width, height: width < 400 ? 812 : 900, theme, partialScan: width === 768 });
         const label = `V10 ${width} ${theme}`;
@@ -19,6 +130,10 @@ export async function checkV10Discover({ base, setupContext, assertNoOverflow, o
                 assert.equal(new Set(tabs).size, 1, 'All five views should fit on one line');
             }
             await page.screenshot({ path: `${output}/v10-${width}-${theme}.png` });
+            const summary = page.locator('summary', { hasText: 'Sector heatmap' });
+            await summary.click();
+            await page.getByText(/Heatmap unavailable.*no verified US quote session/).waitFor();
+            await summary.click();
             const totals = page.getByRole('button', { name: /^Stocks ranked/ });
             assert.match(await totals.innerText(), /5\s*total/);
             if (width === 768) await page.getByText('1 price missing', { exact: true }).first().waitFor();

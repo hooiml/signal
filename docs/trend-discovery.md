@@ -81,6 +81,14 @@ The combined discovery score is 65% trend and 35% business quality. Preview and 
 
 Institutional ownership is separate supporting evidence and never changes the discovery score. For each displayed US candidate, Nasdaq institutional-holdings data supplies up to five disclosed position increases, the latest represented buyer-report date, aggregate increased-versus-decreased shares, and institutional ownership percentage when available. The UI labels the disclosed share balance as increases-led, mixed, or decreases-led: one side must exceed the other by more than 25% to lead; otherwise the label is mixed. It exposes the raw aggregate totals and dated holder details inside the candidate evidence row. These quarterly disclosures may be delayed, can include passive-manager activity, and must not be described as current buying or proof that an institution caused the price move. Individual ownership failures degrade to `Ownership unavailable` without removing the candidate.
 
+## V10 sector heatmap
+
+Open **Sector heatmap** below the group tabs in Trending or Early trends. Select a sector to narrow the stock tiles, then select a stock for Preview. The map uses the completed US scan and the active group's filtered rows. Sector selection affects only the map. The list, comparison picks and original ranks stay in place. Recovery has no ranks.
+
+Switch between the scan's **3M** and **6M** price changes (63 and 126 observation intervals). Both use the same US quote session from the scan. Each quote must match that New York date and be no later than the scan. The response does not include individual baseline dates. The map cannot establish identical calendar start dates or a common closing time.
+
+Each sector shows the arithmetic mean of measured changes and the measured count over the group members in that sector. These are filtered candidates, not whole-sector returns. Colour intensity stops increasing at ±30%. A missing session disables the map. Missing or mismatched quote dates, unavailable changes and older zero placeholders stay out of the mean. A measured zero counts. Opening the map and Preview needs no additional scan or saved data.
+
 ## History And Relative Strength
 
 Each hourly snapshot stores the ordered Trending list (Leaders and Contenders), Early trends and Recovery lists, the symbols with usable Yahoo charts and the symbols with enough ranking evidence to confirm list absence. Each ranked entry records its symbol, rank, score and observed price. History signals use the same list and ranking version at the nearest eligible 1-day, 1-week and 1-month snapshots.
