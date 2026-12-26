@@ -361,9 +361,6 @@ export const fetchYahooChartPayload = async (
     return response.json();
 };
 
-const fetchYahooChart = async (providerSymbol: string, range: '5d' | '1y' | '5y' | '10y') =>
-    fetchYahooChartPayload(providerSymbol, range);
-
 export const fetchYahooResearch = async (
     symbol: string, market: ResearchMarket, signal?: AbortSignal, splitHistory: '1y' | '5y' = '1y',
     recovery: 'immediate' | 'shortlist' = 'immediate',
@@ -410,8 +407,8 @@ function quoteOpeningGap(payload: unknown, providerSymbol: string, chart: Resear
 
 export const fetchYahooQuote = async (symbol: string, market: ResearchMarket): Promise<YahooQuoteResult> => {
     const providerSymbol = toYahooSymbol(symbol, market);
-    const payload = await fetchYahooChart(providerSymbol, '5d');
-    const { name, currency, price, dailyChangePercent, observedAt, fiftyTwoWeekHigh, history, chart } = parseYahooResearchChart(payload);
+    const payload = await fetchYahooChartPayload(providerSymbol, '5d', true);
+    const { name, currency, price, dailyChangePercent, observedAt, fiftyTwoWeekHigh, history, chart } = parseYahooResearchChart(payload, true);
     const openingGap = quoteOpeningGap(payload, providerSymbol, chart);
     const session = chart.provenance?.regularSession;
     const today = new Date().toISOString().slice(0, 10);

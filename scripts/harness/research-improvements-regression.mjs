@@ -71,6 +71,7 @@ async function checkChartProvenance(load) {
         for (const regularMarketTime of [end - 1, end]) {
             globalThis.fetch = async input => {
                 assert.equal(new URL(input).searchParams.get('range'), '5d');
+                assert.equal(new URL(input).searchParams.get('events'), 'splits', 'Request opening-day split evidence on the quote read');
                 return Response.json({ chart: { result: [{
                     meta: { symbol: 'AAPL', currency: 'USD', dataGranularity: '1d', regularMarketPrice: 110, regularMarketTime, currentTradingPeriod: { regular: { start, end } } },
                     timestamp: chartDates.map(date => epochSeconds(`${date}T13:30:00Z`)),
