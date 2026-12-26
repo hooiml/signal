@@ -691,6 +691,16 @@ aside.headlines, .fearGreed, .fearGreedModal, aside.inspector, dialog.inspector,
 :global([data-market-version='10']) .indicatorSlot,
 :global([data-market-version='10']) .indicatorGrid button.indicator { min-height: 232px; overflow-wrap: anywhere; }
 :global([data-market-version='10']) .indicatorSlots > p { margin-top: 8px; }
+
+/* Only tighten live cards. Keep saved and pending slots, plots and touch targets intact. */
+:global([data-market-density='compact']) .indicatorGrid[data-expanded] { row-gap: 8px; }
+:global([data-market-density='compact']) .indicatorGrid button.indicator { min-height: 200px; }
+:global([data-market-density='compact']) .indicatorHead { padding-top: 8px; }
+:global([data-market-density='compact']) .indicatorValue { padding-top: 3px; }
+:global([data-market-density='compact']) .indicatorPlot { margin-top: 0; }
+:global([data-market-density='compact']) .noIndicatorPlot { padding-block: 4px; min-height: 40px; }
+:global([data-market-density='compact']) .indicatorFreshness { padding-bottom: 5px; }
+:global([data-market-density='compact']) .internalEvidence { padding-block: 9px; gap: 5px; }
 :global([data-market-version='10']) .stage .scorePanel > div:first-child { padding: 14px 20px 5px; }
 :global([data-market-version='10']) .stage .scorePanel > details { margin-inline: 20px; }
 :global([data-market-version='10']) .stage .scorePanel > details > summary { min-height: 42px; }
