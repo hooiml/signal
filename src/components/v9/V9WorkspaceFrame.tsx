@@ -9,6 +9,7 @@ import { V8CommandPalette } from '@/components/shared/CommandPalette';
 import { setV8ThemeChoice } from '@/components/shared/ThemeControl';
 import { V9AttentionPopover } from './V9AttentionPopover';
 import { V9KeyboardShortcuts } from './V9KeyboardShortcuts';
+import { useMarketDensity } from './V10MarketDensity';
 import type { V9AlertsScanState } from './useV9AlertsScan';
 import type { V9QuoteBatchState } from './useV9QuoteBatch';
 import { V9FindStock, V9Navigation, useV10, type V9View } from './v9-navigation';
@@ -101,6 +102,7 @@ export function V9WorkspaceFrame({
 }: WorkspaceFrameProps) {
     const href = useContext(V9Navigation)!;
     const v10 = useV10();
+    const { compact } = useMarketDensity(v10);
     const topbar = useRef<HTMLElement>(null);
     useEffect(() => {
         const header = topbar.current;
@@ -214,7 +216,8 @@ export function V9WorkspaceFrame({
         : view === 'market' ? market : view === 'research' && !showingWatchlist ? ticker : null;
 
     return (
-        <div className={`${base.tokens} ${styles.shell}`} data-signal-version={v10 ? '10' : undefined} data-collapsed={collapsed} data-section={section} data-testid="v9-workspace">
+        <div className={`${base.tokens} ${styles.shell}`} data-signal-version={v10 ? '10' : undefined} data-market-density={compact ? 'compact' : undefined}
+            data-collapsed={collapsed} data-section={section} data-testid="v9-workspace">
             <aside className={styles.sidebar} aria-label="Workspace sidebar">
                 <div className={styles.brandRow}>
                     <button

@@ -29,7 +29,9 @@ at 1280, 768 and 375 pixels in light and dark mode.
 
 - `node scripts/v102-pulse-qa.mjs` checks a full year of recorded history, a
   reconciled driver, expected releases, pointer tooltips, touch scrubbing and
-  focus during a delayed replay comparison. It checks the score, benchmark and
+  focus during a delayed replay comparison. It also switches Compact Market cards
+  on and off with the keyboard, checks saved and reset spacing, and compares live
+  indicator text and dimensions. It checks the score, benchmark and
   market internals requests with stored defaults and explicit URL overrides.
 - `node scripts/v102-journey-qa.mjs` checks a saved market, an explicit
   listing override, a guest's Research summary, retry,

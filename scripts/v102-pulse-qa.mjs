@@ -74,6 +74,33 @@ async function checkChart(page, width, name) {
     }
 }
 
+async function checkCardSpacing(page, name) {
+    const card = page.locator('button[data-indicator="vix"]').first();
+    const readCard = () => card.evaluate(node => ({
+        text: node.innerText, width: node.offsetWidth, height: node.offsetHeight,
+    }));
+    const normal = await readCard();
+    const settings = page.getByRole('button', { name: 'Settings', exact: true });
+    const toggle = page.getByRole('switch', { name: 'Compact Market cards' });
+    const key = 'signal-v10-market-density-v1';
+    for (const compact of [true, false]) {
+        await settings.click();
+        assert.equal(await toggle.isChecked(), !compact);
+        await toggle.press('Space');
+        assert.equal(await toggle.isChecked(), compact);
+        await page.getByRole('button', { name: 'Close settings' }).click();
+        assert.equal(await page.evaluate(k => localStorage.getItem(k), key), compact ? 'compact' : null);
+        const current = await readCard();
+        if (compact) {
+            assert.ok(current.height < normal.height);
+            assert.equal(current.width, normal.width);
+            assert.equal(current.text, normal.text);
+            await card.scrollIntoViewIfNeeded();
+            await page.screenshot({ path: output + '/' + name + '-compact.png' });
+        } else assert.deepEqual(current, normal);
+    }
+}
+
 async function checkReplayFocus(page) {
     await page.getByRole('button', { name: 'Same-score outcomes', exact: true }).click();
     const compare = page.getByRole('button', { name: 'Compare outcomes', exact: true });
@@ -180,6 +207,7 @@ try {
             await movers.locator('summary').click();
             await page.getByText(/Next expected: Cboe trading session/).first().waitFor();
             await checkChart(page, width, name);
+            await checkCardSpacing(page, name);
             await checkReplayFocus(page);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
             assert.deepEqual(requests, ['US:standard:true']);
