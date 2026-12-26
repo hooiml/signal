@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { businessQuality } from '@/lib/research/business-quality';
 import { financialPercentage } from '@/lib/research/financial-display';
 import { annualReportingDates } from '@/lib/research/metric-provenance';
@@ -118,13 +117,12 @@ function StatementBar({ value, peak }: { value: number; peak: number }) {
     </span>;
 }
 
-export function V9ProfitAndCashFlow({ snapshot }: { readonly snapshot: ResearchSnapshot }) {
+export function V9ProfitAndCashFlow({ snapshot, assessmentTime }: { readonly snapshot: ResearchSnapshot; readonly assessmentTime: number }) {
     const v10 = useV10();
-    const [openedAt] = useState(() => Date.now());
     const { history, annualCurrencyMismatches = [] } = snapshot.fundamentals;
     const annualDates = annualReportingDates(snapshot.fundamentals).reverse();
     const dates = annualDates.slice(0, 3);
-    const rows = v10 ? statementRows(snapshot, annualDates, openedAt) : [];
+    const rows = v10 ? statementRows(snapshot, annualDates, assessmentTime) : [];
     const trend = statementTrend(snapshot, rows.slice(0, dates.length));
     const providerSymbol = toYahooSymbol(snapshot.symbol, snapshot.market);
     const profitTable = <section className={`${styles.profitHistory} ${researchStyles.financialHistory}`} aria-labelledby="v9-profit-title">

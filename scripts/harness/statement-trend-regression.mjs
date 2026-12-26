@@ -34,7 +34,8 @@ function annual(year, annualNetIncome, freeCashFlow) {
 const latest = annual(2025, 100, -50);
 const prior = annual(2024, 0, 25);
 const first = annual(2023, 50, 50);
-function render(history, { v10 = true, market = 'US', annualCurrencyMismatches = [], summary = history[0] } = {}) {
+function render(history, { v10 = true, market = 'US', annualCurrencyMismatches = [], summary = history[0],
+    assessmentTime = Date.parse('2026-02-15T00:00:00Z') } = {}) {
     const snapshot = {
         market, symbol: 'ABC', fetchedAt: '2026-02-15T00:00:00Z',
         fundamentals: {
@@ -45,7 +46,7 @@ function render(history, { v10 = true, market = 'US', annualCurrencyMismatches =
         },
     };
     return renderToStaticMarkup(createElement(navigation.V10Context.Provider, { value: v10 },
-        createElement(view.V9ProfitAndCashFlow, { snapshot })));
+        createElement(view.V9ProfitAndCashFlow, { snapshot, assessmentTime })));
 }
 const bars = html => html.split('</section>')[0].match(/class="statementTrack"/g)?.length ?? 0;
 const salesBars = html => html.split('</section>')[1]?.match(/class="statementTrack"/g)?.length ?? 0;
@@ -101,6 +102,9 @@ const sales = [latest, prior, first].map((row, index) => ({
     ...row, annualRevenue: 100 - index * 10, grossMarginPercent: 40, operatingMarginPercent: [0, -20, 10][index],
 }));
 const trends = render(sales);
+const futureSnapshot = render(sales, { assessmentTime: Date.parse('2026-02-14T23:45:00Z') });
+assert.equal(bars(futureSnapshot), 0);
+assert.equal(salesBars(futureSnapshot), 0);
 assert.equal(salesBars(trends), 9);
 assert.match(trends, /Revenue and margins.*Revenue in USD.*-20%<span.*?width:25%;left:25%/);
 assert.equal(salesBars(render(sales, { v10: false })), 0);

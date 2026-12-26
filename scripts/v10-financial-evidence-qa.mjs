@@ -49,6 +49,7 @@ try {
         });
         await page.addInitScript(value => localStorage.setItem('signal-v8-theme-v1', value), theme);
         const searches = [];
+        let refreshedAt;
         await page.route('**/*', route => {
             const request = route.request();
             const target = new URL(request.url());
@@ -65,7 +66,13 @@ try {
                 const ticker = target.pathname.split('/').at(-1);
                 const market = target.searchParams.get('market');
                 if (ticker !== (market === 'MY' ? '1155' : 'AAPL')) errors.push(target.href);
-                return route.fulfill({ json: equity(ticker, market) });
+                const response = equity(ticker, market);
+                if (refreshedAt && market === 'US') {
+                    response.data.fetchedAt = refreshedAt;
+                    response.data.quote.classification.retrievedAt = refreshedAt;
+                    response.data.quote.name = 'Refreshed AAPL';
+                }
+                return route.fulfill({ json: response });
             }
             if (new URL(page.url()).searchParams.get('market') === 'MY'
                 && (target.pathname.startsWith('/api/research/filings/')
@@ -104,6 +111,16 @@ try {
                     assert.equal(query.get('ticker'), ticker);
                 } else {
                     await evidence.getByRole('link', { name: 'Issuer filings' }).waitFor();
+                    if (width === 1280) {
+                        // Stay on Financials past the ten-minute clock skew allowance.
+                        refreshedAt = new Date(Date.now() + 15 * 60_000).toISOString();
+                        await page.clock.setFixedTime(new Date(refreshedAt));
+                        await page.locator('summary').filter({ hasText: /^Details$/ }).click();
+                        await page.getByRole('button', { name: 'Refresh snapshot' }).click();
+                        await page.getByRole('heading', { name: 'Refreshed AAPL' }).waitFor();
+                        assert.equal(await tracks.count(), 4);
+                        assert.ok(await sales.locator('tbody tr').count() >= 2);
+                    }
                 }
             }
             const explore = page.getByRole('link', { name: /Explore Malaysia/ });

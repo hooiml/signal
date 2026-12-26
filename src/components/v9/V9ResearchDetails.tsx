@@ -54,11 +54,12 @@ function SourceCoverage({ snapshot, instrument }: { snapshot: ResearchSnapshot; 
     </div>;
 }
 
-export function V9ResearchDetails({ detail, symbol, market, snapshot, instrument, ownerRecord, loading, error, href, onRetry }: {
+export function V9ResearchDetails({ detail, symbol, market, snapshot, assessmentTime, instrument, ownerRecord, loading, error, href, onRetry }: {
     readonly detail: V9ResearchDetail;
     readonly symbol: string;
     readonly market: ResearchMarket;
     readonly snapshot: ResearchSnapshot | null;
+    readonly assessmentTime: number;
     readonly instrument: ResearchInstrument;
     readonly ownerRecord: ResearchRecord | null;
     readonly loading: boolean;
@@ -121,7 +122,7 @@ export function V9ResearchDetails({ detail, symbol, market, snapshot, instrument
                     : <Link href={`${href('valuation')}#v10-valuation-assumptions`}>Scenario assumptions and sensitivity</Link>}
             </nav>
         </section>}
-        {snapshot && companyFinancials && detail === 'financials' && <V9ProfitAndCashFlow snapshot={snapshot} />}
+        {snapshot && companyFinancials && detail === 'financials' && <V9ProfitAndCashFlow snapshot={snapshot} assessmentTime={assessmentTime} />}
         {snapshot && (detail === 'technicals' || companyFinancials) && <ResearchConnectedPanel
             tab={labels[detail]} market={market} snapshot={benchmark.snapshot} loading={loading} providerError={!!error}
             linkableStatements={v10}
