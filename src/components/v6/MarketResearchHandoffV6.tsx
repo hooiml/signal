@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
 import {
     buildResearchHandoffHref,
@@ -30,7 +29,7 @@ export const MarketToResearchLinkV6 = ({ signal, theme }: {
                 <p className={'mt-2 max-w-3xl text-sm leading-6 ' + styles.textSecondary}>{getMarketResearchEmphasis(handoff)}</p>
                 <p className={'mt-2 text-xs ' + styles.textMuted}>Context remains visible evidence only. It does not change any ticker decision or checklist answer.</p>
             </div>
-            <Link href={buildResearchHandoffHref(handoff)} onClick={() => {
+            <a href={buildResearchHandoffHref(handoff)} onClick={() => {
                 setProductAnalyticsWorkflowSource('market');
                 trackProductAnalyticsEvent({
                     name: 'market_handoff_opened',
@@ -41,7 +40,7 @@ export const MarketToResearchLinkV6 = ({ signal, theme }: {
                 });
             }} className={'inline-flex min-h-11 items-center justify-center rounded border px-4 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ' + styles.selectedRow}>
                 Review watchlist
-            </Link>
+            </a>
         </div>
     </section>;
 };
