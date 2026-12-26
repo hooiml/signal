@@ -33,6 +33,40 @@
 .profitHistory .tableScroll { margin-top: 8px; }
 .profitHistory td, .profitHistory thead th:not(:first-child) { text-align: right; }
 .profitHistory .periodDetail a { color: var(--link); text-decoration: underline; }
+.profitHistory td:has(.statementTrack) { vertical-align: top; }
+.statementTrack {
+    display: block;
+    position: relative;
+    height: 6px;
+    margin: 6px 0;
+    border-radius: 3px;
+    background: var(--line);
+}
+.statementTrack::after {
+    content: "";
+    position: absolute;
+    inset: -2px auto -2px 50%;
+    width: 1px;
+    background: var(--muted);
+}
+.statementTrack > span {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--signal-mark);
+}
+.profitHistory td:last-child .statementTrack > span { background: var(--benchmark-line); }
+
+@media (max-width: 620px) {
+    .profitHistory table[aria-labelledby="v10-revenue-title"] { font-size: .75rem; min-width: 17rem; }
+    .profitHistory table[aria-labelledby="v10-revenue-title"] :is(th, td) {
+        padding-inline: 3px;
+        overflow-wrap: normal;
+    }
+    .profitHistory table[aria-labelledby="v10-revenue-title"] th:first-child { width: 28%; }
+    .profitHistory table[aria-labelledby="v10-revenue-title"] thead th:nth-child(2) { width: 22%; }
+}
 
 .v10Compare { color: var(--ink); min-width: 0; }
 .v10Compare h2, .v10Compare h3 { margin: 0; letter-spacing: -.025em; }

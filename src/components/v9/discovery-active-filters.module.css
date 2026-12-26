@@ -1,0 +1,60 @@
+.row {
+    display: flex;
+    flex: 1 0 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.row button[aria-label] {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    padding-block: 4px;
+    background: var(--selected-bg);
+    color: var(--selected-ink);
+    overflow-wrap: anywhere;
+    text-align: left;
+}
+
+.row button[aria-label]:hover { border-color: currentColor; }
+.row button span { font-size: 1rem; line-height: 1; }
+
+.starters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: 8px;
+}
+
+.starters p { grid-column: 1 / -1; }
+.starters button {
+    display: grid;
+    align-content: start;
+    gap: 3px;
+    padding-block: 8px;
+    text-align: left;
+    white-space: normal;
+    line-height: 1.4;
+}
+.starters b { color: var(--ink); }
+.starters small { font-size: inherit; font-weight: 400; }
+
+.baseline {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    margin-top: 6px;
+}
+.baseline select {
+    width: 100%;
+    max-width: 24rem;
+    min-width: 0;
+    padding-inline: 8px;
+    border: 1px solid var(--line-strong);
+    color: var(--ink);
+    background: var(--surface);
+    font: inherit;
+}
+.feedback { display: block; margin-top: 6px; }

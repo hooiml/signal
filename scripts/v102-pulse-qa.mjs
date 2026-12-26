@@ -113,6 +113,56 @@ async function checkCardSpacing(page, name) {
     }
 }
 
+async function checkLayout(page, name) {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const section = page.getByRole('region', { name: 'Workspace layout' });
+    await section.locator('summary').press('Enter');
+    const move = section.getByRole('button', { name: 'Move Portfolio up' });
+    await move.press('Enter');
+    assert.ok(await move.evaluate(node => node === document.activeElement));
+    assert.equal(await move.getAttribute('aria-disabled'), 'true');
+    const first = section.getByRole('listitem').first();
+    assert.match(await first.innerText(), /Portfolio/);
+    await section.screenshot({ path: output + '/' + name + '-layout.png' });
+    await section.getByRole('button', { name: 'Layout 2', exact: true }).click();
+    assert.match(await first.innerText(), /Market Pulse/);
+    await section.getByRole('button', { name: 'Layout 1', exact: true }).click();
+    assert.match(await first.innerText(), /Portfolio/);
+    await page.getByRole('button', { name: 'Close settings' }).click();
+    const nav = page.getByRole('navigation', { name: /^(Primary|Mobile) navigation$/ }).first();
+    assert.match(await nav.getByRole('button').first().innerText(), /Portfolio/);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    if (!await move.isVisible()) await section.locator('summary').click();
+    await section.getByRole('button', { name: 'Reset layout 1' }).click();
+    assert.match(await first.innerText(), /Market Pulse/);
+    assert.equal(await page.evaluate(() => localStorage.getItem('signal-v10-workspace-layouts-v1')), null);
+    await page.getByRole('button', { name: 'Close settings' }).click();
+}
+
+async function checkSimulator(page, name) {
+    const tabs = page.getByRole('group', { name: 'Market score view' });
+    await tabs.getByRole('button', { name: 'Breakdown' }).click();
+    const panel = page.locator('details').filter({ has: page.getByText('Hypothetical score simulator', { exact: true }) }).last();
+    await panel.locator('summary').click();
+    const vix = panel.getByRole('spinbutton', { name: /VIX/ });
+    assert.equal(await vix.inputValue(), '18');
+    const score = panel.getByRole('status');
+    assert.match(await score.innerText(), /Hypothetical score 59\/100/);
+    await vix.fill('1');
+    assert.equal(await vix.getAttribute('aria-invalid'), 'true');
+    assert.doesNotMatch(await score.innerText(), /Hypothetical score/);
+    await vix.fill('40');
+    assert.match(await panel.innerText(), /Current score 59\/100/);
+    assert.match(await score.innerText(), /Hypothetical score \d+\/100/);
+    assert.doesNotMatch(await score.innerText(), /59\/100/);
+    assert.ok(await panel.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+    await panel.screenshot({ path: output + '/' + name + '-simulation.png' });
+    await panel.getByRole('button', { name: 'Reset to current inputs' }).click();
+    assert.equal(await vix.inputValue(), '18');
+    assert.match(await score.innerText(), /Hypothetical score 59\/100/);
+    await tabs.getByRole('button').first().click();
+}
+
 async function checkReplayFocus(page) {
     await page.getByRole('button', { name: 'Same-score outcomes', exact: true }).click();
     const compare = page.getByRole('button', { name: 'Compare outcomes', exact: true });
@@ -240,6 +290,19 @@ try {
             await movers.locator('summary').click();
             await page.getByText(/Next expected: Cboe trading session/).first().waitFor();
             await checkChart(page, width, name);
+            const history = page.locator('summary').filter({ hasText: /^History table$/ });
+            await history.click();
+            const periods = page.getByRole('region', { name: 'Score regime history' });
+            await periods.waitFor();
+            assert.match(await periods.innerText(), /Momentum score bands/);
+            assert.match(await periods.getByRole('listitem').first().innerText(), /59\/100/);
+            const bands = await periods.getByRole('listitem').count();
+            assert.ok(bands >= 1 && bands <= 4);
+            assert.ok(await periods.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+            await periods.screenshot({ path: output + '/' + name + '-regimes.png' });
+            await history.click();
+            await checkSimulator(page, name);
+            await checkLayout(page, name);
             await checkCardSpacing(page, name);
             await checkReplayFocus(page);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

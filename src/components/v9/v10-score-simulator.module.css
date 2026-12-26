@@ -1,0 +1,19 @@
+.simulator { border-top: 1px solid var(--line); font-size: .82rem; line-height: 1.5; overflow-wrap: anywhere; }
+.simulator summary { padding-block: 12px; color: var(--link); font-weight: 600; }
+.body { display: grid; gap: 10px; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(5rem, 30%); align-items: center; gap: 2px 10px; }
+.field input {
+    min-width: 0;
+    min-height: 44px;
+    padding: 6px 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    color: var(--ink);
+    background: var(--surface);
+    font-size: 1rem;
+}
+.field span { grid-column: 1 / -1; font-size: .75rem; color: var(--muted); }
+.field input[aria-invalid='true'] { border-color: var(--down); }
+.result { display: grid; padding-block: 8px; border-block: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.result strong { font-size: 1rem; }
+.body button { justify-self: start; color: var(--link); min-height: 44px; font-weight: 600; }

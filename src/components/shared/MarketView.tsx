@@ -48,6 +48,8 @@ import { V9SegmentedPill } from '@/components/v9/V9Primitives';
 import { pulseHeadlines, V9PulseBreakdown, V9PulseContext, V9PulseFooter, V9PulseIndicatorSlots, V9PulsePendingChart, V9PulsePendingRail, V9PulseProvenance, V9PulseTicker } from '@/components/v9/V9MarketPulse';
 import pulseStyles from '@/components/v9/v9-market-pulse.module.css';
 import { V10MarketArchiveTools, V10MarketSections } from '@/components/v9/V10MarketTools';
+import { V10ScoreRegimeHistory } from '@/components/v9/V10ScoreRegimeHistory';
+import { V10ScoreSimulator } from '@/components/v9/V10ScoreSimulator';
 import v10Styles from '@/components/v9/v10-market.module.css';
 
 const defaultHistory = (): HistoryState => ({ view: 'Timeline', days: 7, zone: 'mixed', observedOnly: false, negativeOnly: false });
@@ -691,6 +693,8 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
             {unavailableChartDate && <p role="status">No recalculated score on {fullDate(unavailableChartDate)}.{preview && ` Showing ${fullDate(preview.date)}.`}</p>}
         </div>}
         {showingBreakdown && data && <V9PulseBreakdown signal={data} verified={currentAccountingVerified} social={social} />}
+        {v10 && showingBreakdown && data && <V10ScoreSimulator key={receivedAt ?? snapshotDay} signal={data} date={snapshotDay}
+            ready={!loading && !loadError && currentAccountingVerified && assessmentScore !== null} limited={currentBrief?.status === 'limited'} />}
         <div className={useV9TopStage ? pulseStyles.historyPlot : undefined} hidden={showingBreakdown}>
         {pulsePending ? <>{!v10 && <div className={pulseStyles.pendingOverlays}>{chartOverlays}</div>}<V9PulsePendingChart v10={v10} /></> : <>
         {useV9TopStage && unavailableChartDate && (
@@ -751,6 +755,9 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
                 : !(isEmbedded && historical) && (!useV9TopStage || advanced) && <div className={styles.chartFoot}>{!embedded && <span>{preview ? `${fullDate(preview.date)} · ${preview.value}/100 · ${preview.origin ?? 'Origin unavailable'}` : 'Select a point to preview its evidence.'}</span>}{!useV9TopStage && previewCoverage && <span className={styles.v81PreviewCoverage}>{previewCoverage}</span>}{advanced && <button className={styles.textButton} disabled={!preview || !previewArchive?.hasFullEvidence} onClick={() => preview && enterReplay(preview)}>Open historical snapshot</button>}<span>{advanced && preview && (!archiveData || archiveData.loading) ? 'Checking snapshot availability…' : advanced && preview && !previewArchive?.hasFullEvidence ? 'No full archived snapshot is available for this point.' : ''}</span></div>}
             <details className={layout.historyDetails}>
                 <summary>{v10 ? 'History table' : 'History and comparison details'}</summary>
+                {v10 && <V10ScoreRegimeHistory points={chartPoints} mode={mode} recalculated={recalculated} missingDates={missingDates}
+                    benchmark={activeBenchmarkOverlay} requireNewsVersion={market === 'MY' && social}
+                    archive={archiveData?.states ? archiveData : undefined} />}
                 {v10 && chartPoints.length > 0 && <div className={v10Styles.historyTable}>
                     <table><caption>{chartPoints.length > 12 ? 'Latest 12 readings in the selected range' : 'Readings in the selected range'}</caption>
                         <thead><tr><th scope="col">Date</th><th scope="col">Score</th><th scope="col">Origin</th></tr></thead>

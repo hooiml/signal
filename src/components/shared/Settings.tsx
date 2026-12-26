@@ -7,6 +7,7 @@ import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
 import { useV10, V9Navigation } from '@/components/v9/v9-navigation';
 import { V10MarketDensity } from '@/components/v9/V10MarketDensity';
+import { V10WorkspaceLayout } from '@/components/v9/V10WorkspaceLayout';
 import { DEFAULT_SIGNAL_CONFIG, readNewsDefault, readSignalConfig, writeSignalConfig, type SignalConfig } from '@/lib/signal-config';
 import { exportGuestWorkspace, readGuestDraftRecovery } from '@/lib/research/guest-workspace';
 import { ownerUnlockHref } from '@/lib/owner-access-client';
@@ -149,6 +150,7 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
                 <V8ThemeControl />
                 {v10 && open && <V10MarketDensity />}
             </section>
+            {v10 && open && <V10WorkspaceLayout />}
             <section className={styles.section} aria-label="Market defaults">
                 <h3>Market defaults</h3><p>{v9 ? 'These apply in this browser. Links can override them.' : 'Used when Market opens in this browser. A market in the link takes priority.'}</p>
                 <div className={styles.fields}>

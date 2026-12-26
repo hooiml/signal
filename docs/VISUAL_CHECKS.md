@@ -119,6 +119,15 @@ acceptance.
 
 ## Historical review records
 
+V10.22 Windows review (26 December 2026) used the pinned Windows renderer and
+compared all 20 captures with a separate production build of V10.9 (`4316260`).
+Sixteen captures matched that build byte for byte. Only the four Research
+captures changed in V10.22. They show the UTC earnings window, which wraps on
+phones and moves the note below it. V10.9 itself differed from 16 old goldens.
+After reviewing the images and diffs, we refreshed 18 Windows references,
+including existing Market coverage, icon controls, Settings, Glossary and phone
+Holdings changes. Desktop Holdings, Linux references and tolerances are unchanged.
+
 E28 Windows review (29 October 2026): reviewed and updated only the eight Market
 and Settings PNGs across desktop/phone light/dark. Market now includes the qualified
 Latest Market Brief; unavailable readings use the existing muted tier styling and

@@ -259,6 +259,47 @@ try {
 
         await context.close();
 
+        await runCheck(`V10 account stress ${width} ${theme}`, async () => {
+            const { context, page } = await setup(width, theme, { owner: theme === 'light', quoteMode: 'ok' });
+            const start = report.quoteRequests.length;
+            const events = [holdingsSnapshot.holdings[0], holdingsSnapshot.holdings[3]]
+                .map(({ accountLabel, currency, symbol, market }, index) => ({
+                    id: '00000000-0000-4000-8000-00000000000' + (index + 1),
+                    revision: 1, accountLabel, currency, symbol, market, kind: 'dividend', status: 'declared',
+                    notes: '', createdAt: visitTime, updatedAt: visitTime, declarationDate: '2026-09-14',
+                    recordDate: '2026-09-16', exDate: '2026-09-15', paymentDate: '2026-09-21',
+                    amountPerShare: index === 0 ? 0.25 : 0.03, source: 'user-entered', providerEvidence: null,
+                }));
+            const dividends = { version: 1, revision: 1, updatedAt: visitTime, events, history: [] };
+            await page.addInitScript(value => localStorage.setItem('signal-dividend-cashflow-v1', JSON.stringify(value)), dividends);
+            try {
+                await page.goto(`${base}/v10?view=portfolio`, { waitUntil: 'domcontentloaded' });
+                const exposure = page.getByRole('region', { name: 'Account exposure' });
+                const drop = exposure.getByLabel('Price drop');
+                await drop.selectOption('20');
+                const result = exposure.getByRole('status').filter({ hasText: 'Positions affected' });
+                assert.match(await result.innerText(), /× 20% = .* loss/);
+                const target = exposure.getByLabel('Apply to');
+                const listing = await target.locator('optgroup[label="Listings"] option').first().getAttribute('value');
+                await target.selectOption(listing);
+                assert.match(await result.innerText(), /Positions affected · 1 of/);
+                await exposure.locator('summary').first().click();
+                assert.ok(await exposure.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+                await exposure.screenshot({ path: `${output}/stress-${width}-${theme}.png` });
+                const accounts = exposure.getByLabel('Account and currency');
+                const projection = exposure.getByRole('heading', { name: 'Projected gross dividends' }).locator('..');
+                assert.match(await projection.innerText(), /USD 5\.00/);
+                await projection.locator('summary').click();
+                assert.match(await projection.innerText(), /2026-09-21 · US:AAPL/);
+                assert.ok(await accounts.locator('option').count() >= 2);
+                await accounts.selectOption({ index: 1 });
+                assert.match(await projection.innerText(), /MYR 30\.00/);
+                assert.doesNotMatch(await projection.innerText(), /USD 5\.00/);
+                assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('signal-dividend-cashflow-v1'))), dividends);
+                assertQuotePrivacy(report.quoteRequests.slice(start));
+                assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('signal-portfolio-holdings-v1'))), holdingsSnapshot);
+            } finally { await context.close(); }
+        });
         await runCheck(`V10 overnight gaps and saved-only quote scope ${width} ${theme}`, async () => {
             const { context, page } = await setup(width, theme, { owner: theme === 'light', quoteMode: 'opening-gaps' });
             const start = report.quoteRequests.length;

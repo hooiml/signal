@@ -206,10 +206,10 @@ assert.deepEqual(selectDiscoveryScanComparison(currentTime, fullScan, [
 ]), {
     previousGeneratedAt: previousTime,
     candidates: [
-        { symbol: 'MSFT', rank: 1, sector: 'Technology', risk: 'low' },
-        { symbol: 'NVDA', rank: 2, sector: 'Semiconductors', risk: 'moderate' },
+        { symbol: 'MSFT', rank: 1, sector: 'Technology', risk: 'low', discoveryScore: msft.discoveryScore },
+        { symbol: 'NVDA', rank: 2, sector: 'Semiconductors', risk: 'moderate', discoveryScore: nvda.discoveryScore },
     ],
-    earlyCandidates: [{ symbol: 'NVDA', rank: 1, sector: 'Semiconductors', risk: 'moderate' }],
+    earlyCandidates: [{ symbol: 'NVDA', rank: 1, sector: 'Semiconductors', risk: 'moderate', discoveryScore: nvda.discoveryScore }],
     previousScannedSymbols: scanScope.universe,
     currentScannedSymbols: scanScope.universe,
     partialCoverage: false,
@@ -236,7 +236,7 @@ const damaged = parseDiscoverySnapshot(damagedTime, [
 const damagedComparison = selectDiscoveryScanComparison(currentTime, fullScan, [damaged, scopedPrevious]);
 assert.equal(damagedComparison?.previousGeneratedAt, damagedTime, 'do not go back further when the prior same-scope list is unusable');
 assert.equal(damagedComparison?.candidates, null, 'missing filter evidence prevents a membership comparison for that list');
-assert.deepEqual(damagedComparison?.earlyCandidates, [{ symbol: 'NVDA', rank: 1, sector: 'Semiconductors', risk: 'moderate' }]);
+assert.deepEqual(damagedComparison?.earlyCandidates, [{ symbol: 'NVDA', rank: 1, sector: 'Semiconductors', risk: 'moderate', discoveryScore: nvda.discoveryScore }]);
 
 const invalidCoverage = parseDiscoverySnapshot(previousTime, [
     { ...rankedMsft, rank: 1 },

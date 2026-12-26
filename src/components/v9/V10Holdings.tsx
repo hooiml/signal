@@ -2,13 +2,14 @@ import { useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { portfolioHoldingIdentity, type PortfolioActualCurrencySummary, type PortfolioReconciledHolding } from '@/lib/portfolio/holdings';
 import { portfolioResearchReadiness } from '@/lib/portfolio/research-readiness';
-import type { PortfolioCurrency, PortfolioImportedCash } from '@/lib/types/portfolio-holdings';
+import type { PortfolioCurrency, PortfolioHoldingsSnapshot, PortfolioImportedCash } from '@/lib/types/portfolio-holdings';
 import type { ResearchMarket } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { V9Href } from './v9-navigation';
 import type { V9QuoteBatchStatus } from './useV9QuoteBatch';
 import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadiness';
 import { V10IssuerMark } from './V10IssuerMark';
+import { V10PortfolioExposure } from './V10PortfolioExposure';
 import { V10HoldingDetails, type HoldingDetailsMode, type MatchHolding, type SaveHolding } from './V10HoldingDetails';
 import styles from './v10-portfolio.module.css';
 
@@ -92,11 +93,11 @@ function AccountBreakdown({ rows, cashBalances }: {
     </section>;
 }
 
-export function V10Holdings({ rows, summaries, cashBalances, readiness, quotes, quoteStatus, unpricedOnly, href, onOpen,
+export function V10Holdings({ rows, summaries, snapshot, readiness, quotes, quoteStatus, unpricedOnly, href, onOpen,
     onEdit, onMatch, evidence, children, byStock }: {
     readonly rows: readonly PortfolioReconciledHolding[];
     readonly summaries: readonly PortfolioActualCurrencySummary[];
-    readonly cashBalances: readonly PortfolioImportedCash[];
+    readonly snapshot: PortfolioHoldingsSnapshot;
     readonly readiness?: HoldingsResearchReadinessContext;
     readonly quotes?: ReadonlyMap<string, ResearchSnapshot['quote']>;
     readonly quoteStatus?: V9QuoteBatchStatus;
@@ -109,6 +110,7 @@ export function V10Holdings({ rows, summaries, cashBalances, readiness, quotes, 
     readonly children: ReactNode;
     readonly byStock: (positions: readonly PortfolioReconciledHolding[], positionAction: (row: PortfolioReconciledHolding) => ReactNode) => ReactNode;
 }) {
+    const { cashBalances } = snapshot;
     const [currency, setCurrency] = useState<PortfolioCurrency | 'all'>('all');
     const [grouped, setGrouped] = useState(false);
     const [position, setPosition] = useState<{ row: PortfolioReconciledHolding; mode: HoldingDetailsMode } | null>(null);
@@ -219,6 +221,8 @@ export function V10Holdings({ rows, summaries, cashBalances, readiness, quotes, 
                 {shown.length > 0 && <button type="button" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>{grouped ? 'Show positions by account' : 'Group by stock'}</button>}
             </footer>
         </section>
+        {!unpricedOnly && shown.length > 0 && readiness && <V10PortfolioExposure rows={shown} quotes={quotes}
+            snapshot={snapshot} today={readiness.utcDay} pending={pending} />}
         {position && <V10HoldingDetails dialog={details} row={position.row} initialMode={position.mode}
             evidence={evidence(position.row)} onSave={onEdit} onMatch={onMatch} onClose={() => setPosition(null)}
             onDone={text => { setMessage(text); details.current?.close(); }} onOpen={() => {

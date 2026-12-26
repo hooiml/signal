@@ -590,7 +590,7 @@ function ResearchListing({
                 {compare}
             </div>}
             {detail && <ResearchDetails key={detail} detail={detail} symbol={symbol} market={market} snapshot={snapshot} instrument={instrument} ownerRecord={ownerRecord}
-                loading={initialLoading} error={initialError} href={panelHref} onRetry={retryReading} />}
+                assessmentTime={assessmentTime} loading={initialLoading} error={initialError} href={panelHref} onRetry={retryReading} />}
 
             {ownerPanel && !workspaceUnavailable && (workspace === 'checking' || (owner && !records)) && <ResearchLoadingPanel
                 title={ownerPanels.find(([id]) => id === panel)?.[1]} label="Loading saved research…" />}

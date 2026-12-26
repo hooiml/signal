@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useContext, useRef } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { OwnerAccessNotice } from '@/components/OwnerAccessNotice';
 import { ResearchDiscoverV8 } from '@/components/shared/ResearchDiscover';
@@ -11,7 +12,9 @@ import { saveGuestSecurity } from '@/lib/research/guest-workspace';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { useV10, V9Navigation } from './v9-navigation';
 import { useV9OwnerResearch } from './useV9OwnerResearch';
+import { V10MalaysiaDiscover } from './V10MalaysiaDiscover';
 import discover from './v9-discover.module.css';
+import styles from './v9-workspace.module.css';
 
 const discoverScope = {
     trending: 'US stock scan',
@@ -80,12 +83,19 @@ export function V9DiscoverView({
         }
     }, [onSavedGuest, workspace, writer]);
 
+    if (v10 && searchParams.get('discover') === 'malaysia') {
+        return <V10MalaysiaDiscover records={workspace === 'checking' ? null : records}
+            watchlistUnavailable={watchlistUnavailable} early={searchParams.get('returnList') === 'early'} />;
+    }
+
     return (
         <div className={discover.page}>
             <header className={discover.heading}>
                 <h1>Discover Ideas</h1>
                 <p>{v10 && view === 'alerts' ? 'Saved and tracked stocks' : discoverScope[view]}</p>
             </header>
+            {v10 && (view === 'trending' || view === 'early') && <Link className={styles.textLink} style={{ justifySelf: 'end' }} prefetch={false}
+                href={v9Href('discover', { discover: 'malaysia', market: 'MY', returnList: view })}>Explore Malaysia →</Link>}
 
             {writer.accessIssue && (
                 <OwnerAccessNotice issue={writer.accessIssue} resource="Saved research" preserveDraft />

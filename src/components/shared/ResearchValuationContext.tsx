@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { financialPercentage, positionPlanPriceContext } from '@/lib/research/financial-display';
-import { historicalValuationWindow, type ValuationMetricKey, type ValuationWindow } from '@/lib/research/historical-valuation-window';
+import { historicalValuationBand, historicalValuationWindow, type ValuationMetricKey, type ValuationWindow } from '@/lib/research/historical-valuation-window';
+import { useV10 } from '@/components/v9/v9-navigation';
 import { parseHistoricalValuationResponse } from '@/lib/research/historical-valuation-input';
 import type {
     HistoricalValuationMetric,
@@ -106,6 +107,8 @@ export function HistoricalValuationV8({
     const [retryKey, setRetryKey] = useState(0);
     const [metricKey, setMetricKey] = useState<ValuationMetricKey>('priceEarnings');
     const [years, setYears] = useState<ValuationWindow>('all');
+    const v10 = useV10();
+    const [receivedAt, setReceivedAt] = useState(0);
 
     useEffect(() => {
         setReport(null);
@@ -135,6 +138,8 @@ export function HistoricalValuationV8({
                 if (parsed.symbol !== symbol || parsed.market !== market) {
                     throw new Error('Returned historical valuation did not match the selected security.');
                 }
+                if (controller.signal.aborted) return;
+                setReceivedAt(Date.now());
                 setReport(parsed);
                 setState('ready');
             } catch (caught) {
@@ -150,6 +155,8 @@ export function HistoricalValuationV8({
     const selectedMetric = historicalMetrics.find(item => item.id === metricKey) ?? historicalMetrics[0];
     const comparison = useMemo(() => report && historicalValuationWindow(report, metricKey, years), [report, metricKey, years]);
     const { chronological = [], stats } = comparison ?? {};
+    const band = v10 && report?.symbol === symbol && report.market === market && comparison
+        ? historicalValuationBand(report, comparison.filings, metricKey, receivedAt) : null;
     const currentMultiple = snapshot?.valuation[selectedMetric.snapshotKey] ?? null;
     const missingPeriodFacts = report?.observations.length === 0 && report.capabilities.periodCorrectFundamentals.status === 'unavailable';
     const emptyWindowMessage = missingPeriodFacts
@@ -233,6 +240,21 @@ export function HistoricalValuationV8({
                                     <div><span>Filing median</span><strong>{number(stats?.median ?? null, selectedMetric.suffix)}</strong></div>
                                     <div><span>Filing high</span><strong>{number(stats?.high ?? null, selectedMetric.suffix)}</strong></div>
                                 </div>
+                                {v10 && stats && (band ? <section className={connected.filingBand} aria-label="Original filing range">
+                                    <strong>{selectedMetric.label} at the latest original filing · {number(band.latest, selectedMetric.suffix)}</strong>
+                                    <div className={connected.filingScale} aria-hidden="true">
+                                        <i style={{ left: `${band.medianPosition}%` }} />
+                                        <b style={{ left: `${band.latestPosition}%` }} />
+                                    </div>
+                                    <div className={connected.filingLabels}>
+                                        <span>Low {number(band.low, selectedMetric.suffix)}</span>
+                                        <span>Median {number(band.median, selectedMetric.suffix)}</span>
+                                        <span>High {number(band.high, selectedMetric.suffix)}</span>
+                                    </div>
+                                    <p>{band.count} consecutive original 10-K filings from {band.first.fiscalPeriodEnd} to {band.last.fiscalPeriodEnd}.
+                                        The dot marks the {band.last.priceDate} close after the <a href={band.last.filingUrl} target="_blank" rel="noreferrer">{band.last.filedAt} filing</a>.
+                                        The line marks the median. Amendments appear separately below.</p>
+                                </section> : <p>A range needs three consecutive original 10-K filings with aligned USD prices, shares and {selectedMetric.label} inputs.</p>)}
                                 {!stats && <V8EmptyState data-testid="v8-historical-valuation-empty" message={comparison.filings.length
                                     ? `None of the retained filings in this window has a usable ${selectedMetric.label}.`
                                     : emptyWindowMessage} />}

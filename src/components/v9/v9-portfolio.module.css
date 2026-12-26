@@ -151,6 +151,35 @@
 .factorGroup th:first-child {
     padding-inline-start: 8px;
 }
+.exposure {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+.exposure + .exposure {
+    margin-top: 7px;
+}
+.exposureKey {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    color: var(--muted);
+    font-size: 12px;
+}
+.exposureKey i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 5px;
+    border-radius: 2px;
+    background: var(--segment);
+}
+.exposure .filtered {
+    background: color-mix(in srgb, var(--muted) 45%, var(--surface));
+}
+.exposure .unassessed {
+    background: repeating-linear-gradient(135deg, var(--line) 0 3px, var(--surface) 3px 6px);
+}
 
 .scenarioTile {
     --scenario-tone: var(--caution-mark, var(--caution));

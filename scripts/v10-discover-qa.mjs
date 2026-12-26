@@ -106,6 +106,63 @@ async function checkHeatmap({ base, setupContext, assertNoOverflow, output }, wi
 }
 
 export async function checkV10Discover({ base, setupContext, assertNoOverflow, output }) {
+    if (process.argv.includes('--screens-only')) {
+        for (const width of [1280, 768, 375]) for (const theme of ['light', 'dark']) {
+            const fixture = structuredClone(discoveryFixture);
+            const universe = ['AAPL', 'LLY', 'NVDA', 'CAT', 'COST', 'IBM', 'MSFT'];
+            fixture.data.rankingVersion = 'fixture-v10';
+            fixture.data.scanCoverage = { universe, checkedSymbols: universe };
+            const { page, context, requests } = await setupContext({ width, theme, hasTouch: width === 375,
+                discoveryHandler: route => route.fulfill({ json: fixture }) });
+            page.setDefaultTimeout(8000);
+            const name = `screen-chips-${width}-${theme}`;
+            try {
+                await page.goto(base + '/v10?view=discover&discover=trending', { waitUntil: 'networkidle' });
+                const bar = page.getByTestId('discover-filter-bar');
+                const opener = bar.getByRole('button', { name: /^(More filters|Filters)/ });
+                const form = page.getByRole('form', { name: 'Screen criteria' });
+                const scans = () => requests.filter(request => request.path === '/api/research/discovery').length;
+                await opener.waitFor();
+                const before = scans();
+                await opener.click();
+                for (const [field, value] of [['minScore', '75'], ['min3m', '-5'], ['max3m', '0']]) {
+                    await form.locator(`[name="${field}"]`).fill(value);
+                }
+                await form.getByRole('button', { name: 'Apply filters' }).click();
+                const remove = label => bar.getByRole('button', { name: 'Remove ' + label, exact: true });
+                await remove('Score ≥ 75').waitFor();
+                await assertNoOverflow(page, name);
+                await bar.screenshot({ path: `${output}/${name}.png` });
+                if (width === 375) {
+                    await remove('3M ≤ 0%').press('Enter');
+                    await remove('3M ≥ -5%').press('Enter');
+                } else {
+                    await remove('3M ≥ -5% and ≤ 0%').press('Enter');
+                }
+                assert.ok(await opener.evaluate(button => button === document.activeElement));
+                await remove('Score ≥ 75').press('Space');
+                await bar.getByRole('button', { name: 'Reset all filters' }).waitFor({ state: 'hidden' });
+                await page.getByRole('button', { name: 'Saved filters', exact: true }).click();
+                const starters = page.getByRole('region', { name: 'Starter screens' });
+                assert.equal(await starters.getByRole('button').count(), 3);
+                await starters.getByRole('button', { name: /Quality momentum/ }).press('Enter');
+                await page.waitForURL(url => url.searchParams.has('screen'));
+                await page.getByLabel('Filter name').fill('Quality test');
+                await page.getByRole('button', { name: 'Save filters', exact: true }).click();
+                const history = page.locator('[data-screen-changes]');
+                await history.filter({ hasText: 'No earlier visit' }).waitFor();
+                assert.match(await history.innerText(), /\d+ match/);
+                await assertNoOverflow(page, name + ' saved screen');
+                await starters.screenshot({ path: output + '/' + name + '-presets.png' });
+                assert.equal(scans(), before);
+                console.log('Passed', name);
+            } catch (error) {
+                await page.screenshot({ path: `${output}/${name}-failure.png` });
+                throw error;
+            } finally { await context.close(); }
+        }
+        return;
+    }
     if (!process.argv.includes('--tools-only')) {
         for (const width of [375, 768, 1280, 320, 900]) for (const theme of ['light', 'dark']) {
             await checkHeatmap({ base, setupContext, assertNoOverflow, output }, width, theme);

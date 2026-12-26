@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { buildComparisonMetrics, type ComparisonMetrics } from '@/lib/research/comparison';
-import { buildPeerBenchmark } from '@/lib/research/peer-benchmark';
+import { buildPeerBenchmark, comparablePeerMargins } from '@/lib/research/peer-benchmark';
+import { useV10 } from '@/components/v9/v9-navigation';
 import type { PeerClassificationCoverage, PeerSuggestionMatch } from '@/lib/research/peer-suggestions';
 import { toYahooSymbol } from '@/lib/research/yahoo-research';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
@@ -44,6 +45,8 @@ export function ResearchPeersV8({ symbol, market, snapshot, saved, suggestions: 
     }[classificationCoverage];
     // Until the user edits the set, the first saved same-market securities are the default peers (records can load after mount).
     const [chosen, setPeers] = useState<string[] | null>(null);
+    const [comparisonAt, setComparisonAt] = useState(() => Date.now());
+    const v10 = useV10();
     const peers = chosen ?? [...new Set([...overlaidPeers, ...(defaultPeers ?? suggestions)])].slice(0, 3);
     const [loaded, setLoaded] = useState<Loaded>({});
     const [input, setInput] = useState('');
@@ -61,7 +64,11 @@ export function ResearchPeersV8({ symbol, market, snapshot, saved, suggestions: 
             setLoaded(current => ({ ...current, ...Object.fromEntries(symbols.map(peer => [peer, 'loading' as const])) }));
             for (const peer of symbols) {
                 readResearchSnapshot(peer, market, signal)
-                    .then(next => { if (!signal.aborted) setLoaded(current => ({ ...current, [peer]: next })); })
+                    .then(next => {
+                        if (signal.aborted) return;
+                        setComparisonAt(Date.now());
+                        setLoaded(current => ({ ...current, [peer]: next }));
+                    })
                     .catch(() => { if (!signal.aborted) setLoaded(current => ({ ...current, [peer]: 'error' })); });
             }
         }, 0);
@@ -82,6 +89,8 @@ export function ResearchPeersV8({ symbol, market, snapshot, saved, suggestions: 
     }
     const peerSnapshots = peers.flatMap(peer => { const item = loaded[peer]; return item && item !== 'loading' && item !== 'error' ? [item] : []; });
     const benchmark = snapshot ? buildPeerBenchmark(snapshot, peerSnapshots) : null;
+    const margins = v10 && snapshot && snapshot.symbol === symbol && snapshot.market === market
+        ? comparablePeerMargins(snapshot, peerSnapshots, comparisonAt) : null;
     const columns = peerSnapshots.map(peer => ({ symbol: peer.symbol, metrics: buildPeerBenchmark(peer, []).metrics, trend: buildComparisonMetrics(peer) }));
     const subjectTrend = snapshot ? buildComparisonMetrics(snapshot) : null;
     const hasFundamentals = !!benchmark?.metrics.some((metric, index) => metric.subjectValue !== null || columns.some(column => column.metrics[index]?.subjectValue != null));
@@ -114,6 +123,19 @@ export function ResearchPeersV8({ symbol, market, snapshot, saved, suggestions: 
                 : <>
                     {loading && <p role="status" className={styles.meta}>Loading peer data…</p>}
                     {failed.length > 0 && <p role="status" className={styles.meta}>No data for {failed.join(', ')}. Check the ticker and market.</p>}
+                    {v10 && peerSnapshots.length > 0 && <section className={styles.empty} aria-label="Comparable operating margins">
+                        <strong>Same-industry operating margins</strong>
+                        {margins ? <>
+                            <p>{margins.current.industry} · Year ended {margins.current.period} · {margins.current.source} · {margins.current.currency}</p>
+                            <p>{symbol} {margins.current.margin.toFixed(2)}% · {margins.included.length} of {peerSnapshots.length} loaded peers match.</p>
+                            {margins.peerMedian !== null && margins.difference !== null && <p>
+                                Median {margins.peerMedian.toFixed(2)}% · {symbol} minus median {margins.difference.toFixed(2)} percentage points
+                            </p>}
+                            {margins.included.length > 0 && <p>{margins.included.map(peer => `${peer.symbol} ${peer.margin.toFixed(2)}%`).join(' · ')}</p>}
+                            {margins.excluded.length > 0 && <p>Excluded · {margins.excluded.join(', ')}</p>}
+                        </> : <p>{symbol} needs a verified equity classification, industry and dated annual operating margin.</p>}
+                        <p>The table below includes all loaded peers, even when industries or fiscal dates differ.</p>
+                    </section>}
                     <div className={styles.tableScroll}><table className={styles.table}>
                         <thead><tr><th scope="col">Metric</th><th scope="col">{symbol}</th><th scope="col">Peer median</th><th scope="col" title="Share of peers the company is at least as favourable as">Rank vs peers</th>{columns.map(column => <th scope="col" key={column.symbol}><button className={styles.link} onClick={() => onOpen(column.symbol, market)}>{column.symbol}</button></th>)}</tr></thead>
                         <tbody>

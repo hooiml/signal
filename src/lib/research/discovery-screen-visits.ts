@@ -11,21 +11,45 @@ type Visit = {
     partial: boolean;
     screens: { key: string; readings: Reading[] }[];
 };
-type Visits = { current: Visit; previous?: Visit };
+export type Visits = { current: Visit; previous?: Visit; older?: Visit[] };
+export const maxScreenVisits = 5;
+const maxStoredLength = 80000;
 const symbolPattern = /^[A-Z0-9.-]{1,15}$/;
 const maxUniverse = 250;
 const emptyWatchlist = new Set<string>();
 
-export function screenKey({ name, sector, lowRiskOnly, hideSaved, rules }: Preset) {
-    return JSON.stringify([name, sector, lowRiskOnly, hideSaved, Object.entries(rules ?? {}).sort()]);
+export const starterScreens = [
+    { name: 'Quality momentum', rules: { minQuality: 70, min3m: 0, min6m: 0 } },
+    { name: 'Early uptrend', rules: { stage: 'emerging', coverage: 'full' } },
+    { name: 'Upcoming earnings', rules: { earningsDays: 7 } },
+] satisfies Pick<Preset, 'name' | 'rules'>[];
+
+export function visitSequence({ current, previous, older }: Visits) {
+    return previous ? [current, previous, ...(older ?? [])] : [current];
 }
 
-export function screenVisit(data: DiscoveryResponse, rows: readonly QualityDiscoveryResult[], presets: readonly Preset[]): Visit | null {
+export function screenKey({ name, sector, lowRiskOnly, hideSaved, rules }: Preset) {
+    const key = [name, sector, lowRiskOnly, hideSaved, Object.entries(rules ?? {}).sort()];
+    // Older scans could record retained earnings dates before the refresh completed.
+    if (rules?.earningsDays !== undefined) key.push('fresh-earnings-v1');
+    return JSON.stringify(key);
+}
+
+export function screenVisit(
+    data: DiscoveryResponse, rows: readonly QualityDiscoveryResult[], presets: readonly Preset[],
+    retainedAt?: ReadonlyMap<string, string>,
+): Visit | null {
     const coverage = data.scanCoverage;
     if (!coverage || !data.rankingVersion || data.rankingVersion.length > 100 || !Number.isFinite(Date.parse(data.generatedAt))
         || !coverage.universe.length || coverage.universe.length > maxUniverse || !coverage.universe.every(s => symbolPattern.test(s))
         || rows.length > 20 || new Set(rows.map(row => row.symbol)).size !== rows.length) return null;
     const checked = [...coverage.checkedSymbols];
+    const universe = new Set(coverage.universe);
+    if (universe.size !== coverage.universe.length || checked.length !== new Set(checked).size
+        || !checked.every(symbol => universe.has(symbol)) || !rows.every(row => universe.has(row.symbol))) return null;
+    // Earlier estimates remain visible in the scan but cannot establish a match on this visit.
+    const evidence = retainedAt?.size ? rows.map(row => retainedAt.has(row.symbol)
+        ? { ...row, catalyst: null, nextEarnings: null } : row) : rows;
     return {
         date: data.generatedAt,
         scope: JSON.stringify([data.rankingVersion, [...coverage.universe].sort()]),
@@ -34,7 +58,7 @@ export function screenVisit(data: DiscoveryResponse, rows: readonly QualityDisco
         screens: presets.map(preset => ({
             key: screenKey(preset),
             // Store only public results. Apply today's watchlist to both observations at display time.
-            readings: rows.map(row => [row.symbol, matchDiscoveryFilters(row, preset, emptyWatchlist, data.generatedAt)]),
+            readings: evidence.map(row => [row.symbol, matchDiscoveryFilters(row, preset, emptyWatchlist, data.generatedAt)]),
         })),
     };
 }
@@ -46,20 +70,34 @@ function validVisit(value: unknown): value is Visit {
         && typeof visit.scope === 'string' && typeof visit.partial === 'boolean'
         && Array.isArray(visit.checked) && visit.checked.length <= maxUniverse
         && visit.checked.every(symbol => typeof symbol === 'string' && symbolPattern.test(symbol))
+        && new Set(visit.checked).size === visit.checked.length
         && Array.isArray(visit.screens) && visit.screens.length <= 12 && visit.screens.every(screen =>
             typeof screen?.key === 'string' && Array.isArray(screen.readings) && screen.readings.length <= 20
             && screen.readings.every((pair: unknown) => Array.isArray(pair) && pair.length === 2
                 && typeof pair[0] === 'string' && symbolPattern.test(pair[0])
                 && ['matches', 'outside-filters', 'unknown'].includes(pair[1]))
-            && new Set(screen.readings.map(([symbol]: Reading) => symbol)).size === screen.readings.length);
+            && new Set(screen.readings.map(([symbol]: Reading) => symbol)).size === screen.readings.length)
+        && new Set(visit.screens.map(screen => screen.key)).size === visit.screens.length;
 }
 
 export function readVisits(raw: string | null): Visits | null {
-    if (!raw || raw.length > 80000) return null;
+    if (!raw || raw.length > maxStoredLength) return null;
     try {
         const data = JSON.parse(raw);
-        if (validVisit(data?.current) && (data.previous === undefined || (validVisit(data.previous)
-            && data.previous.scope === data.current.scope && Date.parse(data.previous.date) < Date.parse(data.current.date)))) return data;
+        if (!validVisit(data?.current) || (data.previous !== undefined && !validVisit(data.previous))
+            || (data.older !== undefined && (!data.previous || !Array.isArray(data.older)
+                || data.older.length > maxScreenVisits - 2 || !data.older.every(validVisit)))) return null;
+        const visits = visitSequence(data);
+        const [version, universe] = JSON.parse(data.current.scope);
+        if (typeof version !== 'string' || !version || version.length > 100 || !Array.isArray(universe)
+            || !universe.length || universe.length > maxUniverse || new Set(universe).size !== universe.length
+            || !universe.every(symbol => typeof symbol === 'string' && symbolPattern.test(symbol))) return null;
+        const symbols = new Set(universe);
+        if (visits.every((visit, i) => visit.scope === data.current.scope
+            && (!i || Date.parse(visit.date) < Date.parse(visits[i - 1].date))
+            && visit.partial === (visit.checked.length < symbols.size)
+            && visit.checked.every(symbol => symbols.has(symbol))
+            && visit.screens.every(screen => screen.readings.every(([symbol]) => symbols.has(symbol))))) return data;
     } catch { /* A damaged comparison cache cannot establish a baseline. */ }
     return null;
 }
@@ -69,11 +107,40 @@ export function nextVisits(stored: Visits | null, current: Visit): Visits | null
     const diff = Date.parse(current.date) - Date.parse(stored.current.date);
     if (diff < 0) return null;
     if (current.scope !== stored.current.scope) return { current };
-    const previous = diff === 0 ? stored.previous : stored.current;
-    if (!previous) return { current };
     // Prune deleted or edited screens, even when the scan timestamp has not changed.
     const keys = new Set(current.screens.map(screen => screen.key));
-    return { current, previous: { ...previous, screens: previous.screens.filter(screen => keys.has(screen.key)) } };
+    const start = diff === 0 ? 1 : 0;
+    const earlier = visitSequence(stored).slice(start, start + maxScreenVisits - 1)
+        .map(visit => ({ ...visit, screens: visit.screens.filter(screen => keys.has(screen.key)) }));
+    // Keep the v1 current/previous pair readable by older clients and respect its size limit.
+    const [previous, ...older] = earlier;
+    if (!previous) return { current };
+    while (older.length && JSON.stringify({ current, previous, older }).length > maxStoredLength) older.pop();
+    if (!older.length && JSON.stringify({ current, previous }).length > maxStoredLength) return { current };
+    return older.length ? { current, previous, older } : { current, previous };
+}
+
+export function screenRuns(visits: Visits, preset: Preset, saved: ReadonlySet<string>) {
+    const key = screenKey(preset);
+    const runs = [];
+    for (const visit of visitSequence(visits)) {
+        const screen = visit.screens.find(item => item.key === key);
+        if (!screen) break;
+        const known = new Set<string>();
+        const matches = [];
+        let unverified = 0;
+        for (const [symbol, status] of screen.readings) {
+            if (preset.hideSaved && saved.has(symbol)) continue;
+            if (status === 'unknown' || !visit.checked.includes(symbol)) {
+                unverified++;
+                continue;
+            }
+            known.add(symbol);
+            if (status === 'matches') matches.push(symbol);
+        }
+        runs.push({ visit, known, matches, unverified });
+    }
+    return runs;
 }
 
 export function compareScreen(visits: Visits, preset: Preset, saved: ReadonlySet<string>) {

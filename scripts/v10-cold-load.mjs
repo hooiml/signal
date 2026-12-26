@@ -4,6 +4,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { marketRequestFixture } from './harness/market-request-fixture.mjs';
 import { preview } from './v10-performance.mjs';
+import { trackScoreReads } from './v10-cold-score.mjs';
 
 const query = 'market=US&mode=standard&enableSocial=false';
 const profiles = { miss: ['miss'], hit: ['hit'], recovery: ['hit', 'bypass'] };
@@ -110,11 +111,7 @@ async function visit(browser, origin, state, row, timeoutMs) {
             row.error = error.message;
             return;
         }
-        state.readScore = async url => {
-            const result = await readScore(url);
-            row.expectedScore = Math.round(result.body.data?.composite_score);
-            return result;
-        };
+        state.readScore = trackScoreReads(row, readScore);
         const page = await context.newPage();
         page.on('pageerror', error => failures.push('page: ' + error.message));
         page.on('console', message => { if (message.type() === 'error') failures.push('console: ' + message.text()); });

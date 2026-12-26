@@ -7,9 +7,9 @@ import { calculateCompositeScoreV2 } from '../../src/lib/sentiment-calculator-v2
 import { combineAvailableSentiment } from '../../src/lib/social-sentiment';
 import type { IndicatorData } from '../../src/lib/types/signal-v2';
 import type { SourceHealthStatus } from '../../src/lib/types/source-health';
-import { fixtureOutcome, type OutcomeFixture } from './forward-outcomes';
+import { fixtureOutcome, validCorrectionChain, type Correction, type OutcomeFixture } from './forward-outcomes';
 
-// One synthetic terminal attempt per slot. Values are fixture inputs, never adapter or archive reads.
+// Synthetic attempts only. Values are fixture inputs, never adapter or archive reads.
 type Receipt = {
     reference: string;
     receivedAt: string;
@@ -32,6 +32,15 @@ export type ScoreFixture = {
 };
 
 const providers = ['vix', 'put_call', 'aaii', 'reddit', 'stocktwits'] as const;
+export type SourceCorrection = {
+    date: string;
+    provider: typeof providers[number];
+    version: string;
+    receivedAt: string;
+    correction: Correction;
+};
+type Attempts = ReadonlyMap<string, ScoreFixture | readonly ScoreFixture[]>;
+
 function sourceIssue(row: ScoreFixture, key: typeof providers[number], evaluated: number) {
     const receipt = row[key];
     if (!receipt) return 'missing input';
@@ -99,31 +108,82 @@ function statistics(returns: number[]) {
     return { count, medianPct, positivePct: 100 * sorted.filter(value => value > 0).length / count };
 }
 
-// A single declared interval of completed weekday windows. No claim of registration or collection.
-export function fixtureScores(fixture: OutcomeFixture, from: string, through: string, attempts: ReadonlyMap<string, ScoreFixture>) {
-    if (!parseMarketReportDate(from) || !parseMarketReportDate(through) || from > through
-        || !(Date.parse(through + 'T23:00:00Z') <= marketClockTime(fixture.asOf))) throw new Error('Invalid fixture interval');
-    const slots = [];
+function attemptsAt(attempts: Attempts, date: string, cutoff: number) {
+    const input = attempts.get(date);
+    const rows = !input ? [] : 'committedAt' in input ? [input] : input;
+    return rows.filter(row => !(marketClockTime(row.committedAt) > cutoff))
+        .sort((a, b) => marketClockTime(a.committedAt) - marketClockTime(b.committedAt));
+}
+
+function replayWindow(rows: readonly ScoreFixture[], date: string, stop: number) {
+    let accepted = false;
+    const checks = rows.map((row, index) => {
+        const committed = marketClockTime(row.committedAt);
+        if (index && !(marketClockTime(rows[index - 1].committedAt) < committed))
+            throw new Error('Ambiguous fixture retry order');
+        const result = committed >= stop ? { reason: 'suspended' } as const
+            : accepted ? { reason: 'already captured' } as const : replay(row, date);
+        if (result.reason === null) accepted = true;
+        return { committedAt: row.committedAt, result };
+    });
+    const attempt = checks.find(check => check.result.reason === null)?.result ?? checks.at(-1)?.result ?? null;
+    return { date, checks, attempt };
+}
+
+function weekdays(from: string, through: string) {
+    const dates = [];
     for (let date = from; date <= through; date = addUtcDays(date, 1)) {
         const weekday = new Date(date).getUTCDay();
-        if (weekday === 0 || weekday === 6) continue;
-        const row = attempts.get(date);
-        slots.push({ date, attempt: row ? replay(row, date) : null });
+        if (weekday !== 0 && weekday !== 6) dates.push(date);
     }
-    const accepted = slots.flatMap(({ attempt }) => attempt?.reason === null ? [attempt] : []);
+    return dates;
+}
+
+// A single interval of completed weekday windows. Source corrections invalidate the
+// capture for analysis, but the accepted score and its original receipts stay intact.
+export function fixtureScores(fixture: OutcomeFixture, from: string, through: string, attempts: Attempts,
+    corrections: readonly SourceCorrection[] = [], stop = Infinity) {
+    const cutoff = marketClockTime(fixture.asOf);
+    if (!parseMarketReportDate(from) || !parseMarketReportDate(through) || from > through
+        || !(Date.parse(through + 'T23:00:00Z') <= cutoff)) throw new Error('Invalid fixture interval');
+    const slots = weekdays(from, through).map(date => replayWindow(attemptsAt(attempts, date, cutoff), date, stop));
+    const visible = corrections.filter(item => !(marketClockTime(item.receivedAt) > cutoff))
+        .sort((a, b) => marketClockTime(a.receivedAt) - marketClockTime(b.receivedAt));
+    const accepted = slots.flatMap(({ date, attempt }) => attempt?.reason === null ? [{ date, ...attempt }] : []);
+    const invalidated = new Set<string>();
+    const chains = new Map<string, SourceCorrection[]>();
+    for (const item of visible) {
+        const key = item.date + '/' + item.provider;
+        const chain = chains.get(key);
+        if (chain) chain.push(item);
+        else chains.set(key, [item]);
+    }
+    for (const chain of chains.values()) {
+        const item = chain[0];
+        const attempt = accepted.find(slot => slot.date === item.date);
+        if (!attempt || !(marketClockTime(item.receivedAt) > marketClockTime(attempt.row.committedAt)))
+            throw new Error('Source correction requires an earlier accepted capture');
+        const receipt = attempt.row[item.provider];
+        if (!receipt || !validCorrectionChain([{ version: receipt.reference, receivedAt: receipt.receivedAt }, ...chain]))
+            throw new Error('Invalid source correction chain');
+        invalidated.add(item.date);
+    }
+    const eligible = accepted.filter(item => !invalidated.has(item.date));
     const missed = slots.filter(slot => !slot.attempt).length;
     const horizons = ([7, 30] as const).map(days => {
-        const outcomes = accepted.map(({ row, zone }) => ({
+        const outcomes = eligible.map(({ row, zone }) => ({
             zone, score: row.score, ...fixtureOutcome(fixture, 'VOO', row.committedAt, days),
         }));
         const baseline = outcomes.flatMap(item => item.returnPct === null ? [] : [item.returnPct]);
         const zones = [0, 40, 65, 85].map(score => {
             const zone = getCalibrationZone(score);
+            const captures = accepted.filter(item => item.zone === zone).length;
             const rows = outcomes.filter(item => item.zone === zone);
             const resolved = rows.flatMap(item => item.returnPct === null ? [] : [item.returnPct]);
             const unresolved = rows.filter(item => item.state === 'unresolved').length;
             const mature = resolved.length + unresolved;
-            return { zone, accepted: rows.length, mature, unresolved, resolved: resolved.length,
+            return { zone, accepted: captures, invalidated: captures - rows.length, eligible: rows.length,
+                mature, unresolved, resolved: resolved.length,
                 immature: rows.filter(item => item.state === 'immature').length,
                 unknownCalendar: rows.filter(item => item.state === 'unknown-calendar').length,
                 resolutionCoverage: mature ? resolved.length / mature : null,
@@ -131,7 +191,55 @@ export function fixtureScores(fixture: OutcomeFixture, from: string, through: st
         });
         return { days, outcomes, zones };
     });
-    return { origin: 'fixture', policy: 'E4-v220-1', asOf: fixture.asOf, from, through, slots, horizons,
+    return { origin: 'fixture', policy: 'E4-v220-1', policyStatus: 'proposed', asOf: fixture.asOf, from, through, slots, horizons,
+        corrections: visible, invalidated: invalidated.size, eligible: eligible.length,
         scheduled: slots.length, accepted: accepted.length, missed, rejected: slots.length - accepted.length - missed,
-        captureCoverage: slots.length ? accepted.length / slots.length : null };
+        captureCoverage: slots.length ? accepted.length / slots.length : null,
+        eligibleCoverage: slots.length ? eligible.length / slots.length : null };
+}
+
+type Segment = {
+    from: string;
+    declaredAt: string;
+    suspension?: { at: string; reason: string };
+    corrections?: readonly SourceCorrection[];
+};
+
+// A suspension cannot erase a window that already opened. Restarted intervals
+// get independent baselines and reporting floors, even if there is no weekday gap.
+export function fixtureCollection(fixture: OutcomeFixture, through: string, segments: readonly Segment[], attempts: Attempts) {
+    const end = Date.parse(through + 'T23:00:00Z');
+    const cutoff = marketClockTime(fixture.asOf);
+    if (!segments.length || !parseMarketReportDate(through) || !(end <= cutoff))
+        throw new Error('Invalid collection interval');
+    const gaps = [];
+    const reports: (ReturnType<typeof fixtureScores> & Pick<Segment, 'declaredAt' | 'suspension'>)[] = [];
+    let previousStop = -Infinity;
+    for (const segment of segments) {
+        const { from, declaredAt } = segment;
+        if (!parseMarketReportDate(from)) throw new Error('Invalid fixture segment date');
+        if (from > through) continue;
+        const suspension = segment.suspension && marketClockTime(segment.suspension.at) > end ? undefined : segment.suspension;
+        const declared = marketClockTime(declaredAt);
+        const open = Date.parse(from + 'T22:30:00Z');
+        const stop = suspension ? marketClockTime(suspension.at) : Infinity;
+        if (!weekdays(from, from).length
+            || !(previousStop < declared && declared < open && open < stop)
+            || (suspension && !suspension.reason.trim()))
+            throw new Error('Invalid fixture segment or restart');
+        const prior = reports.at(-1);
+        if (prior) gaps.push(...weekdays(addUtcDays(prior.through, 1), addUtcDays(from, -1)));
+        let last = through;
+        if (suspension) {
+            last = utcDate(new Date(stop));
+            if (stop <= Date.parse(last + 'T22:30:00Z')) last = addUtcDays(last, -1);
+        }
+        const report = fixtureScores(fixture, from, last, attempts, segment.corrections, stop);
+        reports.push({ ...report, declaredAt, suspension });
+        previousStop = stop;
+    }
+    if (!reports.length) throw new Error('No completed fixture segment');
+    gaps.push(...weekdays(addUtcDays(reports[reports.length - 1].through, 1), through));
+    const suspended = gaps.map(date => ({ date, ignoredAttempts: attemptsAt(attempts, date, cutoff).length }));
+    return { reports, suspended };
 }

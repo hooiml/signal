@@ -1,0 +1,26 @@
+.review {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.review summary { min-height: 44px; color: var(--link); }
+.review label { display: grid; gap: 4px; margin-block: 10px; font-size: var(--text-sm); }
+.review :is(textarea, select, pre) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    padding: 10px;
+    color: var(--ink);
+    background: var(--surface);
+    font: inherit;
+}
+.review textarea { resize: vertical; }
+.review pre {
+    max-height: 15rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    font-size: var(--text-sm);
+}

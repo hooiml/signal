@@ -10,6 +10,7 @@ import { setV8ThemeChoice } from '@/components/shared/ThemeControl';
 import { V9AttentionPopover } from './V9AttentionPopover';
 import { V9KeyboardShortcuts } from './V9KeyboardShortcuts';
 import { useMarketDensity } from './V10MarketDensity';
+import { useWorkspaceOrder, workspaceSections } from './V10WorkspaceLayout';
 import type { V9AlertsScanState } from './useV9AlertsScan';
 import type { V9QuoteBatchState } from './useV9QuoteBatch';
 import { V9FindStock, V9Navigation, useV10, type V9View } from './v9-navigation';
@@ -118,6 +119,9 @@ export function V9WorkspaceFrame({
         };
     }, [v10]);
     const [collapsed, setCollapsed] = useState(false);
+    const [stocksExpanded, setStocksExpanded] = useState(true);
+    const showStocks = !v10 || stocksExpanded;
+    const stocksLabel = records?.length ? 'Saved stocks' : 'Quick Stocks';
     useEffect(() => {
         if (!v10 || !online || view !== 'market' || marketScore === undefined || !window.requestIdleCallback
             || !window.matchMedia('(pointer: fine)').matches) return;
@@ -144,12 +148,12 @@ export function V9WorkspaceFrame({
     const showBriefTooltip = !briefTooltipDismissed && (briefHovered || briefKeyboardFocused);
     const openSearch = useRef<(() => void) | null>(null);
     const findStock = useCallback(() => openSearch.current?.(), []);
-    const navItems: readonly { id: keyof typeof navIcons; label: string; shortLabel: string; badge?: string }[] = [
-        { id: 'market', label: 'Market Pulse', shortLabel: 'Market', badge: marketScore?.toFixed(0) },
-        { id: 'portfolio', label: 'Portfolio', shortLabel: 'Portfolio', badge: portfolioCount ? String(portfolioCount) : undefined },
-        { id: 'discover', label: 'Discover', shortLabel: 'Discover' },
-        { id: 'research', label: 'Stock Research', shortLabel: 'Research', badge: showingWatchlist ? undefined : ticker },
-    ];
+    const badges: Partial<Record<keyof typeof navIcons, string>> = {
+        market: marketScore?.toFixed(0),
+        portfolio: portfolioCount ? String(portfolioCount) : undefined,
+        research: showingWatchlist ? undefined : ticker,
+    };
+    const navItems = useWorkspaceOrder(v10).map(id => ({ id, ...workspaceSections[id], badge: badges[id] }));
     const prepare = (target: V9View) => {
         if (!v10 || (target === view && !showingWatchlist)) return;
         return {
@@ -236,7 +240,7 @@ export function V9WorkspaceFrame({
                     <button type="button" className={styles.brandBtn} onClick={() => switchView('market')}>
                         <SignalMark />
                         <span className={styles.brandTitle}>
-                            <strong>Signal <span className={styles.versionTag} aria-hidden="true">{v10 ? 'V10.9' : 'V9'}</span></strong>
+                            <strong>Signal <span className={styles.versionTag} aria-hidden="true">{v10 ? 'V10.22' : 'V9'}</span></strong>
                         </span>
                     </button>
                 </div>
@@ -275,17 +279,25 @@ export function V9WorkspaceFrame({
 
                 <div className={styles.sideSection} data-offline={!online}>
                     <div className={styles.sideSectionHead}>
-                        <span>{records?.length ? 'Saved stocks' : 'Quick Stocks'}</span>
+                        {v10 ? (
+                            <button type="button" className={styles.textLink} aria-expanded={stocksExpanded}
+                                onClick={() => setStocksExpanded(open => !open)}>
+                                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                                    <path d={stocksExpanded ? 'M3 6l5 5 5-5' : 'M6 3l5 5-5 5'} />
+                                </svg>
+                                {stocksLabel}
+                            </button>
+                        ) : <span>{stocksLabel}</span>}
                         {records?.length
                             ? <Link className={styles.textLink} aria-label="View all saved stocks" href={href('research', { tab: 'watchlist' })}>View all</Link>
                             : <button type="button" className={styles.textLink} aria-label="Search stocks" onClick={findStock}>Search</button>}
                     </div>
-                    {!!records?.length && (!online || quoteStatus === 'error' || hasMissingQuote) &&
+                    {showStocks && !!records?.length && (!online || quoteStatus === 'error' || hasMissingQuote) &&
                         <div className={styles.quoteNotice} role="status">
                             {!online ? (quotes.size ? 'Offline · Last quotes' : 'Offline · No quotes') : quotes.size ? 'Partial quotes' : 'Quotes unavailable'}
                             {online && <button type="button" onClick={onRetryQuotes}>Retry</button>}
                         </div>}
-                    {sideWatch.map(item => {
+                    {showStocks && sideWatch.map(item => {
                         const mark = item.market === 'US' && Object.hasOwn(listingMarks, item.symbol) ? listingMarks[item.symbol] : null;
                         const quote = records?.length ? quotes.get(`${item.market}:${item.symbol}`) : undefined;
                         const change = quote?.dailyChangePercent;

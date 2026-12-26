@@ -1,0 +1,45 @@
+.panel {
+    min-width: 0;
+    padding: clamp(12px, 2vw, 18px);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.panel header, .fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: space-between;
+    align-items: center;
+}
+.panel h2, .panel strong { font-size: 17px; font-weight: 650; }
+.panel h3 { font-size: 14px; font-weight: 650; }
+.panel p { margin: 6px 0; color: var(--muted); }
+.panel label { display: grid; min-width: 0; max-width: 100%; gap: 4px; color: var(--muted); }
+.panel select {
+    min-width: 0;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    color: var(--ink);
+    background: var(--surface);
+}
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+    gap: 12px;
+    margin-top: 12px;
+}
+.grid > div { min-width: 0; padding: 12px; border-radius: 10px; background: var(--surface-subtle); }
+.fields { margin-block: 10px; }
+.fields label:first-child { flex: 1 1 120px; }
+.panel summary { min-height: 44px; padding: 9px 0; color: var(--link); cursor: pointer; }
+.panel :is(summary, select):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.track { display: block; margin-top: 5px; height: 8px; border-radius: 4px; background: var(--line); }
+.track i { display: block; height: 100%; border-radius: inherit; background: var(--signal-mark); }

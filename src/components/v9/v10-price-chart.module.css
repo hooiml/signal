@@ -1,0 +1,59 @@
+.fullscreen {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0 clamp(12px, 3vw, 48px) max(20px, env(safe-area-inset-bottom));
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 0;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+}
+
+.header, .preference {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.header {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    padding-block: max(6px, env(safe-area-inset-top)) 6px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+}
+
+.header button {
+    min-height: 44px;
+    padding-inline: 14px;
+    border-radius: 8px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-subtle);
+    color: var(--link);
+    cursor: pointer;
+    font: inherit;
+}
+
+.preference {
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: .75rem;
+}
+
+.daily tr[aria-current="true"] > * {
+    background: var(--selected-bg);
+    color: var(--selected-ink);
+}
+
+.daily tr[aria-current="true"] th {
+    box-shadow: inset 3px 0 var(--brand);
+}

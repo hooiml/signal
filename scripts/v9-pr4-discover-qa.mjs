@@ -2153,7 +2153,14 @@ try {
                 'All five Discover tabs fit without horizontal scrolling');
             if (width === 375) await page.getByRole('button', { name: 'Details', exact: true }).click();
             const disclosures = page.getByRole('tabpanel').locator('details:has(~ [data-testid="discover-filter-bar"]) > summary');
-            assert.equal(await disclosures.count(), width === 375 ? 5 : 2);
+            const timeline = disclosures.filter({ hasText: 'Rank history · 7, 30 or 90 days' });
+            assert.equal(await timeline.count(), width === 375 ? 1 : 0);
+            assert.equal(await disclosures.count(), width === 375 ? 6 : 2);
+            if (width === 375) {
+                await timeline.press('Enter');
+                await page.getByTestId('discovery-rank-timeline').getByText('Dated rank history is unavailable for this scan.').waitFor();
+                await timeline.press('Enter');
+            }
             assert.ok(await disclosures.evaluateAll(items => items.every(item => {
                 const panel = item.closest('[role="tabpanel"]').getBoundingClientRect();
                 const box = item.getBoundingClientRect();

@@ -1,0 +1,21 @@
+.history {
+    display: grid;
+    gap: 6px;
+    padding-block: 6px 12px;
+    font-size: .8rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.history ol, .history dl, .history dd { margin: 0; padding: 0; }
+.history li, .history dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 12px;
+    padding-block: 7px;
+    border-top: 1px solid var(--line);
+    font-variant-numeric: tabular-nums;
+}
+.history li > div > div { color: var(--muted); font-size: .75rem; }
+.history li p { flex-basis: 100%; }
+.history time { white-space: nowrap; }
