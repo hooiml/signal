@@ -1,5 +1,6 @@
 import type { DiscoveryFilterState } from '@/lib/research/discover-v9';
 import { parseScreenRules } from '@/lib/research/discovery-screen';
+import { selectedResearchIdea } from '@/lib/research/discovery-questions';
 
 export type ScanList = 'trending' | 'early';
 export type ScanParams = Pick<URLSearchParams, 'get'>;
@@ -72,11 +73,11 @@ export function scanControls(params: ScanParams): Record<string, string> {
     return Object.fromEntries(controls);
 }
 
-export function scanReturn(params: ScanParams, market: string, ticker: string, allowAlerts = false) {
+export function scanReturn(params: Pick<URLSearchParams, 'get' | 'getAll'>, market: string, ticker: string, v10 = false) {
     const list = params.get('fromScan');
     const scanMarket = params.get('scanMarket');
     const row = params.get('scanRow');
-    const alerts = allowAlerts && list === 'alerts';
+    const alerts = v10 && list === 'alerts';
     if ((!alerts && list !== 'trending' && list !== 'early') || (scanMarket !== 'US' && scanMarket !== 'MY')
         || !/^[A-Z0-9.-]{1,15}$/.test(ticker)) return null;
     // A ranked row is always US. A shell tab switch may open Research in either market.
@@ -85,6 +86,7 @@ export function scanReturn(params: ScanParams, market: string, ticker: string, a
     if (row !== null ? market !== 'US' || row !== ticker : params.get('scanFor') !== subject) return null;
     const controls = scanControls(params);
     const selected: Record<string, string> = row ? { scanRow: row } : {};
+    const idea = v10 ? selectedResearchIdea(params, { market, symbol: ticker }) : null;
     const rule = params.get('alertRule');
     if (alerts && rule && /^[\w.-]{1,100}$/.test(rule)) {
         selected.alertRule = rule;
@@ -92,6 +94,6 @@ export function scanReturn(params: ScanParams, market: string, ticker: string, a
     }
     return {
         discover: { ...controls, discover: list, market: scanMarket, ...selected },
-        research: { ...controls, fromScan: list, scanMarket, ...selected, ...(!row && { scanFor: subject }) },
+        research: { ...controls, fromScan: list, scanMarket, ...selected, ...(!row && { scanFor: subject }), ...(idea && { idea }) },
     };
 }

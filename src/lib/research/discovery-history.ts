@@ -296,7 +296,7 @@ export function selectDiscoveryDailyChanges(generatedAt: string, scan: Discovery
     snapshots: readonly DiscoveryHistorySnapshot[]): DiscoveryDailyChanges | undefined {
     const current = scan.session;
     if (!current || scan.scope.market !== 'US') return undefined;
-    const { date, previousDate } = current;
+    const { date, previousDate, alignedSymbols } = current;
     // An older quote can arrive after a newer one. Keep the latest read of each session.
     const byDate = new Map<string, DiscoveryHistorySnapshot>();
     for (const snapshot of comparablePriorSnapshots(generatedAt, scan.scope, snapshots)) {
@@ -314,10 +314,10 @@ export function selectDiscoveryDailyChanges(generatedAt: string, scan: Discovery
         snapshot = byDate.get(snapshot.session.previousDate);
     }
     const previous = history[0];
-    if (!previous?.session) return { date, previousDate, comparison: null, warningHistory: [] };
+    if (!previous?.session) return { date, previousDate, alignedSymbols, comparison: null, warningHistory: [] };
     const previousAligned = new Set(previous.session.alignedSymbols);
     const comparison = selectDiscoveryScanComparison(generatedAt, {
-        ...scan, coveredSymbols: scan.coveredSymbols.filter(symbol => current.alignedSymbols.includes(symbol)),
+        ...scan, coveredSymbols: scan.coveredSymbols.filter(symbol => alignedSymbols.includes(symbol)),
     }, [{
         ...previous, coveredSymbols: new Set([...(previous.coveredSymbols ?? [])].filter(symbol => previousAligned.has(symbol))),
     }]);
@@ -337,7 +337,7 @@ export function selectDiscoveryDailyChanges(generatedAt: string, scan: Discovery
             });
         return [{ symbol, warnings }];
     });
-    return { date, previousDate, comparison, warningHistory };
+    return { date, previousDate, alignedSymbols, comparison, warningHistory };
 }
 
 export type DiscoveryHistorySignals = {

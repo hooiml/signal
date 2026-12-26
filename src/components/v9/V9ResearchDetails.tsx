@@ -10,7 +10,7 @@ import { toYahooSymbol } from '@/lib/research/listing-identity';
 import { annualReportingDates, financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { researchCoverageNote } from '@/lib/research/reading-display';
 import { financialHealth } from '@/lib/research/v10-financial-health';
-import { financialQuality } from '@/lib/research/v10-financial-quality';
+import { financialQualityWithWarnings, type WarningTimeline } from '@/lib/research/v1058-financial-warnings';
 import { companyResearchScope, researchInstrumentLabel, type ResearchInstrument } from '@/lib/research/instrument-classification';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
@@ -38,11 +38,55 @@ const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSig
 const rate = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const formatRate = (n: number) => n !== 0 && Math.abs(n) < 0.01 ? compact.format(n) : rate.format(n);
 
+const annualAmount = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 21 });
+
+function FinancialWarnings({ timeline }: { timeline: WarningTimeline }) {
+    const { coverage, runs, currency, start, end, total } = timeline;
+    const missing = coverage.filter(item => item.count < total);
+    return <section aria-labelledby="v1058-warning-title">
+        <h4 id="v1058-warning-title">Financial warning timeline</h4>
+        <p>{start} to {end} · {currency} · Warnings start with the first year observed. Missing data breaks a streak.</p>
+        {!runs.length && <p>{coverage.some(item => item.count)
+            ? 'No warnings in the comparisons available.' : 'No comparisons have enough evidence.'}</p>}
+        {runs.map(({ check, first, last, pairs }) => <details key={check + first}>
+            <summary>{check === 'Profit' ? 'Net income rose while free cash flow fell' : `${check} grew faster than sales`}
+                {' · '}{pairs.length === 1 ? `One year · ${first}` : `${pairs.length} consecutive years · ${first} to ${last}`}
+            </summary>
+            {pairs.map(pair => {
+                const { before, after } = pair;
+                const growth = check === 'Profit' ? null : pair[check];
+                return <div key={after.date}>
+                    <p><strong>{before.date} → {after.date}</strong>{growth &&
+                        <> · {check} {formatRate(growth.growth)}% vs sales {formatRate(growth.sales)}% (+{formatRate(growth.spread)} pp)</>}</p>
+                    <dl className={qualityStyles.grid}>
+                        {[before, after].map(item => <div key={item.date}>
+                            <dt><a className={styles.textLink} href={item.source.href} target="_blank" rel="noreferrer">
+                                {item.date} · {item.source.label}
+                            </a></dt>
+                            <dd>{check === 'Profit' ? item.cash && <>
+                                Net income {annualAmount.format(item.cash.income)}<br />
+                                Free cash flow {annualAmount.format(item.cash.flow)}
+                            </> : <>
+                                Sales {item.sales == null ? 'unavailable' : annualAmount.format(item.sales)}<br />
+                                {check} {item[check]}<small>Local figure · {item.reference}</small>
+                            </>}</dd>
+                        </div>)}
+                    </dl>
+                </div>;
+            })}
+        </details>)}
+        {missing.length > 0 && <p>Comparisons available · {coverage.map(({ check, count }) =>
+            `${check === 'Profit' ? 'Profit and cash flow' : check} ${count}/${total}`).join(' · ')}.
+            {missing.some(item => item.check !== 'Profit') && ' Add local figures for both year ends. Each check needs a positive prior balance and comparable sales.'}
+            {missing.some(item => item.check === 'Profit') && ' Profit needs aligned net income and free cash flow for both years.'}</p>}
+    </section>;
+}
+
 function FinancialQuality({ snapshot, assessmentTime }: { snapshot: ResearchSnapshot; assessmentTime: number }) {
     const [open, setOpen] = useState(false);
     const [period, setPeriod] = useState(0);
     const [draft, setDraft] = useState<string | null>(null);
-    const report = financialQuality(snapshot, assessmentTime, draft ?? '');
+    const report = financialQualityWithWarnings(snapshot, assessmentTime, draft ?? '', open);
     if (report.issue !== null) return <p>{report.issue}</p>;
     const year = report.years[period] ?? report.years[0];
     return <div className={qualityStyles.panel}>
@@ -74,6 +118,8 @@ function FinancialQuality({ snapshot, assessmentTime }: { snapshot: ResearchSnap
             <p role="status">{report.references.length
                 ? 'Includes unverified local figures. These stay in this view.' : 'Using snapshot figures only.'}</p>
             {report.references.map(ref => <p key={ref}>{ref}</p>)}
+            {report.timeline && <FinancialWarnings timeline={report.timeline} />}
+            <h4>Quality measures · {year.end}</h4>
             <dl className={qualityStyles.grid}>
                 {year.metrics.map(({ label, value, unit, gap, formula }) => <div key={label}>
                     <dt>{label}</dt>
@@ -161,7 +207,8 @@ function SourceCoverage({ snapshot, instrument }: { snapshot: ResearchSnapshot; 
     </div>;
 }
 
-export function V9ResearchDetails({ detail, symbol, market, snapshot, assessmentTime, instrument, ownerRecord, loading, error, href, onRetry }: {
+export function V9ResearchDetails({ detail, symbol, market, snapshot, assessmentTime, instrument, ownerRecord, loading, error, href, onRetry, trendEvidence }: {
+    readonly trendEvidence?: { period: string; answer: string };
     readonly detail: V9ResearchDetail;
     readonly symbol: string;
     readonly market: ResearchMarket;
@@ -204,6 +251,12 @@ export function V9ResearchDetails({ detail, symbol, market, snapshot, assessment
             {(['financials', 'valuation'] as const).map(item => <Link key={item} href={href(item)} className={item === detail ? styles.primaryBtn : styles.quickPill} aria-current={item === detail ? 'page' : undefined}>{labels[item]}</Link>)}
         </nav>}
         {coverageNote && <p>{coverageNote}</p>}
+        {trendEvidence && <section className={refinementStyles.financialLinks} aria-label="Trend evidence">
+            <h3>Simple moving averages</h3>
+            <p>{trendEvidence.period}</p>
+            <p>{trendEvidence.answer}</p>
+            <p>Discover uses a simple 50-day average. The chart’s 50-day EMA gives recent closes more weight.</p>
+        </section>}
         {loading && <ResearchLoadingBody label={`Loading provider data for ${symbol} (${market})…`} chart={detail === 'technicals'} />}
         {error && <div role="alert"><p>{error}</p><button type="button" className={styles.ghostBtn} onClick={onRetry}>Retry provider data</button></div>}
         {snapshot && financial && instrument !== 'EQUITY' && <p>{companyResearchScope[instrument]}{' '}<Link href={href('sources')}>Sources &amp; coverage</Link></p>}

@@ -5,6 +5,7 @@ import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { formatResearchPrice } from '@/lib/research/price-format';
 import { visitAnnualAmountThreshold, visitMarginThreshold, visitPriceThreshold } from '@/lib/research/v10-listing-visit';
 import type { V10ListingVisit } from './useV10ListingVisit';
+import { V10ResearchQuestions } from './V10ResearchQuestions';
 import layout from './v9-workspace.module.css';
 import styles from './v10-research-refinements.module.css';
 
@@ -86,5 +87,6 @@ export function V10ResearchChanges({ visit, technicalsHref, financialsHref, show
                     or a {visitMarginThreshold}-percentage-point move in operating margin. Earnings tracks changes to the next estimated date and known session timing.</p>
             </details>
         </>}
+        <V10ResearchQuestions key={`${current?.market}:${current?.symbol}`} current={current} financialsHref={financialsHref} />
     </section>;
 }

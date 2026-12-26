@@ -156,6 +156,8 @@ const isFundamentalPeriod = (value: unknown): value is ResearchSnapshot['fundame
     && /^\d{4}-\d{2}-\d{2}$/.test(value.reportingPeriod)
     && (value.comparisonPeriod === undefined || value.comparisonPeriod === null || (typeof value.comparisonPeriod === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.comparisonPeriod)))
     && (value.comparableAnnual === undefined || typeof value.comparableAnnual === 'boolean')
+    && (value.annualRevenuePeriodStart === undefined || (value.source === 'SEC EDGAR' && value.annualRevenue != null
+        && isReportingDate(value.annualRevenuePeriodStart) && isAnnualFactDuration(value.annualRevenuePeriodStart, value.reportingPeriod)))
     && (value.netIncomePeriodStart === undefined || (value.source === 'SEC EDGAR' && value.annualNetIncome != null
         && isReportingDate(value.netIncomePeriodStart) && isAnnualFactDuration(value.netIncomePeriodStart, value.reportingPeriod)))
     && (value.shareBasis === undefined || value.shareBasis === 'diluted average' || value.shareBasis === 'outstanding')
@@ -164,6 +166,8 @@ const isFundamentalPeriod = (value: unknown): value is ResearchSnapshot['fundame
         && value.secShare.reportingDate === value.reportingPeriod && isSecAnnualShareFilingForm(value.secShare.form)
         && (value.secShare.basis === 'diluted average' || value.secShare.concept === 'CommonStockSharesOutstanding')))
     && (value.sourceUrl === undefined || isNullableString(value.sourceUrl))
+    && (value.annualRevenueAccession === undefined || (value.source === 'SEC EDGAR' && value.annualRevenue != null
+        && typeof value.annualRevenueAccession === 'string' && /^\d{10}-\d{2}-\d{6}$/.test(value.annualRevenueAccession)))
     && ['comparisonRevenue', 'comparisonShares'].every(key => value[key] === undefined || isNullableNumber(value[key]))
     && typeof value.currency === 'string'
     && value.currency.length >= 3

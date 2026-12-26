@@ -123,6 +123,7 @@
 }
 .pairTools { display: flex; align-items: start; gap: 8px; flex-wrap: wrap; margin-block: 9px; }
 .pairTools > div { display: flex; gap: 6px; flex-wrap: wrap; }
+.pairTools button { overflow-wrap: anywhere; }
 .pairTools .pins { display: flex; align-items: start; gap: 7px; flex-wrap: wrap; margin: 0; }
 .pinnedPairs > summary { display: flex; align-items: center; min-height: 40px; color: var(--link); cursor: pointer; font-size: .8125rem; }
 .pinnedPairs > summary::after { content: ' ⌄' / ''; padding-inline-start: 5px; }
@@ -136,6 +137,21 @@
     font-size: .8125rem;
 }
 .comparisonNotice p, .tableHeading p { margin: 3px 0 0; color: var(--muted); }
+.tradeOffs { overflow-wrap: anywhere; line-height: 1.5; }
+.tradeOffs h3 { font-size: .9375rem; margin-bottom: 4px; }
+.tradeOffs summary { padding-block: 9px; cursor: pointer; color: var(--link); width: fit-content; }
+.tradeOffs summary:focus-visible, .pairTools button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.tradeOffs details[open] { padding-bottom: 9px; }
+.difference {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 12px;
+    border-top: 1px solid var(--line);
+    margin-top: 6px;
+    padding-top: 6px;
+    font-variant-numeric: tabular-nums;
+}
 .tableHeading { padding: 12px 15px; font-size: .8125rem; }
 .tableHeading h3 { font-size: 1.05rem; }
 .v10Compare .tableScroll { margin-top: 12px; overflow: visible; }
@@ -147,6 +163,7 @@
 
 @media (max-width: 620px) {
     .compareHead h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .tradeOffs summary, .pairTools button { min-height: 44px; }
     .v10Compare .compareHead:first-of-type { padding: 0; border: 0; background: transparent; }
     .compareHead a { display: none; }
     .v10Compare .pickers { gap: 6px; }

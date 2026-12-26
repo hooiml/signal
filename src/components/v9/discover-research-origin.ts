@@ -28,7 +28,44 @@ export function discoveryOrigin({ row, generatedAt, list, group, rankingVersion,
     };
 }
 
-export type DiscoveryOrigin = ReturnType<typeof discoveryOrigin>;
+export type DiscoveryOrigin = ReturnType<typeof discoveryOrigin> & { concern?: string };
+
+// One navigation in this tab. The URL can select a matching handoff, never supply evidence.
+let pendingScan: { scope: string; origin: DiscoveryOrigin } | undefined;
+
+discoveryOrigin.remember = (scope: string, origin?: DiscoveryOrigin) => {
+    pendingScan = origin && Number.isFinite(instant(origin.generatedAt)) ? { scope, origin } : undefined;
+};
+
+export function researchScan(scope: string, market: string, symbol: string) {
+    return market === 'US' && pendingScan?.scope === scope && pendingScan.origin.symbol === symbol
+        ? pendingScan.origin : undefined;
+}
+
+export function releaseResearchScan(origin: DiscoveryOrigin) {
+    if (pendingScan?.origin === origin) pendingScan = undefined;
+}
+
+// Store just the visible explanation on this browser history entry. Copied URLs carry no evidence.
+type ScanExplanation = Pick<DiscoveryOrigin, 'symbol' | 'generatedAt' | 'group' | 'reasons' | 'concern'>;
+
+export function retainScanExplanation(scope: string, origin: ScanExplanation) {
+    const { symbol, generatedAt, group, concern } = origin;
+    const explanation = { scope, symbol, generatedAt, group, concern, reasons: origin.reasons.slice(0, 1) };
+    try {
+        window.history.replaceState({ ...window.history.state, signalScan: explanation }, '');
+    } catch { /* The in-memory explanation is still usable. */ }
+}
+
+export function previousScanExplanation(scope: string, market: string, symbol: string) {
+    if (typeof window === 'undefined' || !scope || market !== 'US') return;
+    const s = window.history.state?.signalScan;
+    if (!s || s.scope !== scope || s.symbol !== symbol || typeof s.generatedAt !== 'string'
+        || !Number.isFinite(instant(s.generatedAt)) || typeof s.group !== 'string'
+        || !Array.isArray(s.reasons) || s.reasons.length > 1 || s.reasons.some((r: unknown) => typeof r !== 'string')
+        || (s.concern !== undefined && typeof s.concern !== 'string')) return;
+    return s as ScanExplanation;
+}
 
 export type DiscoveryReview = { rationale: string; assessment: string };
 

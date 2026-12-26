@@ -16,6 +16,7 @@ import discover from './v9-discover.module.css';
 import activeStyles from './discovery-active-filters.module.css';
 
 const storageKey = 'signal-discover-filters-v1';
+export { storageKey as savedFiltersKey, readPresets };
 const maxSets = 12;
 const maxName = 40;
 type Saved = readonly Preset[] | 'invalid' | 'blocked';
@@ -223,6 +224,7 @@ function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSym
             return;
         }
         setSaved(next);
+        if (v10) window.dispatchEvent(new Event(storageKey));
         try {
             pruneVisits(next);
             setMessage(success);

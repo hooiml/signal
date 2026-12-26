@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -13,6 +13,8 @@ import type { AcceptedResearchEvidence, ResearchMarket, ResearchRecord } from '@
 import type { SignalConfig } from '@/lib/signal-config';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { verifiedResearchInstrument } from '@/lib/research/instrument-classification';
+import { selectedResearchIdea, researchIdeaEvidence } from '@/lib/research/v10-research-idea';
+import { nextResearchReading, type ResearchReading } from '@/lib/research/v10-research-reading';
 import { comparisonListingKey } from '@/lib/research/comparison-pins';
 import { researchListingKey, toYahooSymbol } from '@/lib/research/listing-identity';
 import { GuestWorkspaceConflictError } from '@/lib/research/guest-workspace';
@@ -40,6 +42,9 @@ import { ResearchLoadingBody, ResearchLoadingPanel, ResearchLoadingStatus, V9Res
 import { V9ResearchPriceChart } from './V9ResearchPriceChart';
 import { V9ResearchThesis } from './V9ResearchThesis';
 import { V10DataNotice } from './V10DataNotice';
+import { V10ResearchQuestions } from './V10ResearchQuestions';
+import { scanControls } from './discover-scan-navigation';
+import { previousScanExplanation, releaseResearchScan, researchScan, retainScanExplanation } from './discover-research-origin';
 import type { ChartRange } from './V9PriceChartPlot';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
@@ -250,6 +255,7 @@ function compareListing(value: string | null): { readonly market: ResearchMarket
     }
 }
 
+const subscribeOnce = () => () => {};
 const defaultTickers: readonly { symbol: string; market: ResearchMarket }[] = [
     { symbol: 'AAPL', market: 'US' },
     { symbol: 'MSFT', market: 'US' },
@@ -303,6 +309,20 @@ function ResearchListing({
     const v10 = useV10();
     const v9Href = useContext(V9Navigation)!;
     const searchParams = useSearchParams();
+    const scanScope = v10 && searchParams.get('scanRow') === symbol
+        ? JSON.stringify([searchParams.get('scanMarket'), searchParams.get('fromScan'), scanControls(searchParams)]) : '';
+    const [selectedScan] = useState(() => {
+        const incoming = researchScan(scanScope, market, symbol);
+        return { scope: scanScope, incoming, origin: incoming ?? previousScanExplanation(scanScope, market, symbol) };
+    });
+    const hydrated = useSyncExternalStore(subscribeOnce, () => true, () => false);
+    const origin = hydrated && selectedScan.scope === scanScope && selectedScan.origin?.symbol === symbol && market === 'US'
+        ? selectedScan.origin : undefined;
+    useEffect(() => {
+        if (!origin) return;
+        retainScanExplanation(scanScope, origin);
+        if (selectedScan.incoming) releaseResearchScan(selectedScan.incoming);
+    }, [origin, scanScope, searchParams, selectedScan]);
     const owner = workspace === 'owner';
     const writer = useV9OwnerResearch(owner, onSavedOwner);
     const tour = useFirstVisit();
@@ -327,8 +347,8 @@ function ResearchListing({
     const filingAccession = isSecAccessionNumber(filingParam) ? filingParam : null;
     const filingHref = (filing: string) => v9Href('research', { ticker: symbol, market, tab: 'evidence', filing, ...(v10 && comparisonParams) });
     const [range, setRange] = useState<ChartRange>('3M');
-    const [snapshot, setSnapshot] = useState<ResearchSnapshot | null>(null);
-    const [assessmentTime, setAssessmentTime] = useState(0);
+    const [reading, setReading] = useState<ResearchReading>({ snapshot: null, checkedAt: 0 });
+    const { snapshot, checkedAt: assessmentTime, issue, lastVerified } = reading;
     const instrument = verifiedResearchInstrument(snapshot?.quote, assessmentTime);
     const equity = instrument === 'EQUITY';
     const earnings = useListingEarnings(panel === 'overview' && equity ? symbol : null, market);
@@ -338,7 +358,8 @@ function ResearchListing({
     const [historyError, setHistoryError] = useState(false);
     const [historyAttempt, setHistoryAttempt] = useState(0);
     const [loading, setLoading] = useState(true);
-    const [attempt, setAttempt] = useState(0);
+    const [attempt, setAttempt] = useState({ retryClassification: false });
+    const [cooldown, setCooldown] = useState(false);
     const [error, setError] = useState('');
     const [saveStatus, setSaveStatus] = useState('');
     const [saveError, setSaveError] = useState('');
@@ -358,22 +379,19 @@ function ResearchListing({
 
     useEffect(() => {
         const controller = new AbortController();
-        readResearchSnapshot(symbol, market, controller.signal)
+        readResearchSnapshot(symbol, market, controller.signal, attempt.retryClassification)
             .then(result => {
                 if (controller.signal.aborted) return;
-                setAssessmentTime(Date.now());
+                const now = Date.now();
                 // Keep the old chart during the request. A new snapshot needs matching history.
                 setExtendedChart(null);
                 setHistoryError(false);
-                setSnapshot(previous => {
-                    if (!previous) return result;
-                    const previousTime = Date.parse(previous.fetchedAt);
-                    const nextTime = Date.parse(result.fetchedAt);
-                    return Number.isFinite(previousTime) && (!Number.isFinite(nextTime) || nextTime < previousTime) ? previous : result;
-                });
+                setReading(previous => nextResearchReading(previous, result, now, v10));
             })
             .catch(cause => {
                 if (!controller.signal.aborted) {
+                    const now = Date.now();
+                    if (v10) setReading(previous => nextResearchReading(previous, null, now, true));
                     setError(cause instanceof Error ? cause.message : 'Security research could not be loaded.');
                 }
             })
@@ -381,7 +399,13 @@ function ResearchListing({
                 if (!controller.signal.aborted) setLoading(false);
             });
         return () => controller.abort();
-    }, [symbol, market, attempt]);
+    }, [symbol, market, attempt, v10]);
+
+    useEffect(() => {
+        if (!cooldown) return;
+        const timer = window.setTimeout(() => setCooldown(false), 30_000);
+        return () => window.clearTimeout(timer);
+    }, [cooldown]);
 
     useEffect(() => {
         if (panel !== 'overview' || range !== '5Y' || extendedChart !== null || historyError || !snapshot || loading) return;
@@ -464,10 +488,11 @@ function ResearchListing({
     }
 
     function retryReading() {
-        if (loading) return;
+        if (loading || (issue && cooldown)) return;
         setError('');
         setLoading(true);
-        setAttempt(value => value + 1);
+        if (issue) setCooldown(true);
+        setAttempt({ retryClassification: !!issue });
     }
 
     const initialError = snapshot ? '' : error;
@@ -524,7 +549,22 @@ function ResearchListing({
         ? [{ symbol: symbol.toUpperCase(), market }, ...pills.filter(item => item.symbol !== symbol.toUpperCase() || item.market !== market)]
         : pills;
 
+    const context = <>
+        {origin && <div data-research-scan="" style={{ color: 'var(--muted)', overflowWrap: 'anywhere' }}>
+            <strong>Discover scan · {symbol} · <time dateTime={origin.generatedAt}>{origin.generatedAt.slice(0, 10)} UTC</time></strong>
+            {' · '}{origin.reasons[0] || origin.group}
+            {origin.concern && <> · <strong>Concern</strong> {origin.concern}</>}
+        </div>}
+        {issue && <V10DataNotice title={error ? 'Could not refresh. Showing the previous snapshot.' : 'Listing check incomplete'}
+            action={loading || cooldown ? undefined : error ? 'Retry refresh' : 'Retry listing check'} onAction={retryReading}>
+            {issue} Company ratios are hidden.
+            {lastVerified && ` Last verified classification · ${lastVerified} UTC.`}
+            {loading ? ' Checking again…' : cooldown && ' Retry available within 30 seconds.'}
+        </V10DataNotice>}
+    </>;
+
     if (v10 && panel === 'compare') return <div className={researchStyles.page} data-research-panel="compare">
+        {context}
         {workspace === 'guest' && <V9GuestResearchRecovery drafts={guestDrafts} onOpen={onSelectStock} />}
         {compare}
     </div>;
@@ -534,8 +574,8 @@ function ResearchListing({
             <V9SecurityHeading symbol={symbol} market={market} snapshot={snapshot} instrument={instrument} earnings={panel === 'overview' ? earnings : null}
                 sourcesHref={panelHref('sources')} watchlistHref={watchlistHref}
                 saved={!!savedRecord}
-                loading={loading} refreshError={snapshot ? error : ''}
-                onRefresh={panel === 'overview' || detail || panel === 'compare' || panel === 'peers' ? retryReading : undefined}
+                loading={loading} refreshError={snapshot && !issue ? error : ''}
+                onRefresh={!issue && (panel === 'overview' || detail || panel === 'compare' || panel === 'peers') ? retryReading : undefined}
                 tourSave={showTour && panel === 'overview' && workspace === 'guest' && !savedRecord && ready && (
                     <button type="button" className={styles.ghostBtn} disabled={saving} onClick={handleSaveNote}>Save stock</button>
                 )}
@@ -547,6 +587,7 @@ function ResearchListing({
                     </svg>
                     {savedRecord?.notes ? 'Edit note' : 'Add note'}
                 </Link>} />
+            {context}
             {returnToPair && <Link className={researchStyles.returnCompare} href={panelHref('compare')}>Return to comparison</Link>}
             <div className={researchStyles.quickTickers} role="group" aria-label="Quick tickers">
                 {(v10 ? leadPills.slice(0, 4) : pills).map(item => (
@@ -569,7 +610,13 @@ function ResearchListing({
                 marketHref={v9Href('market', { market, tour: '1' })} researchHref={panelHref('overview')} />}
             {workspace === 'guest' && <V9GuestResearchRecovery drafts={guestDrafts} onOpen={onSelectStock} />}
             {initialError && (panel === 'overview' || panel === 'peers') && (
-                v10 ? <V10DataNotice title={`Could not load ${symbol} (${market})`} action="Retry research data" onAction={retryReading}>{initialError}</V10DataNotice> :
+                v10 ? <>
+                    <V10DataNotice title={`Could not load ${symbol} (${market})`} action="Retry research data" onAction={retryReading}>{initialError}</V10DataNotice>
+                    {panel === 'overview' && <div className={styles.card}>
+                        <V10ResearchQuestions key={`${market}:${symbol}`} current={null} listing={{ market, symbol }}
+                            financialsHref={`${panelHref('financials')}#v10-financial-evidence`} />
+                    </div>}
+                </> :
                 <div className={styles.card} role="alert">
                     <strong>Could not load {symbol} ({market})</strong>
                     <p style={{ margin: '6px 0 12px', color: 'var(--muted)' }}>{initialError}</p>
@@ -592,6 +639,8 @@ function ResearchListing({
                 {compare}
             </div>}
             {detail && <ResearchDetails key={detail} detail={detail} symbol={symbol} market={market} snapshot={snapshot} instrument={instrument} ownerRecord={ownerRecord}
+                trendEvidence={v10 && detail === 'technicals' && snapshot && selectedResearchIdea(searchParams, snapshot) === 'emerging'
+                    ? researchIdeaEvidence('emerging', snapshot, assessmentTime, equity) : undefined}
                 assessmentTime={assessmentTime} loading={initialLoading} error={initialError} href={panelHref} onRetry={retryReading} />}
 
             {ownerPanel && !workspaceUnavailable && (workspace === 'checking' || (owner && !records)) && <ResearchLoadingPanel

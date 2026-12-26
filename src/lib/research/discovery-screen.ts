@@ -90,7 +90,7 @@ export function customScreenScore(row: ScreenRow, trendWeight: number) {
     return Math.round((trend * trendWeight + quality * (100 - trendWeight)) / 100);
 }
 
-function earningsOffset(date?: string, generatedAt?: string) {
+export function earningsOffset(date?: string, generatedAt?: string) {
     if (!date || !generatedAt || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
     const day = Date.parse(date);
     const scan = Date.parse(generatedAt);

@@ -4,13 +4,15 @@ import Link from 'next/link';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { validSecurityQuery, type SecuritySearchResult } from '@/lib/research/security-search';
 import type { ResearchRecord } from '@/lib/types/research';
-import { malaysiaListings, searchMalaysia } from './malaysia-discovery';
+import { bursaSectors, compareBursa, malaysiaListings, searchMalaysia, type BursaComparison } from './malaysia-discovery';
 import { V9Navigation } from './v9-navigation';
 import discover from './v9-discover.module.css';
 import styles from './v9-workspace.module.css';
 import malaysia from './v10-malaysia-discover.module.css';
+import sample from './v1056-bursa.module.css';
 
 type Search = 'idle' | 'loading' | 'invalid' | 'failed' | readonly SecuritySearchResult[];
+const price = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 
 export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
     readonly records: readonly ResearchRecord[] | null;
@@ -20,12 +22,38 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
     const href = useContext(V9Navigation)!;
     const [query, setQuery] = useState('');
     const [search, setSearch] = useState<Search>('idle');
+    const [sector, setSector] = useState('');
+    const [comparison, setComparison] = useState<BursaComparison | 'loading' | null>(null);
     const request = useRef<AbortController | null>(null);
     useEffect(() => () => request.current?.abort(), []);
-    const listings = malaysiaListings(watchlistUnavailable ? [] : records ?? [], query, typeof search === 'string' ? [] : search);
+    const listings = malaysiaListings(watchlistUnavailable ? [] : records ?? [], query, typeof search === 'string' ? [] : search, sector);
+    const result = comparison && comparison !== 'loading' && 'prices' in comparison ? comparison : null;
+
+    function browse(nextSector: string, nextQuery: string) {
+        request.current?.abort();
+        setSearch('idle');
+        setComparison(null);
+        setSector(nextSector);
+        setQuery(nextQuery);
+    }
+
+    async function compare() {
+        request.current?.abort();
+        const controller = new AbortController();
+        request.current = controller;
+        setComparison('loading');
+        try {
+            const pair = await compareBursa(sector, controller.signal);
+            if (!controller.signal.aborted) setComparison(pair);
+        } catch {
+            if (controller.signal.aborted) return;
+            controller.abort();
+            setComparison({ gap: 'Comparison unavailable. Try again or open Research.' });
+        }
+    }
 
     async function lookup() {
-        request.current?.abort();
+        browse('', query);
         if (!validSecurityQuery(query)) return setSearch('invalid');
         const controller = new AbortController();
         request.current = controller;
@@ -46,7 +74,7 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
             <div className={styles.sectionHead}>
                 <div>
                     <h2 id="malaysia-listings">Malaysian listings</h2>
-                    <p>Filter your MY watchlist and examples, or search Yahoo Finance for Bursa equities and ETFs.</p>
+                    <p>Browse a sample of six Bursa companies, filter your MY watchlist or search Yahoo Finance for equities and ETFs.</p>
                 </div>
                 <Link className={styles.textLink} prefetch={false}
                     href={href('discover', { market: 'US', discover: early ? 'early' : 'trending' })}>
@@ -55,17 +83,27 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
             </div>
             <form role="search" aria-label="Malaysian listings" onSubmit={event => { event.preventDefault(); void lookup(); }}>
                 <input type="search" maxLength={80} aria-label="Malaysian company or ticker" placeholder="Maybank, 1155 or 1155.KL"
-                    value={query} onChange={event => {
-                        request.current?.abort();
-                        setSearch('idle');
-                        setQuery(event.target.value);
-                    }} />
+                    value={query} onChange={event => browse('', event.target.value)} />
                 <button className={styles.primaryBtn} type="submit" disabled={search === 'loading'}>Search Yahoo Finance</button>
             </form>
-            {watchlistUnavailable ? <p>Watchlist unavailable. Examples and search still work.</p>
-                : !records && <p>Loading your watchlist…</p>}
+            <div className={sample.controls}>
+                <label htmlFor="bursa-sector">Browse by sector</label>
+                <select id="bursa-sector" value={sector} onChange={event => browse(event.target.value, '')}>
+                    <option value="">Watchlist and examples</option>
+                    {bursaSectors.map(item => <option key={item.name}>{item.name}</option>)}
+                </select>
+                {sector && <button className={styles.ghostBtn} type="button" disabled={comparison === 'loading'} onClick={compare}>
+                    {result ? 'Refresh MYR prices' : 'Compare in MYR'}
+                </button>}
+            </div>
+            {!sector && (watchlistUnavailable ? <p>Watchlist unavailable. Examples and search still work.</p>
+                : !records && <p>Loading your watchlist…</p>)}
             <p role="status">
-                {search === 'loading' ? 'Searching Malaysian listings…'
+                {comparison === 'loading' ? 'Checking both listings and quote dates…'
+                    : comparison && 'gap' in comparison ? comparison.gap
+                    : result ? `Yahoo Finance · ${result.date} MYT · Prices per share may be delayed.`
+                    : sector ? 'Two examples. Compare prices from the same Malaysian date or open a company in Research.'
+                    : search === 'loading' ? 'Searching Malaysian listings…'
                     : search === 'invalid' ? 'Enter a company name or ticker.'
                     : search === 'failed' ? 'Search unavailable. Try again or use a saved listing or example.'
                     : typeof search !== 'string' ? `${search.length} Yahoo Finance ${search.length === 1 ? 'match' : 'matches'} · Up to 8 per search`
@@ -73,17 +111,22 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
             </p>
             {listings.length > 0 && <ul aria-label="Open in Research">
                 {listings.map(item => <li key={item.symbol}>
-                    <Link href={href('research', { market: 'MY', ticker: item.symbol })} prefetch={false}>
+                    <Link href={href('research', { market: 'MY', ticker: item.symbol })} prefetch={false}
+                        className={result ? sample.quoted : undefined}>
                         <span><strong>{item.name}</strong>
                             <small>{item.source} · MY · {item.symbol}{item.symbol !== item.providerSymbol && ` · Yahoo ${item.providerSymbol}`}</small>
                         </span>
+                        {result && <strong className={sample.price}>MYR {price.format(result.prices.get(item.symbol)!)}</strong>}
                         <span>Research →</span>
                     </Link>
                 </li>)}
             </ul>}
             <p>Coverage is partial. Ranked scans and rank history cover US stocks only.</p>
             <details>
-                <summary>Trading hours and currency</summary>
+                <summary>Sample sources, trading hours and currency</summary>
+                <p>Bursa Malaysia lists the <a href="https://www.bursamalaysia.com/sites/5d809dcf39fba22790cad230/assets/67dcca44e6414a63692f362a/SSF_Underlying_Instrument.pdf">stock codes (24 Mar 2025, PDF)</a> and
+                    {' '}<a href="https://www.bursamalaysia.com/sites/5d809dcf39fba22790cad230/assets/68479cdacd34aa814439223d/BM_Sectorial_Index_Series_Factsheet_May25.pdf#page=2">sectors (30 May 2025, PDF)</a>.
+                    The sample is fixed. A lower share price alone does not mean a company is cheaper.</p>
                 <p>On a regular Bursa trading day, opening auction to session end runs 09:00–12:30 and 14:30–17:00 MYT.
                     Holidays and shorter sessions can change these hours.</p>
                 <p>Check the quote date and currency in Research. Price ratios using MYR financials require a confirmed MYR quote.</p>

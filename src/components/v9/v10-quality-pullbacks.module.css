@@ -1,0 +1,29 @@
+.screen {
+    padding-inline: clamp(10px, 2cqw, 18px);
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.screen summary {
+    padding-block: 13px;
+    font-weight: 620;
+    cursor: pointer;
+    scroll-margin-top: calc(var(--top) + 64px);
+}
+.screen summary::marker { color: var(--link); }
+.screen summary span { margin-left: 6px; font-weight: 450; color: var(--muted); }
+.screen p { margin: 0 0 9px; color: var(--muted); }
+.screen p[role=status] { color: var(--ink); font-weight: 600; }
+.match { border-top: 1px solid var(--line); padding-bottom: 12px; }
+.match button {
+    min-height: 44px;
+    color: var(--link);
+    font-weight: 600;
+    margin-right: 10px;
+    scroll-margin-block: calc(var(--top) + 65px) 90px;
+}
+.match button:hover { text-decoration: underline; }
+.match strong { display: inline-block; max-width: 100%; }
+.match div { margin-top: 3px; }
+.match .warning { color: var(--caution); font-weight: 600; }

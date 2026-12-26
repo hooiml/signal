@@ -205,6 +205,8 @@ export type DiscoveryScanComparison = {
 export type DiscoveryDailyChanges = {
     readonly date: string;
     readonly previousDate: string;
+    /** Current listings whose quote and chart endpoints match this session pair. */
+    readonly alignedSymbols?: readonly string[];
     readonly comparison: DiscoveryScanComparison | null;
     /** Only listings with all five checks on both dates have an entry. */
     readonly warningHistory: readonly {

@@ -16,6 +16,7 @@ import { V10MalaysiaDiscover } from './V10MalaysiaDiscover';
 import discover from './v9-discover.module.css';
 import styles from './v9-workspace.module.css';
 import journal from './decision-journal.module.css';
+import ideas from './v10-trending-ideas.module.css';
 
 const DecisionJournal = lazy(() => import('./DecisionJournal'));
 
@@ -93,7 +94,7 @@ export function V9DiscoverView({
     }
 
     return (
-        <div className={discover.page}>
+        <div className={v10 && view === 'trending' ? `${discover.page} ${ideas.trending}` : discover.page}>
             <header className={discover.heading}>
                 <h1>Discover Ideas</h1>
                 <p>{v10 && view === 'alerts' ? 'Saved and tracked stocks' : discoverScope[view]}</p>

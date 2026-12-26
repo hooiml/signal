@@ -1,0 +1,80 @@
+.questions {
+    margin-top: 10px;
+    border-top: 1px solid var(--line);
+    scroll-margin-top: 90px;
+    font-size: .8125rem;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+
+.questions summary, .questions a {
+    min-height: 44px;
+    align-content: center;
+    color: var(--link);
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.questions form, .questions article {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.questions article {
+    padding: 12px;
+    border-radius: 9px;
+    background: var(--surface-subtle);
+}
+
+.questions article h3, .questions article p, .questions form p {
+    margin: 0;
+}
+
+.questions h3 { font-size: .9375rem; }
+.questions strong { color: var(--ink); }
+.questions [role="alert"] { color: var(--caution); }
+.questions [role="status"]:not(:empty) { margin-top: 10px; }
+
+.fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+    gap: 8px;
+}
+
+.questions label {
+    display: grid;
+    min-width: 0;
+    gap: 4px;
+    font-weight: 600;
+}
+
+.questions input, .questions select {
+    width: 100%;
+    min-width: 0;
+    padding: 6px 9px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    color: var(--ink);
+    background: var(--surface);
+    font-size: 1rem;
+}
+
+.questions :is(input, select, button) {
+    min-height: 44px;
+    max-width: 100%;
+    justify-self: start;
+    white-space: normal;
+}
+
+.questions button:disabled { opacity: .55; cursor: default; }
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    align-items: center;
+}
+
+.actions:not(:empty) { margin-top: 8px; }

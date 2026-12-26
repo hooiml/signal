@@ -355,6 +355,8 @@ export const parseSecCompanyFacts = (payload: unknown, sourceUrl?: string): SecF
             currency: 'USD',
             source: 'SEC EDGAR',
             annualRevenue,
+            ...(revenue && { annualRevenuePeriodStart: revenue.start }),
+            ...(revenue?.accession && { annualRevenueAccession: revenue.accession }),
             revenueGrowthPercent: change(annualRevenue, previousPeriod && isAnnualShareSpan(previousPeriod, reportingPeriod)
                 ? revenueByPeriod.get(previousPeriod)?.value ?? null : null),
             grossMarginPercent: ratio(grossProfit.get(duration)?.value ?? null, annualRevenue),

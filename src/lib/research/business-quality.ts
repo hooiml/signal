@@ -76,6 +76,7 @@ export function businessQuality(snapshot: ResearchSnapshot, now: number) {
             ? balance.debt - balance.cash : null;
         const inputs = row.cashFlowInputs;
         const flow = row.source === 'Yahoo Finance' || (inputs && inputs.operatingStart === inputs.capitalStart
+            && inputs.capitalExpenditure >= 0
             && isAnnualShareSpan(inputs.operatingStart, row.reportingPeriod)
             && inputs.operatingCashFlow - inputs.capitalExpenditure === row.freeCashFlow) ? row.freeCashFlow : null;
         const income = row.source === 'Yahoo Finance' || (row.netIncomePeriodStart

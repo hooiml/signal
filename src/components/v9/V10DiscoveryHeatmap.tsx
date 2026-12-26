@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import type { DiscoveryDailyChanges, DiscoveryRankedList, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { hasDiscoveryTrend, signedPercent } from './discovery-evidence-text';
 import ui from './v10-discovery-heatmap.module.css';
 
@@ -7,7 +7,8 @@ type Stock = QualityDiscoveryResult & { rank?: number };
 type Props = {
     group: string;
     rows: readonly Stock[];
-    date?: string;
+    dailyChanges?: DiscoveryDailyChanges;
+    list?: DiscoveryRankedList;
     generatedAt: string;
     onPreview: (row: Stock) => void;
 };
@@ -34,10 +35,43 @@ function tint(value: number | null) {
     return { backgroundColor: `color-mix(in srgb, ${colour} ${6 + Math.min(30, Math.abs(value))}%, var(--surface))` };
 }
 
-function Tiles({ rows, date, generatedAt, onPreview, group }: Props & { date: string }) {
+// The session comparison carries checked, quote-aligned symbols on each side.
+// Keep the published ranks even when the current screen hides other stocks.
+function matchedRanks(stocks: readonly { row: Stock; value: number | null }[], daily: DiscoveryDailyChanges,
+    list: DiscoveryRankedList | undefined, generatedAt: string) {
+    const comparison = daily.comparison;
+    const prior = list && comparison?.[list];
+    if (!comparison || !prior || !(Date.parse(comparison.previousGeneratedAt) < Date.parse(generatedAt))
+        || new Set(stocks.map(({ row }) => row.symbol)).size !== stocks.length) return [];
+    return stocks.flatMap(({ row: { symbol, sector, rank }, value }) => {
+        if (value === null || !sector.trim() || sector === 'Other' || rank === undefined || !Number.isSafeInteger(rank) || rank < 1
+            || !comparison.currentScannedSymbols.includes(symbol) || !comparison.previousScannedSymbols.includes(symbol)) return [];
+        const before = prior.find(row => row.symbol === symbol);
+        if (!before || before.sector !== sector || !Number.isSafeInteger(before.rank) || before.rank < 1) return [];
+        return [{ symbol, sector, before: before.rank, now: rank }];
+    });
+}
+
+function SectorBreadth({ matches }: { matches: ReturnType<typeof matchedRanks> }) {
+    const count = matches.length;
+    if (!count) return null;
+    const prior = matches.filter(row => row.before <= 5);
+    const current = matches.filter(row => row.now <= 5);
+    const entered = current.filter(row => row.before > 5).map(row => row.symbol);
+    const left = prior.filter(row => row.now > 5).map(row => row.symbol);
+    return <>
+        <small>Top 5 · {prior.length}/{count} → {current.length}/{count}</small>
+        {!!entered.length && <small>Entered {entered.join(', ')}</small>}
+        {!!left.length && <small>Left {left.join(', ')}</small>}
+    </>;
+}
+
+function Tiles({ rows, dailyChanges, list, generatedAt, onPreview, group }: Props & { dailyChanges: DiscoveryDailyChanges }) {
     const [period, setPeriod] = useState<'3M' | '6M'>('3M');
     const [sector, setSector] = useState<string | null>(null);
+    const { date, previousDate } = dailyChanges;
     const stocks = rows.map(row => ({ row, value: change(row, period, date, generatedAt) }));
+    const matches = matchedRanks(stocks, dailyChanges, list, generatedAt);
     const sectors = [...new Set(rows.map(row => row.sector))];
     const covered = stocks.filter(stock => stock.value !== null).length;
     const visible = stocks.filter(({ row }) => !sector || row.sector === sector);
@@ -51,6 +85,11 @@ function Tiles({ rows, date, generatedAt, onPreview, group }: Props & { date: st
         </div>
         <p>{period} price change · Sector averages give each measured stock in this group equal weight. Chart dates can vary by stock. Colour intensity peaks at ±30%.</p>
         {covered < rows.length && <p>Stocks without a matching quote date or a measured change show as unavailable.</p>}
+        {!!matches.length && <p>
+            <b>Top 5 in {list === 'candidates' ? 'Trending' : 'Early trends'}</b> · {previousDate} → {date}.
+            {' '}Matched {matches.length} of {covered} measured stocks in this group by symbol and sector.
+            Counts use the same stocks and their full-list ranks on both dates.
+        </p>}
         <div className={ui.sectors} role="group" aria-label="Sector averages">
             {sectors.map(name => {
                 const members = stocks.filter(({ row }) => row.sector === name);
@@ -60,6 +99,7 @@ function Tiles({ rows, date, generatedAt, onPreview, group }: Props & { date: st
                     onClick={() => setSector(sector === name ? null : name)}>
                     <b>{name}</b>
                     <span>{mean === null ? 'Unavailable' : signedPercent(mean)} <small>{values.length}/{members.length}</small></span>
+                    <SectorBreadth matches={matches.filter(row => row.sector === name)} />
                 </button>;
             })}
         </div>
@@ -79,11 +119,11 @@ function Tiles({ rows, date, generatedAt, onPreview, group }: Props & { date: st
 
 export function V10DiscoveryHeatmap(props: Props) {
     const [open, setOpen] = useState(false);
-    const { group, rows, date, generatedAt } = props;
+    const { group, rows, dailyChanges, generatedAt } = props;
     return <details className={ui.map} onToggle={event => setOpen(event.currentTarget.open)}>
         <summary>Sector heatmap <span>{group} · {rows.length} {rows.length === 1 ? 'stock' : 'stocks'}</span></summary>
-        {open && (date
-            ? <Tiles key={JSON.stringify([group, generatedAt, rows.map(row => row.symbol)])} {...props} date={date} />
+        {open && (dailyChanges
+            ? <Tiles key={JSON.stringify([group, generatedAt, rows.map(row => row.symbol)])} {...props} dailyChanges={dailyChanges} />
             : <p>Heatmap unavailable. This scan has no verified US quote session.</p>)}
     </details>;
 }

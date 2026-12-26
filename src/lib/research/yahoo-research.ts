@@ -243,7 +243,7 @@ async function withSplitHistory(data: YahooResearchResult, market: ResearchMarke
 }
 
 export const parseYahooResearchChart = (
-    payload: unknown, splitEventsRequested = false, extended?: { symbol: string; trailingYear: boolean },
+    payload: unknown, splitEventsRequested = false, extended?: { symbol: string; trailingYear: boolean }, expectedSymbol?: string,
 ): YahooResearchResult => {
     const root = objectValue(payload);
     const chart = objectValue(root?.chart);
@@ -256,6 +256,8 @@ export const parseYahooResearchChart = (
     const adjustedCloseEntries = indicators?.adjclose;
     const rawAdjusted = Array.isArray(adjustedCloseEntries) ? objectValue(adjustedCloseEntries[0]) : null;
     if (!raw || !meta || !rawQuote) throw new Error('Yahoo Finance returned an invalid chart response.');
+    if (expectedSymbol !== undefined && (chart?.error != null || !Array.isArray(results) || results.length !== 1
+        || meta.symbol !== expectedSymbol)) throw new Error('Yahoo Finance chart listing identity could not be verified.');
     const allTimestamps = rawArray(raw.timestamp);
     const verified = (!extended || (meta.symbol === extended.symbol && meta.range === '5y' && meta.dataGranularity === '1d'))
         && chart?.error == null && Array.isArray(results) && results.length === 1
@@ -368,7 +370,7 @@ export const fetchYahooResearch = async (
 ): Promise<YahooResearchResult> => {
     const providerSymbol = toYahooSymbol(symbol, market);
     const data = parseYahooResearchChart(await fetchYahooChartPayload(providerSymbol, splitHistory, true, signal), true,
-        splitHistory === '5y' ? { symbol: providerSymbol, trailingYear: true } : undefined);
+        splitHistory === '5y' ? { symbol: providerSymbol, trailingYear: true } : undefined, market === 'MY' ? providerSymbol : undefined);
     return recovery === 'shortlist' ? data : withSplitHistory(data, market, signal);
 };
 

@@ -122,16 +122,23 @@ assert.equal(matchedRevenue.annualGap, null);
 assert.deepEqual(matchedRevenue.annual.moves, []);
 
 const requireModule = createRequire(import.meta.url);
-const renderModule = { exports: {} };
-const viewSource = readFileSync(new URL('../../src/components/v9/V10ResearchChanges.tsx', import.meta.url), 'utf8');
-const { outputText } = ts.transpileModule(viewSource, {
-    compilerOptions: { target: ts.ScriptTarget.ES2017, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-});
-new Function('require', 'module', 'exports', outputText)(
-    id => id.startsWith('@/') ? load(`src/${id.slice(2)}.ts`) : id.endsWith('.module.css') ? {} : requireModule(id),
-    renderModule, renderModule.exports,
-);
-const renderChanges = (comparison, baseline = revenueOnly, latest = cashFlowOnly) => renderToStaticMarkup(createElement(renderModule.exports.V10ResearchChanges, {
+function loadView(name) {
+    const view = { exports: {} };
+    const viewSource = readFileSync(new URL(`../../src/components/v9/${name}.tsx`, import.meta.url), 'utf8');
+    const { outputText } = ts.transpileModule(viewSource, {
+        compilerOptions: { target: ts.ScriptTarget.ES2017, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    });
+    new Function('require', 'module', 'exports', outputText)(id => {
+        if (id.startsWith('@/')) return load(`src/${id.slice(2)}.ts`);
+        if (id.endsWith('.module.css')) return {};
+        if (id === './v9-navigation') return load('src/components/v9/v9-navigation.ts');
+        if (id.startsWith('./')) return loadView(id.slice(2));
+        return requireModule(id);
+    }, view, view.exports);
+    return view.exports;
+}
+const { V10ResearchChanges } = loadView('V10ResearchChanges');
+const renderChanges = (comparison, baseline = revenueOnly, latest = cashFlowOnly) => renderToStaticMarkup(createElement(V10ResearchChanges, {
     visit: { previous: baseline, current: latest, available: true, comparison },
     technicalsHref: '/v10?tab=technicals', financialsHref: '/v10?tab=financials', showAnnual: true, showEarnings: latest.market === 'US',
 }));

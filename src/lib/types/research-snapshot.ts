@@ -162,6 +162,8 @@ export type ResearchFundamentalPeriod = {
     readonly currency: string;
     readonly source: 'SEC EDGAR' | 'Yahoo Finance';
     readonly annualRevenue: number | null;
+    readonly annualRevenuePeriodStart?: string;
+    readonly annualRevenueAccession?: string;
     readonly revenueGrowthPercent: number | null;
     readonly grossMarginPercent: number | null;
     readonly operatingMarginPercent: number | null;

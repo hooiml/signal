@@ -25,6 +25,7 @@ type Annual = {
     source: 'SEC EDGAR' | 'Yahoo Finance';
     currency: 'USD' | 'MYR';
     revenue: number | null;
+    revenueStart: string | null;
     income: number | null;
     incomeStart: string | null;
     flow: number | null;
@@ -57,7 +58,7 @@ function readPrice(input: unknown, cutoff: string): Price | null {
 }
 
 function readAnnual(input: unknown, market: ResearchMarket, cutoff: string): Annual | null {
-    const { period, currency, source, revenue, income, flow, incomeStart, flowStart, margin } = object(input) ?? {};
+    const { period, currency, source, revenue, revenueStart, income, flow, incomeStart, flowStart, margin } = object(input) ?? {};
     const end = parseMarketReportDate(period, cutoff);
     const provider = market === 'MY' ? 'Yahoo Finance' : 'SEC EDGAR';
     const units = market === 'MY' ? 'MYR' : 'USD';
@@ -73,7 +74,9 @@ function readAnnual(input: unknown, market: ResearchMarket, cutoff: string): Ann
         flow: cashFlowStart || provider === 'Yahoo Finance' ? finite(flow) : null, margin: finite(margin),
     };
     if (Object.values(measures).every(value => value === null)) return null;
-    return { period: end, source: provider, currency: units, ...measures, incomeStart: profitStart, flowStart: cashFlowStart };
+    return { period: end, source: provider, currency: units, ...measures,
+        revenueStart: provider === 'SEC EDGAR' ? parseMarketReportDate(revenueStart, cutoff) : null,
+        incomeStart: profitStart, flowStart: cashFlowStart };
 }
 
 function readEarnings(input: unknown, market: ResearchMarket): Calendar {
@@ -102,6 +105,7 @@ export function listingVisitReading(snapshot: ResearchSnapshot, equity: boolean,
     const annual = latest && latest.row.comparableAnnual !== false ? readAnnual({
         period: latest.row.reportingPeriod, currency: latest.row.currency, source: latest.row.source,
         revenue: latest.row.annualRevenue, margin: latest.row.operatingMarginPercent, income: latest.income, flow: latest.flow,
+        revenueStart: latest.row.annualRevenuePeriodStart,
         incomeStart: latest.row.netIncomePeriodStart, flowStart: latest.row.cashFlowInputs?.operatingStart,
     }, market, cutoff) : null;
     const visitedAt = new Date(now).toISOString();
