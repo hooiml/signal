@@ -20,6 +20,7 @@ import {
 } from '@/lib/research/research-valuation-plan';
 import { calculateResearchMemoryValuation } from '@/lib/research/research-memory-valuation';
 import { useV10 } from './v9-navigation';
+import { V1059ImpliedGrowth } from './V1059ImpliedGrowth';
 import styles from './research-valuation-v9.module.css';
 
 type Props = {
@@ -50,7 +51,14 @@ const planForTicker = (data: unknown, ticker: string) => {
 
 export const ResearchValuationReasoningV9 = (props: Props) => {
     const ticker = normalizeResearchListingSymbol(props.ticker);
-    return <ListingValuationReasoning key={`${researchListingKey(props.market, ticker)}:${props.localOnly ? 'local' : 'owner'}`} {...props} ticker={ticker} />;
+    const key = `${researchListingKey(props.market, ticker)}:${props.localOnly ? 'local' : 'owner'}`;
+    const snapshot = props.snapshot;
+    const v10 = useV10();
+    return <>
+        {v10 && snapshot?.market === props.market && normalizeResearchListingSymbol(snapshot.symbol) === ticker
+            && <V1059ImpliedGrowth key={`${key}:${snapshot.fetchedAt}`} snapshot={snapshot} />}
+        <ListingValuationReasoning key={key} {...props} ticker={ticker} />
+    </>;
 };
 
 function ListingValuationReasoning({ ticker, market, snapshot, localOnly = false }: Props) {

@@ -2,13 +2,12 @@ import { readData } from '@/components/shared/read-data';
 import { normalizeResearchListingSymbol, toYahooSymbol } from '@/lib/research/listing-identity';
 import { parseSecuritySearchResponse, validSecurityQuery, type SecuritySearchResult } from '@/lib/research/security-search';
 import type { ResearchRecord } from '@/lib/types/research';
+import { bursaSectors } from './bursa-sample';
+export { bursaSectors, compareBursa, type BursaComparison } from './bursa-sample';
 
-// The same three MY stock shortcuts as Research. These are examples, not scan candidates.
-const examples = [
-    { symbol: '1155', name: 'Maybank' },
-    { symbol: '1295', name: 'Public Bank' },
-    { symbol: '5347', name: 'Tenaga Nasional' },
-];
+const examples = bursaSectors.flatMap(sector => [...sector.companies]);
+// Keep the initial shortcuts in sync with Research. Typing searches the whole sample.
+const shortcuts = new Set(['1155', '1295', '5347']);
 
 type MalaysiaListing = {
     symbol: string;
@@ -29,7 +28,13 @@ export async function searchMalaysia(query: string, signal: AbortSignal) {
 }
 
 export function malaysiaListings(records: readonly Pick<ResearchRecord, 'market' | 'symbol' | 'companyName'>[],
-    query: string, results: readonly SecuritySearchResult[]): MalaysiaListing[] {
+    query: string, results: readonly SecuritySearchResult[], sectorName = ''): MalaysiaListing[] {
+    if (sectorName) {
+        const sector = bursaSectors.find(item => item.name === sectorName);
+        return sector?.companies.map(({ symbol, name }) => ({
+            symbol, name, providerSymbol: toYahooSymbol(symbol, 'MY'), source: 'Example' as const,
+        })) ?? [];
+    }
     const term = query.trim().toUpperCase();
     const matches = new Map(results.filter(item => item.market === 'MY' && isListing(item.symbol)).map(item => [item.symbol, item]));
     const listings: MalaysiaListing[] = [];
@@ -43,16 +48,17 @@ export function malaysiaListings(records: readonly Pick<ResearchRecord, 'market'
         const name = record.companyName.trim() || symbol;
         saved.add(providerSymbol);
         const example = examples.find(item => toYahooSymbol(item.symbol, 'MY') === providerSymbol);
-        if (matches.has(providerSymbol) || [name, symbol, providerSymbol, example?.name].some(value => value?.toUpperCase().includes(term))) {
+        if (matches.has(providerSymbol) || [name, symbol, providerSymbol, example?.name, example?.issuer].some(value => value?.toUpperCase().includes(term))) {
             listings.push({ symbol, name, providerSymbol, source: 'Saved' });
         }
     }
     for (const { symbol, name, instrumentType } of matches.values()) {
         if (!saved.has(symbol)) listings.push({ symbol, name, providerSymbol: symbol, source: instrumentType === 'ETF' ? 'ETF' : 'Equity' });
     }
-    for (const { symbol, name } of examples) {
+    for (const { symbol, name, issuer } of examples) {
+        if (!term && !shortcuts.has(symbol)) continue;
         const providerSymbol = toYahooSymbol(symbol, 'MY');
-        if (!saved.has(providerSymbol) && !matches.has(providerSymbol) && (name.toUpperCase().includes(term) || providerSymbol.includes(term))) {
+        if (!saved.has(providerSymbol) && !matches.has(providerSymbol) && [name, issuer, providerSymbol].some(value => value.toUpperCase().includes(term))) {
             listings.push({ symbol, name, providerSymbol, source: 'Example' });
         }
     }

@@ -214,6 +214,19 @@ and provider durations must not be added together.
 
 ## Data Sources
 
+V10.49–61 reuse the existing scan, symbol and filing readers. Discover keeps the
+selected explanation on the browser history entry. Research validates current
+listing evidence separately. An explicit `classification=retry` on the existing
+symbol GET requests a bounded exact-listing check. A completed retry expires
+the shared entry for that listing. The next ordinary read repopulates it.
+See [V10.49](V10_49.md).
+
+Ideas, near matches, price pullbacks and sector comparisons do not change
+rankings or Signal scores. Bursa comparisons use a curated set and on-demand
+reads. Annual statements carry optional SEC revenue start and accession metadata
+for comparability and filing links. Questions are saved only on explicit request
+in the guest browser. See [verification and coverage](TESTING.md#v1049-through-v1061).
+
 V10.36–48 adds read-only context and local analysis. Malaysian rates use Bank Negara Malaysia CSVs. The on-demand `/api/signals/malaysia-trends` route accepts a fixed series name and reads public BNM and data.gov.my files. Concurrent identical downloads share one bounded read within a process. Neither panel changes Signal scores. The workspace shares successful complete quote batches briefly in memory.
 
 SEC N-PORT and insider analysis use local quarterly extracts and explicit fund or issuer identity checks where available. Dated performance, supplemental company inputs and decision journals also use local files. These tools do not send imported files to the server. See `docs/V10_36.md` through `docs/V10_48.md` for individual data requirements and exclusions.

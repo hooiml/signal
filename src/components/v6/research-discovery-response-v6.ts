@@ -234,12 +234,16 @@ function parseScanComparison(value: unknown, generatedAt: string, universeSize: 
 }
 
 function parseDailyChanges(value: unknown, generatedAt: string, universeSize: number, scannedCount: number,
-    ranked: readonly QualityDiscoveryResult[]): DiscoveryDailyChanges | undefined {
+    ranked: readonly QualityDiscoveryResult[], coverage: DiscoveryResponse['scanCoverage']): DiscoveryDailyChanges | undefined {
     if (!isRecord(value) || !validSessionDates(value, generatedAt)) return undefined;
-    const { date, previousDate } = value;
+    const { date, previousDate, alignedSymbols } = value;
+    const verifiedAlignment = coverage && isSymbolList(alignedSymbols) && alignedSymbols.length > 0
+        && alignedSymbols.length <= scannedCount && alignedSymbols.every(symbol => coverage.universe.includes(symbol)
+            && !coverage.missingSymbols?.includes(symbol));
     const comparison = parseScanComparison(value.comparison, generatedAt, universeSize, scannedCount) ?? null;
+    const session = { date, previousDate, comparison, ...(verifiedAlignment && { alignedSymbols }) };
     const rows = value.warningHistory;
-    if (!comparison || !Array.isArray(rows)) return { date, previousDate, comparison, warningHistory: [] };
+    if (!comparison || !Array.isArray(rows)) return { ...session, warningHistory: [] };
     const warningHistory = rows.filter((row): row is DiscoveryDailyChanges['warningHistory'][number] =>
         isRecord(row) && typeof row.symbol === 'string' && Array.isArray(row.warnings)
         && row.warnings.every(warning => isRecord(warning) && isListedValue(warning.key, discoveryTechnicalRiskKeys)
@@ -255,7 +259,7 @@ function parseDailyChanges(value: unknown, generatedAt: string, universeSize: nu
                 flags[key] === warnings.some(warning => warning.key === key && warning.status !== 'resolved'));
         });
     const unique = new Set(warningHistory.map(row => row.symbol)).size === warningHistory.length;
-    return { date, previousDate, comparison, warningHistory: unique ? warningHistory : [] };
+    return { ...session, warningHistory: unique ? warningHistory : [] };
 }
 
 export const parseDiscoveryResponseV6 = (payload: unknown): DiscoveryResponse => {
@@ -281,7 +285,7 @@ export const parseDiscoveryResponseV6 = (payload: unknown): DiscoveryResponse =>
         generatedAt: data.generatedAt,
         ...(typeof data.rankingVersion === 'string' && data.rankingVersion.trim() ? { rankingVersion: data.rankingVersion } : {}),
         scanComparison: parseScanComparison(data.scanComparison, data.generatedAt, data.universeSize, data.scannedCount),
-        dailyChanges: parseDailyChanges(data.dailyChanges, data.generatedAt, data.universeSize, data.scannedCount, ranked),
+        dailyChanges: parseDailyChanges(data.dailyChanges, data.generatedAt, data.universeSize, data.scannedCount, ranked, scanCoverage),
         rankHistory: parseRankHistory(data.rankHistory, data.generatedAt),
         rankTimeline: parseRankTimeline(data.rankTimeline, data.generatedAt, data.rankingVersion, scanCoverage),
         universeSize: data.universeSize,

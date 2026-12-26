@@ -1,0 +1,34 @@
+.controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin-top: 14px;
+    color: var(--ink);
+    font-size: .875rem;
+    font-weight: 600;
+}
+
+.controls select {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 42px;
+    padding-inline: 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    color: var(--ink);
+    background: var(--surface);
+    font-size: 1rem;
+}
+
+.price {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+@container (max-width: 34rem) {
+    .controls select, .controls button { width: 100%; }
+    .price { margin-left: 0; }
+    .quoted > span:first-child { width: 100%; }
+}

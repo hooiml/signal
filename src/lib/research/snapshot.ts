@@ -8,6 +8,7 @@ import type { DatedOrdinaryShares } from './yahoo-fundamentals';
 import { getSecurityClassification } from './security-classification';
 import { calculateValuation, selectSecValuationShares } from './valuation';
 import { alignedBalanceSheet } from './balance-sheet';
+import { listingCheckWarnings } from './v10-research-reading';
 
 const emptyFundamentals: ResearchSnapshot['fundamentals'] = {
     revenueGrowthPercent: null, grossMarginPercent: null, operatingMarginPercent: null,
@@ -53,6 +54,7 @@ export const getResearchSnapshot = async (
     market: ResearchMarket,
     onTiming?: (stage: ResearchSnapshotStage, durationMs: number) => void,
     includeBenchmark = true,
+    retryClassification = false,
 ): Promise<ResearchSnapshot> => {
     const measured = async <T>(stage: ResearchSnapshotStage, operation: () => Promise<T>): Promise<T> => {
         const started = performance.now();
@@ -71,12 +73,17 @@ export const getResearchSnapshot = async (
             historyError,
         })));
     const benchmarkPromise = includeBenchmark && market === 'US' && symbol !== 'VOO' ? measured('benchmark', () => fetchYahooResearch('VOO', 'US')) : Promise.resolve(null);
-    const classificationPromise = measured('classification', () => getSecurityClassification(symbol, market));
+    const classificationPromise = measured('classification', () => getSecurityClassification(symbol, market, retryClassification));
     const [yahoo, fundamentalResult, benchmark, classification] = await Promise.allSettled([yahooPromise, fundamentalsPromise, benchmarkPromise, classificationPromise]);
     if (yahoo.status === 'rejected' && fundamentalResult.status === 'rejected') throw new Error(`Free data sources unavailable: ${message(yahoo.reason)} ${message(fundamentalResult.reason)}`);
 
     const assemblyStarted = performance.now();
     const warnings: string[] = [];
+    if (classification.status === 'rejected') {
+        const reason = message(classification.reason);
+        warnings.push(reason === listingCheckWarnings.throttled || reason === listingCheckWarnings.saturated
+            ? reason : listingCheckWarnings.provider);
+    }
     if (yahoo.status === 'rejected') warnings.push(message(yahoo.reason));
     if (fundamentalResult.status === 'rejected') warnings.push(message(fundamentalResult.reason));
     if (market === 'US' && symbol !== 'VOO' && benchmark.status === 'rejected') warnings.push('Passive benchmark data is temporarily unavailable.');

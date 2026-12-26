@@ -21,6 +21,33 @@ Recovery has no ranking. Only changes for current group members appear in the hi
 Complete changes and exits remain in the history dialog. Tracking from Preview lasts until workspace reload.
 Check that Research returns to the selected row and that global search opens a separate visit.
 
+### V10.49 through V10.61
+
+Run `npm run harness` for offline regression checks. Run `npm run build` then
+`npm run check:pr` so the typecheck sees the completed route types. Set
+`SIGNAL_QA_URL` to the bare loopback origin of the production server.
+Use fixture data for the following browser checks.
+
+```powershell
+foreach ($version in 49..61) {
+    node "scripts/v10$version-qa.mjs"
+    if ($LASTEXITCODE) { throw "V10.$version browser checks failed" }
+}
+```
+
+| Workflow | Data, limits and focused checks |
+| --- | --- |
+| Discover to Research | [Listing checks](V10_49.md), [Ideas](V10_50.md), [Evidence](V10_51.md) |
+| Discover | [Rank history](V10_52.md), [Near matches](V10_53.md), [Pullbacks](V10_54.md), [Sector breadth](V10_55.md), [Malaysia](V10_56.md) |
+| Stock Research | [Earnings](V10_57.md), [Warnings](V10_58.md), [Implied growth](V10_59.md), [Compare](V10_60.md), [Saved questions](V10_61.md) |
+
+Check that an idea opens the matching US listing, its question and the
+underlying evidence. Verify scan date, source gaps, a failed identity check,
+retry, return to the filtered row and absence of background rescans. Check
+both themes and keyboard access on desktop and phone. Use a synthetic guest
+question to check that saving is explicit, survives reload, stays isolated
+by listing and never appears in requests. Clear it before exiting the test.
+
 ### V10.36 through V10.48
 
 Use synthetic holdings, filings and decisions. Run `npm run harness` for the

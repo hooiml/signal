@@ -11,6 +11,7 @@ import type { DiscoveryScan } from '../shared/ResearchDiscover';
 import { ScanUniverse } from '../shared/ResearchTrending';
 import { useDiscoverScanList } from './useDiscoverScanList';
 import { DiscoveryScanFilters } from './DiscoveryScanFilters';
+import { V10AlmostMatched } from './V10AlmostMatched';
 import { DiscoveryScanChanges } from './DiscoveryScanChanges';
 import { ScanCoverageNote } from './DiscoveryScanSummary';
 import { DiscoveryCandidateComparison } from './DiscoveryCandidateComparison';
@@ -24,6 +25,8 @@ import { newlyRankedSinceVisit, priorScanRank, rankedVisit, readRankedVisit } fr
 import { V10DataNotice } from './V10DataNotice';
 import { V10IssuerMark } from './V10IssuerMark';
 import { V10DiscoveryHeatmap } from './V10DiscoveryHeatmap';
+import { V10TrendingIdeas } from './V10TrendingIdeas';
+import { V10QualityPullbacks } from './V10QualityPullbacks';
 import { V10ScanSummary, V10ScanSummarySkeleton, RankMove } from './V10ScanSummary';
 import loading from './v9-loading.module.css';
 import compareUi from './discovery-comparison.module.css';
@@ -45,7 +48,7 @@ function loadVisit(list: ScanList) {
 let handoff: {
     scope: string; symbol: string; anchorTop?: number; viewportWidth: number;
     chosen: string[]; momentum: boolean; baseline: ReturnType<typeof loadVisit>;
-    origin?: DiscoveryOrigin;
+    origin?: DiscoveryOrigin; fromIdea?: boolean;
 } | undefined;
 
 export function V10RankingsLoading({ list }: { list: ScanList }) {
@@ -104,7 +107,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
     const { filters, setFilters, selectedRef } = useDiscoverScanList(list, params, sectors, false);
     const matched = filterDiscoveryRows(rows, filters, savedSet, data.generatedAt);
     const recovering = filterDiscoveryRows(rebounds, filters, savedSet, data.generatedAt);
-    const inGroup = (id: ScanGroup) => matched.filter(r => early ? r.earlyTrendStage === id
+    const inGroup = (id: ScanGroup, source = matched) => source.filter(r => early ? r.earlyTrendStage === id
         : id === 'leaders' ? r.rank <= leaders.length : r.rank > leaders.length);
     const visible = recovery ? [] : inGroup(group);
     const empty = recovery ? !recovering.length : !visible.length;
@@ -163,13 +166,19 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
     // Only explicit picks can cross groups. Recovery has no comparable ranks.
     const options = [...picks, ...visible.filter(r => !chosen.includes(r.symbol))];
     const selectedVisible = (recovery ? recovering : visible).some(row => row.symbol === selected);
+    const otherIdea = resume?.fromIdea && researchOrigin && !selectedVisible && matched.find(row => row.symbol === selected);
     useLayoutEffect(() => {
         if (!selected) { restored.current = null; return; }
         if (restored.current === selected || (!selectedVisible && pending)) return;
         const frame = requestAnimationFrame(() => {
             if (new URLSearchParams(location.search).get('view') !== 'discover') return;
             const target = selectedRef.current;
-            if (target && resume?.scope === returnScope && resume.symbol === selected
+            const idea = resume?.fromIdea && resume.scope === returnScope && resume.symbol === selected
+                && scanRoot.current?.querySelector<HTMLAnchorElement>(`[data-idea-symbol="${CSS.escape(selected)}"]`);
+            if (idea) {
+                idea.focus({ preventScroll: true });
+                idea.scrollIntoView({ block: 'center', behavior: 'instant' });
+            } else if (target && resume?.scope === returnScope && resume.symbol === selected
                 && resume.anchorTop !== undefined && resume.viewportWidth === window.innerWidth) {
                 target.focus({ preventScroll: true });
                 window.scrollBy({ top: target.getBoundingClientRect().top - resume.anchorTop, behavior: 'instant' });
@@ -182,7 +191,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
         return () => cancelAnimationFrame(frame);
     }, [list, pending, resume, returnScope, selected, selectedRef, selectedVisible]);
 
-    function rememberReturn(symbol: string, origin?: DiscoveryOrigin) {
+    function rememberReturn(symbol: string, origin?: DiscoveryOrigin, idea?: { reason: string; concern: string }) {
         // A drawer may still show an older scan. Only direct row and comparison links need a fresh reading.
         const row = !origin && rows.find(candidate => candidate.symbol === symbol);
         if (row) origin = discoveryOrigin({
@@ -192,6 +201,8 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
             ...previewExceptions(row, awaitingEarnings, unavailable),
             earningsPending: awaitingEarnings, retainedEarnings: scan.retainedAt?.has(symbol),
         });
+        if (idea && origin) origin = { ...origin, reasons: [idea.reason], concern: idea.concern };
+        discoveryOrigin.remember(returnScope, origin);
         const target = scanRoot.current?.querySelector<HTMLButtonElement>(`[data-scan-preview="${CSS.escape(symbol)}"]`);
         // A tile can open Research while its list row is far below the viewport.
         const anchorTop = peek?.fromHeatmap ? window.innerHeight / 2 : target?.getBoundingClientRect().top;
@@ -202,8 +213,10 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
         rememberReturn(symbol, origin);
         onSelect(symbol);
     }
-    function openStatement(symbol: string, origin?: DiscoveryOrigin) {
-        rememberReturn(symbol, origin);
+    function rememberResearchLink(symbol: string, origin?: DiscoveryOrigin, idea?: { reason: string; concern: string }) {
+        rememberReturn(symbol, origin, idea);
+        // The original group can differ from the idea's group. Return to the question, not a distant row.
+        if (idea && handoff) handoff = { ...handoff, fromIdea: true, anchorTop: undefined };
         const url = new URL(window.location.href);
         url.searchParams.set('scanRow', symbol);
         window.history.replaceState(null, '', url);
@@ -273,6 +286,19 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
             <DiscoveryScanFilters filters={filters} setFilters={setFilters} sectors={sectors} label={`Filter ${title} candidates`}
                 mobileCount={mobile ? (recovery ? recovering.length : visible.length) : undefined}
                 coverage={null} list={list} rows={rows} scan={scan} savedSymbols={savedSet}>{comparison}</DiscoveryScanFilters>
+            {!early && !recovery && !pending && href && (!filters.hideSaved || scan.watchlistStatus === 'ready')
+                && (filters.rules?.earningsDays === undefined || !awaitingEarnings) &&
+                <V10TrendingIdeas key={data.generatedAt} data={data} leaderCount={leaders.length} href={href}
+                    matched={filters.rules?.earningsDays === undefined ? matched : matched.filter(row => !scan.retainedAt?.has(row.symbol))}
+                    checking={checking} retry={scan.retry} clearFilters={filtered ? () => setFilters(defaultDiscoveryFilterState) : undefined}
+                    remember={(symbol, idea) => rememberResearchLink(symbol, undefined, idea)}
+                    showRankings={() => {
+                        bar.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+                        firstRow.current?.scrollIntoView({ block: 'start' });
+                    }} />}
+            {filters.rules && !pending && <V10AlmostMatched filters={filters} group={names[group]}
+                rows={recovery ? rebounds : inGroup(group, rows)} savedSymbols={savedSet}
+                scan={scan} generatedAt={data.generatedAt} onPreview={preview} />}
             <div ref={firstRow} style={{ scrollMarginTop: 'var(--top)' }} />
             <div className={ui.groups} role="group" aria-label={title+' groups'} ref={bar}>
                 {groups[list].map(id => <button key={id} type="button" aria-pressed={group === id}
@@ -282,8 +308,13 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
             </div>
             <div className={ui.sr} role="status">{names[group]} · {recovery ? recovering.length : visible.length} stocks</div>
             {!empty && !pending && <V10DiscoveryHeatmap group={names[group]} rows={recovery ? recovering : visible}
-                date={data.dailyChanges?.date} generatedAt={data.generatedAt} onPreview={row => preview(row, true)} />}
-            {selected && !selectedVisible && !pending && <p className={ui.note} role="status">{selected} is absent from the current results for this group and filters.</p>}
+                dailyChanges={data.dailyChanges} list={recovery ? undefined : key}
+                generatedAt={data.generatedAt} onPreview={row => preview(row, true)} />}
+            {!empty && !pending && <V10QualityPullbacks group={names[group]} rows={recovery ? recovering : visible}
+                data={data} onPreview={row => preview(row, true)} />}
+            {selected && !selectedVisible && !pending && <p className={ui.note} role="status">{otherIdea
+                ? `${selected} ranks #${otherIdea.rank} in ${otherIdea.rank <= leaders.length ? names.leaders : names.contenders}.`
+                : `${selected} is absent from the current results for this group and filters.`}</p>}
             {originProps && !selectedVisible && !pending && <div className={ui.note}><ResearchOrigin {...originProps} /></div>}
             {message && !current && <p role="alert">{message}</p>}
             {!recovery && options.length === 1 && !empty && <p className={ui.note}>Select this stock, then pick a second one from another group or widen the filters.</p>}
@@ -394,6 +425,6 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
             enrichmentPending={sameScan ? pending : !!peek?.pending} earningsPending={sameScan ? scan.earningsPending : peek?.earningsPending} earningsUnavailable={sameScan ? unavailable : !!peek?.unavailable}
             retainedEarnings={sameScan && current ? scan.retainedAt?.has(current.symbol) : peek?.retained} isSaved={!!current && savedSet.has(current.symbol)}
             saving={!!busy} saveError={message} canSave={!!onSave && scan.watchlistStatus === 'ready'}
-            onClose={() => { setPeek(null); setMessage(''); }} onOpenResearch={openResearch} onOpenStatement={openStatement} onSaveToWatchlist={save} />
+            onClose={() => { setPeek(null); setMessage(''); }} onOpenResearch={openResearch} onOpenStatement={rememberResearchLink} onSaveToWatchlist={save} />
     </div>;
 }

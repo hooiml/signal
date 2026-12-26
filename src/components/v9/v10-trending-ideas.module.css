@@ -1,0 +1,63 @@
+.ideas, .empty {
+    margin: 0 16px 12px;
+    padding: 0 14px;
+    border-radius: 12px;
+    background: var(--scan-fill);
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.heading, .empty {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+}
+.heading h3, .cards h4 { margin: 0; font-size: 14px; font-weight: 650; }
+.heading button, .empty button, .cards a {
+    min-height: 44px;
+    color: var(--link);
+    font-weight: 600;
+    font-size: 13px;
+}
+.empty button { flex-shrink: 0; }
+.empty button:disabled { color: var(--muted); }
+.cards {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    border-top: 1px solid var(--scan-border);
+}
+.cards article { display: flex; flex-direction: column; gap: 3px; padding: 10px 14px 3px; }
+.cards article:first-child { padding-left: 0; }
+.cards article:last-child { padding-right: 0; }
+.cards article + article { border-left: 1px solid var(--scan-border); }
+.cards h4 span { color: var(--muted); font-size: 12px; font-weight: 550; }
+.cards p { margin: 0; color: var(--muted); }
+.cards strong { color: var(--ink); font-weight: 600; }
+.cards a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    margin-top: auto;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.ideas :is(button, a):focus-visible, .empty button:focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 1px;
+}
+@container (max-width: 650px) {
+    .ideas, .empty { margin-inline: 8px; padding-inline: 10px; }
+    .cards { grid-auto-flow: row; }
+    .cards article { padding: 8px 0 0; gap: 1px; }
+    .cards article + article { border-left: 0; border-top: 1px solid var(--scan-border); }
+    .empty { flex-wrap: wrap; padding-top: 6px; }
+}
+@media (max-width: 600px) {
+    /* Keep the same journal instance and any unsaved work across rotation. */
+    .trending { reading-flow: grid-rows; }
+    .trending > details { order: 1; }
+}

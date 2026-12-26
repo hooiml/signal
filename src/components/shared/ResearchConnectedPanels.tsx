@@ -72,6 +72,16 @@ function Metrics({ rows }: { rows: readonly (readonly [string, string, string?, 
     return <dl className={`${styles.valuationInputs} ${connected.metricList}`}>{rows.map(([label, value, context, metric]) => <div key={label}><dt><MetricGlossary metric={metric}>{label}</MetricGlossary>{context && <small className={connected.metricContext}>{context}</small>}</dt><dd>{value}</dd></div>)}</dl>;
 }
 
+function RevenueSource({ url, accession }: { url?: string | null; accession?: string }) {
+    const cik = url?.match(/^https:\/\/data\.sec\.gov\/api\/xbrl\/companyfacts\/CIK(\d{10})\.json$/)?.[1];
+    if (cik && Number(cik) && accession && /^\d{10}-\d{2}-\d{6}$/.test(accession)) {
+        const path = [Number(cik), accession.replaceAll('-', ''), accession + '-index.html'].join('/');
+        return <SourceLink url={'https://www.sec.gov/Archives/edgar/data/' + path} label="Revenue filing" />;
+    }
+    if (url && /^https:\/\/(?:www\.)?sec\.gov\/Archives\//i.test(url)) return <SourceLink url={url} label="SEC filing" />;
+    return cik && url ? <SourceLink url={url} label="Company facts" /> : null;
+}
+
 function SourceLink({ url, label }: { url: string | null; label: string }) {
     const href = sourceHref(url);
     return href ? <a className={base.textButton} href={href} target="_blank" rel="noopener noreferrer">{label} ↗</a> : <span>{label} · no usable source link</span>;
@@ -148,7 +158,7 @@ export function ResearchConnectedPanel(props: ConnectedPanelProps) {
                 ['Annual share count change', number(latestShareChange, '%'), researchMetricPeriodLabel(fundamentals, 'shareChange')],
             ]} /></details>
             <details><summary>What do these measures tell you?</summary><p>Revenue measures sales. Margins describe the share left after different costs. Free cash flow is cash remaining after capital spending; it can diverge from accounting profit. Debt, cash and changes in share count add context. These measures alone do not establish business quality; company fundamentals may be inapplicable to funds.</p></details>
-            <details className={connected.evidence}><summary id={linkableStatements ? 'v10-reported-revenue' : undefined} data-financial-evidence-anchor={linkableStatements || undefined}>Reported financial history</summary>{fundamentals?.history.length ? <div className={connected.tableScroll} tabIndex={0} role="region" aria-label="Reported financial history"><table><caption>Actual periods returned by the service · no interpolated observations</caption><thead><tr><th>Period / source</th><th>Revenue</th><th>Free cash flow</th><th>Net income</th></tr></thead><tbody>{fundamentals.history.map((period, index) => <tr key={`${period.reportingPeriod}-${index}`}><th>{date(period.reportingPeriod)}<small>{period.source}</small></th><td>{money(period.annualRevenue, period.currency)}</td><td>{money(period.freeCashFlow, period.currency)}</td><td>{money(period.annualNetIncome, period.currency)}</td></tr>)}</tbody></table></div> : <p className={styles.gapNote}>{loading ? 'Loading financial history…' : 'No comparable financial history returned. Missing values are not zero.'}</p>}</details>
+            <details className={connected.evidence}><summary id={linkableStatements ? 'v10-reported-revenue' : undefined} data-financial-evidence-anchor={linkableStatements || undefined}>Reported financial history</summary>{fundamentals?.history.length ? <div className={connected.tableScroll} tabIndex={0} role="region" aria-label="Reported financial history"><table><caption>Actual periods returned by the service · no interpolated observations</caption><thead><tr><th>Period / source</th><th>Revenue</th><th>Free cash flow</th><th>Net income</th></tr></thead><tbody>{fundamentals.history.map((period, index) => <tr key={`${period.reportingPeriod}-${index}`}><th>{date(period.reportingPeriod)}<small>{period.source}</small>{linkableStatements && period.source === 'SEC EDGAR' && <RevenueSource url={period.sourceUrl} accession={period.annualRevenueAccession} />}</th><td>{money(period.annualRevenue, period.currency)}</td><td>{money(period.freeCashFlow, period.currency)}</td><td>{money(period.annualNetIncome, period.currency)}</td></tr>)}</tbody></table></div> : <p className={styles.gapNote}>{loading ? 'Loading financial history…' : 'No comparable financial history returned. Missing values are not zero.'}</p>}</details>
         </>}
         {tab === 'Thesis' && record && <>
             <span className={base.eyebrow}>{firstReview ? 'Bookmarked' : 'Your saved reasoning'}</span><h2>A thesis you can test</h2><p>{firstReview ? 'No personal review has been recorded yet.' : 'These are your saved judgments, not conclusions generated from the current quote.'}</p><div className={styles.thesisGrid}>{([['Why interested', record.whyInterested], ['Bull case', record.bullCase], ['Bear case', record.bearCase], ['What would invalidate the thesis?', record.thesisBreak], ['Buy trigger', record.buyTrigger], ['Sell trigger', record.sellTrigger]] as const).map(([label, value]) => <div key={label}><h3>{label}</h3><p className={connected.authored}>{value || 'Not recorded.'}</p></div>)}</div>

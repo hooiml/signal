@@ -1,12 +1,14 @@
 import { ActionIconButton } from '@/components/ActionIconButton';
 import { useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { ResearchEarningsTicketView } from '@/components/shared/ResearchEarningsTicket';
 import { useResearchPhone } from '@/components/shared/use-research-phone';
 import { researchInstrumentLabel, type ResearchInstrument } from '@/lib/research/instrument-classification';
 import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { positionPlanPriceContext, entryGuardrailDistances } from '@/lib/research/financial-display';
 import { researchPriceCurrency } from '@/lib/research/price-format';
+import { ideaQuestions, researchIdeaEvidence, selectedResearchIdea } from '@/lib/research/v10-research-idea';
 import type { ListingEarnings } from '@/lib/research/use-listing-earnings';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
@@ -26,6 +28,7 @@ import { V10EarningsHistory } from './V10EarningsHistory';
 import type { V10ListingVisit } from './useV10ListingVisit';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
+import ideaStyles from './v10-research-idea.module.css';
 
 const fmtCompact = (value: number | null, currency?: string | null): string => {
     if (value === null || !Number.isFinite(value)) return 'Unavailable';
@@ -190,6 +193,31 @@ export function V9SecurityHeading({
     </header>;
 }
 
+function V10ResearchIdea({ snapshot, now, equity, panelHref }: {
+    readonly snapshot: ResearchSnapshot;
+    readonly now: number;
+    readonly equity: boolean;
+    readonly panelHref: (tab: 'sources' | 'financials' | 'technicals') => string;
+}) {
+    const idea = selectedResearchIdea(useSearchParams(), snapshot);
+    if (!idea) return null;
+    const { answer, period } = researchIdeaEvidence(idea, snapshot, now, equity);
+    const price = idea === 'emerging';
+    const anchor = idea === 'quality' ? 'v9-profit-title' : 'v10-reported-revenue';
+    const href = price ? panelHref('technicals') : `${panelHref('financials')}#${anchor}`;
+    return <section aria-labelledby="v10-idea-question" className={ideaStyles.idea}>
+        <h2 id="v10-idea-question">{ideaQuestions[idea]}</h2>
+        <p>{answer}</p>
+        <p className={ideaStyles.period}>{period}</p>
+        <div>
+            {(price || equity) && <Link prefetch={false} href={href}>
+                {price ? 'Chart & technicals' : idea === 'quality' ? 'Profit and free cash flow' : 'Reported financial history'}
+            </Link>}
+            <Link prefetch={false} href={panelHref('sources')}>Sources &amp; coverage</Link>
+        </div>
+    </section>;
+}
+
 export function V9ResearchOverview({
     snapshot, instrument, assessmentTime, earnings, ownerRecord, savedRecord, panelHref, chart, children, splitChart, workspace, reviewCue, reviewDetail, listingVisit,
 }: {
@@ -215,7 +243,9 @@ export function V9ResearchOverview({
     const entryGap = entryGuardrailDistances(entry, snapshot.quote.price, null, null, null).quoteToTargetPercent;
     const reviewHref = panelHref('review');
 
-    return (
+    return <>
+        {v10 && snapshot.market === 'US' && <V10ResearchIdea snapshot={snapshot} now={assessmentTime}
+            equity={equity} panelHref={panelHref} />}
         <div className={`${researchStyles.overview} ${v10 ? researchStyles.v10Overview : ''}`}>
             <div className={researchStyles.assessmentColumn}>
                 <V9ResearchEvidenceSummary
@@ -255,7 +285,7 @@ export function V9ResearchOverview({
                 <V10ResearchActivity instrument={instrument} snapshot={snapshot} earnings={earnings} record={savedRecord ?? null}
                     ownerRecord={ownerRecord} reviewHref={reviewHref} />
                 {equity && <V10EarningsHistory key={`${snapshot.market}:${snapshot.symbol}`}
-                    symbol={snapshot.symbol} supported={snapshot.market === 'US' && snapshot.quote.currency === 'USD'} />}
+                    snapshot={snapshot} earnings={earnings} assessmentTime={assessmentTime} />}
                 <V9ResearchPriceLadder snapshot={snapshot} technicalsHref={panelHref('technicals')} />
                 {reviewDetail && <div id="v10-due-review" className={researchStyles.fullResearchRow}>{reviewDetail}</div>}
                 <div className={researchStyles.fullResearchRow}>
@@ -282,7 +312,7 @@ export function V9ResearchOverview({
                 {children}
             </div>}
         </div>
-    );
+    </>;
 }
 
 const activityFilters = ['All', 'Events', 'Plan', 'Notes'] as const;

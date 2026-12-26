@@ -201,8 +201,13 @@ export async function checkV10Discover({ base, setupContext, assertNoOverflow, o
             await assertNoOverflow(page, label + ' rank history');
             await page.keyboard.press('Escape');
             const price = row('AAPL').locator('[data-scan-price]');
-            await price.scrollIntoViewIfNeeded();
+            // A raw coordinate click can otherwise land on the fixed phone navigation.
+            await price.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
             const box = await price.boundingBox();
+            assert.ok(await price.evaluate(el => {
+                const rect = el.getBoundingClientRect();
+                return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+            }), label + ' price hit target');
             await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
             await page.getByRole('button', { name: 'Close preview' }).waitFor();
             await page.keyboard.press('Escape');

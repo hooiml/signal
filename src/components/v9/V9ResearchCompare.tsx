@@ -16,6 +16,7 @@ import { V9ComparisonPins } from './V9ComparisonPins';
 import { ResearchLoadingStatus, ResearchSkeletonLine } from './V9ResearchLoading';
 import { useV10, V9Navigation } from './v9-navigation';
 import { V10IssuerMark } from './V10IssuerMark';
+import { V1060TradeOffs } from './V1060TradeOffs';
 import styles from './v9-research-compare.module.css';
 import researchStyles from './v9-research.module.css';
 import workspace from './v9-workspace.module.css';
@@ -208,6 +209,11 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
     const first = useCompareReading(firstListing, subject);
     const second = useCompareReading(secondListing, subject);
     const [finding, setFinding] = useState<SelectionParam | null>(null);
+    const [addingThird, setAddingThird] = useState(false);
+    const [includeSubject, setIncludeSubject] = useState(false);
+    const subjectSlot = providerListingKey(firstListing) === subjectIdentity ? 'compareFirst'
+        : secondListing && providerListingKey(secondListing) === subjectIdentity ? 'comparePeer' : null;
+    const third = v10 && secondListing && !subjectSlot && includeSubject;
     const [duplicate, setDuplicate] = useState('');
     const lookup = useRef<HTMLDivElement>(null);
     const findButton = useRef<HTMLButtonElement | null>(null);
@@ -216,8 +222,16 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
     }, [finding]);
     function closeLookup() {
         setFinding(null);
+        setAddingThird(false);
         setDuplicate('');
         findButton.current?.focus();
+    }
+    function choose(param: SelectionParam, value: string, fromLookup = false) {
+        setDuplicate('');
+        if (addingThird) setIncludeSubject(true);
+        else if (!value || value === listingKey(subject)) setIncludeSubject(false);
+        changeSelection({ [param]: value });
+        if (v10 || fromLookup) closeLookup();
     }
     const columns = [
         { label: 'First stock', param: 'compareFirst', listing: firstListing, key: firstKey, other: secondKey, reading: first },
@@ -255,7 +269,7 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
                         onClick={event => {
                             findButton.current = event.currentTarget;
                             if (finding === param) closeLookup();
-                            else { setDuplicate(''); setFinding(param); }
+                            else { setAddingThird(false); setDuplicate(''); setFinding(param); }
                         }}>{listing ? 'Change' : 'Choose stock'}</button>
                 </div>}
                 {v10 && listing && <div className={styles.pairIdentity}>
@@ -275,12 +289,8 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
                         ...(secondListing && { compareFirst: firstKey, comparePeer: secondKey }),
                     })}>Open research</Link>
                 </div>}
-                {(!v10 || finding === param) && <label>{v10 ? 'Saved and suggested stocks' : label}<select value={key} onChange={event => {
-                    setDuplicate('');
-                    changeSelection({ [param]: event.target.value });
-                    if (v10) closeLookup();
-                }}>
-                    {param === 'comparePeer' && <option value="">Choose a stock</option>}
+                {(!v10 || finding === param) && <label>{v10 ? 'Saved and suggested stocks' : label}<select value={key} onChange={event => choose(param, event.target.value)}>
+                    {param === 'comparePeer' && !addingThird && <option value="">Choose a stock</option>}
                     {[...options].map(([identity, option]) => {
                         const value = listingKey(option);
                         const name = savedNames.get(identity) ?? (identity === subjectIdentity ? subject.snapshot?.quote.name : null);
@@ -303,14 +313,19 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
             aria-label={finding === 'compareFirst' ? 'Search for a first stock' : 'Search for a second stock'}
             onChange={() => setDuplicate('')}
             onKeyDown={event => { if (event.key === 'Escape') closeLookup(); }}>
+            {addingThird && <p className={styles.meta}>Choose a new {finding === 'compareFirst' ? 'first' : 'second'} stock.
+                {' '}{subject.symbol} stays in the summary as the third stock. The table and pins use the new pair.</p>}
             <ResearchSecurityLookup initialMarket={firstListing.market} inferBursaTicker onSelect={(symbol, market) => {
                 const other = finding === 'compareFirst' ? secondListing : firstListing;
+                if (addingThird && providerListingKey({ symbol, market }) === subjectIdentity) {
+                    setDuplicate(`${symbol} (${market}) is already in the summary. Choose a different listing.`);
+                    return;
+                }
                 if (other && providerListingKey({ symbol, market }) === providerListingKey(other)) {
                     setDuplicate(`${symbol} (${market}) is already the ${finding === 'compareFirst' ? 'second' : 'first'} stock. Choose a different listing.`);
                     return;
                 }
-                changeSelection({ [finding]: researchListingKey(market, symbol) });
-                closeLookup();
+                choose(finding, researchListingKey(market, symbol), true);
             }} />
             {duplicate && <p role="alert" className={styles.meta}>{duplicate}</p>}
         </div>}
@@ -322,13 +337,35 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
         {!v10 && records && !savedNames.has(subjectIdentity) && <p className={styles.meta}><Link href={overviewHref}>Save {subject.symbol} from Overview</Link></p>}
         {v10 ? <div className={styles.pairTools}>
             {secondListing && <div>
-                <button type="button" onClick={() => changeSelection({ compareFirst: secondKey, comparePeer: firstKey })}>Swap stocks</button>
-                <button type="button" onClick={() => changeSelection({ comparePeer: '' })}>Clear second stock</button>
+                <button type="button" onClick={() => {
+                    if (finding) closeLookup();
+                    changeSelection({ compareFirst: secondKey, comparePeer: firstKey });
+                }}>Swap stocks</button>
+                <button type="button" onClick={() => {
+                    setIncludeSubject(false);
+                    if (finding) closeLookup();
+                    changeSelection({ comparePeer: '' });
+                }}>Clear second stock</button>
+                <button type="button" aria-expanded={subjectSlot ? addingThird : undefined} onClick={event => {
+                    if (!subjectSlot) { setIncludeSubject(!includeSubject); return; }
+                    if (addingThird) { closeLookup(); return; }
+                    findButton.current = event.currentTarget;
+                    setDuplicate('');
+                    setAddingThird(true);
+                    setFinding(subjectSlot);
+                }}>{subjectSlot ? addingThird ? 'Cancel third stock' : 'Compare three stocks'
+                    : third ? `Remove ${subject.symbol} from summary` : `Include ${subject.symbol} as third stock`}</button>
             </div>}
             <V9ComparisonPins pair={secondListing ? [firstListing, secondListing] : undefined} />
         </div> : <V9ComparisonPins pair={secondListing ? [firstListing, secondListing] : undefined} />}
         {v10 && secondListing && <aside className={styles.comparisonNotice}>
-            <strong>{mixedCurrencies ? 'Different quote currencies' : 'Check dates and reporting periods'}</strong>
+            <V1060TradeOffs selections={[
+                { ...first, symbol: firstListing.symbol }, { ...second, symbol: secondListing.symbol },
+                ...(third ? [subject] : []),
+            ]} />
+            {third && <p>The table and pins cover the first two stocks only.
+                {subject.error && <button type="button" onClick={subject.onRetry}>Retry {subject.symbol}</button>}</p>}
+            {mixedCurrencies && <strong>Different quote currencies</strong>}
             <p>{mixedCurrencies ? `Prices stay in ${quoteCurrencies[0]} and ${quoteCurrencies[1]}. ` : ''}Quote dates and fiscal year ends can differ by listing.</p>
         </aside>}
         {secondListing && <div className={styles.tableScroll} role="region" aria-label="Stock comparison table" tabIndex={0}>

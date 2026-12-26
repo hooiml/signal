@@ -2,6 +2,12 @@ import { useRef, useState } from 'react';
 import { earningsExample } from '@/lib/research/earnings-example';
 import type { EpsReceipt } from '@/lib/research/earnings-history';
 import { earningsImportLimit, importEarnings } from '@/lib/research/earnings-import';
+import { earningsTicketContext } from '@/lib/research/earnings-ticket';
+import { financialPercentage } from '@/lib/research/financial-display';
+import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
+import type { ListingEarnings } from '@/lib/research/use-listing-earnings';
+import { earningsReview } from '@/lib/research/v1057-earnings';
+import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import styles from './v9-workspace.module.css';
 import local from './v10-earnings-history.module.css';
 
@@ -21,6 +27,7 @@ function Quarter({ row }: { readonly row: History['rows'][number] }) {
     const { report, reaction } = row;
     return <article className={local.quarter}>
         <h3>Quarter ended {row.end} {row.outcome && <span>· {row.outcome}</span>}</h3>
+        {report && <p>Issuer release · <time dateTime={report.publishedAt}>{report.publishedAt}</time> · {report.source}</p>}
         {row.reason !== null ? <p>{report && <>Actual {amount(report.eps)} · </>}Comparison unavailable · {row.reason}</p> : <>
             <div className={local.metrics}>
                 <span>Actual <strong>{amount(row.report.eps)}</strong></span>
@@ -52,7 +59,52 @@ function Quarter({ row }: { readonly row: History['rows'][number] }) {
     </article>;
 }
 
-export function V10EarningsHistory({ symbol, supported }: { readonly symbol: string; readonly supported: boolean }) {
+type EarningsProps = {
+    readonly snapshot: ResearchSnapshot;
+    readonly earnings: ListingEarnings;
+    readonly assessmentTime: number;
+};
+
+function EarningsPreparation({ snapshot, earnings, assessmentTime }: EarningsProps) {
+    const review = earningsReview(snapshot, assessmentTime);
+    const { current } = earnings;
+    const event = current?.event;
+    const context = event && earningsTicketContext(event.detail);
+    return <section aria-label="Earnings preparation">
+        <p>{!earnings.supported ? 'Earnings calendar unavailable for Malaysia.'
+            : !current ? 'Checking estimated dates…'
+            : current.failed ? 'Estimated date unavailable. Check Activity for coverage.'
+            : !event ? 'No estimated date in the next 30 days.'
+            : <><strong>Estimated date · <time dateTime={event.displayDate}>{event.displayDate}</time></strong>
+                {' · '}{event.source} · Unconfirmed{current.partial && ' · Partial coverage'}{context && ` · ${context}`}</>}</p>
+        {!review ? <p>Annual figures unavailable. Check the latest fiscal year, source and currency in Financials.</p> : <>
+            <p><strong>Last reported fiscal year · {review.end}</strong> · {review.source} · {review.currency}
+                {review.priorEnd && ` · Compared with ${review.priorEnd}`}</p>
+            <div className={local.metrics}>
+                {review.metrics.map(({ label, current, prior, change }) => <span key={label}>
+                    {label}<strong>{financialPercentage(current)}</strong>
+                    {change === null ? 'Change unavailable' : <>
+                        {change === 0 ? 'Unchanged' : `${amount(change, true)} pp`} from {financialPercentage(prior)}
+                    </>}
+                </span>)}
+            </div>
+            <details>
+                <summary>How to read annual changes</summary>
+                <p>Changes are in percentage points (pp). Operating margin uses operating income divided by positive revenue.
+                    Cash conversion uses free cash flow divided by positive net income for the same year.</p>
+                <p>Revenue growth compares consecutive years. Its change needs three year ends
+                    {review.openingEnd && ` starting with ${review.openingEnd}`}. Missing or mismatched inputs leave gaps.</p>
+                <p>Retrieved {formatResearchTimestamp(snapshot.fetchedAt)}. Earlier figures may include revisions.
+                    Refresh the snapshot after a new annual report appears.</p>
+            </details>
+        </>}
+        <p>The snapshot has no quarterly operating figures or release dates. An EPS surprise requires a matching estimate dated before release.</p>
+    </section>;
+}
+
+export function V10EarningsHistory(props: EarningsProps) {
+    const { symbol, market, quote } = props.snapshot;
+    const supported = market === 'US' && quote.currency === 'USD';
     const [draft, setDraft] = useState('');
     const [reviewed, setReviewed] = useState<{ history: History; example: boolean } | null>(null);
     const [error, setError] = useState('');
@@ -85,9 +137,10 @@ export function V10EarningsHistory({ symbol, supported }: { readonly symbol: str
     }
 
     return <details className={`${styles.card} ${local.panel}`} id="v10-earnings-history">
-        <summary>Earnings history and revisions <span>{supported ? 'Local import' : 'Unavailable'}</span></summary>
+        <summary>Earnings history and revisions <span>Report preparation and annual changes</span></summary>
+        <EarningsPreparation {...props} />
         {!supported ? <p>History imports require a US equity quoted in USD.</p> : <>
-            <p>No historical feed. Import quarterly USD GAAP diluted EPS for <strong>US:{symbol}</strong>.
+            <p><strong>Optional quarterly EPS history</strong> · Import USD GAAP diluted EPS for <strong>US:{symbol}</strong>.
                 Data stays in this view and clears on reload. Signal cannot verify your sources.</p>
             <p>Use the example format with your listing ID on every record. Include a calendar and closes for price reactions.</p>
             <textarea aria-label="Earnings JSON" rows={4} spellCheck={false} autoComplete="off" disabled={reading}
@@ -108,9 +161,11 @@ export function V10EarningsHistory({ symbol, supported }: { readonly symbol: str
             {history && <>
                 <p role="status"><strong>{reviewed?.example ? 'Synthetic example' : 'Local import'} · {history.listing.listingId}</strong> · As of {history.asOf}</p>
                 {!history.rows.length ? <p>No issuer releases available by this cutoff. Estimates alone cannot establish a release.</p> : <>
-                    <p>{history.comparable} of {history.rows.length} comparable · Beats {history.beats} · Misses {history.misses} · In line {history.inLine} · Reactions {history.reactions}</p>
-                    <p>Surprise uses actual minus estimate, divided by the absolute estimate for percent.
-                        The price change spans the last close before release to the first full session close after it. It does not establish cause.</p>
+                    {history.comparable > 0 && <>
+                        <p>{history.comparable} of {history.rows.length} comparable · Beats {history.beats} · Misses {history.misses} · In line {history.inLine} · Reactions {history.reactions}</p>
+                        <p>Surprise uses actual minus estimate, divided by the absolute estimate for percent.
+                            The price change spans the last close before release to the first full session close after it. It does not establish cause.</p>
+                    </>}
                     {history.rows.map(row => <Quarter key={row.end} row={row} />)}
                 </>}
             </>}
