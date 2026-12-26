@@ -8,7 +8,7 @@ import { formatResearchPrice, researchPriceCurrency } from '@/lib/research/price
 import { financialPeriodLabel, formatResearchTimestamp, researchMetricPeriodLabel } from '@/lib/research/metric-provenance';
 import { annualShareSeries, balanceGapDetail, cashDebtDisplay, compactFinancialAmount } from '@/lib/research/financial-display';
 import { alignedBalanceSheet } from '@/lib/research/balance-sheet';
-import { personalReviewDate, savedReviewMarkers } from '@/lib/research/review-lifecycle';
+import { hasPersonalReview, personalReviewDate, savedReviewMarkers } from '@/lib/research/review-lifecycle';
 import { ResearchDataAvailability } from './ResearchDataAvailability';
 import { MetricGlossary } from './MetricGlossary';
 import { metricLessons, type LearnMetric } from '@/lib/learn/metric-links';
@@ -95,6 +95,7 @@ type ConnectedPanelProps = {
 export function ResearchConnectedPanel(props: ConnectedPanelProps) {
     const { tab, record, editHref, market, snapshot, loading, providerError = false, linkableStatements = false, advanced, onBenchmarkRequest, benchmarkError, benchmarkLoading } = props;
     const fundamentals = snapshot?.fundamentals;
+    const firstReview = record && !hasPersonalReview(record);
     const shareSeries = annualShareSeries(fundamentals, snapshot?.chart);
     const latestShareChange = fundamentals?.source === 'SEC EDGAR'
         ? (shareSeries?.endPeriod === fundamentals.reportingPeriod ? shareSeries?.points.at(-1)?.shareChangePercent ?? null : null)
@@ -198,14 +199,14 @@ export function ResearchConnectedPanel(props: ConnectedPanelProps) {
             ]} /></>}</details>
         </>}
         {tab === 'Review' && record && <>
-            <div className={`${base.sectionHeading} ${connected.reviewHeading}`}><div><span className={base.eyebrow}>User-authored · saved record</span><h2>Your working note</h2></div><a className={base.textButton} href={researchHref(record.symbol, 'review', record.market)} target="_blank" rel="noopener noreferrer">Open full research review (new tab) ↗</a></div><p className={styles.noteText}>{record.notes || 'No note has been saved for this security.'}</p><Metrics rows={[
+            <div className={`${base.sectionHeading} ${connected.reviewHeading}`}><div><span className={base.eyebrow}>{firstReview ? 'Bookmarked' : 'User-authored · saved record'}</span><h2>Your working note</h2></div><a className={base.textButton} href={researchHref(record.symbol, 'review', record.market)} target="_blank" rel="noopener noreferrer">{firstReview ? 'Start your review' : 'Open full research review'} (new tab) ↗</a></div><p className={styles.noteText}>{record.notes || 'No note has been saved for this security.'}</p><Metrics rows={[
                 ['Last reviewed', date(personalReviewDate(record))], ['Next review', date(record.decisionJournal.nextReviewAt)], ['Saved decision', record.decisionJournal.decision], ['Decision confidence', record.decisionJournal.confidence], ['Prior outcome', record.decisionJournal.priorOutcome],
             ]} /><p className={connected.authored}>{record.decisionJournal.outcomeNote || 'No outcome note recorded.'}</p>
             <h3>Saved review history</h3>{record.reviewHistory.length ? [...record.reviewHistory].sort((a, b) => b.reviewedAt.localeCompare(a.reviewedAt)).map(review => <details key={review.id} className={connected.evidence}><summary>{date(review.reviewedAt)} · {review.decisionJournal.decision}</summary><p className={connected.authored}>{review.whyInterested || 'No thesis recorded.'}</p><p className={styles.noteText}>{review.notes || 'No note recorded.'}</p><small>Confidence: {review.decisionJournal.confidence} · prior outcome: {review.decisionJournal.priorOutcome}</small></details>) : <p>No earlier review snapshots are saved.</p>}
         </>}
         {advanced && record && tab !== 'Review' && (editHref
-            ? <Link className={`${base.textButton} ${connected.editLink}`} href={editHref}>Edit saved research →</Link>
-            : <a className={`${base.textButton} ${connected.editLink}`} href={researchHref(record.symbol, tab === 'Valuation' ? 'valuation' : 'review', record.market)} target="_blank" rel="noopener noreferrer">{tab === 'Valuation' ? 'Open full valuation workspace' : 'Edit saved research'} (new tab) ↗</a>)}
+            ? <Link className={`${base.textButton} ${connected.editLink}`} href={editHref}>{firstReview ? 'Start your review' : 'Edit saved research'} →</Link>
+            : <a className={`${base.textButton} ${connected.editLink}`} href={researchHref(record.symbol, tab === 'Valuation' ? 'valuation' : 'review', record.market)} target="_blank" rel="noopener noreferrer">{tab === 'Valuation' ? 'Open full valuation workspace' : firstReview ? 'Start your review' : 'Edit saved research'} (new tab) ↗</a>)}
     </div>;
 }
 

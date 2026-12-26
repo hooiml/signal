@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type Dispatch, type SetStateAction } from 'react';
+import { createContext, useContext, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { researchListingKey } from '@/lib/research/listing-identity';
 import type { ResearchRecord } from '@/lib/types/research';
 
@@ -9,7 +9,20 @@ export const ReviewDraftContext = createContext<{
     update: Dispatch<SetStateAction<ReviewDrafts>>;
 } | null>(null);
 
-/** V9 owns edits for the document lifetime. Standalone editors keep local state. */
+/** Keep owner edits in the workspace only. Hidden reviews also need an unload warning. */
+export function useOwnerReviewDrafts() {
+    const [drafts, update] = useState<ReviewDrafts>({});
+    const dirty = Object.keys(drafts).length > 0;
+    useEffect(() => {
+        if (!dirty) return;
+        const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    }, [dirty]);
+    return { drafts, update, dirty };
+}
+
+/** Editors outside a review workspace keep local state. */
 export function useReviewDraft(prepare: () => ResearchRecord, editing: boolean) {
     const shared = useContext(ReviewDraftContext);
     const [prepared] = useState(prepare);

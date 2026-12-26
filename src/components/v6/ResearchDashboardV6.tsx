@@ -12,6 +12,7 @@ import { researchListingKey } from '@/lib/research/listing-identity';
 import { ownerAccessIssue, ownerAccessMessage, ownerUnlockHref, type OwnerAccessIssue } from '@/lib/owner-access-client';
 import type { AcceptedResearchEvidence, ResearchCreateInput, ResearchMarket, ResearchRecord, ResearchUpdateMode } from '@/lib/types/research';
 import { ResearchDetailV6 } from './ResearchDetailV6';
+import { ReviewDraftContext, useOwnerReviewDrafts } from './useReviewDraft';
 import { ResearchWatchlistV6 } from './ResearchWatchlistV6';
 import { ResearchInboxV6, type ResearchInboxSummaryV6 } from './ResearchInboxV6';
 import { isResearchWorkspaceV6, ResearchWorkspaceTabsV6, type ResearchWorkspaceV6 } from './ResearchWorkspaceTabsV6';
@@ -236,7 +237,9 @@ export const AdvancedResearchDashboard = () => {
     const [inboxSummary, setInboxSummary] = useState<ResearchInboxSummaryV6 | null>(null);
     const [workspace, setWorkspace] = useState<ResearchWorkspaceV6>(isResearchWorkspaceV6(requestedWorkspace) ? requestedWorkspace : 'research');
     const [reviewRequested, setReviewRequested] = useState(requestedReview === 'edit');
-    const [stagedEvidence, setStagedEvidence] = useState<AcceptedResearchEvidence | null>(null);
+    const reviews = useOwnerReviewDrafts();
+    const protectBasicView = reviewRequested || reviews.dirty;
+    const [staged, setStagedEvidence] = useState<{ key: string; evidence: AcceptedResearchEvidence } | null>(null);
     const [workflowTemplateId, setWorkflowTemplateId] = useState<ResearchWorkflowTemplateId | null>(null);
     const [density, setDensity] = useState<ResearchLayoutDensity>(requestedDensity ?? 'comfortable');
     const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
@@ -403,6 +406,9 @@ export const AdvancedResearchDashboard = () => {
         : null;
     const selectedRecord = savedSelectedRecord ?? (selected ? toResearchRecordV6(selected) : null);
     const selectedKey = selected ? researchListingKey(selected.market, selected.symbol) : '';
+    const stagedEvidence = staged?.key === selectedKey ? staged.evidence : null;
+    const editingKey = workspace === 'research' && activeDetailTab === 'overview' && reviewRequested ? selectedKey : null;
+    const hiddenReviews = Object.entries(reviews.drafts).filter(([key]) => key !== editingKey);
     const inboxRecords = useMemo(
         () => items.map((item) => records.find((record) => record.symbol === item.symbol && record.market === item.market) ?? toResearchRecordV6(item)),
         [items, records],
@@ -644,6 +650,7 @@ export const AdvancedResearchDashboard = () => {
     };
 
     const changeDetailTab = (tab: ResearchTabV6) => {
+        if (tab === activeDetailTab) return;
         setActiveDetailTab(tab);
         setReviewRequested(false);
         if (!selected) return;
@@ -659,8 +666,16 @@ export const AdvancedResearchDashboard = () => {
         updateUrl({ review: editing ? 'edit' : null });
     };
 
-    const stageThesisChange = (symbol: string, evidence: AcceptedResearchEvidence) => {
-        setStagedEvidence(evidence);
+    const stageThesisChange = (symbol: string, evidence: AcceptedResearchEvidence, listingMarket: ResearchMarket) => {
+        const key = researchListingKey(listingMarket, symbol);
+        setStagedEvidence({ key, evidence });
+        // A resumed draft takes precedence over the editor's newly prepared record.
+        reviews.update(previous => {
+            const session = previous[key];
+            if (!session) return previous;
+            const acceptedEvidence = [...session.draft.acceptedEvidence.filter(item => item.id !== evidence.id), evidence].slice(-50);
+            return { ...previous, [key]: { ...session, draft: { ...session.draft, acceptedEvidence } } };
+        });
         setProductAnalyticsWorkflowSource('inbox');
         trackProductAnalyticsEvent({
             name: 'review_opened',
@@ -668,7 +683,7 @@ export const AdvancedResearchDashboard = () => {
             workspace: 'changes',
             source: 'inbox',
         });
-        selectTicker(symbol, true, 'overview', true, 'push');
+        selectTicker(symbol, true, 'overview', true, 'push', listingMarket);
     };
 
     const startWorkflowReview = (symbol: string, templateId: ResearchWorkflowTemplateId) => {
@@ -776,7 +791,12 @@ export const AdvancedResearchDashboard = () => {
             setSaveError('Saved research is still loading. Try again when the watchlist is ready.');
             return;
         }
-        if (!selected || !window.confirm(`Remove ${selected.symbol} from saved research?`)) return;
+        if (!selected) return;
+        if (reviews.drafts[selectedKey]) {
+            window.alert('Save or cancel your unsaved review before removing this stock.');
+            return;
+        }
+        if (!window.confirm(`Remove ${selected.symbol} from saved research?`)) return;
         setSaveError(null);
         try {
             const response = await fetch('/api/research/watchlist/' + encodeURIComponent(selected.symbol), { method: 'DELETE' });
@@ -809,6 +829,14 @@ export const AdvancedResearchDashboard = () => {
         });
     };
 
+    // Next client transitions bypass beforeunload. Use document navigation when
+    // leaving this dashboard with edits so the browser can offer Stay.
+    const openRoute = (href: string, options?: { scroll: boolean }) => {
+        if (reviews.dirty && new URL(href, window.location.href).pathname !== window.location.pathname) {
+            window.location.assign(href);
+        } else router.push(href, options);
+    };
+
     const workspaceLabels: Readonly<Record<ResearchWorkspaceV6, string>> = {
         research: 'Watchlist', today: 'Today', discovery: 'Discovery', picker: 'Picker', compare: 'Compare', calendar: 'Calendar',
         alerts: 'Alerts', changes: 'Changes', filings: 'Filings', evidence: 'Evidence', policy: 'Policy', queue: 'Queue', portfolio: 'Portfolio', currency: 'Currency', relationships: 'Map',
@@ -828,7 +856,7 @@ export const AdvancedResearchDashboard = () => {
             label: 'Open read-only guided demo',
             group: 'Setup',
             keywords: ['example market research portfolio'],
-            run: () => router.push('/demo'),
+            run: () => openRoute('/demo'),
         },
         ...Object.entries(workspaceLabels).map(([id, label]) => ({
             id: `workspace-${id}`,
@@ -920,7 +948,7 @@ export const AdvancedResearchDashboard = () => {
             theme={theme}
             onOpenAction={(briefingAction) => {
                 if (briefingAction.kind === 'market') {
-                    router.push('/');
+                    openRoute('/');
                     return;
                 }
                 changeWorkspace(briefingAction.workspace);
@@ -961,8 +989,16 @@ export const AdvancedResearchDashboard = () => {
                             <div className={liveStyles.researchIdentityTitle}>{researchWorkspaceGroupFor(workspace).items.find(item => item.id === workspace)?.label}</div>
                         )}
                     </div>
-                    <a className="inline-flex min-h-11 items-center font-semibold underline" href={selected ? '/research-v8?' + new URLSearchParams({ ticker: selected.symbol, market: selected.market, tab: activeDetailTab === 'valuation' ? 'valuation' : activeDetailTab === 'fundamentals' ? 'financials' : 'overview' }).toString() : '/research-v8'} target={reviewRequested ? '_blank' : undefined} rel={reviewRequested ? 'noopener noreferrer' : undefined}>{reviewRequested ? 'Open basic view in a new tab ↗' : 'Back to basic view →'}</a>
+                    <a className="inline-flex min-h-11 items-center font-semibold underline" href={selected ? '/research-v8?' + new URLSearchParams({ ticker: selected.symbol, market: selected.market, tab: activeDetailTab === 'valuation' ? 'valuation' : activeDetailTab === 'fundamentals' ? 'financials' : 'overview' }).toString() : '/research-v8'} target={protectBasicView ? '_blank' : undefined} rel={protectBasicView ? 'noopener noreferrer' : undefined}>{protectBasicView ? 'Open basic view in a new tab ↗' : 'Back to basic view →'}</a>
                 </div>
+                {hiddenReviews.length > 0 && <aside aria-label="Unsaved reviews" className={'mb-3 flex flex-wrap items-center gap-x-4 rounded-lg border px-3 py-1 text-sm ' + themeClasses.panelUtility}>
+                    <span>Unsaved reviews stay in this tab until reload.</span>
+                    {hiddenReviews.map(([key, { draft: { market, symbol } }]) => (
+                        <button key={key} type="button" className="min-h-11 font-semibold underline" onClick={() => selectTicker(symbol, true, 'overview', true, 'push', market)}>
+                            Resume {market} {symbol}
+                        </button>
+                    ))}
+                </aside>}
                 <ResearchWorkspaceTabsV6 active={workspace} theme={theme} onChange={changeWorkspace} attention={workspaceAttention} />
                 <div className={liveStyles.researchSecondaryTools}>
                     <button
@@ -1037,11 +1073,11 @@ export const AdvancedResearchDashboard = () => {
                                         source: 'today',
                                     });
                                     if (briefingAction.href) {
-                                        router.push(briefingAction.href, { scroll: false });
+                                        openRoute(briefingAction.href, { scroll: false });
                                         return;
                                     }
                                     if (briefingAction.kind === 'market') {
-                                        router.push('/?returnTo=today', { scroll: false });
+                                        openRoute('/?returnTo=today', { scroll: false });
                                         return;
                                     }
                                     updateUrl({
@@ -1072,7 +1108,7 @@ export const AdvancedResearchDashboard = () => {
                             onStart={startWorkflowReview}
                             onOpenSource={(destination) => {
                                 if (destination.kind === 'market') {
-                                    router.push(destination.pathname);
+                                    openRoute(destination.pathname);
                                     return;
                                 }
                                 changeWorkspace(destination.workspace);
@@ -1110,7 +1146,7 @@ export const AdvancedResearchDashboard = () => {
                     {recordsLoadState === 'loading' ? (
                         <section role="status" className="flex min-h-72 flex-1 items-center justify-center px-6 text-center"><p className={themeClasses.textMuted}>Loading saved research…</p></section>
                     ) : recordsLoadState === 'error' ? null : selected && selectedRecord ? (
-                        <ResearchDetailV6 key={selectedKey} ticker={selected} records={inboxRecords} items={items} theme={theme} record={selectedRecord} liveQuote={liveQuotes.current.get(selectedKey)?.quote ?? null} liveQuoteRetrievedAt={liveQuotes.current.get(selectedKey)?.fetchedAt ?? null} activeTab={activeDetailTab} startReview={reviewRequested} stagedEvidence={stagedEvidence?.id.startsWith(selected.symbol + ':') ? stagedEvidence : null} workflowTemplateId={workflowTemplateId} saving={saving || recordsLoadState !== 'ready'} saveError={saveError} saveAccessIssue={saveAccessIssue} onTabChange={changeDetailTab} onReadinessNavigate={openReadinessDestination} onSave={saveRecord} onReviewChange={changeReviewMode} onSnapshot={updateLiveSnapshot} onSnapshotState={updateSnapshotState} onDelete={deleteRecord} watchlistSlot={watchlistOwner} presentation="v7" />
+                        <ResearchDetailV6 key={selectedKey} ticker={selected} records={inboxRecords} items={items} theme={theme} record={selectedRecord} liveQuote={liveQuotes.current.get(selectedKey)?.quote ?? null} liveQuoteRetrievedAt={liveQuotes.current.get(selectedKey)?.fetchedAt ?? null} activeTab={activeDetailTab} startReview={reviewRequested} stagedEvidence={stagedEvidence} workflowTemplateId={workflowTemplateId} saving={saving || recordsLoadState !== 'ready'} saveError={saveError} saveAccessIssue={saveAccessIssue} onTabChange={changeDetailTab} onReadinessNavigate={openReadinessDestination} onSave={saveRecord} onReviewChange={changeReviewMode} onSnapshot={updateLiveSnapshot} onSnapshotState={updateSnapshotState} onDelete={deleteRecord} watchlistSlot={watchlistOwner} presentation="v7" />
                     ) : (<>
                         {watchlistOwner}
                         <section className="flex min-h-72 flex-1 items-center justify-center px-6 text-center">
@@ -1171,7 +1207,7 @@ export const AdvancedResearchDashboard = () => {
     );
 
     if (!urlStateReady) return <ResearchLoadingV6 />;
-    return (
+    const dashboard = (
         <V7Shell
             active="research"
             commands={researchCommands}
@@ -1196,4 +1232,16 @@ export const AdvancedResearchDashboard = () => {
             </div>
         </V7Shell>
     );
+    return <ReviewDraftContext.Provider value={reviews}>
+        <div className="contents" onClickCapture={event => {
+            if (!reviews.dirty || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+            if (!(link instanceof HTMLAnchorElement) || link.target || link.hasAttribute('download')
+                || link.origin !== window.location.origin || link.pathname === window.location.pathname) return;
+            event.preventDefault();
+            window.location.assign(link.href);
+        }}>
+            {dashboard}
+        </div>
+    </ReviewDraftContext.Provider>;
 };

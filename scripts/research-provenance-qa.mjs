@@ -101,6 +101,24 @@ try {
                 assert.equal(request.method(), 'POST', 'Inbox POST is a read.');
                 return route.fulfill({ json: { success: true, data: { generatedAt: fetchedAt, monitoredCount: records.length, items: [], warnings: [] } } });
             }
+            if (url.pathname === '/api/research/calendar' || url.pathname === '/api/research/alerts') {
+                assert.equal(request.method(), 'POST', 'Today requests calendar and alert evaluations without saving.');
+                assert.doesNotMatch(request.postData(), /First line at|Second line|87\.65/);
+                return route.fulfill({ json: { success: true, data: url.pathname.endsWith('/calendar')
+                    ? { generatedAt: fetchedAt, rangeDays: 30, timezone: 'UTC', events: [], macroEvents: [], warnings: [] }
+                    : { generatedAt: fetchedAt, alerts: [] } } });
+            }
+            if (url.pathname.startsWith('/api/research/assist/')) {
+                assert.equal(request.method(), 'POST');
+                const symbol = url.pathname.split('/').at(-1);
+                return route.fulfill({ json: { success: true, data: {
+                    symbol, market: 'US', generatedAt: fetchedAt, mode: 'evidence', warnings: [],
+                    evidence: symbol === 'AAPL' ? [{ id: 'revenue', label: 'Annual revenue', value: '120', source: 'Yahoo Finance',
+                        sourceUrl: 'https://finance.yahoo.com/quote/AAPL/', reportingPeriod: '2025-12-31' }] : [],
+                    findings: symbol === 'AAPL' ? [{ id: 'revenue', title: 'Fixture revenue change', summary: 'Annual revenue rose to 120.',
+                        target: 'whyInterested', tone: 'positive', evidenceIds: ['revenue'] }] : [],
+                } } });
+            }
             if (url.pathname.startsWith('/api/research/chart/')) return route.fulfill({ json: { success: true, data: { chart: snapshot('AAPL', 'US').data.chart } } });
             assert.equal(request.method(), 'GET', `Unexpected mutation: ${url.pathname}`);
             return route.fulfill({ json: { success: true, data: [] } });
@@ -167,10 +185,45 @@ try {
         assert.match(await financials.innerText(), /Year ended 31 Dec 2025/);
         assert.match(await financials.innerText(), /Components reported 2026-03-31 and 2026-06-30; dates differ/);
         assert.match(await financials.innerText(), /Reported 2026-06-30/);
-        assert.match(await page.locator('[aria-label="Saved user-authored decision"]').innerText(), /Not recorded.*No personal review recorded/s);
-        const editSaved = financials.getByRole('link', { name: 'Edit saved research (new tab) ↗', exact: true });
-        assert.equal(new URL(await editSaved.getAttribute('href'), base).searchParams.get('market'), 'US');
-        assert.equal(await editSaved.getAttribute('target'), '_blank');
+        const bookmarkSummary = page.getByLabel('Saved bookmark', { exact: true });
+        assert.match(await bookmarkSummary.innerText(), /Bookmarked.*No personal review recorded/s);
+        const firstReview = { name: 'Start your review (new tab) ↗', exact: true };
+        const start = bookmarkSummary.getByRole('link', firstReview);
+        for (const link of [start, financials.getByRole('link', firstReview)]) {
+            assert.equal(await link.getAttribute('href'), '/research?workspace=research&ticker=AAPL&market=US&review=edit');
+            assert.equal(await link.getAttribute('target'), '_blank');
+            assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
+        }
+        const verifyLayout = async (container, name) => {
+            await page.evaluate(() => document.fonts.ready);
+            assert.ok(await container.evaluate(node => {
+                const bounds = node.getBoundingClientRect();
+                const boxes = [...node.children].map(child => child.getBoundingClientRect());
+                return bounds.left >= -1 && bounds.right <= innerWidth + 1 && boxes.every((box, i) =>
+                    box.left >= bounds.left - 1 && box.right <= bounds.right + 1 && box.top >= bounds.top - 1 && box.bottom <= bounds.bottom + 1 &&
+                    boxes.slice(i + 1).every(other => box.right <= other.left + 1 || other.right <= box.left + 1 ||
+                        box.bottom <= other.top + 1 || other.bottom <= box.top + 1));
+            }), `${name} clipped or overlapping at ${width}`);
+            await container.screenshot({ path: `${out}/${name}-${width}.png` });
+        };
+        await verifyLayout(bookmarkSummary, 'bookmark');
+        const opened = context.waitForEvent('page');
+        await start.click();
+        const firstEditor = await opened;
+        await firstEditor.getByRole('heading', { name: 'Review AAPL', exact: true }).waitFor();
+        const unsaved = firstEditor.locator('[data-review-step="thesis"] textarea').first();
+        await unsaved.fill('Keep this tab open');
+        await firstEditor.getByText('Unsaved changes', { exact: true }).waitFor();
+        const closeWarning = firstEditor.waitForEvent('dialog', { timeout: 5000 });
+        await firstEditor.close({ runBeforeUnload: true });
+        const closeDialog = await closeWarning;
+        assert.equal(closeDialog.type(), 'beforeunload');
+        await closeDialog.dismiss();
+        assert.equal(await unsaved.inputValue(), 'Keep this tab open');
+        await firstEditor.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await firstEditor.close();
+        assert.equal(saveRequests.length, 0);
+        assert.deepEqual(records[0].reviewHistory, []);
         await capture('v8-financial-periods', '#connected-panel');
         await page.getByRole('tab', { name: 'Valuation', exact: true }).click();
         assert.match(await financials.innerText(), /Quote observed: 20 Oct 2026, 20:00 UTC/);
@@ -184,6 +237,7 @@ try {
         records = [appendResearchReview(bookmark(), '2026-10-10T09:00:00.000Z')];
         await open('/research-v8?ticker=AAPL&market=US&tab=review&advanced=1');
         await page.locator('[aria-label="Saved user-authored decision"]').getByText('Last reviewed 10 Oct 2026.', { exact: true }).waitFor();
+        await page.getByRole('link', { name: 'Open saved review (new tab) ↗', exact: true }).waitFor();
         assert.match(await financials.innerText(), /Last reviewed\s+10 Oct 2026/);
         assert.doesNotMatch(await page.locator('[aria-label="Saved user-authored decision"]').innerText(), /No personal review/);
         const fullReview = financials.getByRole('link', { name: 'Open full research review (new tab) ↗', exact: true });
@@ -195,6 +249,7 @@ try {
         records = [bookmark('5347', 'MY')];
         await open('/research-v8?ticker=5347&market=MY&tab=valuation&advanced=1');
         await page.getByTestId('research-price').filter({ hasText: 'MYR 120.34' }).waitFor();
+        assert.equal(await start.getAttribute('href'), '/research?workspace=research&ticker=5347&market=MY&review=edit');
         assert.match(await financials.innerText(), /Yahoo quote outstanding shares · Share reporting date unavailable/);
         const fullValuation = financials.getByRole('link', { name: 'Open full valuation workspace (new tab) ↗', exact: true });
         assert.equal(new URL(await fullValuation.getAttribute('href'), base).searchParams.get('market'), 'MY');
@@ -256,11 +311,100 @@ try {
         const reviewed = bookmark();
         reviewed.decisionJournal = { ...reviewed.decisionJournal, decision: 'Avoid' };
         reviewed.lastReviewedAt = '2026-10-10'; records = [reviewed]; quoteOptions = { currencyOverride: 'GBp' };
+        await open('/research-v8?ticker=AAPL&market=US');
+        const legacySummary = page.getByLabel('Saved user-authored decision', { exact: true });
+        await legacySummary.getByRole('link', { name: 'Open saved review (new tab) ↗', exact: true }).waitFor();
+        assert.match(await legacySummary.innerText(), /Avoid.*Last reviewed 10 Oct 2026/s);
         await legacyReady('/research?workspace=research&ticker=AAPL&market=US&tab=overview');
         assert.match(await legacyDetail.innerText(), /Your saved decision · Avoid/i);
         assert.match(await legacyDetail.innerText(), /Calculated checklist status: Watch/);
         assert.match(await legacyDetail.innerText(), /120.34 GBp/);
         await capture('legacy-saved-decision', '#research-detail > header');
+
+        // Unsaved reviews belong to the listing, even while the editor is unmounted.
+        records = [bookmark(), bookmark('MSFT')]; quoteOptions = {};
+        await legacyReady('/research?workspace=research&ticker=AAPL&market=US&review=edit');
+        const editor = page.getByTestId('research-decision-journal');
+        const thesis = editor.locator('[data-review-step="thesis"] textarea').first();
+        const entry = editor.getByLabel('Planned entry price');
+        const allocation = editor.getByLabel('Planned allocation %');
+        const resume = page.getByRole('button', { name: 'Resume US AAPL', exact: true });
+        const distinctive = `  First line at ${width}px\nSecond line  `;
+        await editor.getByText('No unsaved changes', { exact: true }).waitFor();
+        await thesis.fill(distinctive);
+        await editor.getByRole('navigation', { name: 'Review steps' }).getByRole('button', { name: 'Decision', exact: true }).click();
+        await editor.locator('summary').filter({ hasText: 'Optional position plan' }).click();
+        await allocation.fill('6.25');
+        await entry.fill('87.65');
+        const checkDraft = async () => {
+            await editor.getByRole('heading', { name: 'Review AAPL', exact: true }).waitFor();
+            await editor.locator('[data-review-step="decision"]').waitFor();
+            assert.equal(await thesis.inputValue(), distinctive);
+            assert.equal(await entry.inputValue(), '87.65');
+            assert.equal(await allocation.inputValue(), '6.25');
+            assert.equal(await resume.count(), 0);
+            assert.equal(saveRequests.length, 0);
+        };
+        const originalEntry = await entry.elementHandle();
+        await page.locator('#research-tab-overview').click();
+        await checkDraft();
+        assert.ok(await originalEntry.evaluate(node => node.isConnected));
+        await page.locator('#research-tab-valuation').click();
+        await resume.waitFor();
+        await page.waitForURL(url => url.searchParams.get('tab') === 'valuation');
+        assert.equal(await page.getByRole('link', { name: /Open basic view in a new tab/ }).getAttribute('target'), '_blank');
+        await verifyLayout(page.getByLabel('Unsaved reviews', { exact: true }), 'hidden-draft');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        assert.ok(!await page.evaluate(text => JSON.stringify([localStorage, sessionStorage]).includes(text), `First line at ${width}px`));
+        let warned = false;
+        page.once('dialog', async dialog => { warned = dialog.type() === 'beforeunload'; await dialog.dismiss(); });
+        await page.reload({ timeout: 5000 }).catch(() => {});
+        assert.ok(warned, 'Hidden drafts warn before reload');
+        await resume.click();
+        await checkDraft();
+        await page.waitForURL(url => url.searchParams.get('review') === 'edit');
+        const leaveWarning = page.waitForEvent('dialog', { timeout: 5000 });
+        const leave = page.getByRole('link', { name: 'Market', exact: true }).click({ noWaitAfter: true });
+        const leaveDialog = await leaveWarning;
+        assert.equal(leaveDialog.type(), 'beforeunload');
+        await leaveDialog.dismiss();
+        await leave;
+        await checkDraft();
+        if (width < 700) await page.getByTestId('research-mobile-ticker-selector').locator('select').selectOption('MSFT');
+        else await page.getByTestId('research-watchlist-owner').getByRole('button', { name: /MSFT/ }).click();
+        await page.waitForURL(url => url.searchParams.get('ticker') === 'MSFT');
+        await page.getByTestId('submit-research-review').click();
+        await editor.getByRole('heading', { name: 'Review MSFT', exact: true }).waitFor();
+        assert.equal(await thesis.inputValue(), '');
+        await resume.click();
+        await checkDraft();
+        await page.waitForURL(url => url.searchParams.get('ticker') === 'AAPL');
+        if (width < 700) await page.getByLabel('Research section', { exact: true }).selectOption('today');
+        else await page.locator('#research-section-today').click();
+        await page.waitForURL(url => url.searchParams.get('workspace') === 'today');
+        await resume.waitFor();
+        await page.goBack();
+        await checkDraft();
+        await page.goForward();
+        await resume.waitFor();
+        if (width < 700) await page.getByLabel('Today workspace', { exact: true }).selectOption('changes');
+        else await page.locator('#research-workspace-tab-changes').click();
+        await page.getByTestId('thesis-change-inbox').getByRole('button', { name: 'Stage evidence' }).click();
+        await checkDraft();
+        await editor.getByRole('navigation', { name: 'Review steps' }).getByRole('button', { name: 'Evidence', exact: true }).click();
+        await editor.getByRole('link', { name: /Annual revenue: 120/ }).waitFor();
+        assert.equal(await thesis.inputValue(), distinctive);
+        let removalBlocked = false;
+        page.once('dialog', async dialog => { removalBlocked = dialog.type() === 'alert'; await dialog.accept(); });
+        await page.getByTestId('research-remove-ticker').click();
+        assert.equal(removalBlocked, true);
+        await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await page.getByTestId('submit-research-review').waitFor();
+        assert.equal(await resume.count(), 0);
+        assert.equal(saveRequests.length, 0);
+        assert.equal(records[0].reviewHistory.length, 0);
+        assert.equal(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))), true);
+        report.scenarios.push({ name: 'owner-draft-navigation-and-cancel', width, writes: saveRequests.length });
 
         // A denied save must retain the mounted editor and its draft. Unlocking opens a
         // separate tab; only the user's next explicit Save review retries the PATCH.
