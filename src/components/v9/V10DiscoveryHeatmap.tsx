@@ -49,7 +49,7 @@ function Tiles({ rows, date, generatedAt, onPreview, group }: Props & { date: st
                     onClick={() => setPeriod(id)}>{id}</button>)}
             </div>
         </div>
-        <p>{period} price change · Sector averages give each measured stock in this group equal weight. Colour intensity peaks at ±30%.</p>
+        <p>{period} price change · Sector averages give each measured stock in this group equal weight. Chart dates can vary by stock. Colour intensity peaks at ±30%.</p>
         {covered < rows.length && <p>Stocks without a matching quote date or a measured change show as unavailable.</p>}
         <div className={ui.sectors} role="group" aria-label="Sector averages">
             {sectors.map(name => {

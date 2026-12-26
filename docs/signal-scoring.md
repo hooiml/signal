@@ -177,10 +177,18 @@ display a percentile. The existing history read returns up to 366 daily points
 including the current reading. The US Momentum profile with social off retains
 its full recorded and recalculated series.
 
-**Largest move** shows up to three nonzero changes in weighted contributions
-since the dated comparison, ordered by absolute impact. A verified reconciliation
-must account for the change. Two scores alone can show the difference but cannot
-identify a driver. The current contribution relative to 50 stays separate.
+In V10 Market Pulse, open **Largest move** or **Score change** for the waterfall.
+It starts at the previous reported score and adds every recorded change in
+weighted contributions, the change in neutral fallback and the rounding residual.
+The intermediate totals illustrate the arithmetic in order of absolute input
+impact. They are not observations over time. The current contribution relative
+to 50 stays separate.
+
+Both dates must match observed scores under compatible model and evidence rules.
+Missing, reconstructed, ambiguous or inconsistent evidence shows **Incomplete**
+with a reason. Two scores alone cannot identify a driver. Changes in coverage,
+weights or observation timing retain the assessment's caveats.
+
 Expected release windows describe the normal provider schedule. They do not
 replace observation dates or change scores, confidence or fallback weights.
 

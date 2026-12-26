@@ -15,7 +15,7 @@ import { tierForMarketScore } from '@/lib/market-sensitivity';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { getLivePulseSnapshot } from '@/lib/v9-live-market-pulse';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
-import type { pulseMovers } from '@/lib/v9-pulse-context';
+import type { pulseWaterfall } from '@/lib/v9-pulse-context';
 import { V9MarketGauge } from './V9MarketGauge';
 import loading from './v9-loading.module.css';
 import styles from './v9-market-pulse.module.css';
@@ -265,8 +265,42 @@ export function briefIndexMoves(signal: MarketSignal) {
     ].filter(Boolean).join(', while ');
 }
 
-export function V9PulseFooter({ signal, verified, social, loading, error, onRetry, onScenarios, v10 = false, movers }: {
-    movers?: ReturnType<typeof pulseMovers>;
+type Waterfall = ReturnType<typeof pulseWaterfall>;
+
+function ScoreWaterfall({ reading }: { reading: Extract<Waterfall, { complete: true }> }) {
+    const { previous, current, steps } = reading;
+    const totals = [previous.score, ...steps.map(step => step.end)];
+    const low = Math.min(...totals);
+    const span = Math.max(...totals) - low;
+    const position = (value: number) => span ? (value - low) / span * 100 : 50;
+    const track = (start: number, end: number) => <td aria-hidden="true" data-direction={direction(end - start)}>
+        <div className={v10Styles.stepTrack}>
+            <i style={{ left: position(Math.min(start, end)) + '%', width: Math.abs(position(end) - position(start)) + '%' }} />
+            <span style={{ left: position(end) + '%' }} />
+        </div>
+    </td>;
+    return <>
+        <p>Score {signed(reading.delta, 0)} pts since {marketTimestampLabel(previous.date)} · 2 observed snapshots · Model {current.model_version}</p>
+        <table className={v10Styles.waterfall} aria-label="Score contribution waterfall">
+            <thead><tr><th scope="col">Weighted input</th><th aria-hidden="true" /><th scope="col">Change</th><th scope="col">Total</th></tr></thead>
+            <tbody>
+                <tr><th scope="row">{marketTimestampLabel(previous.date)}</th>{track(previous.score, previous.score)}<td /><td>{previous.score}</td></tr>
+                {steps.map(({ name, delta, start, end }, index) => <tr key={index}>
+                    <th scope="row">{name}</th>
+                    {track(start, end)}
+                    <td data-direction={direction(delta)}>{delta !== 0 && Math.abs(delta) < .005 ? signed(delta, 6).replace(/0+$/, '') : signed(delta)} pts</td>
+                    <td>{end.toFixed(2)}</td>
+                </tr>)}
+                <tr><th scope="row">{marketTimestampLabel(current.date)}</th>{track(current.score, current.score)}<td /><td>{current.score}</td></tr>
+            </tbody>
+        </table>
+        <p>Missing inputs use 50/100. Totals use full precision. Rounding accounts for the difference between raw and reported changes.</p>
+        <p>{reading.explanation}</p>
+    </>;
+}
+
+export function V9PulseFooter({ signal, verified, social, loading, error, onRetry, onScenarios, v10 = false, waterfall }: {
+    waterfall?: Waterfall | null;
     signal: MarketSignal; verified: boolean; social: boolean; loading: boolean; error: string; onRetry: () => void; onScenarios: () => void; v10?: boolean;
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
@@ -287,17 +321,13 @@ export function V9PulseFooter({ signal, verified, social, loading, error, onRetr
     return <div className={`${styles.stageFoot} ${v10 ? v10Styles.stageFoot : ''}`}>
         {loading ? <p className={styles.refreshNote} role="status">Refreshing market data. The previous reading remains visible with its original date.</p>
             : error ? <div className={styles.refreshNote} role="alert"><p><b>Refresh failed.</b> {error} Displaying the previous reading.</p><button type="button" className={styles.link} onClick={onRetry}>Retry</button></div>
-            : movers ? <details className={v10Styles.movers}>
-                <summary>Largest move · {movers.rows[0].name} <b data-direction={direction(movers.rows[0].delta)}>{signed(movers.rows[0].delta, 2)} pts</b></summary>
+            : waterfall ? <details className={v10Styles.movers}>
+                <summary>{!waterfall.complete ? 'Score change · Incomplete'
+                    : waterfall.largest ? <>Largest move · {waterfall.largest.name} <b data-direction={direction(waterfall.largest.delta)}>{signed(waterfall.largest.delta)} pts</b></>
+                    : <>Score change · {signed(waterfall.delta, 0)} pts</>}</summary>
                 <h3>What moved the score?</h3>
-                <p>Score {signed(movers.delta, 0)} pts since {marketTimestampLabel(movers.previous_date)}. Largest changes in weighted contributions</p>
-                <ol>{movers.rows.map(row => <li key={row.key} data-direction={direction(row.delta)}>
-                    <span>{row.name}</span>
-                    <span aria-hidden="true"><i style={{ width: Math.abs(row.delta / movers.rows[0].delta) * 100 + '%' }} /></span>
-                    <strong>{signed(row.delta, 2)} pts</strong>
-                </li>)}</ol>
-                <p>{movers.explanation} The total includes all inputs, fallback and rounding.</p>
-                {threshold !== null && <p>{threshold} {threshold === 1 ? 'point' : 'points'} to the constructive range.</p>}
+                {waterfall.complete ? <ScoreWaterfall reading={waterfall} /> : <p>{waterfall.reason}</p>}
+                {threshold !== null && verified && <p>{threshold} {threshold === 1 ? 'point' : 'points'} to the constructive range.</p>}
                 {leading && <p>{leading.name} contributes {signed(leading.impact, 2)} pts relative to neutral 50.</p>}
             </details> : <p>{threshold !== null && verified && <b>{threshold} {threshold === 1 ? 'point' : 'points'} to the constructive range. </b>}
             {leading && Math.abs(leading.impact) >= 0.005

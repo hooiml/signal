@@ -27,7 +27,7 @@ function load(filename) {
 const { calculateCompositeScoreV2 } = load('src/lib/sentiment-calculator-v2.ts');
 const { reconcileScoreChange } = load('src/lib/signal-change.ts');
 const { buildMarketBrief } = load('src/lib/market-brief.ts');
-const { pulseMovers } = load('src/lib/v9-pulse-context.ts');
+const { pulseMovers, pulseWaterfall } = load('src/lib/v9-pulse-context.ts');
 
 const referenceDate = '2026-10-20';
 const input = (name, score, options = {}) => {
@@ -96,6 +96,11 @@ function withComparison(current, previous, options = {}) {
         snapshot_date: options.snapshotDate ?? referenceDate,
         label: 'Fixture comparison',
     };
+    current.metadata.score_history = [previous, current].map((value, index) => ({
+        date: index ? current.metadata.score_delta.snapshot_date : current.metadata.score_delta.previous_date,
+        score: value.composite_score, tier: value.tier, origin: 'observed',
+        model_version: value.metadata.scoring_model_version, my_news_eligibility_version: value.metadata.my_news_eligibility_version,
+    }));
     return current;
 }
 
@@ -206,6 +211,8 @@ for (const [mode, wording] of [['standard', 'strengthen'], ['contrarian', 'weake
     assert.deepEqual(movers.rows.map(row => row.delta), current.metadata.change_reconciliation.components
         .map(row => row.delta).sort((a, b) => Math.abs(b) - Math.abs(a)).slice(0, 3));
     assert.equal(pulseMovers(current, { ...brief, accountingVerified: false }), null);
+    assert.equal(pulseWaterfall(current, brief).steps.length, 6, 'All four inputs, fallback and rounding');
+    assert.equal(pulseWaterfall(current, { ...brief, accountingVerified: false }).complete, false);
 }
 
 // Reconciliation edge cases must remain distinctions rather than a generic score-delta claim.
@@ -321,7 +328,45 @@ for (const testCase of changeCases) {
     assert.equal(brief.comparisonDate, '2026-10-19', `${testCase.label}: comparison date`);
     assertChange(brief, testCase.changeCode ?? (testCase.label === 'zero-effect new observation' ? 'new-unchanged' : testCase.label === 'offsetting effects' ? 'offsetting' : undefined), testCase.label);
     assertText(brief, testCase.expected, testCase.label);
+    const waterfall = pulseWaterfall(compared, brief);
+    assert.equal(waterfall.complete, true, testCase.label);
+    assert.equal(waterfall.explanation, brief.change.text);
+    const account = compared.metadata.change_reconciliation;
+    assert.deepEqual(waterfall.steps.map(row => row.delta),
+        [...account.components.map(row => row.delta), account.neutral_fallback.delta, account.rounding_residual]);
+    let total = testCase.previous.composite_score;
+    for (const step of waterfall.steps) {
+        assert.equal(step.start, total);
+        total += step.delta;
+        assert.equal(step.end, total);
+    }
+    assert.ok(Math.abs(total - compared.composite_score) < .00001, testCase.label);
 }
+
+for (const corrupt of [
+    metadata => { metadata.change_reconciliation = null; },
+    metadata => { metadata.score_history = []; },
+    metadata => { metadata.score_history.push(metadata.score_history[0]); },
+    metadata => { metadata.score_history[0].origin = 'reconstructed'; },
+    metadata => { metadata.score_history[1].score++; },
+    metadata => { metadata.score_history[0].model_version = 'different'; },
+    metadata => { metadata.score_delta.snapshot_date = '2026-10-21'; },
+    metadata => { metadata.change_reconciliation.components[0].key = metadata.change_reconciliation.components[1].key; },
+    metadata => { metadata.change_reconciliation.components[0].delta++; metadata.change_reconciliation.components[1].delta--; },
+    metadata => { metadata.change_reconciliation.neutral_fallback.previous_points++; },
+    metadata => { metadata.change_reconciliation.rounding_residual++; },
+]) {
+    const value = withComparison(signal(), signal());
+    corrupt(value.metadata);
+    const result = pulseWaterfall(value, buildMarketBrief(value, referenceDate));
+    assert.ok(!result.complete && result.reason && !result.steps, String(corrupt));
+}
+
+const malaysia = withComparison(signal('MY'), signal('MY'));
+malaysia.metadata.source_included = true;
+assert.ok(pulseWaterfall(malaysia, buildMarketBrief(malaysia, referenceDate)).complete);
+malaysia.metadata.score_history[0].my_news_eligibility_version++;
+assert.equal(pulseWaterfall(malaysia, buildMarketBrief(malaysia, referenceDate)).complete, false);
 
 for (const scenario of [
     { label: 'model changed', market: 'US', options: { currentModelVersion: 'brief-fixture-v2', previousModelVersion: 'brief-fixture-v1' }, changeCode: 'configuration' },
@@ -335,6 +380,7 @@ for (const scenario of [
     assertBrief(brief, 'available', scenario.label);
     assertChange(brief, scenario.changeCode, scenario.label);
     assert.equal(pulseMovers(current, brief), null);
+    assert.equal(pulseWaterfall(current, brief).complete, false);
     assertText(brief, 'comparison|configur|cannot', scenario.label);
 }
 
