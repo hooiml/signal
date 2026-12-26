@@ -87,7 +87,7 @@ try {
                 if (saveState === 'locked') return route.fulfill({ status: 401, json: { success: false, code: 'OWNER_ACCESS_REQUIRED', error: 'Fixture locked' } });
                 if (saveState === 'unconfigured') return route.fulfill({ status: 503, json: { success: false, code: 'OWNER_ACCESS_UNCONFIGURED', error: 'Fixture unconfigured' } });
                 const saved = appendResearchReview({ ...draft, revision: draft.revision + 1 }, '2026-10-21T10:15:00.000Z');
-                records = records.map(record => record.symbol === saved.symbol ? saved : record);
+                records = records.map(record => record.symbol === saved.symbol && record.market === saved.market ? saved : record);
                 return route.fulfill({ json: { success: true, data: saved } });
             }
             if (url.pathname.startsWith('/api/research/symbol/')) {
@@ -461,6 +461,23 @@ try {
         multipleFindings = false;
 
         if (width === 1280) {
+            records = [bookmark(), bookmark('AAPL', 'MY')];
+            await legacyReady('/research?workspace=research&ticker=AAPL&market=MY&review=edit');
+            await thesis.fill('Malaysia draft');
+            await page.getByRole('group', { name: 'Region', exact: true }).getByRole('button', { name: 'US', exact: true }).click();
+            const resumeMy = page.getByRole('button', { name: 'Resume MY AAPL', exact: true });
+            await resumeMy.waitFor();
+            await thesis.fill('US review');
+            await editor.getByRole('navigation', { name: 'Review steps' }).getByRole('button', { name: 'Decision', exact: true }).click();
+            await editor.getByRole('button', { name: 'Save review', exact: true }).click();
+            await page.getByTestId('submit-research-review').waitFor();
+            assert.deepEqual(saveRequests.map(record => record.market), ['US']);
+            await resumeMy.click();
+            assert.equal(await thesis.inputValue(), 'Malaysia draft');
+            await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+            report.scenarios.push({ name: 'same-symbol-separate-market-drafts', width });
+            saveRequests.length = 0;
+
             await open('/demo');
             await page.evaluate(() => { window.__signalDemoDocument = true; });
             await page.getByRole('link', { name: 'Exit to setup', exact: true }).click();
