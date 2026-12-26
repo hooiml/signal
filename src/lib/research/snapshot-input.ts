@@ -1,8 +1,10 @@
 import { researchBenchmarkReturnBases, researchBenchmarkStatuses, type ResearchSnapshot } from '../types/research-snapshot';
 import { researchBalanceConcepts, secShareConcepts, secShareLabel, type ResearchBalanceFact, type ResearchBalanceInputs, type SecShareProvenance } from '../types/research-snapshot';
 import type { ResearchQuoteBatchResult } from '../types/research-quote';
+import { marketClockTime } from '../market-observation-date';
 import { resolveSecBalanceSheet } from './balance-sheet';
 import { readResearchChartProvenance } from './chart-provenance';
+import { researchPriceCurrency } from './price-format';
 import { inlineShareCount, isAnnualFactDuration, isAnnualShareSpan, isSecAnnualShareFilingForm, isSecShareCount, isSecShareFilingForm } from './metric-provenance';
 
 export class ResearchSnapshotInputError extends Error {
@@ -283,11 +285,27 @@ export const parseResearchChartResponse = (payload: unknown): ResearchSnapshot['
     return validatedChart(payload.data.chart);
 };
 
+function validatedQuote(quote: ResearchSnapshot['quote'], fetchedAt: unknown) {
+    const gap = quote.openingGap;
+    if (gap === undefined) return quote;
+    const observed = marketClockTime(quote.observedAt);
+    const fetched = marketClockTime(fetchedAt);
+    const day = 86_400_000;
+    // Match Portfolio's four-UTC-day limit at retrieval. Older prices remain usable elsewhere.
+    if (gap && researchPriceCurrency(quote.currency) && isReportingDate(gap.closeDate) && isReportingDate(gap.openDate)
+        && gap.closeDate < gap.openDate && Date.parse(gap.openDate) - Date.parse(gap.closeDate) <= 7 * day
+        && observed <= Math.min(fetched, Date.now()) && Math.floor(fetched / day) - Math.floor(observed / day) <= 4
+        && new Date(observed).toISOString().startsWith(gap.openDate)
+        && Number.isFinite(gap.open) && gap.open > 0 && Number.isFinite(gap.close) && gap.close > 0
+        && Number.isFinite((gap.open - gap.close) / gap.close * 100)) return quote;
+    return { ...quote, openingGap: undefined };
+}
+
 export const parseResearchQuoteResponse = (payload: unknown): ResearchSnapshot['quote'] => {
     if (!isRecord(payload) || !isRecord(payload.data) || !isResearchQuote(payload.data.quote)) {
         throw new ResearchSnapshotInputError(isRecord(payload) && typeof payload.error === 'string' ? payload.error : 'Unable to load live quote.');
     }
-    return payload.data.quote;
+    return validatedQuote(payload.data.quote, payload.data.fetchedAt);
 };
 
 const isQuoteBatchResult = (value: unknown): value is ResearchQuoteBatchResult => {
@@ -317,5 +335,9 @@ export const parseResearchQuoteBatchResponse = (payload: unknown): readonly Rese
                 : 'Unable to load live quotes.',
         );
     }
-    return payload.data.items;
+    return payload.data.items.map(item => {
+        if (!item.success) return item;
+        const quote = validatedQuote(item.data.quote, item.data.fetchedAt);
+        return quote === item.data.quote ? item : { ...item, data: { ...item.data, quote } };
+    });
 };

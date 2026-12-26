@@ -248,6 +248,16 @@
 .moveBar [data-tone=down], .moveCounts [data-tone=down]::before { background: var(--down-mark); }
 .moveBar [data-tone=missing], .moveCounts [data-tone=missing]::before { background: var(--line-strong); }
 .rail .quoteCard p:last-child { margin-bottom: 0; }
+.gaps { border-top: 1px solid var(--line); font-size: 12px; }
+.gaps summary { padding-top: 10px; min-height: 40px; color: var(--link); font-size: 13px; font-weight: 600; cursor: pointer; }
+.gaps ul { list-style: none; margin: 0; padding: 0; }
+.gaps li { border-top: 1px solid var(--line); padding-block: 8px; font-variant-numeric: tabular-nums; }
+.gaps li:last-child { padding-bottom: 0; }
+.gaps li div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 6px; overflow-wrap: anywhere; }
+.gaps li div:first-child { margin-bottom: 3px; color: var(--ink); font-size: 13px; }
+.gaps time { color: var(--muted); }
+.gaps [data-tone=up] { color: var(--up); }
+.gaps [data-tone=down] { color: var(--down); }
 .insights > .nav { margin-bottom: 0; }
 .mobileCompare { display: none; }
 .visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

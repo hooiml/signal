@@ -206,6 +206,13 @@ export type ResearchSnapshot = {
         readonly currency: string | null;
         readonly price: number | null;
         readonly dailyChangePercent: number | null;
+        /** Adjacent daily bars from the same listing and quote currency. */
+        readonly openingGap?: {
+            readonly closeDate: string;
+            readonly close: number;
+            readonly openDate: string;
+            readonly open: number;
+        };
         /** Up to five consecutive daily closes, oldest first, when supplied by the quote feed. */
         readonly recentCloses?: readonly number[];
         readonly fiftyTwoWeekHigh?: number | null;

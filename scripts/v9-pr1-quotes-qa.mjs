@@ -157,6 +157,12 @@ async function setup(width, theme, { owner = true, quoteMode = 'ok', snapshot = 
                 const key = `${entry.market}:${entry.symbol}`;
                 const found = quoteItems[key];
                 if (!found) return { success: false, symbol: entry.symbol, market: entry.market, error: 'Live quote unavailable.' };
+                if (quoteMode === 'opening-gaps') {
+                    const openingGap = key === 'US:AAPL' ? { close: 225, open: 216 }
+                        : key === 'MY:1155' ? { close: 10, open: 10.2 } : { close: 0, open: 430 };
+                    return { success: true, data: { ...found, quote: { ...found.quote, observedAt: '2026-09-11T15:00:00Z',
+                        openingGap: { ...openingGap, closeDate: '2026-09-10', openDate: '2026-09-11' } } } };
+                }
                 if (quoteMode === 'currency-mismatch' && key === 'MY:1155') {
                     return { success: true, data: { ...found, quote: { ...found.quote, currency: 'EUR' } } };
                 }
@@ -252,6 +258,46 @@ try {
         });
 
         await context.close();
+
+        await runCheck(`V10 overnight gaps and saved-only quote scope ${width} ${theme}`, async () => {
+            const { context, page } = await setup(width, theme, { owner: theme === 'light', quoteMode: 'opening-gaps' });
+            const start = report.quoteRequests.length;
+            const failures = [];
+            page.on('requestfailed', request => {
+                if (!request.failure()?.errorText.includes('ERR_ABORTED')) failures.push(request.url());
+            });
+            page.on('request', request => {
+                if (request.url().includes('/api/research/watchlist') && request.method() !== 'GET') failures.push(request.method());
+            });
+            try {
+                await page.goto(`${base}/v10?view=research&tab=watchlist`);
+                const coverage = page.getByRole('region', { name: 'Quote coverage' });
+                const summary = coverage.locator('summary');
+                await summary.waitFor();
+                assert.equal(await summary.innerText(), 'Overnight gaps · 2 of 4 saved');
+                await summary.press('Enter');
+                const rows = coverage.getByRole('listitem');
+                assert.equal(await rows.count(), 2);
+                assert.match(await rows.first().textContent(), /AAPL \(US\).*?-4\.00%.*10 Sept? 2026 close225\.00 USD.*11 Sept? 2026 open216\.00 USD/);
+                assert.match(await rows.last().textContent(), /1155 \(MY\).*?\+2\.00%.*10\.20 MYR/);
+                await coverage.evaluate(card => card.scrollIntoView({ block: 'center', behavior: 'instant' }));
+                assert.ok(await coverage.evaluate(card => {
+                    const outer = card.getBoundingClientRect();
+                    return document.documentElement.scrollWidth <= innerWidth + 1 && [...card.querySelectorAll('li div')].every(row => {
+                        const [a, b] = [...row.children].map(child => child.getBoundingClientRect());
+                        return a.left >= outer.left && b.right <= outer.right + 1 && (a.right <= b.left + 1 || a.bottom <= b.top + 1)
+                            && [a, b].every(box => row.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)));
+                    });
+                }), 'Labels and prices are readable after scrolling past the fixed navigation');
+                await coverage.screenshot({ path: `${output}/overnight-${width}-${theme}.png` });
+                await summary.press('Enter');
+                assert.equal(await rows.count(), 0);
+                assert.equal(report.quoteRequests.length - start, 1);
+                assertQuotePrivacy(report.quoteRequests.slice(start));
+                assert.deepEqual(failures, []);
+                assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('signal-portfolio-holdings-v1'))), holdingsSnapshot);
+            } finally { await context.close(); }
+        });
     }
 
     // Exercise each portfolio consumer with the same priced quote under each currency condition.
