@@ -1,7 +1,7 @@
 import { defaultInvestmentPolicy } from '../research/investment-policy';
 import type { PortfolioHoldingsSnapshot } from '../types/portfolio-holdings';
 import {
-    buildPortfolioActualSummary, portfolioActualWeightPercent,
+    buildPortfolioActualSummary, portfolioActualWeightPercent, portfolioCashIdentity,
     type PortfolioReconciledHolding,
 } from './holdings';
 import { simulatePortfolioScenario, type PortfolioSimulationLegInput } from './simulation';
@@ -11,14 +11,17 @@ export type RebalanceDraft = Readonly<Record<string, { quantity?: string; target
 export function rebalanceGroups(snapshot: PortfolioHoldingsSnapshot, rows: readonly PortfolioReconciledHolding[]) {
     const groups = new Map<string, PortfolioReconciledHolding[]>();
     for (const row of rows) {
-        const key = JSON.stringify([row.holding.accountLabel, row.holding.currency]);
+        const key = portfolioCashIdentity(row.holding);
         const positions = groups.get(key) ?? [];
         positions.push(row);
         groups.set(key, positions);
     }
-    return [...groups].map(([key, positions]) => {
-        const { accountLabel, currency } = positions[0].holding;
-        const cashBalances = snapshot.cashBalances.filter(cash => cash.accountLabel === accountLabel && cash.currency === currency);
+    return [...groups].map(([key, members]) => {
+        const { accountLabel, currency } = members[0].holding;
+        // The simulator matches labels exactly. Use the first spelling throughout this preview only.
+        const positions = members.map(row => ({ ...row, holding: { ...row.holding, accountLabel } }));
+        const cashBalances = snapshot.cashBalances.filter(cash => portfolioCashIdentity(cash) === key)
+            .map(cash => ({ ...cash, accountLabel }));
         const book = { ...snapshot, holdings: positions.map(row => row.holding), cashBalances };
         return { key, accountLabel, currency, book, positions, summary: buildPortfolioActualSummary(book, positions)[0] };
     });

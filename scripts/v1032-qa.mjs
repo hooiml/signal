@@ -15,7 +15,7 @@ const snapshot = createPortfolioImportSnapshot({
     holdings: [main, { ...main, accountLabel: 'Fixture other' },
         { ...main, accountLabel: 'Fixture other', symbol: 'UNSAVED' },
         { ...main, market: 'MY', currency: 'MYR', symbol: '1155' }],
-    cashBalances: [{ accountLabel: main.accountLabel, currency: main.currency, balance: 200 }],
+    cashBalances: [{ accountLabel: 'FIXTURE CORE', currency: main.currency, balance: 200 }],
 }, 'Fixture');
 const storageKey = 'signal-portfolio-holdings-v1';
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
@@ -42,7 +42,7 @@ try {
                     errors.push(request.method() + ' ' + url.pathname);
                     return route.abort();
                 }
-                if (/Fixture core|Fixture other|UNSAVED/.test(decodeURIComponent(url.search) + request.postData())) {
+                if (/Fixture core|Fixture other|UNSAVED/i.test(decodeURIComponent(url.search) + request.postData())) {
                     errors.push('Local holding in API request');
                 }
             }

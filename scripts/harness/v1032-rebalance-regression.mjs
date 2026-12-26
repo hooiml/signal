@@ -17,6 +17,21 @@ const quotes = new Map([['US:AAA', { price: 10, currency: 'USD' }], ['US:BBB', {
 const originals = structuredClone({ snapshot, records, quotes });
 const groups = (prices = quotes, saved = records) => rebalanceGroups(snapshot, reconcilePortfolioHoldings(snapshot, saved, prices));
 const [core, other, myr] = groups();
+const mixed = createPortfolioImportSnapshot({
+    holdings: [holding('AAA', 10), holding('BBB', 5, 'CORE')],
+    cashBalances: [{ accountLabel: 'core', currency: 'USD', balance: 50 }],
+}, 'Fixture');
+const mixedBefore = structuredClone(mixed);
+const mixedGroups = rebalanceGroups(mixed, reconcilePortfolioHoldings(mixed, records, quotes));
+assert.equal(mixedGroups.length, 1);
+const [combined] = mixedGroups;
+assert.equal(combined.accountLabel, 'Core');
+assert.equal(combined.summary.totalKnownValue, 200);
+const unchanged = previewRebalance(combined, { 'US:AAA': { target: '50' } });
+assert.deepEqual([unchanged.rows[0].afterQuantity, unchanged.cashAfter, unchanged.cashDelta], [10, 50, 0]);
+const buy = previewRebalance(combined, { 'US:BBB': { target: '50' } });
+assert.deepEqual([buy.rows[1].afterQuantity, buy.rows[1].afterWeight, buy.cashAfter], [10, 50, 0]);
+assert.deepEqual(mixed, mixedBefore);
 const fractionalBook = createPortfolioImportSnapshot({
     holdings: [holding('AAA', 1.234567895), holding('BBB', 5)], cashBalances: [],
 }, 'Fixture');
