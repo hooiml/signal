@@ -5,6 +5,7 @@ import './v9-discover-pr4-regression';
 import './discover-scan-changes-regression';
 import './discover-rank-history-regression';
 import './discover-ranked-visit-regression';
+import './forward-validation-regression';
 import { assessCurrentResearch } from '../../src/lib/research/current-assessment';
 import { getResearchAction } from '../../src/lib/research/decision';
 import { parsePersistedResearchMonitoringRules, parseResearchCreateInput, parseResearchExpectedRevision, parseResearchRecord, parseResearchUpdateInput, parseResearchUpdateMode } from '../../src/lib/research/input';

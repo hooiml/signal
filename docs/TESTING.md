@@ -1059,6 +1059,36 @@ npm run harness
 
 For docs-only or harness-metadata changes, `npm run harness` is the minimum proof. Run the full standard set when TypeScript, routes, shared contracts, or runtime behavior changed.
 
+### Point-in-time outcome fixtures
+
+`npm run test:research` and `npm run harness` run the
+[offline outcome checks](../scripts/harness/forward-validation-regression.ts).
+They use synthetic schedules, receipts and prices only. The older approval covered
+the six-input model. The four-input [E4-v220-1 proposal](FORWARD_VALIDATION_V220.md)
+still requires approval at a named commit, permitted source and benchmark access,
+deployment parity and an excluded multi-window trial. These tests authorize no collection.
+
+- [Score replay](../scripts/harness/forward-score.ts) uses the US standard scorer with both
+  social providers. It checks dated inputs, receipt and item clocks, provider failures and
+  discrepancies against the supplied score. Agreement measures indicator alignment.
+  One terminal attempt per completed weekday window is modelled for a single fixture
+  interval. The four existing Market calibration zones are provisional groupings.
+  At 20 resolved observations per zone and horizon, compare the median and positive
+  frequency with individual outcomes across all scores in the same interval and horizon.
+  Periods overlap. Full-input selection limits interpretation. Price returns exclude
+  distributions and costs. The display floor establishes no predictive accuracy.
+- [Session and ranking checks](../scripts/harness/forward-outcomes.ts) require an explicit
+  calendar fragment and the first close strictly after commitment. Add 7 or 30 New York
+  calendar dates and roll through explicit closures only. Missing bars never move the
+  endpoints. Unknown calendar coverage is counted separately from mature unresolved
+  prices. Trending and Early trends retain their recorded ranks. A same-session VOO
+  comparison is an illustrative diagnostic only. Recovery remains unranked.
+
+The fixtures assume the declared units, provider contributions, receipt references,
+calendar and price basis. They cannot verify originals, rights, live provider health,
+correction history or a registered cohort. Historical calibration, current-quote
+comparisons and paper decisions remain separate.
+
 ## QA Lane Selection
 
 Use the smallest lane that proves the change:
