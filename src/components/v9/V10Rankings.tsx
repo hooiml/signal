@@ -4,7 +4,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useState, useRef, type
 import Link from 'next/link';
 import { V9Navigation } from './v9-navigation';
 import { discoveryQualityKeys } from '@/lib/types/research-discovery';
-import { discoveryCandidateRankHistory, discoveryRankChanges, extractDiscoverySectors, filterDiscoveryRows, defaultDiscoveryFilterState } from '@/lib/research/discover-v9';
+import { discoveryRankEvidence, discoveryRankChanges, extractDiscoverySectors, filterDiscoveryRows, matchDiscoveryFilters, defaultDiscoveryFilterState } from '@/lib/research/discover-v9';
 import type { QualityDiscoveryResult as Stock, DiscoveryResponse, DiscoveryRankHistoryEntry } from '@/lib/types/research-discovery';
 import { isEarningsWarning } from '@/lib/research/discovery-earnings';
 import type { DiscoveryScan } from '../shared/ResearchDiscover';
@@ -230,7 +230,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
         const ranked = recovery ? undefined : rows.find(candidate => candidate.symbol === row.symbol);
         setPeek({ row, fromHeatmap, generatedAt: data.generatedAt, rankingVersion: data.rankingVersion, unavailable, retained: !!scan.retainedAt?.has(row.symbol),
             pending, earningsPending: scan.earningsPending, ranking: ranked && rankContext(ranked),
-            history: pending || recovery ? [] : discoveryCandidateRankHistory(data.rankHistory, key, row.symbol, filters, savedSet) });
+            history: pending || recovery ? [] : discoveryRankEvidence(data, key, row.symbol, filters, savedSet) });
     }
     const sameScan = peek?.generatedAt === data.generatedAt;
     const current = (sameScan && (recovery ? rebounds : rows).find(row => row.symbol === peek.row.symbol)) || peek?.row || null;
@@ -290,6 +290,9 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                 && (filters.rules?.earningsDays === undefined || !awaitingEarnings) &&
                 <V10TrendingIdeas key={data.generatedAt} data={data} leaderCount={leaders.length} href={href}
                     matched={filters.rules?.earningsDays === undefined ? matched : matched.filter(row => !scan.retainedAt?.has(row.symbol))}
+                    unknownFilters={new Set(rows.filter(row => matchDiscoveryFilters(
+                        scan.retainedAt?.has(row.symbol) ? { ...row, catalyst: null, nextEarnings: null } : row,
+                        filters, savedSet, data.generatedAt) === 'unknown').map(row => row.symbol))}
                     checking={checking} retry={scan.retry} clearFilters={filtered ? () => setFilters(defaultDiscoveryFilterState) : undefined}
                     remember={(symbol, idea) => rememberResearchLink(symbol, undefined, idea)}
                     showRankings={() => {
@@ -310,7 +313,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
             {!empty && !pending && <V10DiscoveryHeatmap group={names[group]} rows={recovery ? recovering : visible}
                 dailyChanges={data.dailyChanges} list={recovery ? undefined : key}
                 generatedAt={data.generatedAt} onPreview={row => preview(row, true)} />}
-            {!empty && !pending && <V10QualityPullbacks group={names[group]} rows={recovery ? recovering : visible}
+            {!pending && <V10QualityPullbacks group={names[group]} rows={recovery ? recovering : visible}
                 data={data} onPreview={row => preview(row, true)} />}
             {selected && !selectedVisible && !pending && <p className={ui.note} role="status">{otherIdea
                 ? `${selected} ranks #${otherIdea.rank} in ${otherIdea.rank <= leaders.length ? names.leaders : names.contenders}.`
@@ -421,7 +424,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
         <V9DiscoverQuickPeekDrawer list={key} generatedAt={peek?.generatedAt} row={current} recovery={recovery}
             v10Evidence researchOrigin={originProps} rankingVersion={peek?.rankingVersion}
             ranking={currentRanked ? rankContext(currentRanked) : peek?.ranking}
-            history={sameScan && current && !pending && !recovery ? discoveryCandidateRankHistory(data.rankHistory, key, current.symbol, filters, savedSet) : peek?.history ?? []}
+            history={sameScan && current && !pending && !recovery ? discoveryRankEvidence(data, key, current.symbol, filters, savedSet) : peek?.history ?? []}
             enrichmentPending={sameScan ? pending : !!peek?.pending} earningsPending={sameScan ? scan.earningsPending : peek?.earningsPending} earningsUnavailable={sameScan ? unavailable : !!peek?.unavailable}
             retainedEarnings={sameScan && current ? scan.retainedAt?.has(current.symbol) : peek?.retained} isSaved={!!current && savedSet.has(current.symbol)}
             saving={!!busy} saveError={message} canSave={!!onSave && scan.watchlistStatus === 'ready'}

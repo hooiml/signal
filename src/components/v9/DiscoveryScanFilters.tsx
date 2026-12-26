@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { defaultDiscoveryFilterState, matchDiscoveryFilters, type DiscoveryFilterState } from '@/lib/research/discover-v9';
 import { customScreenScore, describeRules, parseScreenRules, type ScreenRules } from '@/lib/research/discovery-screen';
 import {
-    compareSavedScreens, compareScreen, maxScreenVisits, nextVisits, readVisits, screenKey, screenRuns, screenVisit,
+    compareSavedScreens, compareScreen, compareScreenRules, maxScreenVisits, nextVisits, readVisits, screenKey, screenRuns, screenVisit,
     starterScreens, visitSequence, type Preset, type Visits,
 } from '@/lib/research/discovery-screen-visits';
 import type { QualityDiscoveryResult } from '@/lib/types/research-discovery';
@@ -90,12 +90,12 @@ function MatchChanges({ result, comparable = true }: { result: NonNullable<Retur
     </>;
 }
 
-function ScreenHistory({ history, item, savedSymbols }: { history: Visits; item: Preset; savedSymbols: ReadonlySet<string> }) {
+function ScreenHistory({ history, item, savedSymbols, rows }: Pick<Controls, 'savedSymbols' | 'rows'> & { history: Visits; item: Preset }) {
     const [date, setDate] = useState('');
     const [latest, ...earlier] = screenRuns(history, item, savedSymbols);
     if (!latest) return 'Checking visit history…';
     const prior = earlier.find(run => run.visit.date === date) ?? earlier[0];
-    const result = prior && compareScreen({ current: latest.visit, previous: prior.visit }, item, savedSymbols);
+    const result = prior && compareScreenRules({ current: latest.visit, previous: prior.visit }, item, savedSymbols, rows);
     const count = (n: number) => `${n} ${n === 1 ? 'match' : 'matches'}`;
     const comparable = prior && [...latest.known].filter(symbol => prior.known.has(symbol)).length;
     return <>
@@ -120,6 +120,14 @@ function ScreenHistory({ history, item, savedSymbols }: { history: Visits; item:
                 <br />{comparable === 0 ? 'No stocks comparable across both scans' :
                     `${comparable} ${comparable === 1 ? 'stock' : 'stocks'} checked and ranked with known results on both scans`}
                 <MatchChanges result={result} comparable={comparable > 0} />
+                {result.cleared.map(change => <span key={change.symbol} className={activeStyles.feedback} data-cleared-rule={change.symbol}>
+                    <b>{change.symbol} cleared {change.label}</b>
+                    <br />{change.before} → {change.after}
+                </span>)}
+                {item.rules && result.entered.length > result.cleared.length && <span className={activeStyles.feedback}>
+                    No verified single-rule miss for {result.entered.filter(symbol =>
+                        !result.cleared.some(change => change.symbol === symbol)).join(', ')}.
+                </span>}
             </span>
         </>}
     </>;
@@ -194,11 +202,13 @@ function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSym
 
     function changes(item: Preset) {
         if (enrichmentPending) return 'Waiting for the completed scan.';
+        if (earningsPending && item.rules?.earningsDays !== undefined) return 'Waiting for earnings dates before saving this scan.';
         if (item.hideSaved && scan.watchlistStatus === 'error') return 'Watchlist unavailable. Cannot compare this screen with “Hide saved stocks” on.';
         if (item.hideSaved && scan.watchlistStatus === 'loading') return 'Waiting for the watchlist to compare matches.';
         if (typeof history === 'string') return history;
         if (!history || history.current.date !== data?.generatedAt) return 'Checking visit history…';
-        if (v10) return <ScreenHistory key={history.current.date + screenKey(item)} history={history} item={item} savedSymbols={savedSymbols} />;
+        if (v10) return <ScreenHistory key={history.current.date + screenKey(item)}
+            history={history} item={item} savedSymbols={savedSymbols} rows={rows} />;
         const result = compareScreen(history, item, savedSymbols);
         if (!result) return 'No earlier visit with the same rules and scan scope.';
         return <>

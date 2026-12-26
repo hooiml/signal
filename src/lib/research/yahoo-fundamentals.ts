@@ -1,5 +1,6 @@
 import type { ResearchMarket } from '../types/research';
-import type { AnnualCurrencyMismatch, ResearchFundamentalPeriod } from '../types/research-snapshot';
+import type { AnnualCurrencyMismatch, FiveYearIncomeBase, ResearchFundamentalPeriod } from '../types/research-snapshot';
+import { isAnnualShareSpan } from './metric-provenance';
 import { toYahooSymbol } from './yahoo-research';
 
 const seriesToField = {
@@ -34,6 +35,7 @@ export type DatedOrdinaryShares = {
 export type YahooFundamentalHistory = {
     readonly history: readonly ResearchFundamentalPeriod[];
     readonly annualCurrencyMismatches: readonly AnnualCurrencyMismatch[];
+    readonly fiveYearIncomeBase?: FiveYearIncomeBase;
     readonly ordinaryShares: DatedOrdinaryShares | null;
     readonly historyError: string | null;
 };
@@ -62,10 +64,12 @@ const change = (current: number | null, previous: number | null) =>
         ? null
         : Number((((current - previous) / Math.abs(previous)) * 100).toFixed(1));
 
+type YahooAnnuals = Pick<YahooFundamentalHistory, 'history' | 'annualCurrencyMismatches' | 'fiveYearIncomeBase'>;
+
 export const parseYahooFundamentalTimeseries = (
     payload: unknown,
     expectedCurrency: string,
-): Pick<YahooFundamentalHistory, 'history' | 'annualCurrencyMismatches'> => {
+): YahooAnnuals => {
     if (!isRecord(payload) || !isRecord(payload.timeseries)
         || !Array.isArray(payload.timeseries.result)
         || (payload.timeseries.error !== undefined && payload.timeseries.error !== null)) {
@@ -73,6 +77,7 @@ export const parseYahooFundamentalTimeseries = (
     }
     const periods = new Map<string, DraftPeriod>();
     const mismatches: AnnualCurrencyMismatch[] = [];
+    const conflictingIncome = new Set<string>();
     for (const value of payload.timeseries.result) {
         if (!isRecord(value) || !isRecord(value.meta)
             || !Array.isArray(value.meta.type)
@@ -105,25 +110,39 @@ export const parseYahooFundamentalTimeseries = (
                 continue;
             }
             const period = periods.get(entry.asOfDate) ?? emptyPeriod();
+            if (field === 'annualNetIncome' && period.annualNetIncome !== null && period.annualNetIncome !== entry.reportedValue.raw) {
+                conflictingIncome.add(entry.asOfDate);
+            }
             period[field] = entry.reportedValue.raw;
             periods.set(entry.asOfDate, period);
         }
     }
     const sorted = [...periods.entries()]
         .sort(([left], [right]) => right.localeCompare(left))
-        .slice(0, 5);
-    const history = sorted.map(([reportingPeriod, period], index): ResearchFundamentalPeriod => {
-        const previousEntry = sorted[index + 1];
+        .slice(0, 6);
+    const displayPeriods = sorted.slice(0, 5);
+    const base = sorted[5];
+    const baseIncome = base?.[1].annualNetIncome;
+    const fiveYearIncomeBase: FiveYearIncomeBase | undefined = expectedCurrency === 'MYR' && base
+        && baseIncome != null && baseIncome > 0
+        && sorted.every(([date, period], index) => isReportingDate(date)
+            && period.annualNetIncome !== null && !conflictingIncome.has(date)
+            && (index === 0 || isAnnualShareSpan(date, sorted[index - 1][0])))
+        && !mismatches.some(item => item.field === 'annualNetIncome' && item.reportingPeriod >= base[0]
+            && item.reportingPeriod < sorted[0][0] && periods.get(item.reportingPeriod)?.annualNetIncome == null)
+        ? { reportingPeriod: base[0], annualNetIncome: baseIncome, source: 'Yahoo Finance', currency: 'MYR' }
+        : undefined;
+    const history = displayPeriods.map(([reportingPeriod, period], index): ResearchFundamentalPeriod => {
+        const previousEntry = displayPeriods[index + 1];
         const previous = previousEntry?.[1] ?? null;
-        const elapsedDays = previousEntry ? (Date.parse(reportingPeriod) - Date.parse(previousEntry[0])) / 86_400_000 : NaN;
         // Allow 52/53-week fiscal years, but never a missing year or changed short period.
-        const comparableAnnual = elapsedDays >= 350 && elapsedDays <= 380;
+        const comparableAnnual = previousEntry != null && isAnnualShareSpan(previousEntry[0], reportingPeriod);
         return {
             reportingPeriod,
-            comparisonPeriod: previousEntry?.[0] ?? null,
+            comparisonPeriod: previousEntry?.[0] ?? fiveYearIncomeBase?.reportingPeriod ?? null,
             comparisonRevenue: previous?.annualRevenue ?? null,
             comparisonShares: previous?.shares ?? null,
-            comparableAnnual,
+            comparableAnnual: comparableAnnual || (!previousEntry && fiveYearIncomeBase !== undefined),
             shareBasis: 'diluted average',
             currency: expectedCurrency,
             source: 'Yahoo Finance',
@@ -142,7 +161,7 @@ export const parseYahooFundamentalTimeseries = (
     // Preserve the original units for display without feeding them into ratios or annual changes.
     const annualCurrencyMismatches = mismatches.filter(item => periods.get(item.reportingPeriod)?.[item.field] == null)
         .sort((a, b) => b.reportingPeriod.localeCompare(a.reportingPeriod)).slice(0, 10);
-    return { history, annualCurrencyMismatches };
+    return { history, annualCurrencyMismatches, ...(fiveYearIncomeBase && { fiveYearIncomeBase }) };
 };
 
 const isReportingDate = (value: unknown): value is string => typeof value === 'string'
@@ -213,7 +232,7 @@ export const fetchYahooFundamentalHistory = async (
     );
     if (!response.ok) throw new Error(`Yahoo Finance fundamentals request failed (${response.status}).`);
     const payload: unknown = await response.json();
-    let annuals: Pick<YahooFundamentalHistory, 'history' | 'annualCurrencyMismatches'> = { history: [], annualCurrencyMismatches: [] };
+    let annuals: YahooAnnuals = { history: [], annualCurrencyMismatches: [] };
     let historyError: string | null = null;
     try {
         annuals = parseYahooFundamentalTimeseries(payload, market === 'MY' ? 'MYR' : 'USD');

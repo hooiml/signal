@@ -1,0 +1,28 @@
+.report {
+    max-width: 42rem;
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+}
+
+.report h3 { margin: 0; font-size: 1rem; }
+.report p { margin-block: 6px; }
+
+.report table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: .875rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.report th, .report td {
+    padding: 9px 3px;
+    border-bottom: 1px solid var(--line);
+    text-align: right;
+}
+
+.report th:first-child { width: 40%; text-align: left; }
+.report tbody th { font-weight: 500; }
+.report td[colspan] { color: var(--muted); }

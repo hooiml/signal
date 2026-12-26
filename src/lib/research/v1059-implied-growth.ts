@@ -2,10 +2,36 @@ import { marketClockTime, parseMarketReportDate } from '../market-observation-da
 import { secClassIssuers, type ResearchSnapshot } from '../types/research-snapshot';
 import { businessQuality, splitGap } from './business-quality';
 import { verifiedResearchInstrument } from './instrument-classification';
-import { annualReportingDates } from './metric-provenance';
+import { annualReportingDates, isAnnualShareSpan } from './metric-provenance';
 import { calculateValuation } from './valuation';
 
 const positive = (n: number | null | undefined): n is number => n != null && Number.isFinite(n) && n > 0;
+
+function historicalGrowth(f: ResearchSnapshot['fundamentals'], rows: ReturnType<typeof businessQuality>['rows'], income: number) {
+    const latest = rows[0].row;
+    const comparisons = [];
+    // Each step needs an adjacent fiscal year. Five ordinary rows provide only four steps.
+    for (let years = 1; years <= rows.length; years++) {
+        const newer = rows[years - 1].row;
+        const earlier = years === 5 ? f.fiveYearIncomeBase : rows[years]?.row;
+        if (!earlier || earlier.source !== latest.source || earlier.currency !== latest.currency
+            || newer.comparableAnnual === false
+            || (newer.comparisonPeriod !== undefined && newer.comparisonPeriod !== earlier.reportingPeriod)
+            || !isAnnualShareSpan(earlier.reportingPeriod, newer.reportingPeriod)
+            || !Number.isFinite(earlier.annualNetIncome)
+            || f.annualCurrencyMismatches?.some(item => item.field === 'annualNetIncome'
+                && item.reportingPeriod >= earlier.reportingPeriod && item.reportingPeriod < newer.reportingPeriod)) break;
+        if (latest.source === 'SEC EDGAR' && (!latest.netIncomeConcept || earlier.netIncomeConcept !== latest.netIncomeConcept
+            || !earlier.netIncomePeriodStart || !isAnnualShareSpan(earlier.netIncomePeriodStart, earlier.reportingPeriod)
+            || !newer.netIncomePeriodStart || Date.parse(newer.netIncomePeriodStart) - Date.parse(earlier.reportingPeriod) !== 86_400_000)) break;
+        if ((years === 3 || years === 5) && positive(earlier.annualNetIncome)) {
+            const annualPercent = Math.expm1(Math.log(income / earlier.annualNetIncome) / years) * 100;
+            if (Number.isFinite(annualPercent) && annualPercent > -100)
+                comparisons.push({ years, start: earlier.reportingPeriod, annualPercent });
+        }
+    }
+    return comparisons;
+}
 
 // Use the parsed snapshot's dated valuation count throughout, never the fiscal
 // year's weighted average shares or an undated quote fallback.
@@ -22,7 +48,8 @@ export function impliedGrowthBasis(snapshot: ResearchSnapshot, now: number) {
         || Math.floor(now / 86_400_000) - Math.floor(observed / 86_400_000) > 4)
         return 'A positive quote no more than four UTC days old is required.';
     const day = new Date(observed).toISOString().slice(0, 10);
-    const [latest, prior] = businessQuality(snapshot, now).rows;
+    const { rows } = businessQuality(snapshot, now);
+    const [latest, prior] = rows;
     if (!latest || latest.row.reportingPeriod !== annualReportingDates(f).at(-1)
         || latest.row.reportingPeriod > day || v.reportingPeriod !== latest.row.reportingPeriod
         || (market === 'MY' && (!prior || latest.row.comparableAnnual === false
@@ -59,6 +86,7 @@ export function impliedGrowthBasis(snapshot: ResearchSnapshot, now: number) {
         return 'The valuation does not match the quoted price, share count and earnings.';
 
     return { price: quote.price, day, shares, shareDate, basis: v.shareBasis, income,
+        history: historicalGrowth(f, rows, income),
         currency: row.currency, period: row.reportingPeriod, source: row.source, marketCap: expected.marketCap };
 }
 

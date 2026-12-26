@@ -62,16 +62,22 @@ export const getResearchSnapshot = async (
         finally { onTiming?.(stage, performance.now() - started); }
     };
     const yahooPromise = measured('quote', () => fetchYahooResearch(symbol, market, undefined, market === 'US' ? '5y' : '1y'));
-    const fundamentalsPromise = measured('fundamentals', async () => market === 'US'
-        ? { fundamentals: await fetchSecFundamentals(symbol), ordinaryShares: null as DatedOrdinaryShares | null, historyError: null as string | null }
-        : fetchYahooFundamentalHistory(symbol, market).then(({ history, annualCurrencyMismatches, ordinaryShares, historyError }) => ({
+    const fundamentalsPromise = measured('fundamentals', async () => {
+        if (market === 'US') {
+            const { quarterly, ...fundamentals } = await fetchSecFundamentals(symbol);
+            return { fundamentals, quarterly, ordinaryShares: null as DatedOrdinaryShares | null, historyError: null as string | null };
+        }
+        return fetchYahooFundamentalHistory(symbol, market).then(({ history, annualCurrencyMismatches, fiveYearIncomeBase, ordinaryShares, historyError }) => ({
+            quarterly: undefined,
             fundamentals: {
                 ...fundamentalsFromHistory(history),
                 ...(annualCurrencyMismatches?.length ? { annualCurrencyMismatches } : {}),
+                ...(fiveYearIncomeBase && { fiveYearIncomeBase }),
             },
             ordinaryShares,
             historyError,
-        })));
+        }));
+    });
     const benchmarkPromise = includeBenchmark && market === 'US' && symbol !== 'VOO' ? measured('benchmark', () => fetchYahooResearch('VOO', 'US')) : Promise.resolve(null);
     const classificationPromise = measured('classification', () => getSecurityClassification(symbol, market, retryClassification));
     const [yahoo, fundamentalResult, benchmark, classification] = await Promise.allSettled([yahooPromise, fundamentalsPromise, benchmarkPromise, classificationPromise]);
@@ -149,6 +155,8 @@ export const getResearchSnapshot = async (
             dailyChangePercent: yahooData?.dailyChangePercent ?? null,
         },
         fundamentals,
+        ...(fundamentalResult.status === 'fulfilled' && fundamentalResult.value.quarterly
+            && { quarterly: fundamentalResult.value.quarterly }),
         valuation: {
             ...valuation,
             ...(secShares?.provenance && { secShare: secShares.provenance }),

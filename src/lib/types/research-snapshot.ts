@@ -150,6 +150,17 @@ export const secShareLabel = (share: SecShareProvenance) => share.basis === 'as-
     ? 'SEC Class A equivalents (rounded, includes preferred)'
     : share.inline ? 'SEC Class A + B outstanding shares' : 'SEC outstanding shares';
 
+// Both closing balances share the annual sales filing. A conflict is not a missing input.
+export type AnnualWorkingCapital = {
+    readonly reportingPeriod: string;
+    readonly currency: 'USD';
+    readonly accession: string;
+    readonly form: string;
+    readonly filed: string;
+    readonly receivables?: number | 'conflict';
+    readonly inventory?: number | 'conflict';
+};
+
 export type ResearchFundamentalPeriod = {
     readonly reportingPeriod: string;
     readonly sourceUrl?: string | null;
@@ -164,11 +175,14 @@ export type ResearchFundamentalPeriod = {
     readonly annualRevenue: number | null;
     readonly annualRevenuePeriodStart?: string;
     readonly annualRevenueAccession?: string;
+    readonly annualRevenueConcept?: string;
+    readonly workingCapital?: AnnualWorkingCapital;
     readonly revenueGrowthPercent: number | null;
     readonly grossMarginPercent: number | null;
     readonly operatingMarginPercent: number | null;
     readonly annualNetIncome: number | null;
     readonly netIncomePeriodStart?: string;
+    readonly netIncomeConcept?: string;
     readonly freeCashFlow: number | null;
     readonly cashFlowInputs?: AnnualCashFlowInputs;
     readonly balanceSheet?: ResearchBalanceSheet;
@@ -177,6 +191,22 @@ export type ResearchFundamentalPeriod = {
     readonly shares: number | null;
     readonly shareChangePercent: number | null;
 };
+
+// The additional annual observation is only a baseline for five-year net income growth.
+export type FiveYearIncomeBase = {
+    readonly reportingPeriod: string;
+    readonly annualNetIncome: number;
+} & ({
+    readonly netIncomePeriodStart: string;
+    readonly netIncomeConcept: string;
+    readonly source: 'SEC EDGAR';
+    readonly currency: 'USD';
+} | {
+    readonly netIncomePeriodStart?: never;
+    readonly netIncomeConcept?: never;
+    readonly source: 'Yahoo Finance';
+    readonly currency: 'MYR';
+});
 
 // Dates belong to the facts used for each value, not the response retrieval time.
 // A derived total can retain more than one component date; an empty list means unknown.
@@ -188,7 +218,29 @@ export type ResearchMetricProvenance = {
 
 export type ResearchFundamentalProvenance = Readonly<Record<'debt' | 'cash' | 'shares' | 'shareChange', ResearchMetricProvenance>>;
 
+export type SecQuarter = {
+    readonly start: string;
+    readonly end: string;
+    readonly filed: string;
+    readonly accession: string;
+    readonly form: '10-Q' | '10-Q/A' | '10-K' | '10-K/A';
+    readonly revenue: number;
+    readonly operatingIncome: number | null;
+    readonly netIncome: number | null;
+};
+
+export type ResearchQuarterly = {
+    readonly cik: string;
+    readonly currency: 'USD';
+    readonly fiscalPeriod: 'Q1' | 'Q2' | 'Q3' | 'Q4';
+    readonly revenueConcept: string;
+    readonly current: SecQuarter;
+    readonly prior: SecQuarter | null;
+    readonly operatingCashYtd: { readonly start: string; readonly value: number } | null;
+};
+
 export type ResearchSnapshot = {
+    readonly quarterly?: ResearchQuarterly;
     readonly symbol: string;
     readonly market: ResearchMarket;
     readonly fetchedAt: string;
@@ -235,6 +287,7 @@ export type ResearchSnapshot = {
         readonly shareChangePercent: number | null;
         readonly source: ResearchFundamentalPeriod['source'] | null;
         readonly history: readonly ResearchFundamentalPeriod[];
+        readonly fiveYearIncomeBase?: FiveYearIncomeBase;
         readonly annualCurrencyMismatches?: readonly AnnualCurrencyMismatch[];
     };
     readonly valuation: {

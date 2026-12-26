@@ -48,10 +48,20 @@ export function V1059ImpliedGrowth({ snapshot }: { snapshot: ResearchSnapshot })
                 <strong>{amount.format(result.requiredIncome)} {data.currency}</strong> by year {Number(years)},
                 from {amount.format(data.income)} {data.currency} for the year ended {data.period}.</p>
         </div>}
+        {result && data.history.length > 0 && <div className={styles.titleGroup} role="group" aria-label="Historical net income growth">
+            <h3>Historical net income growth</h3>
+            {data.history.map(item => <p key={item.years}>
+                <strong>{item.years} years · {growth.format(item.annualPercent)}% per year</strong>{' '}
+                ({item.start} to {data.period})
+            </p>)}
+            <p>These historical rates do not predict future earnings.</p>
+        </div>}
         <details className={styles.calculation}>
             <summary>Calculation and assumptions</summary>
             <p>Required net income = quoted price × shares ÷ terminal P/E.
                 Annual growth = (required net income ÷ latest annual net income)^(1 ÷ years) − 1.</p>
+            <p>Historical growth = (latest annual net income ÷ earlier annual net income)^(1 ÷ years) − 1.
+                Each comparison needs consecutive fiscal years, the same definition of net income and a positive starting value.</p>
             <p>{data.source} annual earnings · {data.basis} as of {data.shareDate} · {data.shares.toLocaleString()} shares.
                 The latest fiscal year is the starting point. The calculation assumes no dilution or buybacks.</p>
             <p>This exercise uses no analyst forecast or target price. Changes here are temporary and independent of your valuation plan.</p>

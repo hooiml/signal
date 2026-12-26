@@ -3,23 +3,56 @@
 import { useState } from 'react';
 import { businessQuality, splitGap } from '@/lib/research/business-quality';
 import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
+import { growthPerShare } from '@/lib/research/v1070-growth-per-share';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchChart, ResearchSnapshot } from '@/lib/types/research-snapshot';
+import { useV10 } from './v9-navigation';
 import styles from './v9-workspace.module.css';
 import css from './v9-research-depth.module.css';
 
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 });
 const amount = (value: number | null) => value === null ? '—' : compact.format(value);
 const percent = (value: number | null) => value === null ? '—' : `${value.toFixed(1)}%`;
+const signed = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3, signDisplay: 'exceptZero' });
+
+type GrowthYear = ReturnType<typeof growthPerShare>[number];
+
+function GrowthComparison({ year }: { year: GrowthYear }) {
+    const period = `${year.start} to ${year.end}`;
+    if (year.issue !== null) return <p>{period} · {year.issue}.</p>;
+    const { count, currency } = year;
+    return <>
+        <p>{period} · Diluted average shares {amount(count.before)} → {amount(count.after)} ({signed.format(count.change)}%)</p>
+        <table aria-label={`Growth per share, ${period}`}>
+            <thead><tr><th scope="col">Change</th><th scope="col">Company</th>
+                <th scope="col">Per diluted share</th><th scope="col">Share effect</th></tr></thead>
+            <tbody>{([['Net income', year.income], ['Free cash flow', year.flow]] as const).map(([label, metric]) =>
+                <tr key={label}>
+                    <th scope="row">{label}</th>
+                    {!metric ? <td colSpan={3}>Matching annual figures unavailable</td> : <>
+                        <td>{signed.format(metric.company)}{metric.percent ? '%' : ` ${currency}`}
+                            <small>{amount(metric.before)} → {amount(metric.after)}</small></td>
+                        <td>{signed.format(metric.perShare)}{metric.percent ? '%' : ` ${currency}`}
+                            <small>{amount(metric.prior)} → {amount(metric.current)}</small></td>
+                        <td>{signed.format(metric.effect)} {metric.percent ? 'pp' : currency}</td>
+                    </>}
+                </tr>)}</tbody>
+        </table>
+        {[year.income, year.flow].some(metric => metric?.percent === false) &&
+            <p>When either year is zero or negative, changes are in {currency}. The share effect is in {currency} per share.</p>}
+    </>;
+}
 
 export function V9BusinessQuality({ snapshot, now, chart }: {
     snapshot: ResearchSnapshot; now: number; chart: ResearchChart;
 }) {
     const { rows, interrupted } = businessQuality(snapshot, now);
+    const v10 = useV10();
+    const [growth, ...earlier] = v10 ? growthPerShare({ ...snapshot, chart }, rows) : [];
     const latest = rows[0];
     const basis = rows.find(item => item.shares)?.shares?.basis;
     const debtBasis = rows.find(item => item.netDebt !== null)?.balance.debtBasis;
-    const reports = rows.reverse().map(({ row, shares, balance, netDebt, flow }) => {
+    const reports = [...rows].reverse().map(({ row, shares, balance, netDebt, flow }) => {
         const issue = shares && (shares.basis !== basis ? 'Share basis changed'
             : splitGap(chart, row.currency, shares.previous, row.reportingPeriod));
         return { period: row.reportingPeriod, issue, values: [
@@ -49,10 +82,23 @@ export function V9BusinessQuality({ snapshot, now, chart }: {
             {interrupted && <p>Series stops at a gap in dates, currency or source.</p>}
             {issues.length > 0 && <p>Share change · {issues.join(' · ')}. {issues.includes('Split coverage incomplete')
                 && 'Select 5Y on the price chart to check longer coverage.'}</p>}
+            {v10 && <section aria-label="Growth per share">
+                <h3>Growth per share</h3>
+                {growth?.issue === null && <p>Issuance can raise the share count and buybacks can lower it.
+                    Check the filings to confirm the cause.</p>}
+                {growth ? <GrowthComparison year={growth} /> : <p>Needs two consecutive years in the same currency.</p>}
+                {earlier.length > 0 && <details>
+                    <summary>Earlier years</summary>
+                    {earlier.map(year => <GrowthComparison key={year.end} year={year} />)}
+                </details>}
+            </section>}
             <details>
                 <summary>Calculation and sources</summary>
                 <p>Annual statements retrieved {formatResearchTimestamp(snapshot.fetchedAt)}. Prior years can include revisions.</p>
                 <p>Yearly change in {basis ?? 'comparable'} shares can indicate dilution. Confirm the cause in the filings. Changes require matching counts and split coverage.</p>
+                {v10 && <p>Divide each annual total by that year’s diluted average shares. The share effect compares
+                    growth per share with company growth in percentage points (pp). For zero or negative results,
+                    it compares this year’s amount per share with the amount using last year’s count.</p>}
                 <p>Net debt uses {debtBasis ?? 'comparable debt'} less {latest.row.source === 'SEC EDGAR'
                     ? 'cash and equivalents from the same filing' : 'cash, equivalents and short-term investments'}.</p>
             </details>

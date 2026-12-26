@@ -3,6 +3,8 @@ import { businessQuality } from './business-quality';
 import { verifiedResearchInstrument } from './instrument-classification';
 import { annualReportingDates, isAnnualShareSpan } from './metric-provenance';
 import { annualShareChange } from './v10-financial-health';
+import { closingBalances, comparableSalesGrowthInputs } from './v1064-working-capital';
+import { researchEvidenceCutoff } from './retrieval-time';
 
 type Annual = ReturnType<typeof businessQuality>['rows'][number];
 const fields = ['assets', 'currentAssets', 'currentLiabilities', 'totalLiabilities', 'retainedEarnings',
@@ -134,7 +136,9 @@ function qualityYear(snapshot: ResearchSnapshot, items: Annual[], inputs: Input[
             + 0.6 * a.equityMarketValue / a.totalLiabilities : null;
     const nopat = a.ebit != null && a.effectiveTaxPercent != null ? a.ebit * (1 - a.effectiveTaxPercent / 100) : null;
     const share = annualShareChange(snapshot, current, previous);
-    const salesGrowth = growth(sales, oldSales);
+    const salesGrowth = comparableSalesGrowthInputs(row, prior, items[i + 2]?.row)
+        && (i > 0 || row.annualRevenue === f.annualRevenue)
+        && row.annualRevenue != null && row.annualRevenue > 0 ? growth(row.annualRevenue, prior.annualRevenue) : null;
     const inventoryGrowth = growth(a.inventory, b.inventory);
     const receivablesGrowth = growth(a.receivables, b.receivables);
     const spread = (change: number | null) => change != null && salesGrowth != null ? change - salesGrowth : null;
@@ -192,7 +196,11 @@ export function financialQuality(snapshot: ResearchSnapshot, now: number, text =
     }
     const manufacturing = snapshot.market === 'US' && manufacturers.has(industry)
         && sector === (industry === 'Auto Manufacturers' ? 'Consumer Cyclical' : 'Industrials');
-    return { issue: null, template, error, references: inputs.flatMap((input, i) =>
+    const cutoff = researchEvidenceCutoff(snapshot.fetchedAt, now);
+    const balances = items.map(({ row }, i) => closingBalances(row, inputs[i], cutoff ?? ''));
+    const resolved = inputs.map((input, i) => ({ ...input,
+        receivables: balances[i].receivables.value, inventory: balances[i].inventory.value }));
+    return { issue: null, template, error, balances, references: inputs.flatMap((input, i) =>
         input.reference ? [`${items[i].row.reportingPeriod} · ${input.reference}`] : []),
-        years: items.slice(0, -1).map((_, i) => qualityYear(snapshot, items, inputs, i, manufacturing)) } as const;
+        years: items.slice(0, -1).map((_, i) => qualityYear(snapshot, items, resolved, i, manufacturing)) } as const;
 }

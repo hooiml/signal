@@ -34,14 +34,26 @@ function financials(row: QualityDiscoveryResult, date: string) {
     return { quality: row.qualityScore, prior, annual, balance, growth: revenue.value, margin, cashFlow, shareChange };
 }
 
+export function alignedPullbackQuote(row: QualityDiscoveryResult, data: DiscoveryResponse) {
+    const observed = row.priceObservedAt;
+    const session = data.dailyChanges;
+    return session?.alignedSymbols?.includes(row.symbol) && validDiscoveryQuoteTime(observed, data.generatedAt)
+        && eastern.format(Date.parse(observed)) === session.date && Number.isFinite(row.price) && row.price > 0
+        ? observed : null;
+}
+
+export function pullbackSplitCoverageStart(row: QualityDiscoveryResult, date: string) {
+    const share = row.valuation.secShare;
+    return !row.valuation.gap && share && parseMarketReportDate(share.filedDate, date)
+        ? parseMarketReportDate(share.reportingDate, share.filedDate) : null;
+}
+
 // The response parser already requires a matching US universe and ranking version.
 // Scan days are UTC. Count actual quote dates in New York, including each session only once.
 function sampledHigh(row: QualityDiscoveryResult, data: DiscoveryResponse, date: string) {
-    const observed = row.priceObservedAt;
-    const share = row.valuation.secShare;
-    if (!validDiscoveryQuoteTime(observed, data.generatedAt) || eastern.format(Date.parse(observed)) !== date
-        || !Number.isFinite(row.price) || row.price <= 0 || row.valuation.gap || !share
-        || !parseMarketReportDate(share.filedDate, date) || !parseMarketReportDate(share.reportingDate, share.filedDate)) return null;
+    const observed = alignedPullbackQuote(row, data);
+    const start = pullbackSplitCoverageStart(row, date);
+    if (!observed || !start) return null;
     const samples = new Map<string, number>();
     for (const day of data.rankTimeline?.days ?? []) {
         if (Date.parse(day.generatedAt) >= Date.parse(observed)
@@ -52,7 +64,7 @@ function sampledHigh(row: QualityDiscoveryResult, data: DiscoveryResponse, date:
             || !validDiscoveryQuoteTime(point.priceObservedAt, day.generatedAt)) continue;
         const session = eastern.format(Date.parse(point.priceObservedAt));
         // A successful SEC share check establishes split coverage only since its reporting date.
-        if (session < share.reportingDate || session >= date || discoveryUtcDay(date) - discoveryUtcDay(session) > 30) continue;
+        if (session < start || session >= date || discoveryUtcDay(date) - discoveryUtcDay(session) > 30) continue;
         samples.set(session, Math.max(samples.get(session) ?? 0, point.price));
     }
     if (samples.size < 2) return null;
@@ -62,7 +74,6 @@ function sampledHigh(row: QualityDiscoveryResult, data: DiscoveryResponse, date:
 
 export function qualityPullbacks(rows: readonly QualityDiscoveryResult[], data: DiscoveryResponse) {
     const date = data.dailyChanges?.date;
-    const aligned = new Set(data.dailyChanges?.alignedSymbols);
     let financialGaps = 0;
     let priceGaps = 0;
     const matches = rows.flatMap(row => {
@@ -75,7 +86,7 @@ export function qualityPullbacks(rows: readonly QualityDiscoveryResult[], data: 
             financialGaps++;
             return [];
         }
-        const high = aligned.has(row.symbol) ? sampledHigh(row, data, date) : null;
+        const high = sampledHigh(row, data, date);
         if (!high || row.momentum3MonthAvailable !== true || !Number.isFinite(row.momentum3MonthPercent)) {
             priceGaps++;
             return [];

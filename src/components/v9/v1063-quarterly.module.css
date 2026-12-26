@@ -1,0 +1,21 @@
+.panel {
+    padding: 14px 18px;
+    font-size: .8125rem;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+.panel h2 { font-size: 1rem; margin: 0; }
+.panel p { color: var(--muted); margin: 6px 0 0; line-height: 1.5; }
+.panel strong { color: var(--ink); }
+.panel table { table-layout: fixed; border-collapse: collapse; width: 100%; margin: 8px 0; }
+.panel :is(th, td) { border-bottom: 1px solid var(--line); text-align: right; padding: 7px 0 7px 6px; }
+.panel th { font-weight: 500; color: var(--muted); }
+.panel th:first-child { text-align: left; padding-left: 0; }
+.panel td { font-weight: 600; }
+.filings { display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 6px; color: var(--muted); }
+.filings a { color: var(--link); display: inline-block; padding: 6px 0; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 600px) {
+    .panel { padding: 12px; }
+    .filings a { line-height: 20px; padding: 12px 0; }
+}

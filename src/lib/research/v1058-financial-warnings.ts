@@ -28,16 +28,13 @@ function earningsAndCash({ row, income, flow }: Annual, previous: Annual | undef
     return { income, flow };
 }
 
-function timeline(snapshot: ResearchSnapshot, now: number, report: Quality, draft: string) {
+function timeline(snapshot: ResearchSnapshot, now: number, report: Quality) {
     const rows = businessQuality(snapshot, now).rows.slice(0, report.years.length + 1);
-    // V10.44 validates the entire ordered template. Echo balances for evidence only.
-    const lines = report.error ? [] : draft.split(/\r?\n/);
-    const balances = (field: string) => lines.filter(line => line.startsWith(field + '='))
-        .map(line => line.slice(field.length + 1).trim());
-    const receivables = balances('receivables'), inventory = balances('inventory');
     const figures = rows.map((item, i) => ({
-        date: item.row.reportingPeriod, source: annualSource(item.row, snapshot),
-        sales: item.row.annualRevenue, Receivables: receivables[i], Inventory: inventory[i],
+        date: item.row.reportingPeriod, source: report.balances[i].filing ?? annualSource(item.row, snapshot),
+        sales: item.row.annualRevenue, balances: report.balances[i],
+        Receivables: report.balances[i].receivables.value?.toString(),
+        Inventory: report.balances[i].inventory.value?.toString(),
         reference: report.references.find(ref => ref.startsWith(item.row.reportingPeriod + ' · ')),
         cash: earningsAndCash(item, rows[i + 1], i === 0, snapshot),
     }));
@@ -73,7 +70,7 @@ function timeline(snapshot: ResearchSnapshot, now: number, report: Quality, draf
         return groups.map(pairs => ({ check, pairs, first: pairs[0].after.date, last: pairs[pairs.length - 1].after.date }));
     }).sort((a, b) => b.last.localeCompare(a.last));
     const coverage = checks.map(check => ({ check, count: comparisons.filter(pair => pair[check]).length }));
-    return { runs, coverage, total: comparisons.length, currency: rows[0].row.currency,
+    return { runs, coverage, figures, total: comparisons.length, currency: rows[0].row.currency,
         start: figures[figures.length - 1].date, end: figures[0].date };
 }
 
@@ -82,5 +79,5 @@ export type WarningTimeline = ReturnType<typeof timeline>;
 export function financialQualityWithWarnings(snapshot: ResearchSnapshot, now: number, draft: string, open: boolean) {
     const report = financialQuality(snapshot, now, draft);
     if (report.issue !== null) return report;
-    return { ...report, timeline: open ? timeline(snapshot, now, report, draft) : null };
+    return { ...report, timeline: open ? timeline(snapshot, now, report) : null };
 }

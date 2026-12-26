@@ -2,7 +2,7 @@
 
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { retrievedAt } from '@/components/shared/research-connected-data';
-import { discoveryCandidateRankHistory, type DiscoveryFilterState } from '@/lib/research/discover-v9';
+import { discoveryRankEvidence, type DiscoveryFilterState } from '@/lib/research/discover-v9';
 import { discoveryTechnicalRiskEvidence } from '@/lib/research/discovery-score';
 import { RankingEvidence, ScoreContributions, TechnicalRiskEvidence, ValuationEvidence, valuationScreenScope } from './DiscoveryCandidateEvidence';
 import { ScanHelp } from './DiscoveryScanHelp';
@@ -165,7 +165,7 @@ export function DiscoveryCandidateComparison({ rows, data, list, filters, savedS
             missingEarnings: earningsPending ? 'Earnings check pending when comparison opened.'
                 : discoveryEarningsUnavailable(data) ? 'Earnings coverage incomplete' : 'No upcoming earnings date supplied within 90 days.',
             options: rows.map(row => ({ ...row,
-                history: discoveryCandidateRankHistory(data.rankHistory, list, row.symbol, filters, savedSymbols),
+                history: discoveryRankEvidence(data, list, row.symbol, filters, savedSymbols),
                 retainedEarnings: retainedEarnings?.has(row.symbol),
             })),
         });

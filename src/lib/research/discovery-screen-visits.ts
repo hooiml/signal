@@ -1,15 +1,20 @@
 import type { DiscoveryResponse, QualityDiscoveryResult } from '../types/research-discovery';
 import { matchDiscoveryFilters, type DiscoveryFilterState } from './discover-v9';
-import type { ScreenMatch } from './discovery-screen';
+import {
+    coverageLabels, customScreenScore, describeRules, earningsOffset, matchRules, ranges, stageLabels, valuationLabels,
+    type ScreenMatch, type ScreenRules,
+} from './discovery-screen';
 
 export type Preset = DiscoveryFilterState & { name: string };
 type Reading = [string, ScreenMatch];
+type Rule = Exclude<keyof ScreenRules, 'trendWeight'>;
+type Miss = [symbol: string, rule: Rule, value: number | string];
 type Visit = {
     date: string;
     scope: string;
     checked: string[];
     partial: boolean;
-    screens: { key: string; readings: Reading[] }[];
+    screens: { key: string; readings: Reading[]; misses?: Miss[] }[];
 };
 export type Visits = { current: Visit; previous?: Visit; older?: Visit[] };
 export const maxScreenVisits = 5;
@@ -35,6 +40,51 @@ export function screenKey({ name, sector, lowRiskOnly, hideSaved, rules }: Prese
     return JSON.stringify(key);
 }
 
+function ruleValue(row: QualityDiscoveryResult, rules: ScreenRules, rule: Rule, date: string) {
+    const checks = row.qualityCoverage?.checks;
+    switch (rule) {
+        case 'minScore': return row.discoveryScore;
+        case 'minQuality': return row.qualityScore;
+        case 'minCustomScore': return customScreenScore(row, rules.trendWeight!);
+        case 'min3m': case 'max3m': return row.momentum3MonthPercent;
+        case 'min6m': case 'max6m': return row.momentum6MonthPercent;
+        case 'minRevenueGrowth': return checks?.find(c => c.key === 'revenueGrowthPercent')?.value;
+        case 'minGrossMargin': return checks?.find(c => c.key === 'grossMarginPercent')?.value;
+        case 'minOperatingMargin': return checks?.find(c => c.key === 'operatingMarginPercent')?.value;
+        case 'maxShareChange': return checks?.find(c => c.key === 'shareChangePercent')?.value;
+        case 'earningsDays': return earningsOffset(row.catalyst?.date, date);
+        case 'stage': return row.earlyTrendStage;
+        case 'valuation': return row.valuation.guardrail;
+        case 'coverage': return matchRules(row, { coverage: 'full' }) === 'matches' ? 'full' : 'partial';
+    }
+}
+
+// A failed screen can mask missing inputs. Removing just the failed threshold
+// must give a verified match, including sector, risk and any custom weights.
+function singleMiss(row: QualityDiscoveryResult, preset: Preset, date: string): Miss | null {
+    const { rules } = preset;
+    if (!rules) return null;
+    for (const key of Object.keys(rules) as (keyof ScreenRules)[]) {
+        if (key === 'trendWeight') continue;
+        const remaining = { ...rules };
+        delete remaining[key];
+        if (matchDiscoveryFilters(row, { ...preset, rules: remaining }, emptyWatchlist, date) !== 'matches') continue;
+        const value = ruleValue(row, rules, key, date);
+        if (value != null && validValue(key, value)) return [row.symbol, key, value];
+    }
+    return null;
+}
+
+function validValue(rule: keyof ScreenRules, value: number | string) {
+    if (rule === 'stage') return typeof value === 'string' && Object.hasOwn(stageLabels, value);
+    if (rule === 'valuation') return typeof value === 'string' && Object.hasOwn(valuationLabels, value);
+    if (rule === 'coverage') return value === 'full' || value === 'partial';
+    if (typeof rule !== 'string' || rule === 'trendWeight' || !Object.hasOwn(ranges, rule)
+        || typeof value !== 'number' || !Number.isFinite(value)) return false;
+    const [, min, max] = ranges[rule];
+    return min !== 0 || (Number.isInteger(value) && value >= min && value <= max);
+}
+
 export function screenVisit(
     data: DiscoveryResponse, rows: readonly QualityDiscoveryResult[], presets: readonly Preset[],
     retainedAt?: ReadonlyMap<string, string>,
@@ -55,11 +105,19 @@ export function screenVisit(
         scope: JSON.stringify([data.rankingVersion, [...coverage.universe].sort()]),
         checked,
         partial: checked.length < coverage.universe.length,
-        screens: presets.map(preset => ({
-            key: screenKey(preset),
+        screens: presets.map(preset => {
             // Store only public results. Apply today's watchlist to both observations at display time.
-            readings: evidence.map(row => [row.symbol, matchDiscoveryFilters(row, preset, emptyWatchlist, data.generatedAt)]),
-        })),
+            const misses: Miss[] = [];
+            const readings = evidence.map((row): Reading => {
+                const status = matchDiscoveryFilters(row, preset, emptyWatchlist, data.generatedAt);
+                if (status === 'outside-filters' && checked.includes(row.symbol)) {
+                    const miss = singleMiss(row, preset, data.generatedAt);
+                    if (miss) misses.push(miss);
+                }
+                return [row.symbol, status];
+            });
+            return { key: screenKey(preset), readings, ...(misses.length && { misses }) };
+        }),
     };
 }
 
@@ -76,7 +134,12 @@ function validVisit(value: unknown): value is Visit {
             && screen.readings.every((pair: unknown) => Array.isArray(pair) && pair.length === 2
                 && typeof pair[0] === 'string' && symbolPattern.test(pair[0])
                 && ['matches', 'outside-filters', 'unknown'].includes(pair[1]))
-            && new Set(screen.readings.map(([symbol]: Reading) => symbol)).size === screen.readings.length)
+            && new Set(screen.readings.map(([symbol]: Reading) => symbol)).size === screen.readings.length
+            && (screen.misses === undefined || (Array.isArray(screen.misses) && screen.misses.length <= screen.readings.length
+                && screen.misses.every((miss: Miss) => Array.isArray(miss) && miss.length === 3
+                    && visit.checked.includes(miss[0]) && validValue(miss[1], miss[2])
+                    && screen.readings.some(([ticker, status]: Reading) => ticker === miss[0] && status === 'outside-filters'))
+                && new Set(screen.misses.map(([symbol]: Miss) => symbol)).size === screen.misses.length)))
         && new Set(visit.screens.map(screen => screen.key)).size === visit.screens.length;
 }
 
@@ -180,4 +243,44 @@ export function compareScreen(visits: Visits, preset: Preset, saved: ReadonlySet
         }
     }
     return { ...changes, date: previous.date, partial: previous.partial || current.partial };
+}
+
+function formatValue(rule: Rule, value: number | string) {
+    if (rule === 'stage') return stageLabels[value as keyof typeof stageLabels];
+    if (rule === 'valuation') return valuationLabels[value as keyof typeof valuationLabels];
+    if (rule === 'coverage') return coverageLabels[value as keyof typeof coverageLabels];
+    if (rule === 'earningsDays') return `${value} ${value === 1 ? 'day' : 'days'}`;
+    return ['minQuality', 'minScore', 'minCustomScore'].includes(rule) ? String(value) : `${value}%`;
+}
+
+function failedRule(rule: Rule, before: Miss[2], target: ScreenRules[Rule]) {
+    if (typeof target === 'string') return typeof before === 'string' && before !== target;
+    if (typeof before !== 'number' || target === undefined) return false;
+    return rule.startsWith('max') || rule === 'earningsDays' ? before > target : before < target;
+}
+
+export function compareScreenRules(
+    visits: Visits, preset: Preset, saved: ReadonlySet<string>, rows: readonly QualityDiscoveryResult[],
+) {
+    const { previous, current } = visits;
+    if (!previous || previous.scope !== current.scope || !(Date.parse(previous.date) < Date.parse(current.date))) return null;
+    const changes = compareScreen(visits, preset, saved);
+    if (!changes) return null;
+    const { rules } = preset;
+    const key = screenKey(preset);
+    const misses = previous.screens.find(screen => screen.key === key)?.misses ?? [];
+    const cleared = [];
+    // Only the earlier miss needs storage. The current match is still in the loaded US scan.
+    for (const [symbol, rule, before] of misses) {
+        if (!rules || !changes.entered.includes(symbol) || !Object.hasOwn(rules, rule)) continue;
+        const target = rules[rule];
+        if (!failedRule(rule, before, target)) continue;
+        const row = rows.find(candidate => candidate.symbol === symbol);
+        if (!row || matchDiscoveryFilters(row, preset, saved, current.date) !== 'matches') continue;
+        const after = ruleValue(row, rules, rule, current.date);
+        if (after == null || !validValue(rule, after)) continue;
+        const label = rule === 'minCustomScore' ? `Custom score ≥ ${target}` : describeRules({ [rule]: target })[0];
+        cleared.push({ symbol, label, before: formatValue(rule, before), after: formatValue(rule, after) });
+    }
+    return { ...changes, cleared };
 }

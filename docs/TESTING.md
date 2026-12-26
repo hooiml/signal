@@ -21,6 +21,23 @@ Recovery has no ranking. Only changes for current group members appear in the hi
 Complete changes and exits remain in the history dialog. Tracking from Preview lasts until workspace reload.
 Check that Research returns to the selected row and that global search opens a separate visit.
 
+### V10.62 through V10.74
+
+Use `npm run harness` for the offline cases. Run `npm run build` and
+then `npm run check:pr`. Set `SIGNAL_QA_URL` to the bare loopback origin
+of the production build and run the following fixture journeys.
+
+```powershell
+foreach ($version in 62..74) {
+    node "scripts/v10$version-qa.mjs"
+    if ($LASTEXITCODE) { throw "V10.$version browser checks failed" }
+}
+```
+
+- [Idea gaps](V10_62.md), [reported quarters](V10_63.md) and [closing balances](V10_64.md). Try a new guest, a partial filing and an unavailable period. Check the source dates and accessions.
+- [Rank moves](V10_65.md), [rule crossings](V10_66.md), [peer alternatives](V10_67.md), [pullback follow-up](V10_68.md) and [Bursa comparisons](V10_69.md). Check partial history, mismatched identities and narrow layouts.
+- [Per-share growth](V10_70.md), [historical growth](V10_71.md), [filing changes](V10_72.md), [idea tests](V10_73.md) and [research inbox](V10_74.md). Verify exact share bases, signed changes and missing years. Follow an idea into a saved question, reload, refresh only selected listings, check that question text never enters requests and clear the saved data.
+
 ### V10.49 through V10.61
 
 Run `npm run harness` for offline regression checks. Run `npm run build` then
