@@ -32,6 +32,7 @@ export async function guestWorkspaceQa(browser, base, snapshot, ownerRecord) {
   assert.equal(await page.getByText(/Unlock saved research|Saved research is locked/).count(),0);
   assert.equal(await raw(),null,'Loading must not create an ID or stored record');
   await page.getByRole('button',{name:'Save stock',exact:true}).click(); await note.waitFor();
+  assert.equal(await page.getByRole('link',{name:/Start your review|Open saved review/}).count(),0,'Guest bookmarks do not expose owner review actions');
   await note.fill('Guest A note only'); await page.getByRole('button',{name:'Save note',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Note saved on this device'}).waitFor();
   const first = JSON.parse(await raw()); assert.equal(first.records[0].notes,'Guest A note only');

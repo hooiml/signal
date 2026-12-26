@@ -11,7 +11,7 @@ import { GUEST_WORKSPACE_CLEARED_EVENT, readGuestRecords, readGuestWorkspace, sa
 import { discardGuestDraftBackup, readGuestDraftRecovery, restoreGuestDraftBackup, writeGuestDraftBackup, type GuestDraftBackup } from '@/lib/research/guest-workspace';
 import { GuestResearchNote, type GuestNoteDraft, type GuestNoteSave } from './GuestResearchNote';
 import { buildResearchReadiness } from '@/lib/research/readiness';
-import { personalReviewDate } from '@/lib/research/review-lifecycle';
+import { hasPersonalReview, personalReviewDate } from '@/lib/research/review-lifecycle';
 import { researchWorkspaceGroups } from '@/lib/research/workspace-navigation';
 import { parseResearchRecord } from '@/lib/research/input';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
@@ -405,7 +405,12 @@ export function ResearchV8Connected({ initialTicker = '', initialMarket, initial
                     {workspace === 'owner' && <>
                     <button className={connected.actionButton} onClick={useGuestWorkspace}>Lock owner workspace and use guest mode</button>
                     <p>{record ? `Your saved research for ${record.symbol}. These are your records, not provider conclusions.` : 'No saved record is open. Reading financial and price information does not require saving or writing notes.'}</p>
-                    {record && <div className={connected.savedReadingActions}>{(['Thesis', 'Review'] as const).map(destination => <button key={destination} className={connected.actionButton} onClick={() => { navigate(selected, destination, true, readingMarket, true); panelRef.current?.close(); }}>Read saved {destination.toLowerCase()}</button>)}<a className={base.textButton} href={researchHref(record.symbol, 'review', record.market)} target="_blank" rel="noopener noreferrer">Edit saved research (new tab) ↗</a></div>}
+                    {record && <div className={connected.savedReadingActions}>
+                        {(['Thesis', 'Review'] as const).map(destination => <button key={destination} className={connected.actionButton} onClick={() => { navigate(selected, destination, true, readingMarket, true); panelRef.current?.close(); }}>
+                            {hasPersonalReview(record) ? 'Read saved' : 'View'} {destination.toLowerCase()}
+                        </button>)}
+                        <a className={base.textButton} href={researchHref(record.symbol, 'review', record.market)} target="_blank" rel="noopener noreferrer">{hasPersonalReview(record) ? 'Edit saved research' : 'Start your review'} (new tab) ↗</a>
+                    </div>}
                     <button className={connected.actionButton} aria-pressed={advanced} onClick={() => { changeDepth(); panelRef.current?.close(); }}>Detailed view</button>
                     <p>Advanced view exposes additional reading tabs and chart links. It does not change provider data.</p>
                     {record && <details><summary>All research workspaces</summary><p>Open a workspace for {record.symbol} in a new tab.</p><div>{researchWorkspaceGroups.map(group => <section key={group.id}><h3>{group.label}</h3>{group.items.map(item => <a key={item.id} href={researchHref(record.symbol, item.id, record.market)} target="_blank" rel="noopener noreferrer">{item.label} ↗</a>)}</section>)}</div></details>}
@@ -511,7 +516,17 @@ function ConnectedCase({ workspace, guestUnavailable, guestIdentity, guestDraft,
                 <section className={`${styles.reading} ${connected.summary} ${snapshot?.fundamentals.reportingPeriod || snapshot?.fundamentals.source ? '' : connected.summarySingle}`} aria-label="Current provider quote">
                     <div><small>Latest returned price</small><span className={connected.priceLine}><strong data-testid="research-price">{loading && !snapshot ? 'Loading…' : price(snapshot?.quote.price, snapshot?.quote.currency)}</strong>{snapshot && <DailyChange value={snapshot.quote.dailyChangePercent} observedAt={snapshot.quote.observedAt} />}</span><V8FreshnessLine label="Quote observed" value={snapshot?.quote.observedAt ? retrievedAt(snapshot.quote.observedAt) : 'Observation time unavailable'} /><V8FreshnessLine label="Provider response retrieved" value={retrievedAt(snapshot?.fetchedAt)} /></div>
                     {snapshot && (snapshot.fundamentals.reportingPeriod || snapshot.fundamentals.source) && <div><small>Financial reporting period</small><b>{date(snapshot.fundamentals.reportingPeriod)}</b><span>{snapshot.fundamentals.source || 'Financial source unavailable'}</span></div>}
-                    {record && <div className={connected.savedDecision} aria-label="Saved user-authored decision"><span className={base.eyebrow}>User-authored · saved</span><strong>{record.decisionJournal.decision}</strong><span>{lastPersonalReview ? `Last reviewed ${date(lastPersonalReview)}.` : 'No personal review recorded.'}</span><a className={base.textButton} href={researchHref(record.symbol, 'review', record.market)} target="_blank" rel="noopener noreferrer">Open saved review (new tab) ↗</a></div>}
+                    {record && <div className={connected.savedDecision} aria-label={lastPersonalReview ? 'Saved user-authored decision' : 'Saved bookmark'}>
+                        {lastPersonalReview ? <>
+                            <span className={base.eyebrow}>User-authored · saved</span>
+                            <strong>{record.decisionJournal.decision}</strong>
+                            <span>Last reviewed {date(lastPersonalReview)}.</span>
+                        </> : <>
+                            <strong>Bookmarked</strong>
+                            <span>No personal review recorded.</span>
+                        </>}
+                        <a className={base.textButton} href={researchHref(record.symbol, 'review', record.market)} target="_blank" rel="noopener noreferrer">{lastPersonalReview ? 'Open saved review' : 'Start your review'} (new tab) ↗</a>
+                    </div>}
                 </section>
                 <ResearchEarningsTicket symbol={symbol} market={market} />
                 {!savedRecord && <div className={connected.saveAction}><button className={base.primaryButton} disabled={saving || !snapshot || workspace === 'checking' || (workspace === 'guest' && guestUnavailable)} onClick={saveSecurity}>{saving ? 'Saving…' : 'Save stock'}</button><span>{workspace === 'guest' ? 'Save this stock to your watchlist to add your own note.' : 'Reading without a saved record'}</span></div>}

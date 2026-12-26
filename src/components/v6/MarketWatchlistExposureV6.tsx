@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { watchlist } from '@/components/research/ResearchDashboardV2';
 import { createMarketResearchHandoff, buildResearchHandoffHref } from '@/lib/market-research-handoff';
@@ -150,9 +149,9 @@ export const MarketWatchlistExposureV6 = ({ signal, theme }: {
                             }} className={'min-h-10 rounded border px-3 text-xs font-bold ' + styles.row}>
                                 Queue context
                             </button>
-                            <Link href={researchHref(signal, item.symbol)} className={'inline-flex min-h-10 items-center rounded border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ' + styles.selectedRow}>
+                            <a href={researchHref(signal, item.symbol)} className={'inline-flex min-h-10 items-center rounded border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ' + styles.selectedRow}>
                                 Review {item.symbol}
-                            </Link>
+                            </a>
                         </div>
                     </div>
                 </article>

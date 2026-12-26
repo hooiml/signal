@@ -8,7 +8,7 @@ import { formatResearchPrice, researchPriceCurrency } from '@/lib/research/price
 import { financialPeriodLabel, formatResearchTimestamp, researchMetricPeriodLabel } from '@/lib/research/metric-provenance';
 import { annualShareSeries, balanceGapDetail, cashDebtDisplay, compactFinancialAmount } from '@/lib/research/financial-display';
 import { alignedBalanceSheet } from '@/lib/research/balance-sheet';
-import { personalReviewDate, savedReviewMarkers } from '@/lib/research/review-lifecycle';
+import { hasPersonalReview, personalReviewDate, savedReviewMarkers } from '@/lib/research/review-lifecycle';
 import { ResearchDataAvailability } from './ResearchDataAvailability';
 import { MetricGlossary } from './MetricGlossary';
 import { metricLessons, type LearnMetric } from '@/lib/learn/metric-links';
@@ -95,6 +95,7 @@ type ConnectedPanelProps = {
 export function ResearchConnectedPanel(props: ConnectedPanelProps) {
     const { tab, record, editHref, market, snapshot, loading, providerError = false, linkableStatements = false, advanced, onBenchmarkRequest, benchmarkError, benchmarkLoading } = props;
     const fundamentals = snapshot?.fundamentals;
+    const firstReview = record && !hasPersonalReview(record);
     const shareSeries = annualShareSeries(fundamentals, snapshot?.chart);
     const latestShareChange = fundamentals?.source === 'SEC EDGAR'
         ? (shareSeries?.endPeriod === fundamentals.reportingPeriod ? shareSeries?.points.at(-1)?.shareChangePercent ?? null : null)
@@ -150,8 +151,8 @@ export function ResearchConnectedPanel(props: ConnectedPanelProps) {
             <details className={connected.evidence}><summary id={linkableStatements ? 'v10-reported-revenue' : undefined} data-financial-evidence-anchor={linkableStatements || undefined}>Reported financial history</summary>{fundamentals?.history.length ? <div className={connected.tableScroll} tabIndex={0} role="region" aria-label="Reported financial history"><table><caption>Actual periods returned by the service · no interpolated observations</caption><thead><tr><th>Period / source</th><th>Revenue</th><th>Free cash flow</th><th>Net income</th></tr></thead><tbody>{fundamentals.history.map((period, index) => <tr key={`${period.reportingPeriod}-${index}`}><th>{date(period.reportingPeriod)}<small>{period.source}</small></th><td>{money(period.annualRevenue, period.currency)}</td><td>{money(period.freeCashFlow, period.currency)}</td><td>{money(period.annualNetIncome, period.currency)}</td></tr>)}</tbody></table></div> : <p className={styles.gapNote}>{loading ? 'Loading financial history…' : 'No comparable financial history returned. Missing values are not zero.'}</p>}</details>
         </>}
         {tab === 'Thesis' && record && <>
-            <span className={base.eyebrow}>Your saved reasoning</span><h2>A thesis you can test</h2><p>These are your saved judgments, not conclusions generated from the current quote.</p><div className={styles.thesisGrid}>{([['Why interested', record.whyInterested], ['Bull case', record.bullCase], ['Bear case', record.bearCase], ['What would invalidate the thesis?', record.thesisBreak], ['Buy trigger', record.buyTrigger], ['Sell trigger', record.sellTrigger]] as const).map(([label, value]) => <div key={label}><h3>{label}</h3><p className={connected.authored}>{value || 'Not recorded.'}</p></div>)}</div>
-            <details className={connected.evidence}><summary>Saved investment checklist · {Object.values(record.checklist).filter(Boolean).length}/9 marked</summary><p>Marked means you selected this check in your saved review; it does not mean the source was independently verified.</p><ul className={connected.checklist}>{Object.entries(record.checklist).map(([key, marked]) => <li key={key}><b>{marked ? 'Marked' : 'Unmarked'}</b><span>{checklistLabelsV6[key] || key}</span></li>)}</ul></details>
+            <span className={base.eyebrow}>{firstReview ? 'Bookmarked' : 'Your saved reasoning'}</span><h2>A thesis you can test</h2><p>{firstReview ? 'No personal review has been recorded yet.' : 'These are your saved judgments, not conclusions generated from the current quote.'}</p><div className={styles.thesisGrid}>{([['Why interested', record.whyInterested], ['Bull case', record.bullCase], ['Bear case', record.bearCase], ['What would invalidate the thesis?', record.thesisBreak], ['Buy trigger', record.buyTrigger], ['Sell trigger', record.sellTrigger]] as const).map(([label, value]) => <div key={label}><h3>{label}</h3><p className={connected.authored}>{value || 'Not recorded.'}</p></div>)}</div>
+            <details className={connected.evidence}><summary>Saved investment checklist · {Object.values(record.checklist).filter(Boolean).length}/9 marked</summary><p>Marking a check records your selection. Independent source verification is a separate step.</p><ul className={connected.checklist}>{Object.entries(record.checklist).map(([key, marked]) => <li key={key}><b>{marked ? 'Marked' : 'Unmarked'}</b><span>{checklistLabelsV6[key] || key}</span></li>)}</ul></details>
         </>}
         {tab === 'Valuation' && <>
             <span className={base.eyebrow}>Separate the market price from your plan</span><h2>Price, value and downside</h2><p>Signal calculates these ratios from the returned price, shares and financial statements. They help compare price with business results; they do not establish a fair value or a suitable entry price. {valuation?.source || 'Valuation source unavailable'}.</p>
@@ -198,14 +199,14 @@ export function ResearchConnectedPanel(props: ConnectedPanelProps) {
             ]} /></>}</details>
         </>}
         {tab === 'Review' && record && <>
-            <div className={`${base.sectionHeading} ${connected.reviewHeading}`}><div><span className={base.eyebrow}>User-authored · saved record</span><h2>Your working note</h2></div><a className={base.textButton} href={researchHref(record.symbol, 'review', record.market)} target="_blank" rel="noopener noreferrer">Open full research review (new tab) ↗</a></div><p className={styles.noteText}>{record.notes || 'No note has been saved for this security.'}</p><Metrics rows={[
+            <div className={`${base.sectionHeading} ${connected.reviewHeading}`}><div><span className={base.eyebrow}>{firstReview ? 'Bookmarked' : 'User-authored · saved record'}</span><h2>Your working note</h2></div><a className={base.textButton} href={researchHref(record.symbol, 'review', record.market)} target="_blank" rel="noopener noreferrer">{firstReview ? 'Start your review' : 'Open full research review'} (new tab) ↗</a></div><p className={styles.noteText}>{record.notes || 'No note has been saved for this security.'}</p><Metrics rows={[
                 ['Last reviewed', date(personalReviewDate(record))], ['Next review', date(record.decisionJournal.nextReviewAt)], ['Saved decision', record.decisionJournal.decision], ['Decision confidence', record.decisionJournal.confidence], ['Prior outcome', record.decisionJournal.priorOutcome],
             ]} /><p className={connected.authored}>{record.decisionJournal.outcomeNote || 'No outcome note recorded.'}</p>
             <h3>Saved review history</h3>{record.reviewHistory.length ? [...record.reviewHistory].sort((a, b) => b.reviewedAt.localeCompare(a.reviewedAt)).map(review => <details key={review.id} className={connected.evidence}><summary>{date(review.reviewedAt)} · {review.decisionJournal.decision}</summary><p className={connected.authored}>{review.whyInterested || 'No thesis recorded.'}</p><p className={styles.noteText}>{review.notes || 'No note recorded.'}</p><small>Confidence: {review.decisionJournal.confidence} · prior outcome: {review.decisionJournal.priorOutcome}</small></details>) : <p>No earlier review snapshots are saved.</p>}
         </>}
         {advanced && record && tab !== 'Review' && (editHref
-            ? <Link className={`${base.textButton} ${connected.editLink}`} href={editHref}>Edit saved research →</Link>
-            : <a className={`${base.textButton} ${connected.editLink}`} href={researchHref(record.symbol, tab === 'Valuation' ? 'valuation' : 'review', record.market)} target="_blank" rel="noopener noreferrer">{tab === 'Valuation' ? 'Open full valuation workspace' : 'Edit saved research'} (new tab) ↗</a>)}
+            ? <Link className={`${base.textButton} ${connected.editLink}`} href={editHref}>{firstReview ? 'Start your review' : 'Edit saved research'} →</Link>
+            : <a className={`${base.textButton} ${connected.editLink}`} href={researchHref(record.symbol, tab === 'Valuation' ? 'valuation' : 'review', record.market)} target="_blank" rel="noopener noreferrer">{tab === 'Valuation' ? 'Open full valuation workspace' : firstReview ? 'Start your review' : 'Edit saved research'} (new tab) ↗</a>)}
     </div>;
 }
 

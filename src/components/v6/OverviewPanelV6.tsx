@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
 import type { AcceptedResearchEvidence, ResearchRecord } from '@/lib/types/research';
 import type { ResearchWorkflowTemplateId } from '@/lib/research/workflow-queue';
@@ -56,6 +56,14 @@ const SnapshotMetric = ({ label, value, themeClasses }: {
 export const OverviewPanelV6 = ({ ticker, action, theme, record, benchmark, observedCurrency, startReview, showEarningsReviewPreset, stagedEvidence, workflowTemplateId, saving, saveError, saveLabel, saveAccessIssue = null, onSave, onReviewChange }: OverviewPanelV6Props) => {
     const themeClasses = getThemeV6(theme);
     const [reviewSaved, setReviewSaved] = useState(false);
+    // A new saved revision can replace the form as its request completes.
+    const reviewSession = useMemo(() => ({ startReview, stagedEvidence, workflowTemplateId }),
+        [startReview, stagedEvidence, workflowTemplateId]);
+    const activeReview = useRef<typeof reviewSession | null>(null);
+    useLayoutEffect(() => {
+        activeReview.current = reviewSession;
+        return () => { activeReview.current = null; };
+    }, [reviewSession]);
 
     return (
         <div className="space-y-3">
@@ -105,6 +113,7 @@ export const OverviewPanelV6 = ({ ticker, action, theme, record, benchmark, obse
                     saveLabel={saveLabel} saveAccessIssue={saveAccessIssue} onSave={onSave} decision={action}
                     observedPrice={ticker.price ?? null} observedCurrency={observedCurrency} benchmark={benchmark}
                     onReviewChange={change => {
+                        if (activeReview.current !== reviewSession) return;
                         setReviewSaved(change === 'saved');
                         onReviewChange(change === 'editing');
                     }}

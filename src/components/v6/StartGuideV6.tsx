@@ -265,8 +265,8 @@ export const StartGuideV6 = () => {
                             <StepHeading number="04" eyebrow="Take one traceable action" title={selectedCandidate ? `Continue with ${selectedCandidate.symbol}` : 'Continue into Research'} id="start-next-title" theme={theme} />
                             <p className={'mt-2 max-w-3xl text-sm leading-6 ' + styles.textSecondary}>{selectedCandidate ? `Open Discovery, find ${selectedCandidate.symbol}, inspect its evidence and limitations, then add it to Research only if you want to maintain a thesis.` : 'Open Discovery to inspect current candidates and add one to Research only after reviewing its evidence.'}</p>
                             <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-                                <Link href="/research?workspace=discovery" className="inline-flex min-h-11 items-center justify-center rounded-md bg-emerald-600 px-5 text-sm font-bold text-white hover:bg-emerald-500">{selectedCandidate ? `Open Discovery for ${selectedCandidate.symbol}` : 'Open Discovery'}</Link>
-                                <Link href="/research?workspace=portfolio" className={'inline-flex min-h-11 items-center justify-center rounded-md border px-5 text-sm font-bold ' + styles.row}>Already own it? Open Portfolio</Link>
+                                <a href="/research?workspace=discovery" className="inline-flex min-h-11 items-center justify-center rounded-md bg-emerald-600 px-5 text-sm font-bold text-white hover:bg-emerald-500">{selectedCandidate ? `Open Discovery for ${selectedCandidate.symbol}` : 'Open Discovery'}</a>
+                                <a href="/research?workspace=portfolio" className={'inline-flex min-h-11 items-center justify-center rounded-md border px-5 text-sm font-bold ' + styles.row}>Already own it? Open Portfolio</a>
                             </div>
                             <p className={'mt-4 text-xs leading-5 ' + styles.textMuted}>Signal supports research decisions; it does not place orders or provide personalized financial advice.</p>
                         </section>
