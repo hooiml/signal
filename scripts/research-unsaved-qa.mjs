@@ -287,8 +287,10 @@ try {
  await page.getByTestId('connected-score').waitFor();
  const freshNewsCoverage=page.getByRole('img',{name:/^Score weight:/}).locator('..');
  await freshNewsCoverage.getByText(/MY news: 1 eligible dated article ·/).waitFor();
- assert.match(await freshNewsCoverage.innerText(),/1 dated within 24h.*aggregate sentiment observation timestamp unknown/);
- assert.match(await freshNewsCoverage.innerText(),/freshness unverified/);
+ const currentCoverage=await freshNewsCoverage.innerText();
+ assert.match(currentCoverage,/1 dated within 24h.*aggregate sentiment observed 11 Sept? 2026, 12:00:00 UTC/);
+ assert.match(currentCoverage,/News Sentiment\s+fresh\b/);
+ assert.match(currentCoverage,/US VIX \(FX proxy unavailable\)\s+freshness unverified/);
  await noOverflow();await freshNewsCoverage.screenshot({path:`${out}/market-my-current-news-${width}.png`});
  assert.deepEqual(errors,[]);report.push({width,passed:true,scenarios:['financial refresh unchanged/changed/error/retry','visible limitations and evidence states','Market unchanged/unavailable score comparison and keyboard inspector','US unsaved','MY unsaved','partial','missing','ETF/bank/unknown unsupported with facts retained','mismatched response rejected','rapid selection/late response','save failure and explicit retry','no manufactured decision','saved-list failure independence','legacy MY/US deferred market resolution','failed/empty legacy links require market choice','explicit market beats conflicting saved record','late saved list preserves newer selection and Back/Forward','canonical legacy link reload failure','unambiguous MY legacy forms','overflow and control geometry','Market fallback provenance and observation-date limitation'],formBoxes});await context.close();
  }

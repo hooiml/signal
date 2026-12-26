@@ -434,6 +434,7 @@ try {
         await thesis.fill('MSFT draft stays open');
         await resume.click();
         await editor.getByRole('heading', { name: 'Review AAPL', exact: true }).waitFor();
+        await editor.getByRole('button', { name: 'Continue to Evidence', exact: true }).click();
         await editor.getByRole('link', { name: /Annual revenue: 120/ }).waitFor();
         await editor.getByRole('navigation', { name: 'Review steps' }).getByRole('button', { name: 'Decision', exact: true }).click();
         let releaseSave;
