@@ -4,7 +4,7 @@ import { emptyEarningsCalendarFixture, researchSnapshotFixture } from './researc
 
 const snapshotTime = researchSnapshotFixture.data.fetchedAt;
 
-export function v9PlatformReadFixture(origin, { ownerWatchlist, onScore } = {}) {
+export function v9PlatformReadFixture(origin, { ownerWatchlist, onScore, holdingsSymbols } = {}) {
     const marketFixture = marketRequestFixture({ providerOverrides: { fetchVIX: () => ({
         price: 30.4, change: 0, observedAt: new Date('2026-09-11T20:00:00Z'),
     }) } });
@@ -17,6 +17,14 @@ export function v9PlatformReadFixture(origin, { ownerWatchlist, onScore } = {}) 
         if (url.origin !== origin) return route.abort();
         if (!pathname.startsWith('/api/')) return route.continue();
         if (pathname === '/api/research/calendar' && request.method() === 'POST') {
+            if (holdingsSymbols && !searchParams.has('ticker')) {
+                assert.equal(url.search, '?range=30&type=earnings&market=US');
+                assert.deepEqual(request.postDataJSON(), holdingsSymbols.map(symbol => ({
+                    symbol, market: 'US', nextReviewAt: null, lastReviewedAt: null, reviewAgeDays: null, earningsWithinDays: 30,
+                })));
+                return route.fulfill({ json: { success: true, data: { generatedAt: new Date().toISOString(),
+                    rangeDays: 30, timezone: 'UTC', events: [], macroEvents: [], warnings: [] } } });
+            }
             return route.fulfill({ json: emptyEarningsCalendarFixture(request, url) });
         }
         if (ownerWatchlist && pathname === '/api/research/quotes' && request.method() === 'POST') {

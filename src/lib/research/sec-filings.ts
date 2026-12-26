@@ -1,16 +1,17 @@
 import { unstable_cache } from 'next/cache';
 import { getConfiguredSecHeaders, parseSecTickerMapping } from './sec-edgar';
-import { secFormToResearchDocumentSourceKind } from './document-evidence';
+import { filingItems, filingSourceKind, isDiscoveryForm, type SecDiscoveryForm } from './sec-filing-events';
 import type { ResearchDocumentSourceKind } from '../types/research';
 
 export const SEC_TICKER_ORIGIN = 'https://www.sec.gov';
 export const SEC_DATA_ORIGIN = 'https://data.sec.gov';
-export const SEC_DISCOVERY_FORMS = ['10-K', '10-Q', '8-K', '20-F', '6-K'] as const;
+export { SEC_DISCOVERY_FORMS } from './sec-filing-events';
 export const SEC_DISCOVERY_LIMIT = 10;
 
 export type SecDiscoveryFiling = {
     readonly accessionNumber: string;
-    readonly form: typeof SEC_DISCOVERY_FORMS[number];
+    readonly form: SecDiscoveryForm;
+    readonly items: readonly string[] | null;
     readonly sourceKind: ResearchDocumentSourceKind;
     readonly filingDate: string;
     readonly reportingPeriod: string | null;
@@ -32,9 +33,6 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const validDate = (value: unknown): value is string =>
     typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
     && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
-
-const isAllowedForm = (value: unknown): value is typeof SEC_DISCOVERY_FORMS[number] =>
-    typeof value === 'string' && SEC_DISCOVERY_FORMS.includes(value as typeof SEC_DISCOVERY_FORMS[number]);
 
 export const buildOfficialSecFilingUrl = (cik: string, accessionNumber: string, primaryDocument: string): string => {
     if (!/^\d{10}$/.test(cik)) throw new Error('Invalid SEC CIK.');
@@ -68,10 +66,12 @@ export const parseSecSubmissions = (
     const primaryDocumentList = primaryDocuments as unknown[];
     const lengths = [accessionList.length, formList.length, filingDateList.length, reportDateList.length, primaryDocumentList.length];
     if (new Set(lengths).size !== 1 || lengths[0] > 5_000) throw new Error('SEC returned inconsistent filing metadata.');
+    const items = Array.isArray(recent.items) && recent.items.length === accessionList.length ? recent.items : [];
     const filings: SecDiscoveryFiling[] = [];
     for (let index = 0; index < accessionList.length && filings.length < SEC_DISCOVERY_LIMIT; index += 1) {
         const form = formList[index];
-        if (!isAllowedForm(form)) continue;
+        if (!isDiscoveryForm(form)) continue;
+        const codes = items[index];
         const accessionNumber = accessionList[index];
         const filingDate = filingDateList[index];
         const reportingPeriod = reportDateList[index];
@@ -83,7 +83,9 @@ export const parseSecSubmissions = (
         filings.push({
             accessionNumber,
             form,
-            sourceKind: secFormToResearchDocumentSourceKind(form),
+            sourceKind: filingSourceKind(form),
+            items: filingItems(form, typeof codes === 'string' && codes.length <= 500
+                ? codes.split(',').map(code => code.trim()) : null),
             filingDate,
             reportingPeriod: reportingPeriod || null,
             title: `${identity.issuer} ${form} filed ${filingDate}`,
@@ -125,6 +127,6 @@ export const fetchSecFilingDiscovery = async (
 
 export const discoverRecentSecFilings = unstable_cache(
     fetchSecFilingDiscovery,
-    ['sec-filing-discovery-v1'],
+    ['sec-filing-discovery-v2'],
     { revalidate: 21_600 },
 );

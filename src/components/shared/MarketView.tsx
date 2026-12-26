@@ -48,6 +48,7 @@ import { V9SegmentedPill } from '@/components/v9/V9Primitives';
 import { pulseHeadlines, V9PulseBreakdown, V9PulseContext, V9PulseFooter, V9PulseIndicatorSlots, V9PulsePendingChart, V9PulsePendingRail, V9PulseProvenance, V9PulseTicker } from '@/components/v9/V9MarketPulse';
 import pulseStyles from '@/components/v9/v9-market-pulse.module.css';
 import { V10MarketArchiveTools, V10MarketSections } from '@/components/v9/V10MarketTools';
+import { V10HistoryEvidence } from '@/components/v9/V10HistoryEvidence';
 import { V10ScoreRegimeHistory } from '@/components/v9/V10ScoreRegimeHistory';
 import { V10ScoreSimulator } from '@/components/v9/V10ScoreSimulator';
 import v10Styles from '@/components/v9/v10-market.module.css';
@@ -755,6 +756,8 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
                 : !(isEmbedded && historical) && (!useV9TopStage || advanced) && <div className={styles.chartFoot}>{!embedded && <span>{preview ? `${fullDate(preview.date)} · ${preview.value}/100 · ${preview.origin ?? 'Origin unavailable'}` : 'Select a point to preview its evidence.'}</span>}{!useV9TopStage && previewCoverage && <span className={styles.v81PreviewCoverage}>{previewCoverage}</span>}{advanced && <button className={styles.textButton} disabled={!preview || !previewArchive?.hasFullEvidence} onClick={() => preview && enterReplay(preview)}>Open historical snapshot</button>}<span>{advanced && preview && (!archiveData || archiveData.loading) ? 'Checking snapshot availability…' : advanced && preview && !previewArchive?.hasFullEvidence ? 'No full archived snapshot is available for this point.' : ''}</span></div>}
             <details className={layout.historyDetails}>
                 <summary>{v10 ? 'History table' : 'History and comparison details'}</summary>
+                {v10 && !historical && <V10HistoryEvidence points={chartPoints} recalculated={recalculated}
+                    market={market} mode={mode} calibration={data.metadata.historical_validation} />}
                 {v10 && <V10ScoreRegimeHistory points={chartPoints} mode={mode} recalculated={recalculated} missingDates={missingDates}
                     benchmark={activeBenchmarkOverlay} requireNewsVersion={market === 'MY' && social}
                     archive={archiveData?.states ? archiveData : undefined} />}

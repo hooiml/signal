@@ -29,7 +29,7 @@ export type YahooResearchResult = {
     readonly dailyChangePercent: number | null;
     readonly fiftyTwoWeekHigh?: number | null;
     readonly technicals: TechnicalSnapshot;
-    readonly chart: ResearchChart;
+    readonly chart: ResearchChart & { readonly dailyHistoryMetadataVerified?: true };
     readonly history: {
         readonly observations?: readonly { readonly date: string; readonly close: number | null; readonly adjustedClose: number | null }[];
         readonly closes: readonly number[];
@@ -257,10 +257,10 @@ export const parseYahooResearchChart = (
     const rawAdjusted = Array.isArray(adjustedCloseEntries) ? objectValue(adjustedCloseEntries[0]) : null;
     if (!raw || !meta || !rawQuote) throw new Error('Yahoo Finance returned an invalid chart response.');
     const allTimestamps = rawArray(raw.timestamp);
-    const verified = !extended || (meta.symbol === extended.symbol && meta.range === '5y' && meta.dataGranularity === '1d');
-    const splits = yahooSplits(raw.events, allTimestamps, rawArray(rawQuote.close),
-        splitEventsRequested && verified && chart?.error == null && Array.isArray(results) && results.length === 1
-        && Array.isArray(quoteEntries) && quoteEntries.length === 1);
+    const verified = (!extended || (meta.symbol === extended.symbol && meta.range === '5y' && meta.dataGranularity === '1d'))
+        && chart?.error == null && Array.isArray(results) && results.length === 1
+        && Array.isArray(quoteEntries) && quoteEntries.length === 1;
+    const splits = yahooSplits(raw.events, allTimestamps, rawArray(rawQuote.close), splitEventsRequested && verified);
     const offset = extended?.trailingYear ? trailingYearOffset(allTimestamps) : 0;
     const timestamps = allTimestamps.slice(offset);
     const quote = {
@@ -337,7 +337,8 @@ export const parseYahooResearchChart = (
             rsi14: latest?.rsi14 ?? calculated.rsi14,
             macd: latest?.macd ?? calculated.macd,
         },
-        chart: { interval: '1d', points, provenance },
+        chart: { interval: '1d', points, provenance,
+            ...(extended && !extended.trailingYear && verified && { dailyHistoryMetadataVerified: true }) },
         history: { closes, adjustedCloses, volumes: numericArray(quote.volume), observations },
     };
 };

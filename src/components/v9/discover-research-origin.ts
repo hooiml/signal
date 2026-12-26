@@ -32,7 +32,7 @@ export type DiscoveryOrigin = ReturnType<typeof discoveryOrigin>;
 
 export type DiscoveryReview = { rationale: string; assessment: string };
 
-function instant(value?: string) {
+export function instant(value?: string) {
     if (!value || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) return NaN;
     const time = Date.parse(value);
     return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value.slice(0, 10) ? time : NaN;
@@ -61,7 +61,7 @@ export function comparisonNotes(origin: DiscoveryOrigin, current?: DiscoveryOrig
     return notes;
 }
 
-function scanLines(scan: DiscoveryOrigin) {
+export function scanLines(scan: DiscoveryOrigin) {
     return [
         `Scan · ${scan.generatedAt}`, scan.summary, `Group · ${scan.group}`,
         `Ranking version · ${scan.rankingVersion || 'Unknown'}`,
@@ -81,12 +81,13 @@ export function discoveryReviewText(origin: DiscoveryOrigin, current: DiscoveryO
     return lines.join('\n') + '\n';
 }
 
-export function downloadDiscoveryReview(origin: DiscoveryOrigin, text: string) {
+export function downloadDiscoveryReview(origin: DiscoveryOrigin, text: string, format: 'txt' | 'json' = 'txt') {
     const link = document.createElement('a');
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    const type = format === 'json' ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8';
+    const url = URL.createObjectURL(new Blob([text], { type }));
     try {
         link.href = url;
-        link.download = `signal-discovery-US-${origin.symbol}-${origin.generatedAt.slice(0, 10)}.txt`;
+        link.download = `signal-discovery-US-${origin.symbol}-${origin.generatedAt.slice(0, 10)}.${format}`;
         link.click();
     } finally {
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);

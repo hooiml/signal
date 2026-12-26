@@ -461,6 +461,7 @@ button.indicator:hover, button.indicator[aria-expanded="true"] { border-color: v
 .missingWeight { display: grid; gap: 5px; margin: auto 14px 0; padding-block: 9px; border-top: 1px solid var(--line); color: var(--muted); }
 
 .contextPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; margin-bottom: 18px; }
+.contextPair > .fearGreed:first-child { grid-column: 1 / -1; }
 .crossChecks, .context, section.outcomes {
     border: 1px solid var(--line);
     border-radius: 16px;

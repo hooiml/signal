@@ -87,6 +87,7 @@ new Function('require', 'exports', outputText)(id => {
     if (id === 'react') return React;
     if (id === 'react/jsx-runtime') return runtime;
     if (id === '@/lib/portfolio/position-exposure') return exposure;
+    if (id === './V10PortfolioRisk') return { V10PortfolioRisk: () => null };
     if (id === '@/lib/portfolio/dividend-cashflow-client') return { loadDividendCashFlowSnapshot: () => storage };
     assert.ok(id.endsWith('.module.css'), id);
     return { default: {} };

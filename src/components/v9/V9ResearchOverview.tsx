@@ -22,6 +22,7 @@ import { useV10 } from './v9-navigation';
 import { V10IssuerMark } from './V10IssuerMark';
 import { V10DataNotice } from './V10DataNotice';
 import { V10ResearchChanges } from './V10ResearchChanges';
+import { V10EarningsHistory } from './V10EarningsHistory';
 import type { V10ListingVisit } from './useV10ListingVisit';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
@@ -253,6 +254,8 @@ export function V9ResearchOverview({
                 {children}
                 <V10ResearchActivity instrument={instrument} snapshot={snapshot} earnings={earnings} record={savedRecord ?? null}
                     ownerRecord={ownerRecord} reviewHref={reviewHref} />
+                {equity && <V10EarningsHistory key={`${snapshot.market}:${snapshot.symbol}`}
+                    symbol={snapshot.symbol} supported={snapshot.market === 'US' && snapshot.quote.currency === 'USD'} />}
                 <V9ResearchPriceLadder snapshot={snapshot} technicalsHref={panelHref('technicals')} />
                 {reviewDetail && <div id="v10-due-review" className={researchStyles.fullResearchRow}>{reviewDetail}</div>}
                 <div className={researchStyles.fullResearchRow}>

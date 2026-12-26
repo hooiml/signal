@@ -1,4 +1,4 @@
-import { secFormToResearchDocumentSourceKind } from './document-evidence';
+import { filingItems, filingSourceKind, isDiscoveryForm } from './sec-filing-events';
 import type { SecDiscoveryFiling } from './sec-filings';
 
 export type SecFilingDiscoveryResult =
@@ -18,20 +18,16 @@ function isFilingDate(value: unknown): value is string {
 }
 
 function parseFiling(payload: unknown, cik: string): SecDiscoveryFiling | null {
-    const { accessionNumber, form, filingDate, reportingPeriod, title, sourceUrl } = asObject(payload);
-    if (!isSecAccessionNumber(accessionNumber) || typeof form !== 'string' || !isFilingDate(filingDate)
+    const { accessionNumber, form, filingDate, reportingPeriod, title, sourceUrl, items } = asObject(payload);
+    if (!isSecAccessionNumber(accessionNumber) || !isDiscoveryForm(form) || !isFilingDate(filingDate)
         || (reportingPeriod !== null && !isFilingDate(reportingPeriod)) || typeof title !== 'string' || !title.trim()
         || typeof sourceUrl !== 'string') return null;
 
     const officialPath = /^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/(\d{1,10})\/(\d{18})\/[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
     const source = officialPath.exec(sourceUrl);
-    if (source?.[1] !== cik || source[2] !== accessionNumber.replaceAll('-', '')) return null;
-    try {
-        return { accessionNumber, form: form as SecDiscoveryFiling['form'], sourceKind: secFormToResearchDocumentSourceKind(form),
-            filingDate, reportingPeriod, title, sourceUrl, providerLabel: 'SEC EDGAR' };
-    } catch {
-        return null;
-    }
+    if (source?.[1] !== cik || source[2] !== accessionNumber.replaceAll('-', '') || sourceUrl.includes('..')) return null;
+    return { accessionNumber, form, sourceKind: filingSourceKind(form), items: filingItems(form, items),
+        filingDate, reportingPeriod, title, sourceUrl, providerLabel: 'SEC EDGAR' };
 }
 
 export async function readRecentSecFilings(symbol: string, signal: AbortSignal): Promise<SecFilingDiscoveryResult> {

@@ -19,6 +19,7 @@ import type { V9QuoteBatchState } from './useV9QuoteBatch';
 import styles from './v9-workspace.module.css';
 import portfolio from './v9-portfolio.module.css';
 import { V9PortfolioLoading } from './V9PortfolioLoading';
+import { V10Rebalance } from './V10Rebalance';
 import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadiness';
 import { useV10, V9Navigation } from './v9-navigation';
 import portfolioV10 from './v10-portfolio.module.css';
@@ -175,7 +176,8 @@ export function V9PortfolioScenarios({ records, recordsStatus, items, quoteBatch
 }) {
     const requestedScenario = useSearchParams().get('scenario');
     const stressRequested = requestedScenario === 'factor-stress';
-    const scenario = stressRequested ? 'factor-stress' : requestedScenario === 'price' ? 'price' : 'trade';
+    const scenario = stressRequested ? 'factor-stress'
+        : requestedScenario === 'price' || requestedScenario === 'rebalance' ? requestedScenario : 'trade';
     const v10 = useV10();
     const href = useContext(V9Navigation)!;
     const stressRef = useRef<HTMLDivElement>(null);
@@ -277,12 +279,14 @@ export function V9PortfolioScenarios({ records, recordsStatus, items, quoteBatch
             );
 
     if (v10) return <>
-        <nav className={`${portfolioV10.nav} ${portfolioV10.subnav}`} aria-label="What-if views">
-            {([['price', 'Price scenario'], ['trade', 'Trade preview'], ['factor-stress', 'Factor stress']] as const).map(([id, label]) =>
+        <nav className={`${portfolioV10.nav} ${portfolioV10.subnav} max-sm:grid! max-sm:grid-cols-2!`} aria-label="What-if views">
+            {([['price', 'Price scenario'], ['trade', 'Trade preview'], ['factor-stress', 'Factor stress'], ['rebalance', 'Rebalance']] as const).map(([id, label]) =>
                 <Link className={styles.segLink} key={id} href={href('portfolio', { tab: 'what-if', scenario: id })}
                     aria-current={scenario === id ? 'page' : undefined} scroll={false}>{label}</Link>
             )}
         </nav>
+        {scenario === 'rebalance' && <V10Rebalance key={snapshot?.updatedAt} state={holdingsState} holdings={holdings}
+            pricingStatus={pricingStatus} pricingPending={pricingPending} />}
         <div className={portfolio.sandbox} hidden={scenario !== 'trade'}>{trade}</div>
         <div hidden={scenario !== 'factor-stress'}>{factor}</div>
         {scenario === 'price' && (prices ?? <section className={`${styles.card} ${portfolio.panel}`} aria-labelledby="v9-portfolio-stress-title">

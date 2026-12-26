@@ -3,6 +3,7 @@ import { marketAlignment, marketTimestampLabel } from '@/lib/market-display';
 import type { SignalConfig } from '@/lib/signal-config';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { minimumPulseDays, minimumYearDays, pulseConflict, pulseHistory } from '@/lib/v9-pulse-context';
+import { V10MalaysiaContext } from './V10MalaysiaContext';
 import styles from './v9-market-pulse.module.css';
 
 const regimes = new Map([
@@ -30,7 +31,7 @@ export function V9PulseContextReading({ signal, config, brief, freshVolatility, 
     const mode = config.mode === 'standard' ? 'Momentum' : 'Contrarian';
     const direction = !change ? 'Recent change unavailable' : change.delta === 0 ? `Score flat in ${change.days}d`
         : `Score ${change.delta > 0 ? 'up' : 'down'} ${Math.abs(change.delta)} in ${change.days}d`;
-    return <details className={styles.regime} data-testid="pulse-regime">
+    const reading = <details className={styles.regime} data-testid="pulse-regime">
         <summary>
             <strong>{regime ?? 'Regime unavailable'}{regime && local && ' (timing unverified)'}{!v10 && ` · ${direction}`}
                 {year?.percentile != null && <small className={styles.yearRank}>Past year · percentile&nbsp;{year.percentile}</small>}
@@ -68,4 +69,10 @@ export function V9PulseContextReading({ signal, config, brief, freshVolatility, 
             </> : <p>The snapshot date, matching recorded score or model settings could not be verified. Comparisons need matching observations from the prior 30 calendar days.</p>}
         </div>
     </details>;
+    if (!v10 || config.market !== 'MY') return reading;
+    const context = signal.metadata.market_context;
+    return <>
+        {reading}
+        <V10MalaysiaContext rates={context?.market === 'MY' ? context.malaysia_rates : null} />
+    </>;
 }

@@ -21,6 +21,33 @@ Recovery has no ranking. Only changes for current group members appear in the hi
 Complete changes and exits remain in the history dialog. Tracking from Preview lasts until workspace reload.
 Check that Research returns to the selected row and that global search opens a separate visit.
 
+### V10.23 through V10.35
+
+Run `npm run harness` for the offline regressions. Build once and run
+`npm run check:pr` after the build has finished regenerating route types.
+Set `SIGNAL_QA_URL` to the bare origin of your loopback production server.
+Run the affected version's browser script or use the full set together.
+
+```powershell
+foreach ($version in 23..35) {
+    node "scripts/v10$version-qa.mjs"
+    if ($LASTEXITCODE) { throw "V10.$version browser checks failed" }
+}
+```
+
+| Area | Feature and fixture guide |
+| --- | --- |
+| Portfolio | [Currency](V10_23.md), [Risk](V10_24.md), [ETF overlap](V10_25.md), [Allocation](V10_32.md) |
+| Research | [Financial health](V10_26.md), [Earnings history](V10_27.md), [Filing highlights](V10_31.md) |
+| Discover | [Decision files](V10_28.md), [Screening](V10_30.md) |
+| Market | [Malaysia](V10_29.md), [Validation coverage](V10_33.md), [Refresh](V10_35.md) |
+| Workspace | [Layout and chart preferences](V10_34.md) |
+
+Use synthetic inputs for import and privacy tests. Check that loading an
+earnings or decision file sends no file contents to the server. Inspect
+public FX and inflation responses separately when checking provider access.
+Retrospective calibration does not start prospective collection.
+
 ### V10 follow-up checks
 
 Use the loopback production build and `SIGNAL_QA_URL` from the V10 checks above.

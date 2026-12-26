@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { defaultDiscoveryFilterState, matchDiscoveryFilters, type DiscoveryFilterState } from '@/lib/research/discover-v9';
-import { describeRules, parseScreenRules, type ScreenRules } from '@/lib/research/discovery-screen';
+import { customScreenScore, describeRules, parseScreenRules, type ScreenRules } from '@/lib/research/discovery-screen';
 import {
-    compareScreen, maxScreenVisits, nextVisits, readVisits, screenKey, screenRuns, screenVisit,
+    compareSavedScreens, compareScreen, maxScreenVisits, nextVisits, readVisits, screenKey, screenRuns, screenVisit,
     starterScreens, visitSequence, type Preset, type Visits,
 } from '@/lib/research/discovery-screen-visits';
 import type { QualityDiscoveryResult } from '@/lib/types/research-discovery';
@@ -121,6 +121,38 @@ function ScreenHistory({ history, item, savedSymbols }: { history: Visits; item:
                 <MatchChanges result={result} comparable={comparable > 0} />
             </span>
         </>}
+    </>;
+}
+
+function CompareSaved({ item, saved, history, savedSymbols, watchlistReady }: {
+    item: Preset; saved: readonly Preset[]; history: Visits; savedSymbols: ReadonlySet<string>; watchlistReady: boolean;
+}) {
+    const [name, setName] = useState('');
+    const other = saved.find(candidate => candidate.name === name && candidate !== item);
+    const hideSaved = item.hideSaved || other?.hideSaved;
+    const result = other && (!hideSaved || watchlistReady) && compareSavedScreens(history.current, item, other, savedSymbols);
+    return <>
+        <label className={activeStyles.baseline}>
+            Compare {item.name} on this scan
+            <select value={other?.name ?? ''} onChange={event => setName(event.target.value)}>
+                <option value="">Choose another screen</option>
+                {saved.filter(candidate => candidate !== item).map(candidate =>
+                    <option key={candidate.name} value={candidate.name}>{candidate.name}</option>)}
+            </select>
+        </label>
+        {other && <span className={activeStyles.feedback} role="status">
+            {hideSaved && !watchlistReady ? 'A loaded watchlist is needed to compare these screens.'
+                : !result ? 'Waiting for both screens on this scan.'
+                : <>
+                    {result.comparable} ranked {result.comparable === 1 ? 'stock' : 'stocks'} with verified results for both screens.
+                    {hideSaved && ' Saved stocks excluded from both.'}
+                    {result.comparable > 0 && <>
+                        <br />Both · {result.both.join(', ') || 'None'}
+                        <br />{item.name} only · {result.leftOnly.join(', ') || 'None'}
+                        <br />{other.name} only · {result.rightOnly.join(', ') || 'None'}
+                    </>}
+                </>}
+        </span>}
     </>;
 }
 
@@ -245,7 +277,12 @@ function SavedFilters({ filters, setFilters, sectors, list, rows, scan, savedSym
                             <span><b>{name}</b>{applied && !unavailable ? ' · Applied' : <><br />{[item.sector === 'all' ? 'All sectors' : item.sector,
                                 item.lowRiskOnly && 'No risk warnings', item.hideSaved && 'Hide saved stocks', ...describeRules(item.rules),
                                 unavailable && 'Sector unavailable in this scan'].filter(Boolean).join(' · ')}</>}
-                                <small data-screen-changes="">{changes(item)}</small></span>
+                                <small data-screen-changes="">{changes(item)}
+                                    {v10 && applied && !unavailable && saved.length > 1 && history && typeof history !== 'string'
+                                        && history.current.date === data?.generatedAt && !enrichmentPending && !earningsPending &&
+                                        <CompareSaved item={item} saved={saved} history={history} savedSymbols={savedSymbols}
+                                            watchlistReady={scan.watchlistStatus === 'ready'} />}
+                                </small></span>
                             <button type="button" className={styles.filterChip} aria-label={`Apply ${name}`} disabled={unavailable}
                                 onClick={() => { setFilters(selection); setMessage(`Applied ${name}.`); }}>Apply</button>
                             {!applied && <button type="button" className={styles.link}
@@ -268,10 +305,10 @@ function activeFilters(filters: DiscoveryFilterState, mobile: boolean) {
         if (filters.lowRiskOnly) chips.push({ label: 'No risk warnings', next: { ...filters, lowRiskOnly: false } });
         if (filters.hideSaved) chips.push({ label: 'Hide saved stocks', next: { ...filters, hideSaved: false } });
     }
-    // More filters counts a bounded move once. Phones already count each bound separately.
+    // Remove the weight and its dependent threshold together. Phones split only the move bounds.
     const groups: Record<string, ScreenRules> = {};
     for (const [key, value] of Object.entries(filters.rules ?? {})) {
-        const group = mobile ? key : key.replace(/^(min|max)(3m|6m)$/, '$2');
+        const group = key === 'minCustomScore' ? 'trendWeight' : mobile ? key : key.replace(/^(min|max)(3m|6m)$/, '$2');
         groups[group] = { ...groups[group], [key]: value };
     }
     for (const group of Object.values(groups)) {
@@ -299,6 +336,10 @@ export function DiscoveryScanFilters({ label, children, mobileCount, coverage, .
         }}>{v10 ? 'Reset all filters' : 'Reset'}</button>;
     const unknown = filters.rules && rows.filter(row =>
         matchDiscoveryFilters(row, filters, savedSymbols, scan.data?.generatedAt) === 'unknown').length;
+    const weight = filters.rules?.trendWeight;
+    const scores = weight === undefined ? [] : rows
+        .filter(row => matchDiscoveryFilters(row, filters, savedSymbols, scan.data?.generatedAt) === 'matches')
+        .map(row => `${row.symbol} ${customScreenScore(row, weight)}`);
     return <div className={styles.filterBar} data-testid="discover-filter-bar" role="group" aria-label={label}>
         <label className={styles.filterSelectWrap}>
             <span className={styles.srOnly}>Sector</span>
@@ -326,6 +367,9 @@ export function DiscoveryScanFilters({ label, children, mobileCount, coverage, .
             {resetInRow && reset}
         </div>}
         {!resetInRow && reset}
+        {scores.length > 0 && <small className={discover.filterHint} role="status">
+            <b>Custom scores across ranked groups</b> · {scores.join(' · ')}
+        </small>}
         {filters.rules && (!mobile || !!unknown) && <small className={v10 && !unknown ? styles.srOnly : discover.filterHint} role="status">
             {!mobile && <span className={v10 ? styles.srOnly : undefined}>{describeRules(filters.rules).join(' · ')}{!!unknown && ' · '}</span>}
             {!!unknown && <>{unknown} ranked {unknown === 1 ? 'stock lacks' : 'stocks lack'} required evidence</>}</small>}

@@ -3,6 +3,7 @@
 import { useContext, useEffect, useId, useState } from 'react';
 import Link from 'next/link';
 import { readRecentSecFilings, type SecFilingDiscoveryResult } from '@/lib/research/sec-filing-selection';
+import { earlierPeriodicReport, filingHighlights } from '@/lib/research/sec-filing-events';
 import { filingsSinceReview, type FilingReviewContext } from '@/lib/research/filings-since-review';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import { date, researchHref } from './research-connected-data';
@@ -43,17 +44,27 @@ export function ResearchFilingsV8({ symbol, market, record, citationAction, revi
         {!researchPanelCoverage(market).secFilings ? <p className={styles.meta}>Read company announcements on <a href="https://www.bursamalaysia.com/market_information/announcements/company_announcement" target="_blank" rel="noopener noreferrer">Bursa Malaysia ↗</a>.</p>
             : discovery.status === 'loading' ? <p role="status">Loading recent SEC filings…</p>
                 : discovery.status === 'degraded' ? <p role="alert">{discovery.message} {discovery.retryable && <button className={styles.secondary} onClick={() => { setDiscovery({ status: 'loading' }); setAttempt(value => value + 1); }}>Retry</button>}</p>
-                    : discovery.filings.length === 0 ? <p className={styles.meta}>No recent annual, quarterly or current reports were found for {symbol}.</p>
+                    : discovery.filings.length === 0 ? <p className={styles.meta}>{discovery.hasInvalidRows
+                        ? 'No returned SEC filings could be verified.' : `No recent annual, quarterly or current reports were found for ${symbol}.`}</p>
                         : <>
-                            <p className={styles.meta}>Recent reports{discovery.issuer ? ` filed by ${discovery.issuer}` : ''}, straight from SEC EDGAR. Open a filing to read it at the source.</p>
+                            <p className={styles.meta}>Up to ten recent SEC EDGAR reports{discovery.issuer ? ` for ${discovery.issuer}` : ''}. Highlights use forms and 8-K item codes. Announcement times are unavailable.</p>
+                            {discovery.hasInvalidRows && <p className={styles.meta}>Some SEC filings could not be verified and are omitted.</p>}
+                            {reviewContext?.access === 'owner' && !!record?.reviewHistory.length && discovery.filings.some(row => row.form.endsWith('/A')) &&
+                                <p className={styles.meta}>Amendments are listed separately and excluded from the review count.</p>}
                             <ul className={styles.rows}>{discovery.filings.map(filing => {
                                 const action = citationAction?.(filing.accessionNumber);
                                 const titleId = `${rowId}-${filing.accessionNumber}`;
+                                const earlier = earlierPeriodicReport(filing, discovery.filings);
                                 return <li key={filing.accessionNumber}>
                                     <span className={styles.badge}>{filing.form}</span>
                                     <span>
+                                        {filingHighlights(filing).map(label => <strong className={styles.filingHighlight} key={label}>{label}</strong>)}
                                         <a id={titleId} href={filing.sourceUrl} target="_blank" rel="noopener noreferrer">{filing.title} ↗</a>
-                                        <small>Filed {date(filing.filingDate)}{filing.reportingPeriod ? ` · period ${date(filing.reportingPeriod)}` : ''}</small>
+                                        <small>Filed {date(filing.filingDate)} · {filing.reportingPeriod ? `Report date ${date(filing.reportingPeriod)}` : 'Report date unavailable'}</small>
+                                        {filing.sourceKind === '8-K' && <small>{filing.items ? `SEC items · ${filing.items.join(', ')}` : '8-K item codes unavailable'}</small>}
+                                        {filing.form.endsWith('/A') && <small>{earlier
+                                            ? <a href={earlier.sourceUrl} target="_blank" rel="noopener noreferrer">Compare {earlier.form} for the same period, filed {date(earlier.filingDate)} ↗</a>
+                                            : 'Earlier filing unconfirmed. Check the amendment for details.'}</small>}
                                         {action && <Link className={styles.filingAction} href={action.href} prefetch={false} aria-describedby={titleId}>{action.label} <span aria-hidden="true">→</span></Link>}
                                     </span>
                                 </li>;

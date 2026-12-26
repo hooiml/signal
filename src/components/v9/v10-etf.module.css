@@ -1,0 +1,50 @@
+.panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+.panel > div:first-child { margin: 0; }
+.panel p, .fund span { margin: 0; color: var(--muted); }
+.panel .warning { color: var(--caution); }
+.panel summary { cursor: pointer; color: var(--link); padding: 8px 0; }
+.actions { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; }
+.actions label { display: flex; align-items: center; gap: 8px; max-width: 100%; }
+.actions input, .actions select {
+    min-width: 0;
+    min-height: 42px;
+    max-width: 100%;
+    padding: 6px 10px;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+}
+.fund { display: grid; padding: 12px; border-radius: 10px; background: var(--surface-subtle); }
+.row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr));
+    gap: 5px 12px;
+    align-items: center;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+}
+.row p { grid-column: 1 / -1; font-size: 12px; }
+.row small { display: block; color: var(--signal-mark); font-size: 12px; }
+.row span { color: var(--muted); font-size: 12px; text-align: right; }
+.row b { display: block; color: var(--ink); font-size: 14px; }
+@media (max-width: 680px) {
+    .row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .row strong { grid-column: 1 / -1; }
+    .row small { display: inline; margin-left: 8px; }
+    .row span { text-align: left; }
+    .actions label { width: 100%; flex-wrap: wrap; }
+    .actions input, .actions select { width: 100%; font-size: 16px; }
+}

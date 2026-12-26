@@ -2,7 +2,7 @@
 
 import { MarketUnscored } from '@/components/shared/Primitives';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { InternalPoint, MarketInternalItem, MarketInternalsPayload } from '@/app/api/signals/internals/route';
 import { fullDate } from '@/components/shared/MarketConnectedData';
 import { MetricGlossary } from '@/components/shared/MetricGlossary';
@@ -141,6 +141,7 @@ function InternalChart({
 
 export function V9MarketInternalsGrid({
     market,
+    notice,
     signalScore,
     internals,
     loading,
@@ -149,6 +150,7 @@ export function V9MarketInternalsGrid({
     readonly signalScore: number | null;
     readonly internals: MarketInternalsPayload | null;
     readonly loading: boolean;
+    readonly notice?: ReactNode;
 }) {
     if (loading && !internals) {
         return (
@@ -165,6 +167,7 @@ export function V9MarketInternalsGrid({
     if (!internals || !internals.available || internals.items.length === 0) {
         return <section className={styles.v9InternalsWrap} aria-label="Cross-Market Internals">
             <div className={styles.v9InternalsHead}><h3>Cross-market internals</h3><MarketUnscored /></div>
+            {notice}
             <p className={pulse.trustNotice} role="status">Cross-market reference series are unavailable.</p>
         </section>;
     }
@@ -182,6 +185,7 @@ export function V9MarketInternalsGrid({
                 </div>
                 <MarketUnscored />
             </div>
+            {notice}
             <div className={styles.v9InternalsGrid}>
                 {internals.items.map((item: MarketInternalItem) => {
                     const check = confirmationBadge(signalScore, item.tone, market === 'MY' && item.id === 'global_credit');
@@ -195,7 +199,7 @@ export function V9MarketInternalsGrid({
                                 <span className={styles.toneBadge} data-tone={check.tone}>{check.label}</span>
                             </div>
                             <div className={`${styles.v9InternalMeta} ${pulse.internalReading}`}>
-                                <span>Current: <b>{item.latestLabel}</b></span>
+                                <span>{notice ? 'Latest' : 'Current'}: <b>{item.latestLabel}</b></span>
                                 <span>{item.baselineLabel}</span>
                                 {item.points.at(-1)?.date && <time dateTime={item.points.at(-1)!.date}>{fullDate(item.points.at(-1)!.date)}</time>}
                             </div>

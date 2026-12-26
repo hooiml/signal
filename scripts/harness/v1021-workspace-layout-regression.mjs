@@ -36,6 +36,7 @@ function tab() {
         return storage;
     } });
     const buttons = new Map();
+    const widgets = new Map();
     let subscribe;
     const react = { ...React, useSyncExternalStore(listen, read, server) {
         subscribe = listen;
@@ -44,6 +45,7 @@ function tab() {
     } };
     function element(tag, props, ...children) {
         if (tag === 'button') buttons.set(props['aria-label'] ?? children.join(''), props);
+        if (tag === 'label') widgets.set(children[1], children[0].props);
         return React.createElement(tag, props, ...children);
     }
     const api = {};
@@ -51,10 +53,23 @@ function tab() {
         id => id === 'react' ? react : { default: {} }, element, window);
     function render() {
         buttons.clear();
+        widgets.clear();
         return renderToStaticMarkup(React.createElement(api.V10WorkspaceLayout));
     }
     return {
         render,
+        hidden(enabled = true) {
+            let hidden;
+            function Probe() { hidden = api.useHiddenMarketWidgets(enabled); return null; }
+            renderToStaticMarkup(React.createElement(Probe));
+            return hidden;
+        },
+        toggle(label) {
+            render();
+            const input = widgets.get(label);
+            assert.ok(input, label);
+            input.onChange({ target: { checked: !input.checked } });
+        },
         order(enabled = true) {
             let order;
             function Probe() { order = api.useWorkspaceOrder(enabled); return null; }
@@ -141,4 +156,33 @@ assert.deepEqual(editor.order(), original);
 stop();
 editor.changed(key);
 assert.equal(changes, 2);
-console.log('PASS V10 layout ordering, slots, reload, reset, validation, tab fallback, storage events and V9 defaults.');
+
+values.set(key, JSON.stringify({ active: 0, orders: [first, original] }));
+assert.deepEqual(editor.hidden(), []);
+editor.toggle('Next big events');
+assert.deepEqual(tab().hidden(), ['events']);
+assert.deepEqual(editor.hidden(false), []);
+editor.click('Layout 2');
+assert.deepEqual(editor.hidden(), []);
+editor.toggle('Cross-market checks');
+editor.click('Move Stock Research up');
+assert.deepEqual(JSON.parse(values.get(key)), { active: 1, orders: [first, second], hidden: [['events'], ['checks']] });
+editor.click('Show all widgets');
+assert.deepEqual(editor.order(), second);
+assert.deepEqual(editor.hidden(), []);
+editor.click('Reset layout 2');
+editor.click('Layout 1');
+assert.deepEqual(editor.hidden(), ['events']);
+editor.click('Reset layout 1');
+assert.deepEqual([...values], [['unrelated', 'unchanged']]);
+for (const hidden of [[['events']], [['events', 'events'], []], [['unknown'], []], [null, []]]) {
+    values.set(key, JSON.stringify({ active: 0, orders: [first, second], hidden }));
+    assert.deepEqual(editor.hidden(), []);
+    assert.deepEqual(editor.order(), first);
+}
+blocked = true;
+editor.toggle('Cross-market checks');
+assert.deepEqual(editor.hidden(), ['checks']);
+assert.match(editor.render(), /role="alert"/);
+assert.deepEqual(tab().hidden(), []);
+console.log('PASS V10 layout ordering, widget visibility, slots, reload, reset, validation, tab fallback, storage events and V9 defaults.');

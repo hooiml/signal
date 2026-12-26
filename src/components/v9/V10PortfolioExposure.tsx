@@ -4,6 +4,7 @@ import { DIVIDEND_CASH_FLOW_CHANGE_EVENT, DIVIDEND_CASH_FLOW_STORAGE_KEY, loadDi
 import type { PortfolioReconciledHolding } from '@/lib/portfolio/holdings';
 import type { PortfolioHoldingsSnapshot } from '@/lib/types/portfolio-holdings';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
+import { V10PortfolioRisk } from './V10PortfolioRisk';
 import styles from './v10-portfolio-exposure.module.css';
 
 type Account = ReturnType<typeof accountExposures>[number];
@@ -121,5 +122,7 @@ export function V10PortfolioExposure({ rows, quotes, snapshot, today, pending }:
             {!pending && account.cents > 0 && <Scenario account={account} />}
             <Dividends account={account} snapshot={snapshot} today={today} />
         </div>
+        {!pending && <V10PortfolioRisk key={JSON.stringify([account.key, account.priced, today])}
+            account={account} today={today} />}
     </section>;
 }
