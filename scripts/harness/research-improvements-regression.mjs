@@ -63,6 +63,7 @@ export async function chartProvenanceFixture(symbol, throughClient = false) {
 
 async function checkChartProvenance(load) {
     const { fetchYahooQuote } = load('src/lib/research/yahoo-research.ts');
+    const { parseResearchQuoteBatchResponse } = load('src/lib/research/snapshot-input.ts');
     const originalFetch = globalThis.fetch;
     const start = epochSeconds('2026-08-27T13:30:00Z');
     const end = epochSeconds('2026-08-27T20:00:00Z');
@@ -71,16 +72,49 @@ async function checkChartProvenance(load) {
             globalThis.fetch = async input => {
                 assert.equal(new URL(input).searchParams.get('range'), '5d');
                 return Response.json({ chart: { result: [{
-                    meta: { regularMarketPrice: 110, regularMarketTime, currentTradingPeriod: { regular: { start, end } } },
+                    meta: { symbol: 'AAPL', currency: 'USD', dataGranularity: '1d', regularMarketPrice: 110, regularMarketTime, currentTradingPeriod: { regular: { start, end } } },
                     timestamp: chartDates.map(date => epochSeconds(`${date}T13:30:00Z`)),
-                    indicators: { quote: [{ open: [98, 100, 105], high: [102, 106, 111], low: [97, 99, 104], close: [100, 105, 110] }] },
+                    indicators: { quote: [{ open: [98, 100, 107], high: [102, 106, 111], low: [97, 99, 104], close: [100, 105, 110] }] },
                 }] } });
             };
             const quote = await fetchYahooQuote('AAPL', 'US');
             assert.equal(quote.price, 110, 'the latest price remains visible during trading');
+            const gap = { closeDate: chartDates[1], close: 105, openDate: chartDates[2], open: 107 };
+            assert.deepEqual(quote.openingGap, gap, 'overnight uses the session open, independent of the live price');
+            const fetchedAt = quote.observedAt;
+            const read = (openingGap, retrieved = fetchedAt) => parseResearchQuoteBatchResponse({ success: true, data: { fetchedAt: retrieved,
+                items: [{ success: true, data: { market: 'US', symbol: 'AAPL', providerSymbol: 'AAPL', fetchedAt: retrieved, quote: { ...quote, openingGap } } }],
+            } })[0].data.quote;
+            assert.deepEqual(read(gap).openingGap, gap);
+            assert.deepEqual(read(gap, '2026-08-31T22:00:00Z').openingGap, gap);
+            assert.equal(read(gap, '2026-09-01T00:00:00Z').openingGap, undefined, 'stale opening bars are excluded');
+            assert.equal(read(gap, '2026-08-27T13:00:00Z').openingGap, undefined, 'quote cannot follow retrieval');
+            for (const invalid of [undefined, null, { ...gap, open: 0 }, { ...gap, close: -1 }, { ...gap, closeDate: gap.openDate },
+                { ...gap, openDate: '2026-08-28' }, { ...gap, closeDate: '2026-02-31' }]) {
+                assert.equal(read(invalid).openingGap, undefined);
+                assert.equal(read(invalid).price, 110, 'optional opening data cannot invalidate a usable quote');
+            }
             assert.deepEqual(quote.recentCloses, regularMarketTime < end ? [100, 105] : [100, 105, 110],
                 'the sidebar only treats a current-session bar as a close once confirmed');
         }
+        const bars = {
+            meta: { symbol: '1155.KL', currency: 'MYR', dataGranularity: '1d', regularMarketPrice: 110, regularMarketTime: end },
+            timestamp: chartDates.map(date => epochSeconds(`${date}T01:00:00Z`)),
+            indicators: { quote: [{ open: [98, 100, 103], high: [102, 106, 111], low: [97, 99, 102], close: [100, 105, 110] }] },
+        };
+        const readGap = async row => {
+            globalThis.fetch = async () => Response.json({ chart: { result: [row] } });
+            return (await fetchYahooQuote('MAYBANK', 'MY')).openingGap;
+        };
+        assert.equal((await readGap(bars)).open, 103, 'use the market-qualified provider identity');
+        for (const change of [{ symbol: '1155' }, { currency: null }, { dataGranularity: '1h' }, { regularMarketTime: end - 86400 }]) {
+            assert.equal(await readGap({ ...bars, meta: { ...bars.meta, ...change } }), undefined);
+        }
+        for (const change of [{ close: [100, null, 110] }, { open: [98, 100, null] }, { open: [98, 100] }]) {
+            assert.equal(await readGap({ ...bars, indicators: { quote: [{ ...bars.indicators.quote[0], ...change }] } }), undefined,
+                'never bridge a missing adjacent bar');
+        }
+        assert.equal(await readGap({ ...bars, events: { splits: { [start]: { date: start } } } }), undefined);
     } finally {
         globalThis.fetch = originalFetch;
     }

@@ -432,8 +432,13 @@ For V9 Portfolio PR-6, run `node scripts/v9-portfolio-planning-qa.mjs` against t
 local production server at `SIGNAL_QA_URL`. The combined owner and guest fixtures
 exercise the What-if deep link, draft reset and reload, stress coverage,
 and the dividend, FX and advisory policy views under Manage. Run
-`node scripts/v9-pr1-quotes-qa.mjs` on the same build for the existing Portfolio
-and Watchlist quote contracts.
+`node scripts/v9-pr1-quotes-qa.mjs` on the same build for Portfolio and Watchlist
+quotes. On V10 it checks the overnight disclosure in both themes at 1280, 768 and
+375 px, including partial coverage, price dates, keyboard toggling, saved-only
+requests and unchanged device holdings. Inspect `.tmp/v9-pr1/overnight-*.png`.
+The research improvements harness checks adjacent bars, missing units, identity,
+splits and malformed optional gap data. The portfolio regression checks saved
+invalidation scenarios with matching, unknown and incompatible quote currencies.
 
 For the Phase 7 Portfolio layout, check both import links with a keyboard. The
 Import holdings heading should receive focus below the sticky header without

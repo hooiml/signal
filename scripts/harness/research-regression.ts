@@ -1715,7 +1715,18 @@ const runInputTests = () => {
     assertEqual(calculatePositionPlanRisk({ ...fallbackPlan, currency: 'GBp' }, { ...usd, currency: 'GBP' }), null, 'pence and pounds are distinct');
     assertEqual(calculatePositionPlanRisk({ ...fallbackPlan, plannedEntryPrice: 120 }, usd)?.referencePrice, 120, 'explicit entry survives a foreign quote');
     assertEqual(calculatePositionPlanRisk({ ...fallbackPlan, plannedEntryPrice: 120, averageCost: 115 }, usd)?.referencePrice, 115, 'cost takes precedence over entry and quote');
-    assertEqual(buildPortfolioSummary([{ record: { ...record, positionPlan: fallbackPlan }, sector: '', currency: 'MYR', quote: usd }]).riskCoveredAllocationPercent, 0, 'exposure currency cannot authorize quote fallback');
+    const invalidationScenario = (currency: string | null) => {
+        const summary = buildPortfolioSummary([{ record: { ...record, positionPlan: fallbackPlan }, sector: '', currency: 'MYR', quote: { ...usd, currency } }]);
+        assertEqual(summary.riskCoveredAllocationPercent, currency === 'MYR' ? 10 : 0, 'only a matching quote covers the planned allocation');
+        return buildPortfolioScenarios(summary, { metrics: [], correlations: [] }, -10)
+            .find(scenario => scenario.label === 'Saved invalidation levels');
+    };
+    for (const currency of ['USD', null]) {
+        const scenario = invalidationScenario(currency);
+        assertEqual(scenario?.coveredAllocationPercent, 0, 'exposure currency cannot authorize quote fallback');
+        assertEqual(scenario?.portfolioImpactPercent, null, 'uncovered invalidation is unavailable, never zero risk');
+    }
+    assertEqual(invalidationScenario('MYR')?.portfolioImpactPercent, -1, 'matching quote retains the saved invalidation loss');
     assertEqual(calculatePositionPlanRisk({ ...positionPlan, invalidationPrice: 110 }, null), null, 'position plan rejects invalidation above its reference price');
 
     const firstReview = appendResearchReview(applyResearchUpdate(applyResearchUpdate(record, evidenceUpdate), journalUpdate), '2026-07-14T10:30:00.000Z');

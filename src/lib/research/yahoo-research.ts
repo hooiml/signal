@@ -2,7 +2,7 @@ import { parseMarketReportDate } from '../market-observation-date';
 import { toYahooSymbol } from './listing-identity';
 export { toYahooSymbol } from './listing-identity';
 import type { ResearchMarket } from '../types/research';
-import type { ResearchChart, ResearchChartPoint } from '../types/research-snapshot';
+import type { ResearchChart, ResearchChartPoint, ResearchSnapshot } from '../types/research-snapshot';
 import { readResearchChartProvenance } from './chart-provenance';
 import { recentNasdaqSplits, type ConfirmSplit } from './nasdaq-splits';
 import { calculateTechnicals, type TechnicalSnapshot } from './technicals';
@@ -40,6 +40,7 @@ export type YahooResearchResult = {
 
 export type YahooQuoteResult = Pick<YahooResearchResult, 'name' | 'currency' | 'price' | 'dailyChangePercent' | 'observedAt' | 'fiftyTwoWeekHigh'> & {
     readonly recentCloses?: readonly number[];
+    readonly openingGap?: ResearchSnapshot['quote']['openingGap'];
 };
 
 export class YahooChartRequestError extends Error {
@@ -381,9 +382,37 @@ export const fetchYahooResearchChart = async (symbol: string, market: ResearchMa
     return (await withSplitHistory(data, market)).chart;
 };
 
+// Use the original indexes. The chart and sidebar can omit incomplete bars,
+// which would incorrectly bridge a missing close or use an earlier open.
+function quoteOpeningGap(payload: unknown, providerSymbol: string, chart: ResearchChart) {
+    const response = objectValue(objectValue(payload)?.chart);
+    const results = rawArray(response?.result);
+    const row = objectValue(results[0]);
+    const meta = objectValue(row?.meta);
+    const times = rawArray(row?.timestamp);
+    const bars = rawArray(objectValue(row?.indicators)?.quote);
+    const opens = rawArray(objectValue(bars[0])?.open);
+    const closes = rawArray(objectValue(bars[0])?.close);
+    if (response?.error != null || results.length !== 1 || bars.length !== 1 || meta?.symbol !== providerSymbol
+        || meta.dataGranularity !== '1d' || !chart.provenance?.currency || times.length < 2
+        || times.length !== opens.length || times.length !== closes.length) return;
+    const closeDate = providerTimestamp(times.at(-2))?.slice(0, 10);
+    const startsAt = providerTimestamp(times.at(-1));
+    const observed = providerTimestamp(meta.regularMarketTime);
+    const openDate = startsAt?.slice(0, 10);
+    const open = numberValue(opens.at(-1)), close = numberValue(closes.at(-2));
+    if (!closeDate || !startsAt || !openDate || !observed || !observed.startsWith(openDate) || observed < startsAt
+        || Date.parse(observed) > Date.now() || closeDate >= openDate || Date.parse(openDate) - Date.parse(closeDate) > 7 * 86400000
+        || chart.provenance.splits.dates.includes(openDate) || (numberValue(meta.regularMarketPrice) ?? 0) <= 0
+        || !open || open <= 0 || !close || close <= 0 || !Number.isFinite((open - close) / close * 100)) return;
+    return { closeDate, close, openDate, open };
+}
+
 export const fetchYahooQuote = async (symbol: string, market: ResearchMarket): Promise<YahooQuoteResult> => {
     const providerSymbol = toYahooSymbol(symbol, market);
-    const { name, currency, price, dailyChangePercent, observedAt, fiftyTwoWeekHigh, history, chart } = parseYahooResearchChart(await fetchYahooChart(providerSymbol, '5d'));
+    const payload = await fetchYahooChart(providerSymbol, '5d');
+    const { name, currency, price, dailyChangePercent, observedAt, fiftyTwoWeekHigh, history, chart } = parseYahooResearchChart(payload);
+    const openingGap = quoteOpeningGap(payload, providerSymbol, chart);
     const session = chart.provenance?.regularSession;
     const today = new Date().toISOString().slice(0, 10);
     // A five-day quote can include the still-open daily bar. Keep its live price
@@ -393,5 +422,5 @@ export const fetchYahooQuote = async (symbol: string, market: ResearchMarket): P
     ).slice(-5).map(row => row.close);
     const recentCloses = closes && closes.length >= 2 && closes.every((value): value is number => value !== null && Number.isFinite(value) && value > 0)
         ? closes : undefined;
-    return { name, currency, price, dailyChangePercent, observedAt, fiftyTwoWeekHigh, recentCloses };
+    return { name, currency, price, dailyChangePercent, observedAt, fiftyTwoWeekHigh, recentCloses, ...(openingGap && { openingGap }) };
 };
