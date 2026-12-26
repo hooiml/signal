@@ -34,6 +34,18 @@ const reading = await (await market.route.GET(market.request(query))).json();
 assert.equal(reading.data.composite_score, 59);
 assert.equal(reading.data.metadata.score_history.length, 366);
 
+// Same totals, but three inputs dropped out and their weight returned to neutral.
+const coverageMarket = marketRequestFixture({
+    historySnapshots, previousSnapshot: { ...previousSnapshot, components: {
+        ...previousSnapshot.components,
+        aaii: { display_name: 'AAII Investor Sentiment', score: 50, weight: .25, raw_value: 0 },
+        put_call: { display_name: 'Put/Call Ratio', score: 50, weight: .2, raw_value: 1 },
+        social: { display_name: 'Social sentiment', score: 50, weight: .15, raw_value: 0 },
+    } },
+    providerOverrides: { fetchVIX: () => ({ price: 18, change: 0, observedAt: new Date('2026-09-11T20:00:00Z') }) },
+});
+const coverageReading = await (await coverageMarket.route.GET(coverageMarket.request(query))).json();
+
 async function checkChart(page, width, name) {
     const plot = page.locator('#v10-market-history svg[role="slider"]');
     await plot.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
@@ -136,15 +148,19 @@ try {
         page.setDefaultTimeout(8000);
         const errors = [];
         const requests = [];
+        let responseReading = reading;
         page.on('pageerror', error => errors.push(error.message));
-        page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+        page.on('console', message => {
+            if (message.type() === 'warning' && message.text() === 'Service Worker registration blocked by Playwright') return;
+            if (['error', 'warning'].includes(message.type())) errors.push(message.text());
+        });
         page.on('response', response => { if (response.status() >= 400) errors.push(response.url()); });
         page.on('requestfailed', request => {
             if (request.failure()?.errorText !== 'net::ERR_ABORTED') errors.push(request.url());
         });
         const fixture = v9PlatformReadFixture(origin, { onScore(key) {
             requests.push(key);
-            return { json: reading };
+            return { json: responseReading };
         } });
         await context.route('**/*', async route => {
             const url = new URL(route.request().url());
@@ -171,11 +187,28 @@ try {
             assert.match(await regime.innerText(), /Missing inputs use 50\/100/);
             await regime.locator('summary').click();
             const movers = page.locator('details').filter({ has: page.getByRole('heading', { name: 'What moved the score?', includeHidden: true }) });
-            await page.locator('summary').filter({ hasText: 'Largest move' }).click();
+            const plot = page.locator('#v10-market-history svg[role="slider"]');
+            const height = (await plot.boundingBox()).height;
+            await page.locator('summary').filter({ hasText: 'Largest move' }).press('Enter');
             assert.match(await movers.innerText(), /VIX Index.*\+9\.24 pts/);
-            assert.match(await movers.innerText(), /since 11 Sept? 2026/);
-            assert.equal(await movers.locator('li').count(), 1);
-            await movers.scrollIntoViewIfNeeded();
+            assert.match(await movers.innerText(), /since 11 Sept? 2026 · 2 observed snapshots/);
+            const table = movers.getByRole('table', { name: 'Score contribution waterfall' });
+            assert.deepEqual(await table.locator('tbody tr').evaluateAll(rows =>
+                rows.map(row => [...row.cells].map(cell => cell.textContent.replace('Sept ', 'Sep ')).filter(Boolean))), [
+                ['11 Sep 2026', '50'], ['VIX Index', '+9.24 pts', '59.24'], ['Neutral fallback', '0.00 pts', '59.24'],
+                ['Rounding', '−0.24 pts', '59.00'], ['12 Sep 2026', '59'],
+            ]);
+            assert.ok(await table.evaluate(node => {
+                const bounds = node.closest('details').getBoundingClientRect();
+                const rows = [...node.tBodies[0].rows];
+                const markers = rows.map(row => row.querySelector('td span').getBoundingClientRect().x);
+                return bounds.left >= 0 && bounds.right <= innerWidth && node.getBoundingClientRect().right <= bounds.right + 1
+                    && rows.every(row => [...row.cells].every(cell => cell.scrollWidth <= cell.clientWidth + 1))
+                    && markers[1] > markers[0] && markers[1] === markers[2] && markers[3] < markers[2]
+                    && Math.abs(markers[3] - markers[4]) < 1;
+            }), 'Waterfall cells must fit and markers must track each running total');
+            assert.equal((await plot.boundingBox()).height, height);
+            await movers.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
             await page.screenshot({ path: output + '/' + name + '-movers.png' });
             await movers.locator('summary').click();
             await page.getByText(/Next expected: Cboe trading session/).first().waitFor();
@@ -183,8 +216,25 @@ try {
             await checkReplayFocus(page);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
             assert.deepEqual(requests, ['US:standard:true']);
+            responseReading = coverageReading;
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await page.locator('summary').filter({ hasText: 'Score change · +9 pts' }).click();
+            assert.match(await movers.innerText(), /evidence coverage changed/);
+            assert.deepEqual(await table.locator('tbody td:last-child').allTextContents(),
+                ['50', '37.50', '27.50', '36.74', '29.24', '59.24', '59.00', '59']);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            await movers.evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
+            await page.screenshot({ path: output + '/' + name + '-coverage.png' });
+            responseReading = structuredClone(reading);
+            responseReading.data.metadata.score_history.at(-2).origin = 'reconstructed';
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await page.locator('summary').filter({ hasText: 'Score change · Incomplete' }).click();
+            assert.match(await movers.innerText(), /reconstructed score/);
+            assert.equal(await movers.locator('table').count(), 0);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            assert.deepEqual(requests, ['US:standard:true', 'US:standard:true', 'US:standard:true']);
             assert.deepEqual(errors, []);
-            console.log(name, 'annual rank, dated move, schedule, chart, replay focus and request checks passed');
+            console.log(name, 'annual rank, waterfall, incomplete comparison, schedule, chart, replay focus and request checks passed');
         } catch (error) {
             await page.screenshot({ path: output + '/' + name + '-failure.png', fullPage: true });
             console.error(name, errors, requests);

@@ -61,12 +61,17 @@
 .movers summary { cursor: pointer; font-size: .8rem; color: var(--ink); padding: 8px 0; }
 .movers summary b { white-space: nowrap; }
 .movers h3 { font-size: .92rem; margin-block: 8px 3px; }
-.movers ol { list-style: none; display: grid; gap: 6px; padding: 0; margin: 10px 0; }
-.movers li { display: grid; grid-template-columns: 1fr minmax(32px, .8fr) minmax(68px, auto); align-items: center; gap: 8px; }
-.movers li span:first-child { color: var(--ink); overflow-wrap: anywhere; }
-.movers li span:nth-child(2) { background: var(--surface-muted); border-radius: 4px; }
-.movers i { display: block; height: 5px; border-radius: inherit; background: currentColor; }
-.movers strong { text-align: right; font-variant-numeric: tabular-nums; }
+.waterfall { width: 100%; margin-block: 10px; border-collapse: collapse; font-size: .78rem; color: var(--ink); }
+.waterfall :is(th, td) { text-align: right; padding-block: 6px; white-space: nowrap; }
+.waterfall th:first-child { text-align: left; white-space: normal; overflow-wrap: anywhere; width: 30%; }
+.waterfall thead { color: var(--muted); }
+.waterfall tr { border-bottom: 1px solid var(--line); }
+.waterfall tbody tr:is(:first-child, :last-child) { color: var(--brand); font-weight: 700; }
+.waterfall :is(th, td):nth-child(2) { min-width: 46px; padding-inline: 10px; }
+.waterfall :is(th, td):nth-child(n+3) { width: 1%; padding-left: 8px; font-weight: 600; }
+.stepTrack { position: relative; height: 8px; background: var(--surface-muted); border-radius: 2px; }
+.stepTrack i, .stepTrack span { position: absolute; inset-block: 0; background: currentColor; border-radius: 2px; }
+.stepTrack span { width: 3px; inset-block: -2px; transform: translateX(-50%); }
 .movers[open] p { margin-block: 5px; }
 .stageFoot:has(.movers[open]) { flex-wrap: wrap; }
 .movers[open] { flex-basis: 100%; }
