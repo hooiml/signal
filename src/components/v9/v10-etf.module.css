@@ -15,6 +15,11 @@
 .panel p, .fund span { margin: 0; color: var(--muted); }
 .panel .warning { color: var(--caution); }
 .panel summary { cursor: pointer; color: var(--link); padding: 8px 0; }
+.panel details a { color: var(--link); }
+.panel details p + p, .panel code { display: block; margin-top: 6px; }
+.compare { border-block: 1px solid var(--line); padding-block: 4px; }
+.compare > :not(summary) { margin-block: 8px; }
+.compare > strong { display: block; }
 .actions { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; }
 .actions label { display: flex; align-items: center; gap: 8px; max-width: 100%; }
 .actions input, .actions select {

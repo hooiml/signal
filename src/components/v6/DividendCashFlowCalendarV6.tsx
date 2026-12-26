@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ActionIconButton } from '@/components/ActionIconButton';
+import { normalizeAccountKey, portfolioAccountLabels, portfolioCashIdentity } from '@/lib/portfolio/holdings';
 import {
     buildDividendDiscoveryPath,
     calculateIllustrativeGrossDividend,
@@ -190,11 +191,11 @@ export const DividendCashFlowCalendarV6 = ({
 
     const holdingsSnapshot = holdingsState?.status === 'ready' ? holdingsState.snapshot : null;
     const accountCurrencies = useMemo(() => {
-        const fromHoldings = holdingsSnapshot ? [
-            ...holdingsSnapshot.holdings.map((holding) => ({ accountLabel: holding.accountLabel, currency: holding.currency })),
-            ...holdingsSnapshot.cashBalances.map((cash) => ({ accountLabel: cash.accountLabel, currency: cash.currency })),
-        ] : [];
-        return [...new Map(fromHoldings.map((item) => [`${item.accountLabel}\u0000${item.currency}`, item])).values()]
+        const rows = holdingsSnapshot ? [...holdingsSnapshot.holdings, ...holdingsSnapshot.cashBalances] : [];
+        const labels = portfolioAccountLabels(rows);
+        return [...new Map(rows.map(item => [portfolioCashIdentity(item), {
+            accountLabel: labels.get(normalizeAccountKey(item.accountLabel))!, currency: item.currency,
+        }])).values()]
             .sort((left, right) => left.accountLabel.localeCompare(right.accountLabel) || left.currency.localeCompare(right.currency));
     }, [holdingsSnapshot]);
 
@@ -211,7 +212,7 @@ export const DividendCashFlowCalendarV6 = ({
         .filter((item) => item.accountLabel === accountLabel)
         .map((item) => item.currency), [accountCurrencies, accountLabel]);
     const scopedHoldings = useMemo(() => holdingsSnapshot?.holdings.filter((holding) =>
-        holding.accountLabel === accountLabel && holding.currency === currency) ?? [], [accountLabel, currency, holdingsSnapshot]);
+        portfolioCashIdentity(holding) === portfolioCashIdentity({ accountLabel, currency })) ?? [], [accountLabel, currency, holdingsSnapshot]);
     const recordKeys = useMemo(() => new Set(records.map((record) => `${record.market}:${record.symbol}`)), [records]);
     const matchedHoldings = useMemo(() => scopedHoldings.filter((holding) =>
         recordKeys.has(`${holding.market}:${holding.symbol}`)), [recordKeys, scopedHoldings]);
@@ -271,8 +272,7 @@ export const DividendCashFlowCalendarV6 = ({
         : [], [accountLabel, currency, eventKind, rangeDays, snapshot]);
     const savedProviderIds = useMemo(() => new Set((snapshot?.events ?? []).flatMap((event) =>
         event.kind === 'dividend'
-            && event.accountLabel === accountLabel
-            && event.currency === currency
+            && portfolioCashIdentity(event) === portfolioCashIdentity({ accountLabel, currency })
             && event.providerEvidence
             ? [event.providerEvidence.providerEventId] : [])), [accountLabel, currency, snapshot?.events]);
 

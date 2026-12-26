@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { inflationSource, malaysiaInflation, type InflationMonth } from '@/lib/malaysia-inflation';
 import { marketTimestampLabel } from '@/lib/market-display';
 import type { MalaysiaRatesContext } from '@/lib/types/market-context';
@@ -35,7 +35,7 @@ function InflationHistory({ months }: { months: InflationMonth[] }) {
     </>;
 }
 
-export function V10MalaysiaContext({ rates }: { rates: MalaysiaRatesContext | null }) {
+export function V10MalaysiaContext({ rates, children }: { rates: MalaysiaRatesContext | null; children?: ReactNode }) {
     const [months, setMonths] = useState<InflationMonth[] | 'loading' | null>(null);
     async function load() {
         setMonths('loading');
@@ -51,14 +51,16 @@ export function V10MalaysiaContext({ rates }: { rates: MalaysiaRatesContext | nu
         <summary><strong>Malaysia inflation &amp; rates</strong><span aria-hidden="true">›</span></summary>
         <div className={styles.context}>
             <p>Context only · Excluded from the score</p>
-            {rates?.source_url === bnm ? <>
+            {children ?? (rates?.source_url === bnm ? <>
                 <p><b>Overnight policy rate · {rates.opr_pct.toFixed(2)}%</b><br />
                     As of {marketTimestampLabel(rates.opr_report_date)}</p>
                 <p><b>Government bond yields</b><br />
                     3Y {rates.mgs_3y_pct.toFixed(2)}% · 10Y {rates.mgs_10y_pct.toFixed(2)}%<br />
                     Traded {marketTimestampLabel(rates.report_date)}</p>
-            </> : <p>Policy rate and bond yields unavailable.</p>}
-            <p><a href={bnm} target="_blank" rel="noreferrer">Bank Negara Malaysia ↗</a></p>
+                <p>Legacy snapshot · Freshness unknown.</p>
+                <p>Source: Bank Negara Malaysia<br />Data and information are subject to <a href="https://data.bnm.gov.my/terms-of-use"
+                    target="_blank" rel="noreferrer">Terms of Use for BNM Datasets</a></p>
+            </> : <p>Policy rate and bond yields unavailable.</p>)}
             {months === null || months === 'loading' ? <p role="status">Loading inflation history…</p>
                 : months.length ? <InflationHistory months={months} />
                     : <p role="status">Inflation history unavailable. <button type="button" onClick={load}>Retry</button></p>}

@@ -10,6 +10,7 @@ import { formatRawValue, getIndicatorCadence } from '@/components/v2/cockpit-uti
 import type { IndicatorData, MarketSignal } from '@/lib/types/signal-v2';
 import styles from './market.module.css';
 import { missingInputExplanation, newsEvidenceText } from './MarketCoverage';
+import { BnmReadings } from './BnmReadings';
 import { MetricGlossary } from './MetricGlossary';
 import { metricForIndicator } from '@/lib/learn/metric-links';
 import { fullDate, formatMarketDates, indicatorStatus } from './MarketConnectedData';
@@ -498,6 +499,7 @@ function ContextData({ context }: { context: NonNullable<MarketSignal['metadata'
     if (context.market === 'US') {
         return <div className={styles.contextList}>{context.yield_curve ? <ContextItem label="10Y–3M yield curve" value={`${context.yield_curve.spread_pct.toFixed(2)}% · ${context.yield_curve.state}`} date={context.yield_curve.report_date} href={context.yield_curve.source_url} /> : <ContextItem label="10Y–3M yield curve" unavailable />}{context.financial_conditions ? <ContextItem label="Financial conditions" value={`${context.financial_conditions.value.toFixed(2)} · ${context.financial_conditions.stance}`} date={context.financial_conditions.report_date} href={context.financial_conditions.source_url} /> : <ContextItem label="Financial conditions" unavailable />}{context.breadth ? <ContextItem label={`Breadth · ${context.breadth.period_label}`} value={`Equal-weight ${signed(context.breadth.equal_weight_return_pct)}% · cap-weight ${signed(context.breadth.cap_weight_return_pct)}% · relative ${signed(context.breadth.relative_return_pct)} pp`} date={context.breadth.report_date} href={context.breadth.source_urls[0]} /> : <ContextItem label="Breadth" unavailable />}</div>;
     }
+    if (context.malaysia_series) return <BnmReadings series={context.malaysia_series} />;
     const rates = context.malaysia_rates;
     return <div className={styles.contextList}>{rates ? <><ContextItem label="MGS curve" value={`3Y ${rates.mgs_3y_pct.toFixed(2)}% · 10Y ${rates.mgs_10y_pct.toFixed(2)}% · spread ${signed(rates.curve_spread_pct)} pp`} date={rates.report_date} href={rates.source_url} /><ContextItem label="OPR" value={`${rates.opr_pct.toFixed(2)}%`} date={rates.opr_report_date} href={rates.source_url} /><ContextItem label="MYOR and short-term bill" value={`MYOR ${rates.myor_pct.toFixed(2)}%${rates.short_term_bill_3m_pct === null ? '' : ` · ${rates.short_term_bill_name ?? '3M bill'} ${rates.short_term_bill_3m_pct.toFixed(2)}%`}`} date={rates.report_date} href={rates.source_url} /></> : <ContextItem label="Malaysia rates" unavailable />}</div>;
 }

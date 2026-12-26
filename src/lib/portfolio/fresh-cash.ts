@@ -3,7 +3,7 @@ import type { InvestmentPolicy } from '../research/investment-policy';
 import type { PortfolioCurrency, PortfolioHoldingsSnapshot } from '../types/portfolio-holdings';
 import type { ResearchMarket } from '../types/research';
 import { portfolioCurrenciesMatch } from './holding-quote';
-import { parsePortfolioFiniteNumber } from './holdings';
+import { normalizeAccountKey, parsePortfolioFiniteNumber } from './holdings';
 import { simulatePortfolioScenario, type PortfolioSimulationResearchInput } from './simulation';
 
 export type CashAllocation = { listing: string; amount: string; price: string };
@@ -24,7 +24,9 @@ export function deploymentListings(snapshot: PortfolioHoldingsSnapshot, research
         listings.set(key, item);
     }
     for (const row of snapshot.holdings) {
-        if (row.accountLabel === account) listings.get(`${row.market}:${row.symbol}`)!.currencies = new Set([row.currency]);
+        if (normalizeAccountKey(row.accountLabel) === normalizeAccountKey(account)) {
+            listings.get(`${row.market}:${row.symbol}`)!.currencies = new Set([row.currency]);
+        }
     }
     return listings;
 }

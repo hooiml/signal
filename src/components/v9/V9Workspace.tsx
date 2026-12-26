@@ -34,6 +34,8 @@ import { V9OwnerReviewDrafts } from './V9OwnerReviewDrafts';
 import { V9DailyBrief } from './V9DailyBrief';
 import { V9SettingsSourceHealth } from './V9SettingsSourceHealth';
 import { V9ShortcutPreference } from './V9ShortcutPreference';
+import { V10QuoteStatus } from './V10QuoteStatus';
+import settings from '@/components/shared/settings.module.css';
 import styles from './v9-workspace.module.css';
 import loading from './v9-loading.module.css';
 
@@ -130,6 +132,7 @@ export function V9Workspace({ savedPulses: archive }: WorkspaceProps) {
     const tickerMarket = market;
     const ticker = requestedTicker || (lastStock?.market === market ? lastStock.symbol : market === 'MY' ? '1155' : 'AAPL');
     const [isDark, setIsDark] = useState(false);
+    const [compactResearch, setCompactResearch] = useState(false);
 
     const online = useSyncExternalStore(subscribeConnection, () => navigator.onLine, () => true);
     const pulseReady = defaults !== null && savedPulses !== undefined;
@@ -260,7 +263,10 @@ export function V9Workspace({ savedPulses: archive }: WorkspaceProps) {
 
     const sidebarVisible = useSyncExternalStore(v10 ? subscribeWideSidebar : subscribeSidebar, () => window.matchMedia(v10 ? tabletQuery : sidebarQuery).matches, () => false);
     const needsAllQuotes = view === 'portfolio' || showingWatchlist || (v10 && !!briefMarket);
-    const quoteBatch = useV9QuoteBatch(needsAllQuotes ? records : records?.slice(0, 8) ?? null, needsAllQuotes || sidebarVisible);
+    const sidebarRecords = useMemo(() => records?.slice(0, 8) ?? null, [records]);
+    const quoteSurface = briefMarket ? 'brief' : showingWatchlist ? 'watchlist' : view;
+    const quoteBatch = useV9QuoteBatch(needsAllQuotes ? records : sidebarRecords, needsAllQuotes || sidebarVisible,
+        v10 ? workspace : undefined, v10 ? quoteSurface : undefined);
     const alertsScan = useV9AlertsScan(records);
 
     useEffect(() => {
@@ -413,7 +419,17 @@ export function V9Workspace({ savedPulses: archive }: WorkspaceProps) {
                 openStock={openStock}
                 settings={
                     <V8Settings onDefaultsSaved={v10 ? () => loadDefaults(true) : undefined}
-                        workspacePreferences={<><V9ShortcutPreference /><V9SettingsSourceHealth theme={isDark ? 'dark' : 'light'} /></>} hasUnsavedGuestNotes={guestDrafts.hasUnsaved} ownerBackup={workspace === 'owner' && loadedRecords && !refreshingWatchlist
+                        workspacePreferences={<>
+                            {v10 && <section className={settings.section} aria-label="Research display">
+                                <h3>Research display</h3>
+                                <label className={settings.check}>
+                                    <input type="checkbox" role="switch" checked={compactResearch} onChange={event => setCompactResearch(event.target.checked)} />
+                                    Compact research overview
+                                </label>
+                                <p>Reduce spacing across stocks until reload.</p>
+                            </section>}
+                            <V9ShortcutPreference /><V9SettingsSourceHealth theme={isDark ? 'dark' : 'light'} />
+                        </>} hasUnsavedGuestNotes={guestDrafts.hasUnsaved} ownerBackup={workspace === 'owner' && loadedRecords && !refreshingWatchlist
                         ? {
                             records: loadedRecords, theme: isDark ? 'dark' : 'light', onRestored: applyRestoredRecords,
                             onImported: mergeSavedOwner,
@@ -452,6 +468,8 @@ export function V9Workspace({ savedPulses: archive }: WorkspaceProps) {
                     </div>
                 )}
 
+                {v10 && (showingWatchlist || view === 'portfolio') && records?.length
+                    ? <V10QuoteStatus batch={quoteBatch} records={records} /> : null}
                 <ViewTransition view={showingWatchlist ? 'watchlist' : view}>
                 {view === 'learn' && <LearnWorkspace href={href} />}
 
@@ -539,6 +557,7 @@ export function V9Workspace({ savedPulses: archive }: WorkspaceProps) {
                     }} onOpenStock={openStock} />}
                 {view === 'research' && !showingWatchlist && (
                     <V9ResearchView
+                        compact={compactResearch}
                         key={`${tickerMarket}:${ticker}:${restoredRevisions[researchListingKey(tickerMarket, ticker)] ?? 0}`}
                         marketReady={!v10 || !!route.market || defaults !== null}
                         symbol={ticker}

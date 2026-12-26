@@ -1,0 +1,58 @@
+.panel {
+    min-width: 0;
+    padding: 0 clamp(12px, 2vw, 20px);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: .875rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.panel summary {
+    padding: 12px 0;
+    color: var(--link);
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.body { padding-bottom: 12px; }
+.body fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.body details { border-top: 1px solid var(--line); }
+.body h3, .body h4 { margin: 14px 0 8px; font-size: 1em; }
+.body p { margin: 0 0 12px; color: var(--muted); }
+.body p[role=status] { color: var(--signal-mark); }
+.body .notes { color: var(--ink); white-space: pre-wrap; }
+.line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; }
+.line > * { min-width: 0; }
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 212px), 1fr));
+    align-items: end;
+    gap: 12px;
+    margin: 4px 0 16px;
+}
+
+.grid label { display: grid; min-width: 0; gap: 4px; }
+.body :is(input:where(:not([type=checkbox])), select, textarea, pre, button) {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    min-height: 44px;
+    padding: 9px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    font: inherit;
+    color: var(--ink);
+    background: var(--surface);
+}
+
+.body textarea { resize: vertical; }
+.body pre { white-space: pre-wrap; overflow: auto; max-height: 16rem; background: var(--surface-subtle); }
+.grid .check { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+.body button { width: auto; cursor: pointer; color: var(--brand); font-weight: 600; white-space: normal; }
+.body button[type=submit] { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
+.body button:disabled { opacity: .55; cursor: default; }
+.body button:enabled:hover { border-color: var(--brand-hover); text-decoration: underline; }
+.body :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

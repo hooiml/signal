@@ -1,4 +1,4 @@
-import type { PortfolioReconciledHolding } from '../portfolio/holdings';
+import { portfolioCashIdentity, type PortfolioReconciledHolding } from '../portfolio/holdings';
 import type { PortfolioCurrency } from '../types/portfolio-holdings';
 import {
     researchFactorDirections,
@@ -245,7 +245,7 @@ export const buildPortfolioFactorExposure = (
 ): readonly PortfolioFactorGroup[] => {
     const groups = new Map<string, PortfolioReconciledHolding[]>();
     for (const holding of reconciled) {
-        const key = `${holding.holding.accountLabel}\u0000${holding.holding.currency}`;
+        const key = portfolioCashIdentity(holding.holding);
         groups.set(key, [...(groups.get(key) ?? []), holding]);
     }
     return [...groups.values()].map((holdings): PortfolioFactorGroup => {

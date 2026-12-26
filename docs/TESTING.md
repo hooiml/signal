@@ -21,6 +21,33 @@ Recovery has no ranking. Only changes for current group members appear in the hi
 Complete changes and exits remain in the history dialog. Tracking from Preview lasts until workspace reload.
 Check that Research returns to the selected row and that global search opens a separate visit.
 
+### V10.36 through V10.48
+
+Use synthetic holdings, filings and decisions. Run `npm run harness` for the
+offline checks. Run `npm run build` and then `npm run check:pr` so the typecheck
+uses the finished route types. Set `SIGNAL_QA_URL` to the bare loopback origin
+of the production build. Run the affected script, or run all 13 in PowerShell.
+
+```powershell
+foreach ($version in 36..48) {
+    node "scripts/v10$version-qa.mjs"
+    if ($LASTEXITCODE) { throw "V10.$version browser checks failed" }
+}
+```
+
+| Area | Feature and fixture guide |
+| --- | --- |
+| Market | [Source reliability](V10_36.md), [Malaysia trends](V10_37.md), [Regime comparisons](V10_38.md) |
+| Portfolio | [Performance](V10_39.md), [Stress tests](V10_40.md), [Dividend income](V10_41.md), [Fund holdings](V10_42.md) |
+| Research | [Insider activity](V10_43.md), [Financial quality](V10_44.md), [Peer comparison](V10_45.md) |
+| Workspace | [Decision journal](V10_46.md), [Daily Brief](V10_47.md), [Loading and controls](V10_48.md) |
+
+Confirm imports and scenarios leave saved holdings unchanged. Check that
+private file contents never appear in requests. Inspect public data access
+separately from fixtures, including the dates of underlying observations.
+Verify missing or stale series remain distinguishable from zero. Run the
+earlier browser checks below for the views touched by the change.
+
 ### V10.23 through V10.35
 
 Run `npm run harness` for the offline regressions. Build once and run

@@ -1,12 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { parseResearchQuoteBatchResponse } from '@/lib/research/snapshot-input';
-import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
+import { createQuoteReader, quoteBody } from './workspace-quotes';
+import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchQuoteBatchResult } from '@/lib/types/research-quote';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
-
-const MAX_BATCH_ITEMS = 50;
 
 export type V9QuoteBatchStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -16,6 +14,7 @@ export type V9QuoteBatchState = {
     readonly status: V9QuoteBatchStatus;
     readonly error: string;
     readonly fetchedAt: string | null;
+    readonly stale?: boolean;
     readonly retry: () => void;
 };
 
@@ -26,63 +25,49 @@ export type V9QuoteBatchState = {
 export function useV9QuoteBatch(
     records: readonly ResearchRecord[] | null,
     enabled: boolean,
+    scope?: string,
+    surface?: string,
 ): V9QuoteBatchState {
     const [attempt, setAttempt] = useState(0);
+    const cacheScope = records?.length ? scope : undefined;
+    const reader = useMemo(() => createQuoteReader(!!cacheScope), [cacheScope]);
+    const body = useMemo(() => enabled ? quoteBody(records) : '', [enabled, records]);
+    const visit = useMemo(() => ({ body, attempt, reader, surface }), [body, attempt, reader, surface]);
     const [result, setResult] = useState<{
-        readonly key: string;
+        readonly visit: typeof visit;
         readonly results: readonly ResearchQuoteBatchResult[];
         readonly fetchedAt: string | null;
         readonly error: string;
+        readonly stale?: boolean;
     } | null>(null);
 
-    const requestBody = useMemo(() => {
-        if (!records?.length) return '';
-        const unique = new Map<string, { readonly symbol: string; readonly market: ResearchMarket }>();
-        for (const record of records) {
-            const symbol = record.symbol.trim().toUpperCase();
-            const key = `${record.market}:${symbol}`;
-            if (!unique.has(key)) unique.set(key, { symbol, market: record.market });
-        }
-        const targets = [...unique.values()]
-            .sort((left, right) => left.market.localeCompare(right.market) || left.symbol.localeCompare(right.symbol))
-            .slice(0, MAX_BATCH_ITEMS);
-        return targets.length ? JSON.stringify(targets) : '';
-    }, [records]);
-
-    const activeKey = enabled && requestBody ? `${requestBody}:${attempt}` : '';
-
     useEffect(() => {
-        if (!activeKey || !requestBody) return;
-        const controller = new AbortController();
-        fetch('/api/research/quotes', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: requestBody,
-            signal: controller.signal,
-        })
-            .then(async response => {
-                if (!response.ok) throw new Error('Live quotes are temporarily unavailable.');
-                const payload: unknown = await response.json();
-                const results = parseResearchQuoteBatchResponse(payload);
-                const data = payload && typeof payload === 'object' ? (payload as { data?: { fetchedAt?: unknown } }).data : undefined;
-                const fetchedAt = typeof data?.fetchedAt === 'string' ? data.fetchedAt : null;
-                return { results, fetchedAt };
-            })
-            .then(({ results, fetchedAt }) => {
-                if (!controller.signal.aborted) {
-                    setResult({ key: activeKey, results, fetchedAt, error: '' });
-                }
-            })
-            .catch(() => {
-                if (!controller.signal.aborted) {
-                    setResult({ key: activeKey, results: [], fetchedAt: null, error: 'Live quotes are temporarily unavailable.' });
-                }
-            });
-        return () => controller.abort();
-    }, [activeKey, requestBody]);
+        if (!visit.body) return;
+        let active = true;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const request = visit.reader.read(visit.body);
+        request.promise.then(({ results, fetchedAt, expires }) => {
+            if (!active) return;
+            const remaining = expires - Date.now();
+            const next = { visit, results, fetchedAt, error: '' };
+            setResult({ ...next, stale: !!cacheScope && remaining <= 0 });
+            if (cacheScope && remaining > 0) {
+                timer = setTimeout(() => {
+                    if (active) setResult({ ...next, stale: true });
+                }, remaining);
+            }
+        }).catch(() => {
+            if (active) setResult({ visit, results: [], fetchedAt: null, error: 'Live quotes are temporarily unavailable.' });
+        });
+        return () => {
+            active = false;
+            clearTimeout(timer);
+            request.release();
+        };
+    }, [visit, cacheScope]);
 
-    const current = activeKey && result?.key === activeKey ? result : null;
-    const status: V9QuoteBatchStatus = !activeKey
+    const current = body && result?.visit === visit ? result : null;
+    const status: V9QuoteBatchStatus = !body
         ? 'idle'
         : !current
             ? 'loading'
@@ -90,17 +75,21 @@ export function useV9QuoteBatch(
                 ? 'error'
                 : 'ready';
 
+    const results = current?.results;
     const quotes = useMemo(() => {
         const map = new Map<string, ResearchSnapshot['quote']>();
-        for (const item of current?.results ?? []) {
+        for (const item of results ?? []) {
             if (item.success) {
                 map.set(`${item.data.market}:${item.data.symbol}`, item.data.quote);
             }
         }
         return map;
-    }, [current]);
+    }, [results]);
 
-    const retry = useCallback(() => setAttempt(value => value + 1), []);
+    const retry = useCallback(() => {
+        reader.clear();
+        setAttempt(value => value + 1);
+    }, [reader]);
 
     return {
         quotes,
@@ -108,6 +97,7 @@ export function useV9QuoteBatch(
         status,
         error: current?.error ?? '',
         fetchedAt: current?.fetchedAt ?? null,
+        stale: current?.stale,
         retry,
     };
 }

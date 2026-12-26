@@ -1,8 +1,11 @@
 import { useMemo } from 'react';
 import type { Market, Mode, Point } from '@/components/shared/market-display';
 import { MARKET_SCORE_MODEL_VERSION, type CalibrationResult } from '@/lib/market-calibration';
-import { marketTimestampLabel } from '@/lib/market-display';
+import { marketReadingLabel, marketTimestampLabel } from '@/lib/market-display';
 import { parseMarketReportDate } from '@/lib/market-observation-date';
+import { tierForMarketScore } from '@/lib/market-sensitivity';
+import type { MarketSignal } from '@/lib/types/signal-v2';
+import { earlierRegimes, pairedScores, scorePeriods } from '@/components/v9/score-regimes';
 import styles from './v10-history-evidence.module.css';
 
 function scoreDates(rows: readonly { date: string }[]) {
@@ -54,13 +57,50 @@ function coverage(calibration: CalibrationResult | undefined, market: Market, mo
     return { total, excluded, eligible, horizons, benchmark: calibration.benchmark_symbol, dates: scoreDates(timeline) };
 }
 
-export function V10HistoryEvidence({ points, recalculated, market, mode, calibration }: {
+function SimilarPeriods({ comparison, benchmark }: {
+    comparison: NonNullable<ReturnType<typeof earlierRegimes>>; benchmark: string;
+}) {
+    const { latest, groups, excluded } = comparison;
+    return <>
+        <p><strong>{marketReadingLabel(latest.tier)} · {latest.last.value}/100</strong> on {marketTimestampLabel(latest.last.date)}.
+            {' '}Earlier periods in this range must share its score band and model v{latest.last.modelVersion}.
+            {' '}{excluded} other {excluded === 1 ? 'period' : 'periods'} excluded.</p>
+        <p>{benchmark} returns from the first visible score in each period. Dates may be clipped by the chart range.
+            {' '}Windows can overlap. Missing or unfinished outcomes show as —.</p>
+        {groups.map(({ origin, rows, samples }) => <div className={styles.cases} key={origin}>
+            <h4>{origin === 'observed' ? 'Observed' : 'Reconstructed'} · {rows.length} matching {rows.length === 1 ? 'period' : 'periods'}</h4>
+            {rows.length > 0 && <>
+                <p>{samples.map(({ days, count }) => count === null ? `${days}d unavailable`
+                    : `${days}d measured ${count} of ${rows.length}`).join(' · ')}{rows.length > 4 && ' · Latest 4 shown'}</p>
+                <dl>{rows.slice(0, 4).map(({ first, last, days, returns }) => <div key={first.date}>
+                    <dt>{marketTimestampLabel(first.date)}{days > 1 && ` – ${marketTimestampLabel(last.date)}`}
+                        {' '}· {days} {days === 1 ? 'day' : 'days'} · start {first.value}/100</dt>
+                    <dd>{returns.map((value, index) => <span key={samples[index].days}>{samples[index].days}d{' '}
+                        <strong>{value === null ? '—' : `${value > 0 ? '+' : ''}${value.toFixed(2)}%`}</strong></span>)}</dd>
+                </div>)}</dl>
+            </>}
+        </div>)}
+    </>;
+}
+
+export function V10HistoryEvidence({ points, recalculated, market, mode, calibration, currentHistory, otherMarketHistory, enableSocial }: {
     points: readonly Point[]; recalculated: boolean; market: Market; mode: Mode; calibration?: CalibrationResult;
+    currentHistory: MarketSignal['metadata']['score_history'];
+    otherMarketHistory?: MarketSignal['metadata']['score_history']; enableSocial?: boolean;
 }) {
     const study = useMemo(() => coverage(calibration, market, mode), [calibration, market, mode]);
     const observed = points.filter(point => point.origin === 'observed').length;
     const reconstructed = points.filter(point => point.origin === 'reconstructed').length;
     const unknown = points.length - observed - reconstructed;
+    const recorded = recalculated ? [] : points.filter(point => parseMarketReportDate(point.date)
+        && Number.isFinite(point.value) && point.value >= 0 && point.value <= 100);
+    const requireNews = market === 'MY' && enableSocial !== false;
+    const comparison = study && calibration && recorded.length && parseMarketReportDate(calibration.generated_at.slice(0, 10))
+        ? earlierRegimes(scorePeriods(recorded, point => tierForMarketScore(point.value, mode), false, requireNews).periods,
+            study.horizons, calibration.model_version, requireNews, calibration.generated_at) : null;
+    const pairs = pairedScores(recorded, currentHistory, otherMarketHistory, market, enableSocial !== false, MARKET_SCORE_MODEL_VERSION);
+    const latestPair = pairs.at(-1);
+    const sameBand = pairs.filter(({ us, my }) => tierForMarketScore(us, mode) === tierForMarketScore(my, mode)).length;
     return <section className={styles.evidence} aria-label="Score history evidence">
         <h3>Score history evidence</h3>
         <p><strong>Selected range</strong> · {points.length} {recalculated ? 'recalculated' : 'recorded'} {points.length === 1 ? 'score' : 'scores'}
@@ -88,5 +128,19 @@ export function V10HistoryEvidence({ points, recalculated, market, mode, calibra
         </>}
         <p>Small samples and reconstructed inputs add uncertainty. Periods can overlap. Returns exclude trading costs.
             {' '}No out-of-sample validation or forecast.</p>
+        <details className={styles.comparison}>
+            <summary>Compare earlier score periods</summary>
+            {recalculated ? <p>Choose As recorded to compare stored scores and their measured outcomes.</p> : <>
+                {comparison && study ? <SimilarPeriods comparison={comparison} benchmark={study.benchmark} />
+                    : <p>The latest score must be observed under v{MARKET_SCORE_MODEL_VERSION}, with matching calibration generated on or before that day.</p>}
+                <h4>US vs Malaysia · observed scores</h4>
+                {latestPair ? <p>{pairs.length} of {points.length} chart dates paired · same band on {sameBand} of {pairs.length}.<br />
+                    Latest pair · {marketTimestampLabel(latestPair.date)} ·{' '}
+                    <strong>US {latestPair.us}/100 · Malaysia {latestPair.my}/100</strong><br />
+                    Same date, lens, source setting and model. Local inputs and trading hours differ.</p>
+                    : <p>{otherMarketHistory ? 'No compatible observed dates in this range.'
+                        : 'Open both markets in this workspace with the same lens and source setting to check for shared dates.'}</p>}
+            </>}
+        </details>
     </section>;
 }

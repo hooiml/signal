@@ -11,7 +11,7 @@ import {
     researchFactorMaterialityLabels,
     researchFactorTaxonomy,
 } from '@/lib/research/factor-exposure';
-import { reconcilePortfolioHoldings } from '@/lib/portfolio/holdings';
+import { normalizeAccountKey, portfolioAccountLabels, reconcilePortfolioHoldings } from '@/lib/portfolio/holdings';
 import {
     loadPortfolioHoldingsSnapshot,
     PORTFOLIO_HOLDINGS_CHANGE_EVENT,
@@ -123,10 +123,10 @@ export const PortfolioFactorExposureV6 = ({ records, items, theme, saving, saveE
         ? reconcilePortfolioHoldings(restore.snapshot, records, quotes)
         : [], [quotes, records, restore]);
     const groups = useMemo(() => buildPortfolioFactorExposure(reconciled), [reconciled]);
-    const accounts = [...new Set(groups.map((group) => group.accountLabel))].sort();
+    const accounts = [...portfolioAccountLabels(groups).values()].sort();
     const currencies = [...new Set(groups.map((group) => group.currency))].sort();
     const filteredGroups = groups.filter((group) =>
-        (accountFilter === 'all' || group.accountLabel === accountFilter)
+        (accountFilter === 'all' || normalizeAccountKey(group.accountLabel) === normalizeAccountKey(accountFilter))
         && (currencyFilter === 'all' || group.currency === currencyFilter));
     const visibleFactors = researchFactorIds.filter((factor) =>
         filteredGroups.some((group) => group.factors.includes(factor)));

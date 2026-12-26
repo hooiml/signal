@@ -10,6 +10,7 @@ import { toYahooSymbol } from '@/lib/research/listing-identity';
 import { annualReportingDates, financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { researchCoverageNote } from '@/lib/research/reading-display';
 import { financialHealth } from '@/lib/research/v10-financial-health';
+import { financialQuality } from '@/lib/research/v10-financial-quality';
 import { companyResearchScope, researchInstrumentLabel, type ResearchInstrument } from '@/lib/research/instrument-classification';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
@@ -22,6 +23,7 @@ import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
 import depthStyles from './v9-research-depth.module.css';
 import refinementStyles from './v10-research-refinements.module.css';
+import qualityStyles from './v10-financial-quality.module.css';
 
 const labels = {
     technicals: 'Chart & technicals',
@@ -35,6 +37,62 @@ export type V9ResearchDetail = keyof typeof labels;
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 4 });
 const rate = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 const formatRate = (n: number) => n !== 0 && Math.abs(n) < 0.01 ? compact.format(n) : rate.format(n);
+
+function FinancialQuality({ snapshot, assessmentTime }: { snapshot: ResearchSnapshot; assessmentTime: number }) {
+    const [open, setOpen] = useState(false);
+    const [period, setPeriod] = useState(0);
+    const [draft, setDraft] = useState<string | null>(null);
+    const report = financialQuality(snapshot, assessmentTime, draft ?? '');
+    if (report.issue !== null) return <p>{report.issue}</p>;
+    const year = report.years[period] ?? report.years[0];
+    return <div className={qualityStyles.panel}>
+        <button type="button" className={styles.textLink} aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? 'Hide' : 'Show'} financial quality and formulas
+        </button>
+        {open && <>
+            <p>{snapshot.quote.classification?.sector} · {snapshot.quote.classification?.industry}</p>
+            <div className={styles.quickPills} role="group" aria-label="Quality year ended">
+                {report.years.map((item, i) => <button type="button" key={item.end} className={styles.quickPill}
+                    aria-pressed={item === year} onClick={() => setPeriod(i)}>{item.end}</button>)}
+            </div>
+            <p>Year ended {year.end} compared with {year.start}. {year.opening
+                ? `Prior opening balances use ${year.opening}.` : 'Prior opening balances are missing.'} Growth gaps use percentage points (pp).</p>
+            <button type="button" className={styles.textLink} aria-expanded={draft !== null}
+                onClick={() => setDraft(draft === null ? report.template : null)}>
+                {draft === null ? 'Add local figures' : 'Clear local figures'}
+            </button>
+            {draft !== null && <div className={qualityStyles.entry}>
+                <p>Fill only documented amounts in whole currency units, without separators. Use each fiscal year for flows and its close for balances and market values. Leave unknowns blank. Cite the report and price source in reference.</p>
+                <p>Use 1 for yes or 0 for no. Set incomeBasisConfirmed to 1 only if reported net income matches income before extraordinary items. Check commonEquityIssued against the issuance record. Enter tax as a percentage from 0 to 100.</p>
+                <p>Invested capital is book equity plus interest-bearing debt less cash and non-operating investments. Include current maturities in long-term debt. Use current trade receivables. Enter common stock value for commonMarketValue and include preferred stock for equityMarketValue.</p>
+                <label>Local annual figures
+                    <textarea rows={10} maxLength={12000} spellCheck={false} value={draft} onChange={e => setDraft(e.target.value)} />
+                </label>
+                <button type="button" className={styles.textLink} onClick={() => setDraft(report.template)}>Reset template</button>
+                {report.error && <p role="alert">{report.error} Local figures excluded.</p>}
+            </div>}
+            <p role="status">{report.references.length
+                ? 'Includes unverified local figures. These stay in this view.' : 'Using snapshot figures only.'}</p>
+            {report.references.map(ref => <p key={ref}>{ref}</p>)}
+            <dl className={qualityStyles.grid}>
+                {year.metrics.map(({ label, value, unit, gap, formula }) => <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value === null ? <small>Unavailable · {gap}</small> : <strong>{formatRate(value)}{unit}</strong>}
+                        <small>{formula}</small></dd>
+                </div>)}
+            </dl>
+            <h4>Piotroski F-score · {year.score === null ? 'Incomplete' : `${year.score} / 9`}</h4>
+            <p>Each met test counts once. A total requires all nine. Missing tests need the listed figures on matching dates and positive denominators.</p>
+            <dl className={qualityStyles.grid}>
+                {year.tests.map(([label, pass, formula]) => <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{pass == null ? 'Missing evidence' : pass ? 'Met' : 'Not met'}<small>{formula}</small></dd>
+                </div>)}
+            </dl>
+            <p>These historical measures do not change Signal scores. Altman Z does not estimate a probability of default.</p>
+        </>}
+    </div>;
+}
 
 function FinancialHealth({ snapshot, assessmentTime }: { snapshot: ResearchSnapshot; assessmentTime: number }) {
     const report = financialHealth(snapshot, assessmentTime);
@@ -73,6 +131,8 @@ function FinancialHealth({ snapshot, assessmentTime }: { snapshot: ResearchSnaps
                 {report.shareBasis && <p>Share count uses {report.shareBasis} shares. Growth may indicate dilution. The snapshot shows no split between year ends.</p>}
                 <p>Retrieved {formatResearchTimestamp(snapshot.fetchedAt)}. Earlier years may include revisions.</p>
             </details>
+            <FinancialQuality key={`${snapshot.market}/${snapshot.symbol}/${snapshot.fetchedAt}`}
+                snapshot={snapshot} assessmentTime={assessmentTime} />
         </>}
     </section>;
 }

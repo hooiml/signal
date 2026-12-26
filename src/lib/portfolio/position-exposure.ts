@@ -4,8 +4,9 @@ import type { DividendCashFlowEvent } from '../types/dividend-cashflow';
 import type { PortfolioCurrency, PortfolioHoldingsSnapshot } from '../types/portfolio-holdings';
 import type { ResearchSnapshot } from '../types/research-snapshot';
 import { calculateIllustrativeGrossDividend, filterDividendCashFlowEvents } from './dividend-cashflow';
+import { dividendConflicts } from './dividend-conflicts';
 import { portfolioSector } from './holding-sector';
-import type { PortfolioReconciledHolding } from './holdings';
+import { portfolioCashIdentity, type PortfolioReconciledHolding } from './holdings';
 
 type Position = { listing: string; cents: number; sector: string };
 type AccountExposure = {
@@ -21,9 +22,11 @@ export function accountExposures(rows: readonly PortfolioReconciledHolding[], qu
     const accounts = new Map<string, AccountExposure>();
     for (const { holding, marketValue } of rows) {
         const { accountLabel, currency, market, symbol } = holding;
-        const key = currency + ':' + accountLabel;
-        const account: AccountExposure = accounts.get(key) ?? { key, accountLabel, currency, priced: [], missing: [], cents: 0 };
-        accounts.set(key, account);
+        const identity = portfolioCashIdentity(holding);
+        const account: AccountExposure = accounts.get(identity) ?? {
+            key: currency + ':' + accountLabel, accountLabel, currency, priced: [], missing: [], cents: 0,
+        };
+        accounts.set(identity, account);
         const listing = researchListingKey(market, symbol);
         if (marketValue === null) {
             account.missing.push(listing);
@@ -58,9 +61,16 @@ export function dividendProjection(account: AccountExposure, snapshot: Portfolio
     const end = addUtcDays(today, 89);
     const excluded: string[] = [];
     const seen = new Set<string>();
-    const payments = filterDividendCashFlowEvents(events, account.accountLabel, account.currency).flatMap(event => {
-        if (event.kind !== 'dividend' || (event.paymentDate && !inRange(event.paymentDate, today, end))) return [];
+    const plans = filterDividendCashFlowEvents(events, account.accountLabel, account.currency)
+        .filter(event => event.kind === 'dividend');
+    const conflict = dividendConflicts(plans);
+    const payments = plans.flatMap(event => {
+        if (event.paymentDate && !inRange(event.paymentDate, today, end)) return [];
         const listing = researchListingKey(event.market, event.symbol);
+        if (conflict(event)) {
+            excluded.push(`${listing} · ${event.paymentDate ?? 'Undated'} · conflicting payment records`);
+            return [];
+        }
         const amount = calculateIllustrativeGrossDividend(event, snapshot);
         const key = [listing, event.paymentDate, event.amountPerShare].join('|');
         const sourceKey = event.providerEvidence && 'provider:' + event.providerEvidence.providerEventId;

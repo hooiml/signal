@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useContext, useRef } from 'react';
+import { lazy, Suspense, useCallback, useContext, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { OwnerAccessNotice } from '@/components/OwnerAccessNotice';
@@ -15,6 +15,9 @@ import { useV9OwnerResearch } from './useV9OwnerResearch';
 import { V10MalaysiaDiscover } from './V10MalaysiaDiscover';
 import discover from './v9-discover.module.css';
 import styles from './v9-workspace.module.css';
+import journal from './decision-journal.module.css';
+
+const DecisionJournal = lazy(() => import('./DecisionJournal'));
 
 const discoverScope = {
     trending: 'US stock scan',
@@ -43,6 +46,7 @@ export function V9DiscoverView({
 }) {
     const v9Href = useContext(V9Navigation)!;
     const v10 = useV10();
+    const [journalOpened, setJournalOpened] = useState(false);
     const router = useRouter();
     const searchParams = useSearchParams();
     const writer = useV9OwnerResearch(workspace === 'owner', onSavedOwner);
@@ -96,6 +100,13 @@ export function V9DiscoverView({
             </header>
             {v10 && (view === 'trending' || view === 'early') && <Link className={styles.textLink} style={{ justifySelf: 'end' }} prefetch={false}
                 href={v9Href('discover', { discover: 'malaysia', market: 'MY', returnList: view })}>Explore Malaysia →</Link>}
+
+            {v10 && <details className={journal.panel} onToggle={event => {
+                if (event.currentTarget.open) setJournalOpened(true);
+            }}>
+                <summary>Decision journal</summary>
+                {journalOpened && <Suspense fallback={<p>Opening journal…</p>}><DecisionJournal /></Suspense>}
+            </details>}
 
             {writer.accessIssue && (
                 <OwnerAccessNotice issue={writer.accessIssue} resource="Saved research" preserveDraft />

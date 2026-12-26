@@ -6,10 +6,6 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { OwnerAccessNotice } from '@/components/OwnerAccessNotice';
 import type { ResearchWatchlistItem } from '@/components/research/ResearchDashboardV2';
-import { PortfolioCoveredAttributionV6 } from '@/components/v6/PortfolioCoveredAttributionV6';
-import { PortfolioHoldingsImportV6 } from '@/components/v6/PortfolioHoldingsImportV6';
-import { PortfolioTransactionImportV6 } from '@/components/v6/PortfolioTransactionImportV6';
-import { PortfolioTransactionReconciliationV6 } from '@/components/v6/PortfolioTransactionReconciliationV6';
 import { createWatchlistItemV6 } from '@/components/v6/research-records-v6';
 import { applyResearchQuoteV6 } from '@/components/v6/research-snapshot-v6';
 import type { ResearchThemeV6 } from '@/components/v6/research-v6';
@@ -23,13 +19,21 @@ import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadi
 import { useV9OwnerResearch } from './useV9OwnerResearch';
 import type { V9QuoteBatchState } from './useV9QuoteBatch';
 import type { V9AlertsScanState } from './useV9AlertsScan';
-import { V9FactorExposureView } from './V9FactorExposureView';
 import { V9PortfolioPlanningViews } from './V9PortfolioPlanningViews';
 import styles from './v9-workspace.module.css';
 import portfolio from './v9-portfolio.module.css';
 import { V9PortfolioLoading } from './V9PortfolioLoading';
 import portfolioV10 from './v10-portfolio.module.css';
 
+const V9FactorExposureView = dynamic(() => import('./V9FactorExposureView').then(module => module.V9FactorExposureView), {
+    loading: () => <V9PortfolioLoading message="Loading factor exposure…" layout="matrix" />,
+});
+const PortfolioHoldingsImportV6 = dynamic(() => import('@/components/v6/PortfolioHoldingsImportV6').then(module => module.PortfolioHoldingsImportV6), {
+    loading: () => <V9PortfolioLoading message="Loading holdings import…" layout="form" />,
+});
+const PortfolioTransactionImportV6 = dynamic(() => import('@/components/v6/PortfolioTransactionImportV6').then(module => module.PortfolioTransactionImportV6));
+const PortfolioTransactionReconciliationV6 = dynamic(() => import('@/components/v6/PortfolioTransactionReconciliationV6').then(module => module.PortfolioTransactionReconciliationV6));
+const PortfolioCoveredAttributionV6 = dynamic(() => import('@/components/v6/PortfolioCoveredAttributionV6').then(module => module.PortfolioCoveredAttributionV6));
 const PortfolioRiskCockpit = dynamic(() => import('@/components/v6/PortfolioRiskCockpitV6').then(module => module.PortfolioRiskCockpitV6), {
     loading: () => <V9PortfolioLoading message="Loading portfolio management…" />,
 });
@@ -105,6 +109,11 @@ export function V9PortfolioView({
     const searchParams = useSearchParams();
     const rawTab = searchParams.get('tab');
     const activeTab = rawTab === 'manage' || rawTab === 'factors' || rawTab === 'what-if' ? rawTab : 'holdings';
+    const tabHref = (params: Record<string, string> = {}) => v9Href('portfolio', {
+        ...(v10 && searchParams.get('holdingsFilter') === 'unpriced' && { holdingsFilter: 'unpriced' }),
+        ...(v10 && searchParams.get('factorLevel') === 'high' && { factorLevel: 'high' }),
+        ...params,
+    });
     const needsItems = activeTab === 'manage' || activeTab === 'what-if';
     const items = useMemo(() => needsItems && records ? portfolioItems(records, quoteBatch.quotes) : [], [needsItems, records, quoteBatch.quotes]);
     const matchingWriter = useV9OwnerResearch(v10 && workspace === 'owner', onSavedOwner);
@@ -142,12 +151,12 @@ export function V9PortfolioView({
             </div>}
 
             <nav className={v10 ? portfolioV10.nav : `${styles.segWrap} ${styles.portfolioTabs}`} aria-label="Portfolio views">
-                <Link className={styles.segLink} href={v9Href('portfolio')} aria-current={activeTab === 'holdings' ? 'page' : undefined}>Holdings</Link>
-                <Link className={styles.segLink} href={v9Href('portfolio', { tab: 'factors' })} aria-current={activeTab === 'factors' ? 'page' : undefined}>
+                <Link className={styles.segLink} href={tabHref()} aria-current={activeTab === 'holdings' ? 'page' : undefined}>Holdings</Link>
+                <Link className={styles.segLink} href={tabHref({ tab: 'factors' })} aria-current={activeTab === 'factors' ? 'page' : undefined}>
                     {v10 ? <><span className={portfolioV10.desktopContext}>Factor exposure</span><span className={portfolioV10.mobileContext}>Factors</span></> : 'Factor exposure'}
                 </Link>
-                <Link className={styles.segLink} href={v9Href('portfolio', v10 ? { tab: 'what-if', scenario: 'price' } : { tab: 'what-if' })} aria-current={activeTab === 'what-if' ? 'page' : undefined}>What-if</Link>
-                <Link className={styles.segLink} href={v9Href('portfolio', { tab: 'manage' })} aria-current={activeTab === 'manage' ? 'page' : undefined}>Manage</Link>
+                <Link className={styles.segLink} href={tabHref(v10 ? { tab: 'what-if', scenario: 'price' } : { tab: 'what-if' })} aria-current={activeTab === 'what-if' ? 'page' : undefined}>What-if</Link>
+                <Link className={styles.segLink} href={tabHref({ tab: 'manage' })} aria-current={activeTab === 'manage' ? 'page' : undefined}>Manage</Link>
             </nav>
 
             {activeTab === 'factors' && (

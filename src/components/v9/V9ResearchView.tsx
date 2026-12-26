@@ -266,6 +266,7 @@ export function V9ResearchView({ marketReady, ...props }: ComponentProps<typeof 
 }
 
 function ResearchListing({
+    compact,
     symbol,
     market,
     records,
@@ -282,6 +283,7 @@ function ResearchListing({
     onSavedGuest,
     onSavedOwner,
 }: {
+    readonly compact?: boolean;
     readonly symbol: string;
     readonly market: ResearchMarket;
     readonly records: readonly ResearchRecord[] | null;
@@ -528,7 +530,7 @@ function ResearchListing({
     </div>;
 
     return (
-        <div className={researchStyles.page}>
+        <div className={researchStyles.page} data-compact={v10 && compact && panel === 'overview' || undefined}>
             <V9SecurityHeading symbol={symbol} market={market} snapshot={snapshot} instrument={instrument} earnings={panel === 'overview' ? earnings : null}
                 sourcesHref={panelHref('sources')} watchlistHref={watchlistHref}
                 saved={!!savedRecord}

@@ -18,10 +18,8 @@ export function rebalanceGroups(snapshot: PortfolioHoldingsSnapshot, rows: reado
     }
     return [...groups].map(([key, members]) => {
         const { accountLabel, currency } = members[0].holding;
-        // The simulator matches labels exactly. Use the first spelling throughout this preview only.
-        const positions = members.map(row => ({ ...row, holding: { ...row.holding, accountLabel } }));
-        const cashBalances = snapshot.cashBalances.filter(cash => portfolioCashIdentity(cash) === key)
-            .map(cash => ({ ...cash, accountLabel }));
+        const positions = members;
+        const cashBalances = snapshot.cashBalances.filter(cash => portfolioCashIdentity(cash) === key);
         const book = { ...snapshot, holdings: positions.map(row => row.holding), cashBalances };
         return { key, accountLabel, currency, book, positions, summary: buildPortfolioActualSummary(book, positions)[0] };
     });

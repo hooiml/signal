@@ -1,3 +1,4 @@
+import { fetchMalaysiaContext } from './bnm-rates';
 import { fetchYahooResearch, type YahooResearchResult } from './research/yahoo-research';
 import type {
     BreadthContext,
@@ -10,7 +11,6 @@ import type {
 const FRED_T10Y3M_URL = 'https://fred.stlouisfed.org/series/T10Y3M';
 const FRED_NFCI_URL = 'https://fred.stlouisfed.org/series/NFCI';
 const BNM_BENCHMARK_YIELDS_URL = 'https://financialmarkets.bnm.gov.my/benchmark-yields';
-const BNM_MAX_ATTEMPTS = 4;
 const EQUAL_WEIGHT_SOURCE_URL = 'https://finance.yahoo.com/quote/%5ESP500EW/';
 const CAP_WEIGHT_SOURCE_URL = 'https://finance.yahoo.com/quote/%5EGSPC/';
 
@@ -136,6 +136,7 @@ const parseBnmYieldRow = (section: string, tenor: '3Y' | '10Y'): number | null =
     return Number.isFinite(close) ? close : null;
 };
 
+/** Legacy HTML fixture compatibility only. Live reads use the BNM CSV datasets. */
 export function parseMalaysiaBenchmarkPage(html: string): MalaysiaRatesContext | null {
     const text = htmlToText(html);
     const tradingDateMatch = text.match(/Trading Date:\s*(\d{1,2}\s+[A-Za-z]+\s+\d{4})/i);
@@ -179,32 +180,6 @@ const fetchFredObservation = async (url: string): Promise<FredSeriesObservation 
     return parseFredSeriesObservation(await response.text());
 };
 
-const fetchMalaysiaRates = async (): Promise<MalaysiaRatesContext | null> => {
-    try {
-        for (let attempt = 1; attempt <= BNM_MAX_ATTEMPTS; attempt++) {
-            const response = await fetch(BNM_BENCHMARK_YIELDS_URL, {
-                cache: 'no-store',
-                headers: {
-                    Accept: 'text/html,application/xhtml+xml',
-                    'user-agent': 'SignalDashboard/1.0',
-                },
-            });
-            if (response.ok) return parseMalaysiaBenchmarkPage(await response.text());
-
-            const retryable = response.status === 403 || response.status === 429 || response.status >= 500;
-            if (!retryable || attempt === BNM_MAX_ATTEMPTS) {
-                throw new Error(`BNM benchmark fetch failed: ${response.status}`);
-            }
-            await new Promise(resolve => setTimeout(resolve, attempt * 250));
-        }
-        return null;
-    } catch (error) {
-        const detail = error instanceof Error ? error.message : 'Unknown BNM fetch failure';
-        console.warn('Malaysia rates context fetch failed:', detail);
-        return null;
-    }
-};
-
 const settledValue = <T>(result: PromiseSettledResult<T>, label: string): T | null => {
     if (result.status === 'fulfilled') return result.value;
     const detail = result.reason instanceof Error ? result.reason.message : 'Unknown provider failure';
@@ -236,5 +211,5 @@ const fetchUsMarketContext = async (): Promise<MarketContextData> => {
 
 export const fetchMarketContext = async (market: 'US' | 'MY'): Promise<MarketContextData> => {
     if (market === 'US') return fetchUsMarketContext();
-    return { market: 'MY', malaysia_rates: await fetchMalaysiaRates() };
+    return fetchMalaysiaContext();
 };

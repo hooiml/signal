@@ -11,6 +11,7 @@ import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { readResearchSnapshot } from './read-research-snapshot';
 import { MetricGlossary } from './MetricGlossary';
+import { V1045PeerPercentiles } from './V1045PeerPercentiles';
 import styles from './research-modules.module.css';
 
 const maximumPeers = 5;
@@ -96,6 +97,7 @@ export function ResearchPeersV8({ symbol, market, snapshot, saved, suggestions: 
     const hasFundamentals = !!benchmark?.metrics.some((metric, index) => metric.subjectValue !== null || columns.some(column => column.metrics[index]?.subjectValue != null));
     const failed = peers.filter(peer => loaded[peer] === 'error');
     const loading = peers.some(peer => loaded[peer] === 'loading' || !loaded[peer]);
+    const columnCount = (v10 ? 2 : 4) + columns.length;
     return <section className={styles.module} aria-labelledby="peers-title" data-testid="research-peers">
         <div className={styles.heading}><div><span className={styles.eyebrow}>Relative evidence</span><h2 id="peers-title">{symbol} versus peers</h2></div><span className={styles.tag}>{peers.length}/{maximumPeers} peers</span></div>
         <p className={styles.meta}>Pick up to {maximumPeers} {market} companies to compare. {!ranked && 'Suggestions come from your saved securities. '}Reporting periods and currencies can differ; peers never change your saved decision.</p>
@@ -123,6 +125,8 @@ export function ResearchPeersV8({ symbol, market, snapshot, saved, suggestions: 
                 : <>
                     {loading && <p role="status" className={styles.meta}>Loading peer data…</p>}
                     {failed.length > 0 && <p role="status" className={styles.meta}>No data for {failed.join(', ')}. Check the ticker and market.</p>}
+                    {v10 && snapshot.symbol === symbol && snapshot.market === market && peerSnapshots.length > 0 &&
+                        <V1045PeerPercentiles subject={snapshot} peers={peerSnapshots} now={comparisonAt} />}
                     {v10 && peerSnapshots.length > 0 && <section className={styles.empty} aria-label="Comparable operating margins">
                         <strong>Same-industry operating margins</strong>
                         {margins ? <>
@@ -137,21 +141,24 @@ export function ResearchPeersV8({ symbol, market, snapshot, saved, suggestions: 
                         <p>The table below includes all loaded peers, even when industries or fiscal dates differ.</p>
                     </section>}
                     <div className={styles.tableScroll}><table className={styles.table}>
-                        <thead><tr><th scope="col">Metric</th><th scope="col">{symbol}</th><th scope="col">Peer median</th><th scope="col" title="Share of peers the company is at least as favourable as">Rank vs peers</th>{columns.map(column => <th scope="col" key={column.symbol}><button className={styles.link} onClick={() => onOpen(column.symbol, market)}>{column.symbol}</button></th>)}</tr></thead>
+                        <thead><tr><th scope="col">Metric</th><th scope="col">{symbol}</th>
+                            {!v10 && <><th scope="col">Peer median</th><th scope="col" title="Share of peers the company is at least as favourable as">Rank vs peers</th></>}
+                            {columns.map(column => <th scope="col" key={column.symbol}><button className={styles.link} onClick={() => onOpen(column.symbol, market)}>{column.symbol}</button></th>)}</tr></thead>
                         <tbody>
-                            {!hasFundamentals && <tr><td colSpan={4 + columns.length} className={styles.note}>No growth, margin, balance-sheet or valuation figures were returned for {symbol} or its peers{loading ? ' yet' : ''}. Price and trend still compare below.</td></tr>}
+                            {!hasFundamentals && <tr><td colSpan={columnCount} className={styles.note}>No growth, margin, balance-sheet or valuation figures were returned for {symbol} or its peers{loading ? ' yet' : ''}. Price and trend still compare below.</td></tr>}
                             {hasFundamentals && benchmark?.metrics.map((metric, index) => <tr key={metric.key}>
-                                <th scope="row"><MetricGlossary metric={metric.key === 'priceEarnings' ? 'pe' : metric.key === 'freeCashFlowYield' ? 'fcf-yield' : undefined}>{metric.label}</MetricGlossary><small>{metric.higherIsBetter ? 'higher is better' : 'lower is better'}</small></th>
+                                <th scope="row"><MetricGlossary metric={metric.key === 'priceEarnings' ? 'pe' : metric.key === 'freeCashFlowYield' ? 'fcf-yield' : undefined}>{metric.label}</MetricGlossary>{!v10 && <small>{metric.higherIsBetter ? 'higher is better' : 'lower is better'}</small>}</th>
                                 <td className={styles.subject}>{value(metric.subjectValue, metric.suffix)}</td>
-                                <td>{value(metric.peerMedian, metric.suffix)}</td>
-                                <td>{metric.percentile === null ? '—' : <span className={styles.rank} data-tone={metric.percentile >= 67 ? 'good' : metric.percentile <= 33 ? 'weak' : 'mid'}>{metric.percentile}%</span>}</td>
+                                {!v10 && <><td>{value(metric.peerMedian, metric.suffix)}</td>
+                                    <td>{metric.percentile === null ? '—' : <span className={styles.rank} data-tone={metric.percentile >= 67 ? 'good' : metric.percentile <= 33 ? 'weak' : 'mid'}>{metric.percentile}%</span>}</td></>}
                                 {columns.map(column => <td key={column.symbol}>{value(column.metrics[index]?.subjectValue ?? null, metric.suffix)}</td>)}
                             </tr>)}
-                            <tr className={styles.group}><th scope="rowgroup" colSpan={4 + columns.length}>Price and trend</th></tr>
-                            {subjectTrend && trendRows.map(([key, label]) => <tr key={key}><th scope="row"><MetricGlossary metric={key === 'rsi' ? 'rsi' : undefined}>{label}</MetricGlossary></th><td className={styles.subject}>{subjectTrend[key]}</td><td>—</td><td>—</td>{columns.map(column => <td key={column.symbol}>{column.trend[key]}</td>)}</tr>)}
+                            <tr className={styles.group}><th scope="rowgroup" colSpan={columnCount}>Price and trend</th></tr>
+                            {subjectTrend && trendRows.map(([key, label]) => <tr key={key}><th scope="row"><MetricGlossary metric={key === 'rsi' ? 'rsi' : undefined}>{label}</MetricGlossary></th><td className={styles.subject}>{subjectTrend[key]}</td>{!v10 && <><td>—</td><td>—</td></>}{columns.map(column => <td key={column.symbol}>{column.trend[key]}</td>)}</tr>)}
                         </tbody>
                     </table></div>
-                    <p className={styles.meta}>Rank vs peers is the share of loaded peers {symbol} matches or beats on that metric. Coverage varies; “—” means the provider returned no value.</p>
+                    <p className={styles.meta}>{v10 ? 'Raw snapshot values may use different dates and debt definitions. A dash means no value was available.'
+                        : <>Rank vs peers is the share of loaded peers {symbol} matches or beats on that metric. Coverage varies; “—” means the provider returned no value.</>}</p>
                 </>}
     </section>;
 }

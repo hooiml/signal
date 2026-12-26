@@ -25,3 +25,17 @@
 .horizons dd, .evidence p:last-child { color: var(--muted); }
 .horizons strong { color: var(--ink); font-size: .9rem; }
 .horizons progress { display: block; width: 100%; height: 8px; margin: 5px 0; accent-color: var(--brand); }
+.comparison { min-width: 0; border-top: 1px solid var(--line); }
+.comparison summary { padding-block: 11px; color: var(--link); cursor: pointer; font-weight: 600; }
+.comparison :is(p, h4) { margin-bottom: 5px; }
+.cases { padding-block: 5px; }
+.cases dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 12px;
+    border-top: 1px solid var(--line);
+    padding-block: 6px;
+}
+.cases dd { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.cases dd span { white-space: nowrap; }

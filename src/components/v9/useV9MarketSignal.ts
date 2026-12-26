@@ -13,6 +13,7 @@ import { latestArchivedPulse, replayIndicators } from '@/lib/v9-archived-pulse';
 
 export type SignalSlot = {
     readonly signal: MarketSignal | null;
+    readonly otherMarketHistory?: MarketSignal['metadata']['score_history'];
     readonly loading: boolean;
     readonly error: string;
     readonly receivedAt?: string;
@@ -116,6 +117,15 @@ export function useV9MarketSignal(
         return () => controller.abort();
     }, [enableSocial, key, market, mode, recover, request]);
 
-    // A cached setting can render once before its new fetch effect starts.
-    return { ...(current ?? emptySlot), loading: enabled && (state.request !== request || (current?.loading ?? true)) };
+    // Only reuse a matching setting the user already opened in this workspace.
+    const other = state.readings[`${market === 'US' ? 'MY' : 'US'}:${mode}:${enableSocial}`];
+    const through = getLivePulseSnapshot(other?.signal ?? null)?.snapshotDate;
+    return {
+        ...(current ?? emptySlot),
+        otherMarketHistory: through && !other.error && !current?.error && other.signal?.metadata.source_included === enableSocial
+            && current?.signal?.metadata.source_included === enableSocial
+            ? other.signal.metadata.score_history?.filter(row => row.date <= through) : undefined,
+        // A cached setting can render once before its new fetch effect starts.
+        loading: enabled && (state.request !== request || (current?.loading ?? true)),
+    };
 }

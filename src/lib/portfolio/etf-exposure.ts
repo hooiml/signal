@@ -85,6 +85,41 @@ export function parseEtfCsv(text: string, today: string): EtfImport {
     return { asOf, today, funds };
 }
 
+export function compareEtfWeights(file: EtfImport, key: string, peer: string, earlier: EtfImport | null) {
+    const fund = file.funds.get(key)!;
+    const other = key !== peer ? file.funds.get(peer) : undefined;
+    const previous = earlier?.funds.get(key);
+    const shareClass = (row: Fund) => row.reference.match(/^S\d{9} C\d{9}(?= |$)/)?.[0];
+    const identity = shareClass(fund);
+    const issue = !earlier ? null
+        : earlier.asOf >= file.asOf ? 'Choose an earlier holdings date.'
+        : !previous ? 'Fund absent from the earlier file.'
+        : previous.currency !== fund.currency ? 'Fund currency changed.'
+        : previous.source !== fund.source || (fund.source === 'n-port' && (!identity || shareClass(previous) !== identity))
+            ? 'Cannot verify the same SEC series and class.'
+        : null;
+    const prior = issue ? undefined : previous;
+    const targets = new Set([...fund.weights.keys(), ...(other?.weights.keys() ?? []), ...(prior?.weights.keys() ?? [])]);
+    let overlap = 0;
+    let shared = 0;
+    const rows = Array.from(targets, target => {
+        const current = fund.weights.get(target);
+        const before = prior?.weights.get(target);
+        const across = other?.weights.get(target);
+        const common = current !== undefined && across !== undefined ? Math.min(current, across) : null;
+        if (common !== null) {
+            shared++;
+            overlap += Math.round(common * 1e6);
+        }
+        const change = before !== undefined && current !== undefined ? Number((current - before).toFixed(6)) : null;
+        return { target, current, before, across, common, change };
+    });
+    rows.sort((a, b) => (b.common ?? 0) - (a.common ?? 0)
+        || Math.abs(b.change ?? 0) - Math.abs(a.change ?? 0)
+        || (b.current ?? 0) - (a.current ?? 0) || a.target.localeCompare(b.target));
+    return { fund, other, prior, issue, rows, shared, overlap: overlap / 1e6 };
+}
+
 type Leg = { key: string; percent: number; date: string | null; value: number | null; issue: string | null };
 type Exposure = { target: string; via: Leg[] };
 

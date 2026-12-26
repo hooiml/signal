@@ -10,6 +10,7 @@ import { date, researchHref } from './research-connected-data';
 import styles from './research-modules.module.css';
 import { researchPanelCoverage } from '@/lib/research/reading-display';
 import { V9Navigation } from '@/components/v9/v9-navigation';
+import { InsiderActivity } from './InsiderActivity';
 
 // Recent official filings for the open security, plus excerpts the owner has already cited from them.
 export function ResearchFilingsV8({ symbol, market, record, citationAction, reviewContext }: {
@@ -70,6 +71,8 @@ export function ResearchFilingsV8({ symbol, market, record, citationAction, revi
                                 </li>;
                             })}</ul>
                         </>}
+        {market === 'US' && <InsiderActivity key={symbol} symbol={symbol}
+            issuerCik={discovery.status === 'ready' && discovery.symbol === symbol ? discovery.cik : undefined} />}
         <h3>Your cited excerpts</h3>
         {!record ? <p className={styles.meta}>Excerpts you capture from filings are kept with saved owner research. {market === 'US' && !citationAction ? 'Unlock the owner workspace and save this security to cite filings.' : ''}</p>
             : citations.length === 0 ? <p className={styles.meta}>No excerpts cited yet. {editLink}</p>

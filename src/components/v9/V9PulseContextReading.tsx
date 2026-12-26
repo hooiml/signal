@@ -1,9 +1,11 @@
+import { BnmReadings } from '@/components/shared/BnmReadings';
 import type { MarketBrief } from '@/lib/market-brief';
 import { marketAlignment, marketTimestampLabel } from '@/lib/market-display';
 import type { SignalConfig } from '@/lib/signal-config';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import { minimumPulseDays, minimumYearDays, pulseConflict, pulseHistory } from '@/lib/v9-pulse-context';
 import { V10MalaysiaContext } from './V10MalaysiaContext';
+import { V10MalaysiaTrends } from './V10MalaysiaTrends';
 import styles from './v9-market-pulse.module.css';
 
 const regimes = new Map([
@@ -73,6 +75,10 @@ export function V9PulseContextReading({ signal, config, brief, freshVolatility, 
     const context = signal.metadata.market_context;
     return <>
         {reading}
-        <V10MalaysiaContext rates={context?.market === 'MY' ? context.malaysia_rates : null} />
+        <V10MalaysiaContext rates={context?.market === 'MY' ? context.malaysia_rates : null}>
+            {context?.market === 'MY' && context.malaysia_series
+                ? <BnmReadings series={context.malaysia_series} /> : null}
+        </V10MalaysiaContext>
+        <V10MalaysiaTrends />
     </>;
 }

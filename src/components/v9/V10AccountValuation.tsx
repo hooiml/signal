@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { accountKey, accountValuation, comparablePosition, malaysiaDay, manualRate, positionAttribution, readRate, staleFx,
+import { accountValuation, comparablePosition, malaysiaDay, manualRate, positionAttribution, readRate, staleFx,
     type FxRate } from '@/lib/portfolio/account-valuation';
-import { portfolioHoldingIdentity, type PortfolioReconciledHolding } from '@/lib/portfolio/holdings';
+import { portfolioAccountLabels, portfolioHoldingIdentity, type PortfolioReconciledHolding } from '@/lib/portfolio/holdings';
 import type { PortfolioCurrency, PortfolioHoldingsSnapshot } from '@/lib/types/portfolio-holdings';
 import styles from './v10-account-valuation.module.css';
 
@@ -95,12 +95,7 @@ export function V10AccountValuation({ rows, snapshot, pending, failed }: {
         }
     }
 
-    const accounts = new Map<string, string>();
-    if (open) {
-        for (const { accountLabel } of [...snapshot.holdings, ...snapshot.cashBalances]) {
-            accounts.set(accountKey(accountLabel), accountLabel);
-        }
-    }
+    const accounts = portfolioAccountLabels(open ? [...snapshot.holdings, ...snapshot.cashBalances] : []);
     const rate = manual ? manualRate(date, text, today) : official;
     const view = open ? accountValuation(snapshot, rows, account, base, rate) : null;
     const stale = rate && staleFx(rate, today);

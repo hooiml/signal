@@ -4,57 +4,30 @@ import { archivedBackdrop, scoreComparisons, type HistoryArchive } from '@/compo
 import { marketReadingLabel, marketTimestampLabel } from '@/lib/market-display';
 import { parseMarketReportDate } from '@/lib/market-observation-date';
 import { tierForMarketScore } from '@/lib/market-sensitivity';
+import { scorePeriods } from '@/components/v9/score-regimes';
 import styles from './v10-score-regime-history.module.css';
-
-type Period = {
-    first: Point;
-    last: Point;
-    label: string;
-    partial: boolean;
-};
-
-// Chart points arrive in date order with observed duplicates already preferred.
-function recentPeriods(points: readonly Point[], mode: Mode, recalculated: boolean, requireNewsVersion: boolean) {
-    const periods: Period[] = [];
-    for (let index = points.length - 1; index >= 0; index--) {
-        const point = points[index];
-        if (!parseMarketReportDate(point.date) || !Number.isFinite(point.value) || point.value < 0 || point.value > 100) continue;
-        const label = marketReadingLabel(tierForMarketScore(point.value, mode));
-        const partial = recalculated && Boolean(point.recalculatedV220?.missing_inputs.length);
-        const period = periods.at(-1);
-        const next = period?.first;
-        if (period && next && !next.breakBefore && period.label === label && period.partial === partial
-            && point.origin && point.origin === next.origin
-            && (recalculated || (point.modelVersion?.trim() && point.modelVersion === next.modelVersion
-                && (!requireNewsVersion || point.newsEligibilityVersion)
-                && point.newsEligibilityVersion === next.newsEligibilityVersion))
-            && Date.parse(next.date) - Date.parse(point.date) === 86_400_000) {
-            period.first = point;
-        } else {
-            if (periods.length === 4) break;
-            periods.push({ first: point, last: point, label, partial });
-        }
-    }
-    return periods;
-}
 
 export function V10ScoreRegimeHistory({ points, mode, recalculated, missingDates, benchmark, archive, requireNewsVersion = false }: {
     points: readonly Point[]; mode: Mode; recalculated: boolean; missingDates: number;
     benchmark?: BenchmarkOverlaySeries; archive?: HistoryArchive; requireNewsVersion?: boolean;
 }) {
-    const periods = recentPeriods(points, mode, recalculated, requireNewsVersion);
+    const { periods, missing } = scorePeriods(points, point => parseMarketReportDate(point.date)
+        && Number.isFinite(point.value) && point.value >= 0 && point.value <= 100
+        ? tierForMarketScore(point.value, mode) : null, recalculated, requireNewsVersion);
     const comparisons = scoreComparisons(points, recalculated, requireNewsVersion, benchmark);
     return <section className={styles.history} aria-label="Score regime history">
         <h3>Score regime history</h3>
         {periods.length ? <>
-            <p>Latest {mode === 'contrarian' ? 'Contrarian' : 'Momentum'} score bands in this range. Gaps split periods.
+            <p>Latest {mode === 'contrarian' ? 'Contrarian' : 'Momentum'} score bands in this range · {Math.min(4, periods.length)} of {periods.length} {periods.length === 1 ? 'period' : 'periods'}.
+                {' '}{missing} missing calendar {missing === 1 ? 'day' : 'days'} between scores. Gaps split periods.
                 {' '}The full market backdrop also uses volatility and index moves.</p>
             <ol aria-label="Recent score bands, newest first">
-                {periods.map(({ first, last, label, partial }) => {
+                {periods.slice(0, 4).map(({ first, last, tier, partial, days }) => {
                     const backdrop = archive && !recalculated && archivedBackdrop(last, archive, requireNewsVersion);
                     return <li key={last.date}>
                         <div>
-                            <strong>{label}</strong> · {first !== last && 'last score '}{last.value}/100
+                            <strong>{marketReadingLabel(tier)}</strong> · {first !== last && 'last score '}{last.value}/100
+                            {' '}· {days} {days === 1 ? 'day' : 'days'}
                             <div>{first !== last && <><time dateTime={first.date}>{marketTimestampLabel(first.date)}</time> – </>}
                                 <time dateTime={last.date}>{marketTimestampLabel(last.date)}</time></div>
                         </div>
