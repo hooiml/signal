@@ -16,7 +16,7 @@ import { readData as read, ReadFailure, readPolicies } from './read-data';
 import type { MarketSignal } from '@/lib/types/signal-v2';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
 import { getLivePulseSnapshot, getLongerTermComparison, isCompletePulse } from '@/lib/v9-live-market-pulse';
-import { pulseMovers, pulseScoreChange } from '@/lib/v9-pulse-context';
+import { pulseScoreChange, pulseWaterfall } from '@/lib/v9-pulse-context';
 import { V10DataNotice } from '@/components/v9/V10DataNotice';
 import { parseMarketReplayIndex, parseMarketReplaySnapshot, type MarketReplaySnapshot, type MarketReplaySummary } from '@/lib/types/market-replay';
 import { getIndicatorBaseWeights, getIndicatorDisplayName } from '@/lib/indicator-registry';
@@ -867,7 +867,7 @@ export function MarketView({ initialConfig, initialPreferenceError, embedded, to
                                 {scorePanelBody}
                                 {pulsePending ? <div className={pulseStyles.stageFoot} role="status">Loading current scores, evidence coverage and score history…</div>
                                     : !historical && data && hasScore ? <V9PulseFooter signal={data} verified={currentAccountingVerified && assessmentScore !== null} social={social} loading={loading} error={loadError} onRetry={reload} onScenarios={() => openTab('Scenarios')} v10={v10}
-                                        movers={v10 && !comparisonNotice && currentBrief ? pulseMovers(data, currentBrief) : null} />
+                                        waterfall={v10 && comparisonData && currentBrief ? pulseWaterfall(comparisonData, currentBrief) : null} />
                                     : !historical && savedPreview ? <div className={pulseStyles.stageFoot}>{v10
                                         ? `Saved score history · ${chartPoints.length} ${chartPoints.length === 1 ? 'snapshot' : 'snapshots'}`
                                         : 'Archived score history · Saved snapshot'}</div> : null}

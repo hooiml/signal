@@ -28,9 +28,11 @@ set to its origin. The scripts use fixture reads and separate Chromium contexts
 at 1280, 768 and 375 pixels in light and dark mode.
 
 - `node scripts/v102-pulse-qa.mjs` checks a full year of recorded history, a
-  reconciled driver, expected releases, pointer tooltips, touch scrubbing and
+  reconciled waterfall, expected releases, pointer tooltips, touch scrubbing and
   focus during a delayed replay comparison. It checks the score, benchmark and
   market internals requests with stored defaults and explicit URL overrides.
+  Inspect the dated running totals, neutral fallback and rounding under Largest
+  move. A reconstructed endpoint must show Incomplete without a waterfall.
 - `node scripts/v102-journey-qa.mjs` checks a saved market, an explicit
   listing override, a guest's Research summary, retry,
   statements link, valuation sensitivity and a dated price change. It checks

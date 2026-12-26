@@ -37,6 +37,84 @@ export function pulseMovers(signal: MarketSignal, brief: MarketBrief) {
     return rows.length ? { ...change, rows, explanation: brief.change.text } : null;
 }
 
+/** Track the reported score, never a smoothed chart value or an inferred previous score. */
+export function pulseWaterfall(signal: MarketSignal, brief: MarketBrief) {
+    const { change_reconciliation: account, score_delta: change, score_history: history } = signal.metadata;
+    const incomplete = (reason: string) => ({ complete: false as const, reason });
+    if (!account) return incomplete(signal.metadata.change_reconciliation_note || 'The archived input scores and weights are unavailable.');
+    if (!brief.accountingVerified || brief.status === 'unavailable' || !brief.comparisonDate
+        || !change || change.previous_date !== brief.comparisonDate
+        || ['unavailable', 'configuration', 'compatibility-unknown'].includes(brief.change.code)) {
+        return incomplete(brief.change.text);
+    }
+    if (!parseMarketReportDate(change.snapshot_date) || !parseMarketReportDate(change.previous_date)
+        || change.previous_date >= change.snapshot_date || !brief.referenceDate || change.snapshot_date > brief.referenceDate) {
+        return incomplete('The two snapshot dates could not be verified.');
+    }
+
+    const pair = history?.filter(point => point.date === change.previous_date || point.date === change.snapshot_date) ?? [];
+    if (pair.some(point => point.origin === 'reconstructed')) {
+        return incomplete('The comparison includes a reconstructed score. Two observed snapshots are required.');
+    }
+    const previous = pair.find(point => point.date === change.previous_date);
+    const current = pair.find(point => point.date === change.snapshot_date);
+    if (pair.length !== 2 || previous?.score !== account.previous_score || current?.score !== account.current_score
+        || current.tier !== signal.tier || account.model_version.current !== signal.metadata.scoring_model_version
+        || (signal.metadata.market === 'MY' && account.news_eligibility_version?.current !== signal.metadata.my_news_eligibility_version)
+        || pair.some(point => point.origin !== 'observed' || point.model_version !== account.model_version.current
+            || (signal.metadata.market === 'MY' && signal.metadata.source_included
+                && point.my_news_eligibility_version !== account.news_eligibility_version?.current))) {
+        return incomplete('The two observed scores and their model settings could not be matched to the archive.');
+    }
+
+    // The brief checks the overall change. Also reject duplicate or offsetting invalid
+    // rows and a residual that absorbs an unexplained difference in either endpoint.
+    const fallback = account.neutral_fallback;
+    const close = (a: number, b: number) => Math.abs(a - b) < .00001;
+    const keys = new Set<string>();
+    let before = 0, after = 0, beforeWeight = 0, afterWeight = 0;
+    const mismatch = 'The archived contributions, neutral fallback and rounding do not reconcile with both scores.';
+    for (const row of account.components) {
+        const input = signal.components[row.key];
+        if (keys.has(row.key) || row.current_score !== (input?.score ?? null) || row.current_weight !== (input?.weight ?? null)
+            || (row.previous_score === null) !== (row.previous_weight === null)
+            || (row.previous_score === null && row.current_score === null)
+            || (row.previous_score !== null && (row.previous_score < 0 || row.previous_score > 100))
+            || (row.previous_weight !== null && (row.previous_weight < 0 || row.previous_weight > 1))) return incomplete(mismatch);
+        keys.add(row.key);
+        const start = (row.previous_score ?? 0) * (row.previous_weight ?? 0);
+        const end = (row.current_score ?? 0) * (row.current_weight ?? 0);
+        if (!close(end - start, row.delta)) return incomplete(mismatch);
+        before += start;
+        after += end;
+        beforeWeight += row.previous_weight ?? 0;
+        afterWeight += row.current_weight ?? 0;
+    }
+    if (beforeWeight <= 0 || beforeWeight > 1.00001 || Object.keys(signal.components).some(key => !keys.has(key))
+        || !close(beforeWeight + fallback.previous_missing_weight, 1) || !close(afterWeight + fallback.current_missing_weight, 1)
+        || !close((1 - beforeWeight) * 50, fallback.previous_points) || !close((1 - afterWeight) * 50, fallback.current_points)
+        || !close(fallback.current_points - fallback.previous_points, fallback.delta)
+        || Math.abs(before + fallback.previous_points - previous.score) > .500001
+        || Math.abs(after + fallback.current_points - current.score) > .500001) return incomplete(mismatch);
+
+    let total = previous.score;
+    const steps = [
+        ...account.components.map(row => ({
+            name: row.name + (row.status === 'became-available' ? ' (added)' : row.status === 'became-unavailable' ? ' (missing)' : ''),
+            delta: row.delta,
+        })),
+        { name: 'Neutral fallback', delta: fallback.delta },
+        { name: 'Rounding', delta: account.rounding_residual },
+    ].map(row => {
+        const start = total;
+        total += row.delta;
+        return { ...row, start, end: total };
+    });
+    if (!close(total, current.score)) return incomplete(mismatch);
+    return { complete: true as const, previous, current, steps, delta: account.reported_delta,
+        largest: pulseMovers(signal, brief)?.rows[0], explanation: brief.change.text };
+}
+
 /** Compare recorded scores only. The history query is scoped to the requested configuration. */
 export function pulseHistory(signal: MarketSignal, config: SignalConfig, days: 30 | 365 = 30) {
     const { metadata, composite_score: score } = signal;
