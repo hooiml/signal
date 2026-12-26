@@ -295,6 +295,7 @@ export function V9MarketSummaryRail({
 
 export function V9CrossMarketStrip({
     market,
+    notice,
     assessmentScore,
     internals,
     internalsLoading = false,
@@ -304,6 +305,7 @@ export function V9CrossMarketStrip({
     readonly assessmentScore: number | null;
     readonly internals?: MarketInternalsPayload | null;
     readonly internalsLoading?: boolean;
+    readonly notice?: ReactNode;
     readonly onOpenContext: () => void;
 }) {
     const hasInternals = Boolean(internals && internals.available && internals.items.length > 0);
@@ -318,6 +320,8 @@ export function V9CrossMarketStrip({
                         <h2>Cross-market checks</h2>
                         {internalsLoading && !internals ? (
                             <span className={styles.toneBadge}>Loading</span>
+                        ) : notice && internals?.items.length === 1 ? (
+                            <span className={styles.toneBadge}>1 check</span>
                         ) : summaryBadge ? (
                             <span className={styles.toneBadge} data-tone={summaryBadge.tone}>{summaryBadge.label}</span>
                         ) : (
@@ -325,6 +329,7 @@ export function V9CrossMarketStrip({
                         )}
             </div>
 
+            {notice}
             {hasInternals && internals ? (
                 <div>
                     {internals.items.map(item => {

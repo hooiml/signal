@@ -143,6 +143,20 @@ export function screenRuns(visits: Visits, preset: Preset, saved: ReadonlySet<st
     return runs;
 }
 
+// Compare only the shared, verified population of one completed scan.
+export function compareSavedScreens(current: Visit, left: Preset, right: Preset, saved: ReadonlySet<string>) {
+    const [a] = screenRuns({ current }, left, saved);
+    const [b] = screenRuns({ current }, right, saved);
+    if (!a || !b) return null;
+    const known = [...a.known].filter(symbol => b.known.has(symbol));
+    return {
+        comparable: known.length,
+        both: known.filter(symbol => a.matches.includes(symbol) && b.matches.includes(symbol)),
+        leftOnly: known.filter(symbol => a.matches.includes(symbol) && !b.matches.includes(symbol)),
+        rightOnly: known.filter(symbol => b.matches.includes(symbol) && !a.matches.includes(symbol)),
+    };
+}
+
 export function compareScreen(visits: Visits, preset: Preset, saved: ReadonlySet<string>) {
     const { current, previous } = visits;
     const key = screenKey(preset);

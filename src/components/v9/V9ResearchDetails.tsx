@@ -9,6 +9,7 @@ import { isResearchCalendarDate } from '@/lib/research/calendar-input';
 import { toYahooSymbol } from '@/lib/research/listing-identity';
 import { annualReportingDates, financialPeriodLabel, formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { researchCoverageNote } from '@/lib/research/reading-display';
+import { financialHealth } from '@/lib/research/v10-financial-health';
 import { companyResearchScope, researchInstrumentLabel, type ResearchInstrument } from '@/lib/research/instrument-classification';
 import type { ResearchMarket, ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
@@ -19,6 +20,7 @@ import { ResearchValuationReasoningV9 } from './ResearchValuationReasoningV9';
 import { useV10 } from './v9-navigation';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
+import depthStyles from './v9-research-depth.module.css';
 import refinementStyles from './v10-research-refinements.module.css';
 
 const labels = {
@@ -29,6 +31,51 @@ const labels = {
 } as const;
 
 export type V9ResearchDetail = keyof typeof labels;
+
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 4 });
+const rate = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+const formatRate = (n: number) => n !== 0 && Math.abs(n) < 0.01 ? compact.format(n) : rate.format(n);
+
+function FinancialHealth({ snapshot, assessmentTime }: { snapshot: ResearchSnapshot; assessmentTime: number }) {
+    const report = financialHealth(snapshot, assessmentTime);
+    return <section className={`${depthStyles.quality} ${researchStyles.financialHistory}`} aria-labelledby="v10-health-title">
+        <div className={styles.sectionHead}>
+            <h3 id="v10-health-title">Financial health</h3>
+            {report && <p>{report.source} · {report.currency}</p>}
+        </div>
+        {!report ? <p>Comparison unavailable. The latest two fiscal years need consecutive dates, the same source and the same currency.</p> : <>
+            {report.debtUpIncomeDown && <p><strong>Debt rose while net income fell.</strong></p>}
+            <table aria-label="Annual financial health comparisons">
+                <thead><tr><th scope="col">Year ended</th>
+                    {[report.start, report.end].map(date => <th key={date} scope="col">
+                        <time dateTime={date}>{date.slice(0, 4)}<small>{date.slice(5)}</small></time>
+                    </th>)}
+                    <th scope="col">Change</th>
+                </tr></thead>
+                <tbody>{report.metrics.map(metric => {
+                    if (metric.issue !== null) return <tr key={metric.label}><th scope="row">{metric.label}</th>
+                        <td colSpan={3}><small>Unavailable · {metric.issue}</small></td></tr>;
+                    const { label, unit, before, after, change } = metric;
+                    const value = (n: number) => unit === 'percent' ? `${formatRate(n)}%` : compact.format(n);
+                    const delta = unit === 'money' ? compact.format(change)
+                        : `${formatRate(change)}${unit === 'shares' ? '%' : ' pp'}`;
+                    return <tr key={label}><th scope="row">{label}</th>
+                        <td>{value(before)}</td><td>{value(after)}</td>
+                        <td>{change === 0 ? 'Flat' : <>{change > 0 ? '+' : ''}{delta}</>}</td>
+                    </tr>;
+                })}</tbody>
+            </table>
+            <p>Dividend coverage unavailable. Annual cash dividends paid are missing.</p>
+            <details>
+                <summary>How to read the changes</summary>
+                <p>Cash conversion is free cash flow divided by positive net income. Changes in conversion and margins use percentage points (pp).</p>
+                {report.debtBasis && <p>Debt uses year-end {report.debtBasis}. Debt and net income changes are in {report.currency}.</p>}
+                {report.shareBasis && <p>Share count uses {report.shareBasis} shares. Growth may indicate dilution. The snapshot shows no split between year ends.</p>}
+                <p>Retrieved {formatResearchTimestamp(snapshot.fetchedAt)}. Earlier years may include revisions.</p>
+            </details>
+        </>}
+    </section>;
+}
 
 function SourceCoverage({ snapshot, instrument }: { snapshot: ResearchSnapshot; instrument: ResearchInstrument }) {
     const periods = annualReportingDates(snapshot.fundamentals).length;
@@ -122,7 +169,10 @@ export function V9ResearchDetails({ detail, symbol, market, snapshot, assessment
                     : <Link href={`${href('valuation')}#v10-valuation-assumptions`}>Scenario assumptions and sensitivity</Link>}
             </nav>
         </section>}
-        {snapshot && companyFinancials && detail === 'financials' && <V9ProfitAndCashFlow snapshot={snapshot} assessmentTime={assessmentTime} />}
+        {snapshot && companyFinancials && detail === 'financials' && <>
+            {v10 && <FinancialHealth snapshot={snapshot} assessmentTime={assessmentTime} />}
+            <V9ProfitAndCashFlow snapshot={snapshot} assessmentTime={assessmentTime} />
+        </>}
         {snapshot && (detail === 'technicals' || companyFinancials) && <ResearchConnectedPanel
             tab={labels[detail]} market={market} snapshot={benchmark.snapshot} loading={loading} providerError={!!error}
             linkableStatements={v10}

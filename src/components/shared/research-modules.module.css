@@ -46,7 +46,9 @@
 .rank[data-tone="weak"] { color: var(--down); background: var(--down-soft); }
 
 .rows, .citations { margin: 12px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
-.rows li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 52px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: var(--text-sm); }
+.rows li { display: grid; grid-template-columns: minmax(max-content, 4.75rem) minmax(0, 1fr); gap: 12px; align-items: center; min-height: 52px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: var(--text-sm); }
+.rows li > span:last-child { overflow-wrap: anywhere; }
+.filingHighlight { display: block; margin-bottom: 3px; color: var(--ink); font-weight: 600; }
 .filingAction { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-weight: 600; }
 .badge { justify-self: start; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: var(--text-xs); font-weight: 600; }
 .citations li { padding: 12px 0; border-bottom: 1px solid var(--line); }

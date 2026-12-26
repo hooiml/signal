@@ -4,6 +4,12 @@
 }
 
 .review summary { min-height: 44px; color: var(--link); }
+.review > :is(p, button, h3) { margin-block: 8px; }
+.review button { white-space: normal; max-width: 100%; }
+.history, .history > div { display: grid; gap: 6px; min-width: 0; }
+.history > div { padding-block: 10px; border-block: 1px solid var(--line); }
+.history p { margin: 0; font-size: var(--text-sm); }
+.note { white-space: pre-wrap; }
 .review label { display: grid; gap: 4px; margin-block: 10px; font-size: var(--text-sm); }
 .review :is(textarea, select, pre) {
     box-sizing: border-box;

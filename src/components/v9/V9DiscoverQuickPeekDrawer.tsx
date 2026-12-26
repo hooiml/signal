@@ -18,8 +18,8 @@ import { QualityCoverage } from './DiscoveryQualityCoverage';
 import { discoveryConditions, earningsCheckpoint } from './assessment-conditions';
 import { discoveryTrendText, earningsDisplay, hasDiscoveryTrend, holderFilingsText, signedPercent, stockProfiles, tradingRiskSummary } from './discovery-evidence-text';
 import type { priorScanRank } from './discover-ranked-visit';
-import { comparisonNotes, discoveryOrigin, discoveryReviewText, downloadDiscoveryReview, type DiscoveryOrigin, type DiscoveryReview } from './discover-research-origin';
-import reviewStyles from './discovery-review.module.css';
+import { comparisonNotes, discoveryOrigin, type DiscoveryOrigin } from './discover-research-origin';
+import { DiscoveryReviewEditor, type ResearchOriginProps } from './DiscoveryReviewEditor';
 import styles from './v9-workspace.module.css';
 import discover from './v9-discover.module.css';
 
@@ -45,71 +45,6 @@ function ScreenChanges({ row, list, generatedAt, showEarnings }: {
     </details>;
 }
 
-type ResearchOriginProps = {
-    origin: DiscoveryOrigin;
-    review: DiscoveryReview;
-    onReview: (review: DiscoveryReview) => void;
-};
-
-function DiscoveryDownload({ origin, current, review, onReview }: ResearchOriginProps & { current?: DiscoveryOrigin }) {
-    const [preview, setPreview] = useState('');
-    const [status, setStatus] = useState('');
-    const previewRef = useRef<HTMLPreElement>(null);
-    const rationaleRef = useRef<HTMLTextAreaElement>(null);
-    useEffect(() => {
-        if (preview) previewRef.current?.focus();
-    }, [preview]);
-    function edit() {
-        setPreview('');
-        setStatus('');
-        requestAnimationFrame(() => rationaleRef.current?.focus());
-    }
-    function download() {
-        try {
-            // A refresh during confirmation must not change the reviewed file.
-            downloadDiscoveryReview(origin, preview);
-            setPreview('');
-            setStatus('Download requested. Check your browser’s downloads.');
-        } catch {
-            setStatus('Could not start the download. Copy the preview or try again.');
-        }
-    }
-    return <details className={`${discover.qualityDetail} ${reviewStyles.review}`} onToggle={event => {
-        if (!event.currentTarget.open) { setPreview(''); setStatus(''); }
-    }}>
-        <summary>Keep a copy of this scan</summary>
-        <p className={styles.quickPeekMeta}>Download a text file with the original scan and your comments. Leaving this list clears your draft. Your watchlist and Research notes stay unchanged.</p>
-        {preview ? <>
-            <pre ref={previewRef} tabIndex={0} aria-label="Download preview">{preview}</pre>
-            <div className={styles.quickPeekActions}>
-                <button type="button" className={styles.quickPeekSecondary} onClick={edit}>Back to edit</button>
-                <button type="button" className={styles.quickPeekPrimary} onClick={download}>Confirm download</button>
-            </div>
-        </> : <>
-            <label>My rationale (optional)
-                <textarea ref={rationaleRef} rows={3} value={review.rationale} onChange={event => {
-                    setStatus(''); onReview({ ...review, rationale: event.target.value });
-                }} />
-            </label>
-            <label>My thesis assessment
-                <select value={review.assessment} onChange={event => {
-                    setStatus(''); onReview({ ...review, assessment: event.target.value });
-                }}>
-                    <option value="">Not assessed</option>
-                    <option>Still supported</option>
-                    <option>Needs review</option>
-                    <option>No longer supported</option>
-                </select>
-            </label>
-            <button type="button" className={styles.quickPeekSecondary} onClick={() => {
-                setStatus('');
-                setPreview(discoveryReviewText(origin, current, review));
-            }}>Review download</button>
-        </>}
-        {status && <p role="status">{status}</p>}
-    </details>;
-}
-
 export function ResearchOrigin({ origin, current, review, onReview }: ResearchOriginProps & { current?: DiscoveryOrigin }) {
     return <section className={`${styles.quickPeekSection} ${discover.rankContext}`} aria-label="Original discovery scan" data-testid="discover-research-origin">
         <h3>When you opened Research for {origin.symbol}</h3>
@@ -130,7 +65,7 @@ export function ResearchOrigin({ origin, current, review, onReview }: ResearchOr
             ? 'This preview shows the same scan and summary.'
             : <>Preview · {current.summary} · <time dateTime={current.generatedAt}>{retrievedAt(current.generatedAt)}</time></>}</p>}
         {comparisonNotes(origin, current).map(line => <p key={line}>{line}</p>)}
-        <DiscoveryDownload origin={origin} current={current} review={review} onReview={onReview} />
+        <DiscoveryReviewEditor origin={origin} current={current} returned={{ origin, review, onReview }} />
     </section>;
 }
 
@@ -365,6 +300,8 @@ export function V9DiscoverQuickPeekDrawer({
                         </p>
                     </section>
 
+                    {reading && researchOrigin?.origin.symbol !== row.symbol &&
+                        <DiscoveryReviewEditor key={row.symbol} origin={reading} current={reading} />}
                     {!recovery && !enrichmentPending && <DiscoveryRankHistory columns={[{ symbol: row.symbol, entries: history }]} />}
                 </div>
 

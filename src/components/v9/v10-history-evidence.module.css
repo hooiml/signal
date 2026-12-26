@@ -1,0 +1,27 @@
+.evidence {
+    display: grid;
+    gap: 6px;
+    padding-block: 4px 12px;
+    border-bottom: 1px solid var(--line);
+    font-size: .8rem;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.evidence :is(h3, h4, p, dl, dd) { margin: 0; }
+.evidence h4 { margin-top: 4px; font-size: inherit; }
+.horizons {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+    gap: 8px;
+}
+.horizons > div {
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--brand) 4%, var(--surface));
+}
+.horizons dt { font-weight: 600; }
+.horizons dd, .evidence p:last-child { color: var(--muted); }
+.horizons strong { color: var(--ink); font-size: .9rem; }
+.horizons progress { display: block; width: 100%; height: 8px; margin: 5px 0; accent-color: var(--brand); }

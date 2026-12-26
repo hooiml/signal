@@ -17,6 +17,12 @@ export const ranges = {
     max3m: ['3M change max (%)', -100, 10000],
     min6m: ['6M change min (%)', -100, 10000],
     max6m: ['6M change max (%)', -100, 10000],
+    minRevenueGrowth: ['Revenue growth min (%)', -100, 10000],
+    minGrossMargin: ['Gross margin min (%)', -10000, 100],
+    minOperatingMargin: ['Operating margin min (%)', -10000, 100],
+    maxShareChange: ['Share count change max (%)', -100, 10000],
+    trendWeight: ['Trend weight (%)', 0, 100],
+    minCustomScore: ['Minimum custom score', 0, 100],
 } as const;
 export type ScreenRules = Partial<Record<keyof typeof ranges, number>> & {
     stage?: EarlyTrendStage;
@@ -42,6 +48,7 @@ export function parseScreenRules(value: unknown): ScreenRules | null {
             rules.coverage = field;
         } else return null;
     }
+    if (rules.minCustomScore !== undefined && rules.trendWeight === undefined) return null;
     if ((rules.min3m ?? -100) > (rules.max3m ?? Infinity) || (rules.min6m ?? -100) > (rules.max6m ?? Infinity)) return null;
     return rules;
 }
@@ -49,6 +56,7 @@ export function parseScreenRules(value: unknown): ScreenRules | null {
 export function describeRules(rules?: ScreenRules) {
     if (!rules) return [];
     const { minScore, minQuality, earningsDays, stage, valuation, coverage } = rules;
+    const { minRevenueGrowth, minGrossMargin, minOperatingMargin, maxShareChange, trendWeight, minCustomScore } = rules;
     const move = (label: string, min?: number, max?: number) => min === undefined && max === undefined ? null
         : `${label} ${min === undefined ? '' : `≥ ${min}%`}${min !== undefined && max !== undefined ? ' and ' : ''}${max === undefined ? '' : `≤ ${max}%`}`;
     return [
@@ -58,6 +66,11 @@ export function describeRules(rules?: ScreenRules) {
         valuation && `${valuationLabels[valuation]} valuation`,
         earningsDays !== undefined && (earningsDays ? `Earnings within ${earningsDays} days` : 'Earnings on scan day'),
         move('3M', rules.min3m, rules.max3m), move('6M', rules.min6m, rules.max6m),
+        minRevenueGrowth !== undefined && `Revenue growth ≥ ${minRevenueGrowth}%`,
+        minGrossMargin !== undefined && `Gross margin ≥ ${minGrossMargin}%`,
+        minOperatingMargin !== undefined && `Operating margin ≥ ${minOperatingMargin}%`,
+        maxShareChange !== undefined && `Share count change ≤ ${maxShareChange}%`,
+        trendWeight !== undefined && `${trendWeight}% trend / ${100 - trendWeight}% quality${minCustomScore === undefined ? '' : ` ≥ ${minCustomScore}`}`,
     ].filter(Boolean);
 }
 
@@ -67,6 +80,15 @@ export const hasDiscoveryTrend = (value: number, available: boolean | undefined)
 
 export type ScreenRow = DiscoveryRankHistoryCoverage & Partial<QualityDiscoveryResult>;
 export type ScreenMatch = 'matches' | 'unknown' | 'outside-filters';
+
+// A screen needs evidence for each nonzero weight. Never change the scan's own score or rank.
+export function customScreenScore(row: ScreenRow, trendWeight: number) {
+    const valid = (value?: number | null): value is number => value != null && Number.isFinite(value) && value >= 0 && value <= 100;
+    const trend = trendWeight === 0 ? 0 : row.trendScore;
+    const quality = trendWeight === 100 ? 0 : row.qualityScore;
+    if (!Number.isInteger(trendWeight) || !valid(trendWeight) || !valid(trend) || !valid(quality)) return null;
+    return Math.round((trend * trendWeight + quality * (100 - trendWeight)) / 100);
+}
 
 function earningsOffset(date?: string, generatedAt?: string) {
     if (!date || !generatedAt || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
@@ -90,6 +112,12 @@ export function matchRules(row: ScreenRow, rules: ScreenRules, generatedAt?: str
     };
     range(row.discoveryScore, rules.minScore);
     range(row.qualityScore, rules.minQuality);
+    if (rules.trendWeight !== undefined) range(customScreenScore(row, rules.trendWeight), rules.minCustomScore ?? 0);
+    const checksByKey = row.qualityCoverage?.checks;
+    if (rules.minRevenueGrowth !== undefined) range(checksByKey?.find(c => c.key === 'revenueGrowthPercent')?.value, rules.minRevenueGrowth);
+    if (rules.minGrossMargin !== undefined) range(checksByKey?.find(c => c.key === 'grossMarginPercent')?.value, rules.minGrossMargin);
+    if (rules.minOperatingMargin !== undefined) range(checksByKey?.find(c => c.key === 'operatingMarginPercent')?.value, rules.minOperatingMargin);
+    if (rules.maxShareChange !== undefined) range(checksByKey?.find(c => c.key === 'shareChangePercent')?.value, undefined, rules.maxShareChange);
     range(earningsOffset(row.catalyst?.date, generatedAt), undefined, rules.earningsDays);
     const { momentum3MonthPercent: short, momentum6MonthPercent: long } = row;
     const hasShort = short !== undefined && hasDiscoveryTrend(short, row.momentum3MonthAvailable);

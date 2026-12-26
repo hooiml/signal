@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { isolatedSnapshot } from './research-improvements-regression.mjs';
 
 const { load } = isolatedSnapshot();
-const { earningsHistory } = load('scripts/harness/v1018-earnings-history.ts');
+const { earningsHistory } = load('src/lib/research/earnings-history.ts');
 const listing = { market: 'US', symbol: 'FIX', listingId: 'fixture-common' };
 const period = { ...listing, period: 'quarter', start: '2025-10-01', end: '2025-12-31',
     currency: 'USD', basis: 'GAAP diluted', shareBasis: 'original-1' };
@@ -63,7 +63,8 @@ for (const change of [{ symbol: 'OTHER' }, { listingId: 'other-class' }, { marke
 }
 const old = { ...estimate, eps: -0.1, publishedAt: '2026-03-05T15:00:00Z' };
 const late = { ...estimate, eps: 2, publishedAt: '2026-03-06T18:00:00Z', receivedAt: report.receivedAt };
-assert.deepEqual(row({ receipts: [late, old, report, estimate] }), result, 'Use the latest eligible estimate by publication time.');
+assert.deepEqual(row({ receipts: [late, old, report, estimate] }), { ...result, previous: old },
+    'Use the latest two eligible estimates by publication time.');
 assert.equal(row({ receipts: [estimate, report, { ...estimate, eps: 1 }] }).reason, 'ambiguous estimate');
 assert.equal(row({ receipts: [estimate, report, { ...report, eps: 1 }] }).reason, 'ambiguous report');
 assert.equal(row({ receipts: [estimate, report, { ...estimate, receivedAt: 'unknown' }] }).outcome, null);

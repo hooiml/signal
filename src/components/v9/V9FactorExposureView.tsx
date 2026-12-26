@@ -22,6 +22,8 @@ import styles from './v9-workspace.module.css';
 import portfolio from './v9-portfolio.module.css';
 import { V9FactorExposureBar } from './V9FactorExposureBar';
 import { V9PortfolioLoading } from './V9PortfolioLoading';
+import { useV10 } from './v9-navigation';
+import { V10EtfExposure } from './V10EtfExposure';
 import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadiness';
 
 const directionShort = (direction: ResearchFactorDirection): string =>
@@ -72,11 +74,12 @@ export function V9FactorExposureView({
         };
     }, []);
 
-    const groups = useMemo<readonly PortfolioFactorGroup[]>(() => {
+    const v10 = useV10();
+    const positions = useMemo(() => {
         if (!loaded || loaded.status !== 'ready') return [];
-        const reconciled = reconcilePortfolioHoldings(loaded.snapshot, records ?? [], quotes);
-        return buildPortfolioFactorExposure(reconciled);
+        return reconcilePortfolioHoldings(loaded.snapshot, records ?? [], quotes);
     }, [loaded, quotes, records]);
+    const groups = useMemo<readonly PortfolioFactorGroup[]>(() => buildPortfolioFactorExposure(positions), [positions]);
 
     if (!loaded || (loaded.status === 'ready' && recordsStatus === 'loading')) {
         return (
@@ -311,6 +314,7 @@ export function V9FactorExposureView({
                     })}
                 </div>
             )}
+            {v10 && positions.length > 0 && <V10EtfExposure positions={positions} quotes={quotes} />}
         </section>
     );
 }

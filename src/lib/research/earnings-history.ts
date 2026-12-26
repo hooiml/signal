@@ -1,10 +1,9 @@
-import { marketClockTime, parseMarketReportDate } from '../../src/lib/market-observation-date';
-import { addUtcDays } from '../../src/lib/research/calendar-reviews';
-import type { FixtureBar } from './forward-outcomes';
+import { marketClockTime, parseMarketReportDate } from '../market-observation-date';
+import { addUtcDays } from './calendar-reviews';
 
 // Offline receipts only. A calendar estimate, journal edit or filing date cannot establish a release.
 type Listing = { market: string; symbol: string; listingId: string };
-type EpsReceipt = Listing & {
+export type EpsReceipt = Listing & {
     kind: 'issuer-release' | 'consensus';
     source: string;
     period: string;
@@ -18,7 +17,7 @@ type EpsReceipt = Listing & {
     receivedAt: string;
 };
 type Session = { openAt: string; closeAt: string };
-export type EarningsHistoryFixture = {
+export type EarningsHistoryInput = {
     listing: Listing;
     asOf: string;
     receipts: readonly EpsReceipt[];
@@ -28,16 +27,24 @@ export type EarningsHistoryFixture = {
         receivedAt: string;
         sessions: ReadonlyMap<string, Session | null>;
     };
-    bars: readonly (FixtureBar & Listing)[];
+    bars: readonly (Listing & {
+        date: string; close: number; currency: string; basis: string;
+        vintage: string; receivedAt: string; comparable: boolean;
+    })[];
 };
 
 const eastern = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
 });
+function easternDate(time: number) {
+    const parts = Object.fromEntries(eastern.formatToParts(time).map(({ type, value }) => [type, value]));
+    return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
 const sameListing = (a: Listing, b: Listing) =>
     a.market === b.market && a.symbol === b.symbol && a.listingId === b.listingId;
 
-function reaction(input: EarningsHistoryFixture, release: number, cutoff: number) {
+function reaction(input: EarningsHistoryInput, release: number, cutoff: number) {
     const { calendar, bars, listing } = input;
     const gap = (reason: string) => ({ reason, returnPct: null });
     if (!calendar?.version.trim() || calendar.listingId !== listing.listingId
@@ -46,13 +53,13 @@ function reaction(input: EarningsHistoryFixture, release: number, cutoff: number
 
     // Choose both sessions before reading any prices. Only an explicit null proves a closure.
     function endpoint(step: -1 | 1) {
-        for (let day = eastern.format(release); sessions.has(day); day = addUtcDays(day, step)) {
+        for (let day = easternDate(release); sessions.has(day); day = addUtcDays(day, step)) {
             const session = sessions.get(day);
             if (session === null) continue;
             if (!session) return null;
             const open = marketClockTime(session.openAt);
             const close = marketClockTime(session.closeAt);
-            if (!(open < close) || eastern.format(open) !== day || eastern.format(close) !== day) return null;
+            if (!(open < close) || easternDate(open) !== day || easternDate(close) !== day) return null;
             if (release >= open && release <= close) return null;
             if (step === -1 ? close < release : open > release) return { day, close, closeAt: session.closeAt };
         }
@@ -77,11 +84,19 @@ function reaction(input: EarningsHistoryFixture, release: number, cutoff: number
     if (!start || !end || start.vintage !== end.vintage) return gap('missing or incomparable closes');
     const returnPct = 100 * (end.close / start.close - 1);
     if (!Number.isFinite(returnPct)) return gap('invalid return');
-    return { reason: null, returnPct, start, end, calendarVersion: calendar.version,
+    return { reason: null, returnPct, start, end, calendarVersion: calendar.version, calendarReceivedAt: calendar.receivedAt,
         beforeCloseAt: before.closeAt, afterCloseAt: after.closeAt };
 }
 
-export function earningsHistory(input: EarningsHistoryFixture) {
+function preReleaseEstimates(known: readonly EpsReceipt[], report: EpsReceipt) {
+    const release = marketClockTime(report.publishedAt);
+    return known.filter(row => row.kind === 'consensus' && row.start === report.start && row.end === report.end
+        && row.shareBasis === report.shareBasis && !(marketClockTime(row.receivedAt) >= release)
+        && !(marketClockTime(row.publishedAt) >= release))
+        .sort((a, b) => marketClockTime(b.publishedAt) - marketClockTime(a.publishedAt));
+}
+
+export function earningsHistory(input: EarningsHistoryInput) {
     const { listing, receipts } = input;
     const cutoff = marketClockTime(input.asOf);
     if (!Number.isFinite(cutoff) || listing.market !== 'US' || !listing.listingId.trim()
@@ -94,31 +109,32 @@ export function earningsHistory(input: EarningsHistoryFixture) {
     const reports = known.filter(row => row.kind === 'issuer-release' && !(marketClockTime(row.publishedAt) > cutoff));
     const periods = [...new Set(reports.map(report => report.end))].sort().reverse();
     const rows = periods.map(end => {
-        const gap = (reason: string) => ({ end, reason, outcome: null, reaction: null });
+        const gap = (reason: string, report?: EpsReceipt) => ({ end, reason, report, outcome: null, reaction: null });
         const matches = reports.filter(row => row.end === end);
         if (matches.length !== 1) return gap('ambiguous report');
         const [report] = matches;
         const release = marketClockTime(report.publishedAt);
         if (!parseMarketReportDate(report.start) || !parseMarketReportDate(end) || report.start >= end
-            || !(release <= marketClockTime(report.receivedAt)) || end >= eastern.format(release)
+            || !(release <= marketClockTime(report.receivedAt)) || end >= easternDate(release)
             || !report.source.trim() || !report.shareBasis.trim() || !Number.isFinite(report.eps)) return gap('invalid report');
 
-        const estimates = known.filter(row => row.kind === 'consensus' && row.start === report.start && row.end === end
-            && row.shareBasis === report.shareBasis && !(marketClockTime(row.receivedAt) >= release)
-            && !(marketClockTime(row.publishedAt) >= release));
+        const estimates = preReleaseEstimates(known, report);
         if (estimates.some(row => !(marketClockTime(row.publishedAt) <= marketClockTime(row.receivedAt))))
             return gap('invalid estimate clock');
-        estimates.sort((a, b) => marketClockTime(b.publishedAt) - marketClockTime(a.publishedAt));
         const [estimate, prior] = estimates;
-        if (!estimate) return gap('no comparable pre-release estimate');
+        if (!estimate) return gap('no comparable pre-release estimate', report);
         if (prior && marketClockTime(prior.publishedAt) === marketClockTime(estimate.publishedAt))
-            return gap('ambiguous estimate');
+            return gap('ambiguous estimate', report);
         if (!estimate.source.trim() || !Number.isFinite(estimate.eps)) return gap('invalid estimate');
 
         const difference = report.eps - estimate.eps;
         if (!Number.isFinite(difference)) return gap('invalid difference');
         const percent = estimate.eps === 0 ? null : 100 * (difference / Math.abs(estimate.eps));
-        return { end, reason: null, report, estimate, difference,
+        const previous = prior && prior.source === estimate.source && Number.isFinite(prior.eps)
+            && Number.isFinite(estimate.eps - prior.eps)
+            && (!estimates[2] || marketClockTime(estimates[2].publishedAt) !== marketClockTime(prior.publishedAt))
+            ? prior : null;
+        return { end, reason: null, report, estimate, difference, previous,
             surprisePct: Number.isFinite(percent) ? percent : null,
             outcome: difference > 0 ? 'beat' : difference < 0 ? 'miss' : 'in line',
             reaction: reaction(input, release, cutoff) };

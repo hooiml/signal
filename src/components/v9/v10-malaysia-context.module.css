@@ -1,0 +1,13 @@
+.context {
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+.context b, .context th { color: var(--ink); }
+.context a, .context button { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+.context button { min-height: 36px; padding-inline: 8px; cursor: pointer; }
+.context table { width: 100%; border-collapse: collapse; text-align: right; }
+.context caption { text-align: left; margin-block: 8px 4px; }
+.context th, .context td { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.context th:first-child { text-align: left; }
+.context tbody th { font-weight: 500; }
+.context tbody tr:first-child { background: var(--brand-soft); color: var(--ink); }

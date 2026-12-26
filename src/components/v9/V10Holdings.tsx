@@ -9,6 +9,7 @@ import type { V9Href } from './v9-navigation';
 import type { V9QuoteBatchStatus } from './useV9QuoteBatch';
 import type { HoldingsResearchReadinessContext } from './V9HoldingsResearchReadiness';
 import { V10IssuerMark } from './V10IssuerMark';
+import { V10AccountValuation } from './V10AccountValuation';
 import { V10PortfolioExposure } from './V10PortfolioExposure';
 import { V10HoldingDetails, type HoldingDetailsMode, type MatchHolding, type SaveHolding } from './V10HoldingDetails';
 import styles from './v10-portfolio.module.css';
@@ -161,6 +162,7 @@ export function V10Holdings({ rows, summaries, snapshot, readiness, quotes, quot
                 {!coverage.length && <p>{pending ? 'Checking review coverage…' : failed ? 'Review coverage unavailable' : 'No priced holdings'}</p>}
             </section>
         </div>}
+        {!unpricedOnly && <V10AccountValuation key={snapshot.updatedAt} rows={rows} snapshot={snapshot} pending={pending} failed={failed} />}
         {!unpricedOnly && <AccountBreakdown rows={rows} cashBalances={cashBalances} />}
         {missing.length > 0 && !pending && !unpricedOnly && <div className={styles.gapNote}>
             <span aria-hidden="true">ⓘ</span>

@@ -1,0 +1,48 @@
+.panel {
+    min-width: 0;
+    padding: 4px 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.panel[open] { padding-bottom: 14px; }
+.panel summary { padding: 12px 0; color: var(--ink); font-weight: 650; cursor: pointer; }
+.panel > summary { font-size: 16px; letter-spacing: -.02em; }
+.panel p { margin: 6px 0; }
+.panel a { color: var(--link); text-decoration: underline; }
+.panel b { color: var(--ink); }
+.panel .warning { color: var(--caution); }
+.fields, .totals {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+    align-items: end;
+    gap: 10px;
+    margin: 6px 0 12px;
+}
+.fields label { display: grid; min-width: 0; gap: 4px; font-size: 12px; }
+.fields :is(select, input, button) {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface-subtle);
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+}
+.fields button { background: var(--current-bg); color: var(--current-ink); font-weight: 650; cursor: pointer; }
+.fields button:disabled { cursor: wait; }
+.totals { align-items: start; padding: 12px; border-radius: 10px; background: var(--surface-subtle); }
+.totals strong { display: block; color: var(--ink); font-size: 17px; letter-spacing: -.02em; }
+.totals > div:first-child strong { color: var(--signal-mark); font-size: 21px; }
+.compare { margin-top: 12px; border-top: 1px solid var(--line); }
+@media (max-width: 600px) {
+    .fields :is(select, input) { font-size: 16px; }
+}

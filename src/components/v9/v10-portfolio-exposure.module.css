@@ -43,3 +43,19 @@
 .panel :is(summary, select):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .track { display: block; margin-top: 5px; height: 8px; border-radius: 4px; background: var(--line); }
 .track i { display: block; height: 100%; border-radius: inherit; background: var(--signal-mark); }
+.risk { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.risk button {
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-subtle);
+    color: var(--link);
+    font-weight: 600;
+    cursor: pointer;
+}
+.risk button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.risk button:disabled { cursor: wait; color: var(--muted); }
+.pairs { margin: 6px 0; }
+.pairs > div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.pairs dd { flex: none; margin: 0; font-weight: 650; }

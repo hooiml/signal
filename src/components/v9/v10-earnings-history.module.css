@@ -1,0 +1,37 @@
+.panel {
+    padding: 14px 18px;
+    font-size: .8125rem;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+}
+.panel summary { cursor: pointer; font-weight: 600; line-height: 1.6; padding: 6px 0; }
+.panel > summary { font-size: 1rem; }
+.panel summary span { font-size: .8125rem; color: var(--muted); margin-inline-start: 6px; }
+.panel p { margin: 6px 0; color: var(--muted); line-height: 1.55; }
+.panel strong, .panel [role="alert"] { color: var(--ink); }
+.panel textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 12px 0;
+    resize: vertical;
+    background: var(--surface-subtle);
+    color: var(--ink);
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    padding: 10px;
+    font: .8125rem/1.5 monospace;
+}
+.actions, .metrics { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions { margin-bottom: 10px; }
+.actions button:disabled { opacity: .6; cursor: default; }
+.quarter { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+.quarter h3 { font-size: .9375rem; margin: 0; }
+.quarter summary { color: var(--link); }
+.metrics { gap: 10px 24px; margin: 10px 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.metrics strong { display: block; font-size: 1rem; }
+@media (max-width: 600px) {
+    .panel { padding: 10px 14px; }
+    .panel textarea { font-size: 1rem; }
+    .actions button, .panel summary { min-height: 44px; }
+}

@@ -7,17 +7,17 @@ import { buildDisplayedMarketBrief, type DisplayedMarketSnapshot } from '@/lib/m
 import type { SignalConfig } from '@/lib/signal-config';
 import styles from './v9-workspace.module.css';
 
-export function V9CopyMarketBrief({ config, snapshot, internals }: {
+export function V9CopyMarketBrief({ config, snapshot, getInternals }: {
     readonly config: SignalConfig;
     readonly snapshot: DisplayedMarketSnapshot;
-    readonly internals: MarketInternalsPayload | null;
+    readonly getInternals: () => MarketInternalsPayload | null;
 }) {
     const [feedback, setFeedback] = useState('');
 
     async function copy() {
         setFeedback('');
         try {
-            await navigator.clipboard.writeText(buildDisplayedMarketBrief(config, snapshot, internals));
+            await navigator.clipboard.writeText(buildDisplayedMarketBrief(config, snapshot, getInternals()));
             setFeedback('Market brief copied.');
         } catch {
             setFeedback('Could not copy the Market brief.');

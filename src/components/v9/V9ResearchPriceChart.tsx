@@ -15,12 +15,7 @@ import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
 import chartStyles from './v10-price-chart.module.css';
 import { downloadChartImage } from './v10-chart-image';
-
-// Only display choices survive a client-side listing change. Reload starts fresh.
-let tabView: { range: ChartRange; volume: boolean } | undefined;
-function rememberView(range: ChartRange, volume: boolean) {
-    tabView = { range, volume };
-}
+import { changeChartView, defaultChartView, readChartView } from './v10-chart-view';
 
 const shortDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const fullDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -92,7 +87,8 @@ export function V9ResearchPriceChart({
 }) {
     const v10 = useV10();
     const gradId = `v9-price-grad-${useId().replace(/:/g, '')}`;
-    const [showVolume, setShowVolume] = useState(() => !v10 || (tabView?.volume ?? true));
+    const [view, setView] = useState(() => v10 ? readChartView() : defaultChartView);
+    const { volume: showVolume, compare: showCompare } = view;
     const [imageState, setImageState] = useState<'idle' | 'busy' | 'failed'>('idle');
     const [placeholderHeight, setPlaceholderHeight] = useState<number | null>(null);
     const fullscreen = placeholderHeight !== null;
@@ -108,7 +104,6 @@ export function V9ResearchPriceChart({
     const [plotWidth, setPlotWidth] = useState(640);
     const [choice, setChoice] = useState<ReviewAnchorChoice | null>(null);
     const [showTools, setShowTools] = useState(false);
-    const [showCompare, setShowCompare] = useState(false);
     const [showDaily, setShowDaily] = useState(false);
     const [expanded, setExpanded] = useState(false);
     const chartOptionsId = useId();
@@ -119,8 +114,8 @@ export function V9ResearchPriceChart({
     useLayoutEffect(() => {
         if (!v10 || restoredView.current) return;
         restoredView.current = true;
-        if (tabView && tabView.range !== range) onRangeChange(tabView.range);
-    }, [v10, range, onRangeChange]);
+        if (view.range !== range) onRangeChange(view.range);
+    }, [v10, range, view.range, onRangeChange]);
 
     useLayoutEffect(() => {
         const dialog = dialogRef.current;
@@ -259,15 +254,12 @@ export function V9ResearchPriceChart({
         ...peerReadouts,
         provisional ? `Provisional price and volume, ${volumeLabel}` : volumeLabel,
     ].join(', ') : undefined;
-    const selectRange = (item: ChartRange, volumeBars = showVolume) => {
+    const selectRange = (item: ChartRange, reset = false) => {
         setHoverIndex(null);
         setFocusIndex(null);
         clearMeasurement();
         setActiveReviewId(null);
-        if (v10) {
-            rememberView(item, volumeBars);
-            setShowVolume(volumeBars);
-        }
+        if (v10) setView(changeChartView(view, reset ? defaultChartView : { range: item }));
         onRangeChange(item);
     };
     const measureButton = coords.length > 1 && !overlayActive && (
@@ -349,7 +341,7 @@ export function V9ResearchPriceChart({
                     {v10 && <>
                         {peerSuggestions.length > 0 && coords.length > 1
                             ? <button type="button" className={researchStyles.chartCompareButton} aria-expanded={showCompare}
-                                aria-controls={chartCompareId} onClick={() => setShowCompare(value => !value)}>＋ Compare</button>
+                                aria-controls={chartCompareId} onClick={() => setView(changeChartView(view, { compare: !showCompare }))}>＋ Compare</button>
                             : <Link className={researchStyles.chartCompareButton} href={compareHref ?? '#'}>＋ Compare</Link>}
                         <div className={researchStyles.chartUtilities}>
                             <button type="button" className={researchStyles.rangeOptions} aria-label="Chart ranges and downloads" aria-expanded={showTools}
@@ -402,16 +394,19 @@ export function V9ResearchPriceChart({
                     <button type="button" disabled={coords.length < 2 || loadingHistory || imageState === 'busy'} onClick={exportImage}>
                         {imageState === 'busy' ? 'Preparing PNG…' : 'Download PNG'}
                     </button>
-                    <button type="button" aria-pressed={showVolume} onClick={() => {
-                        rememberView(range, !showVolume);
-                        setShowVolume(!showVolume);
-                    }}>Volume bars</button>
+                    <button type="button" aria-pressed={showVolume}
+                        onClick={() => setView(changeChartView(view, { volume: !showVolume }))}>Volume bars</button>
                 </div>
                 {imageState === 'failed' && <p role="alert">Couldn’t create the chart image. Try again or download the CSV.</p>}
-                <div className={chartStyles.preference}>Range and volume apply to other stocks until reload.
-                    <button type="button" onClick={() => selectRange('3M', true)}>Reset view</button>
+                <div className={chartStyles.preference}>
+                    <label><input type="checkbox" checked={view.remember}
+                        onChange={event => setView(changeChartView(view, { remember: event.target.checked }))} />
+                        Remember chart view in this browser</label>
+                    <button type="button" onClick={() => selectRange(defaultChartView.range, true)}>Reset view</button>
                 </div>
+                <p className={chartStyles.hint}>Range, volume bars and the Compare panel apply across stocks. Peer selections stay separate.</p>
             </div>}
+            {v10 && view.temporary && <p role="alert">This change applies in this tab. Your browser couldn’t update the saved view.</p>}
             {!!reviewHistory?.length && (!v10 || showTools || anchor) && (
                 <div className={styles.peerOverlayBar}>
                     <label>Chart baseline{' '}

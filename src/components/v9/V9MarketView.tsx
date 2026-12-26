@@ -2,7 +2,7 @@
 
 import { ActionIconButton } from '@/components/ActionIconButton';
 import dynamic from 'next/dynamic';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { MarketInternalsPayload } from '@/app/api/signals/internals/route';
 import { getLivePulseSnapshot, isCompletePulse, socialScoreExplanation } from '@/lib/v9-live-market-pulse';
 import type { SavedMarketPulse } from '@/lib/v9-market-pulse';
@@ -14,12 +14,14 @@ import type { Market, Mode } from '@/components/shared/market-display';
 import { V9MarketTodayPanel } from './V9MarketToday';
 import { V9PulseTicker } from './V9MarketPulse';
 import { V10MarketIcon } from './V10MarketTools';
+import { useHiddenMarketWidgets } from './V10WorkspaceLayout';
 import { useV10 } from '@/components/v9/v9-navigation';
 import { NextBigEvents, usePulseCalendar } from './NextBigEvents';
 import { V9CrossMarketStrip, V9MarketSavedRail, V9MarketSummaryRail } from './V9MarketSummaryRail';
 import { V9FearGreedCard } from './V9FearGreedCard';
 import { V9CopyMarketBrief } from './V9CopyMarketBrief';
 import { V9MarketInternalsGrid } from './V9MarketInternals';
+import { marketInternals } from './v10-market-internals';
 import type { CompareTab } from './V9MarketCompareStrip';
 import type { SignalSlot } from './useV9MarketSignal';
 import type { V9MarketTodayState } from './useV9MarketToday';
@@ -31,6 +33,9 @@ import v10Styles from './v10-market.module.css';
 const V9MarketCompareStrip = dynamic(() => import('./V9MarketCompareStrip').then(module => module.V9MarketCompareStrip), {
     loading: () => <p role="status">Loading comparison…</p>,
 });
+
+const skipSubscription = () => () => {};
+const noReading = () => null;
 
 export function V9MarketView({
     onOpenBrief,
@@ -72,9 +77,11 @@ export function V9MarketView({
     readonly onReload: () => void;
 }) {
     const v10 = useV10();
+    const hidden = useHiddenMarketWidgets(v10);
     const { signal, loading, error, receivedAt } = activeSlot;
+    const showEvents = online && !hidden.includes('events');
     const calendar = usePulseCalendar(online, utcDay);
-    const upcomingEvents = online && <NextBigEvents key={market} market={market} workspace={exposureWorkspace} calendar={calendar} v10={v10} />;
+    const upcomingEvents = showEvents && <NextBigEvents key={market} market={market} workspace={exposureWorkspace} calendar={calendar} v10={v10} />;
     const hasLiveReading = isCompletePulse(signal, { market, mode, enableSocial: social }, savedPulse);
     const socialExplanation = signal && hasLiveReading && !loading && !error ? socialScoreExplanation(signal, social) : null;
     const snapshot = hasLiveReading ? getLivePulseSnapshot(signal) : savedPulse;
@@ -86,11 +93,33 @@ export function V9MarketView({
     const [compareTab, setCompareTab] = useState<CompareTab | null>(null);
     const compareTrigger = useRef<HTMLButtonElement>(null);
     const [internalsByMarket, setInternalsByMarket] = useState<Partial<Record<Market, MarketInternalsPayload>>>({});
-    const currentInternals = internalsByMarket[market] ?? null;
-    const internalsLoading = currentInternals === null;
+    const reader = v10 && marketReady && online ? marketInternals[market] : null;
+    const reading = useSyncExternalStore(reader?.subscribe ?? skipSubscription, () => reader?.snapshot() ?? null, noReading);
+    const currentInternals = v10 ? reading?.data ?? null : internalsByMarket[market] ?? null;
+    const internalsLoading = v10 ? !reading || reading.status === 'loading' : currentInternals === null;
+    const retainedInternals = v10 && reading?.status !== 'ready';
+    const internalsNotice = reading && reader && (reading.data || reading.status === 'failed') && (
+        <div className={pulse.briefLinks}>
+            {reading.data && <small className={pulse.provenance} role="status">
+                {reading.status === 'loading' && 'Refreshing stale checks… '}
+                {reading.status === 'failed' && 'Refresh failed · Stale · '}
+                {reading.status === 'stale' && 'Stale · '}
+                Feed checked {marketTimestampLabel(reading.data.updatedAt)} · {reading.data.items.length} of 3 series
+            </small>}
+            {(reading.status === 'failed' || reading.status === 'stale') && (
+                <button type="button" className={pulse.link} onClick={() => void reader.load()}>
+                    {reading.status === 'failed' ? 'Retry checks' : 'Refresh checks'}
+                </button>
+            )}
+        </div>
+    );
 
     useEffect(() => {
-        if (!marketReady || !online || currentInternals) return;
+        if (reader) void reader.load();
+    }, [reader]);
+
+    useEffect(() => {
+        if (v10 || !marketReady || !online || currentInternals) return;
         const controller = new AbortController();
         void (async () => {
             try {
@@ -113,7 +142,7 @@ export function V9MarketView({
             }
         })();
         return () => controller.abort();
-    }, [currentInternals, market, marketReady, online]);
+    }, [currentInternals, market, marketReady, online, v10]);
 
     const comparison = compareTab && <V9MarketCompareStrip
         tab={compareTab}
@@ -149,7 +178,10 @@ export function V9MarketView({
             key={`${snapshot.kind}:${snapshot.date}:${snapshot.score}`}
             config={{ market, mode, enableSocial: social }}
             snapshot={snapshot}
-            internals={online && !loading && !error ? currentInternals : null}
+            getInternals={() => {
+                if (!online || loading || error) return null;
+                return reader ? reader.freshData() : currentInternals;
+            }}
         />}
         renderSavedSummaryRail={(pulse, refreshing, briefAction) => <V9MarketSavedRail pulse={pulse} loading={refreshing} briefAction={briefAction}
             upcomingEvents={upcomingEvents} ageLabel={ageLabel} online={online} error={error} onRetry={online && error ? onReload : undefined} />}
@@ -172,10 +204,11 @@ export function V9MarketView({
             />
         )}
         renderSecondaryRail={() => !error && online && <V9FearGreedCard showDivergence={market === 'US'} />}
-        renderBelowTopStage={({ assessmentScore, onOpenContext }) => !error && online && (
+        renderBelowTopStage={({ assessmentScore, onOpenContext }) => !error && online && !hidden.includes('checks') && (
             <V9CrossMarketStrip
                 market={market}
-                assessmentScore={assessmentScore}
+                assessmentScore={retainedInternals ? null : assessmentScore}
+                notice={internalsNotice}
                 internals={currentInternals}
                 internalsLoading={internalsLoading}
                 onOpenContext={onOpenContext}
@@ -184,7 +217,8 @@ export function V9MarketView({
         renderContextExtra={assessmentScore => !error && online && (
             <V9MarketInternalsGrid
                 market={market}
-                signalScore={assessmentScore}
+                signalScore={retainedInternals ? null : assessmentScore}
+                notice={internalsNotice}
                 internals={currentInternals}
                 loading={internalsLoading}
             />

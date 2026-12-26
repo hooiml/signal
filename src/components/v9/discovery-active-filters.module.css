@@ -58,3 +58,13 @@
     font: inherit;
 }
 .feedback { display: block; margin-top: 6px; }
+
+.advanced { grid-column: 1 / -1; min-width: 0; }
+.advanced summary {
+    padding-block: 12px;
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--brand);
+}
+.advanced > section { border-bottom: 0; }
+.advanced small { color: var(--muted); }
