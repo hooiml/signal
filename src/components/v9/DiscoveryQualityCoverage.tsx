@@ -1,17 +1,7 @@
 import { discoveryQualityKeys, type DiscoveryQualityCoverage, type DiscoveryQualityKey } from '@/lib/types/research-discovery';
 import type { ReactNode } from 'react';
-import { balanceComparisonWarning, financialInputsCount, unknownFinancialCoverage, usableQualityChecks } from './discovery-evidence-text';
+import { balanceComparisonWarning, financialInputsCount, qualityInputLabels as labels, unknownFinancialCoverage, usableQualityChecks } from './discovery-evidence-text';
 import styles from './v9-discover.module.css';
-
-const labels: Record<DiscoveryQualityKey, string> = {
-    revenueGrowthPercent: 'Revenue growth',
-    grossMarginPercent: 'Gross margin',
-    operatingMarginPercent: 'Operating margin',
-    freeCashFlow: 'Free cash flow',
-    debt: 'Debt',
-    cash: 'Cash',
-    shareChangePercent: 'Share count change',
-};
 
 const statements = {
     revenueGrowthPercent: ['v10-reported-revenue', 'Annual revenue history'],

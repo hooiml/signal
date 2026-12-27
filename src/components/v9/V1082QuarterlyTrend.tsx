@@ -9,7 +9,13 @@ const amount = new Intl.NumberFormat('en-US', { maximumFractionDigits: 20 });
 const labels = { sales: 'Sales growth', margin: 'Operating margin change' };
 type Metric = keyof typeof labels;
 type Slot = ResearchQuarterlyTrend['quarters'][number];
+type EvidenceSlot = Slot | { fiscalPeriod: Slot['fiscalPeriod']; comparison: NonNullable<Slot['comparison']> };
 type Point = { slot: Slot; metric: Metric; opener: HTMLButtonElement };
+
+function quarterLabel(slot: EvidenceSlot) {
+    return 'fiscalYear' in slot ? `${slot.fiscalPeriod} FY${slot.fiscalYear}`
+        : `${slot.fiscalPeriod} ended ${slot.comparison.current.end}`;
+}
 
 function reading(value: number | null, metric: Metric) {
     return value === null ? 'Unavailable' : signed.format(value) + (metric === 'sales' ? '%' : ' pp');
@@ -41,19 +47,19 @@ function Filing({ row, cik, label }: { row: SecQuarter; cik: string; label: stri
 }
 
 export function QuarterEvidence({ slot, metric, symbol, onClose }: {
-    readonly slot: Slot;
+    readonly slot: EvidenceSlot;
     readonly metric: Metric;
     readonly symbol: string;
     readonly onClose: () => void;
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => { dialog.current?.showModal(); }, []);
-    const { comparison: pair, fiscalYear, fiscalPeriod } = slot;
+    const pair = slot.comparison;
     const value = quarterlyChanges(pair)[metric];
     const shared = pair && pair.prior?.accession === pair.current.accession;
     return <dialog ref={dialog} className={local.dialog} aria-labelledby="quarter-evidence-title" onClose={onClose}>
         <header>
-            <h3 id="quarter-evidence-title">{symbol} · {fiscalPeriod} FY{fiscalYear}<br />{labels[metric]} · {reading(value, metric)}</h3>
+            <h3 id="quarter-evidence-title">{symbol} · {quarterLabel(slot)}<br />{labels[metric]} · {reading(value, metric)}</h3>
             <button type="button" className={styles.ghostBtn} onClick={() => dialog.current?.close()}>Close</button>
         </header>
         <p>{calculation(pair, metric, value)}</p>
@@ -68,6 +74,32 @@ export function QuarterEvidence({ slot, metric, symbol, onClose }: {
             {pair.prior && !shared && <Filing label="Year ago" row={pair.prior} cik={pair.cik} />}
         </>}
     </dialog>;
+}
+
+export function QuarterlySummary({ slot, symbol }: {
+    readonly slot: EvidenceSlot;
+    readonly symbol: string;
+}) {
+    const [selected, setSelected] = useState<Pick<Point, 'metric' | 'opener'> | null>(null);
+    const quarter = quarterLabel(slot);
+    const changes = quarterlyChanges(slot.comparison);
+    return <div className={local.summary} role="group" aria-label="Quarterly changes">
+        <span>{quarter} · Year over year</span>
+        {(['sales', 'margin'] as const).map(metric => {
+            const value = changes[metric];
+            const text = value === null ? 'Unknown' : reading(value, metric);
+            return <button key={metric} type="button" aria-haspopup="dialog"
+                aria-label={`${labels[metric]} ${text}, ${quarter} year over year`}
+                onClick={event => setSelected({ metric, opener: event.currentTarget })}>
+                <span>{metric === 'sales' ? 'Sales growth' : 'Operating margin'}</span>
+                <strong>{text}</strong>
+            </button>;
+        })}
+        {selected && <QuarterEvidence slot={slot} metric={selected.metric} symbol={symbol} onClose={() => {
+            selected.opener.focus();
+            setSelected(null);
+        }} />}
+    </div>;
 }
 
 function TrendRow({ slots, metric, onOpen }: {

@@ -213,7 +213,7 @@ for (const width of process.env.QA_WIDTH ? [Number(process.env.QA_WIDTH)] : [128
             await check('retained scan and retry', async () => {
                 failRefresh = true;
                 try {
-                    await page.getByRole('button', { name: 'Check for a newer scan' }).click();
+                    await page.getByRole('button', { name: 'Refresh scan' }).click();
                     await visible(page.getByText('Showing the last completed scan'));
                     await visible(ranks);
                 } finally {
@@ -342,6 +342,9 @@ for (const width of process.env.QA_WIDTH ? [Number(process.env.QA_WIDTH)] : [128
                 await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Preview AAPL');
                 const after = (await anchor.boundingBox()).y;
                 assert.ok(Math.abs(after - before) <= 2, `Returned row moved from ${before} to ${after}`);
+                await page.locator('[data-discover-scan-status="checking"]').waitFor({ state: 'hidden' });
+                const settled = (await anchor.boundingBox()).y;
+                assert.ok(Math.abs(settled - before) <= 2, `Completed scan moved row from ${before} to ${settled}`);
                 assert.equal(await sector.inputValue(), 'Technology');
                 await visible(page.getByRole('group', { name: 'Comparison shortlist' }));
                 await screenshot('return');

@@ -1,4 +1,4 @@
-import { discoveryQualityKeys, discoveryValuationGaps, type DiscoveryQualityCoverage, type DiscoveryResponse, type InstitutionalOwnershipEvidence, type QualityDiscoveryResult } from '../../lib/types/research-discovery';
+import { discoveryQualityKeys, discoveryValuationGaps, type DiscoveryQualityCoverage, type DiscoveryQualityKey, type DiscoveryResponse, type InstitutionalOwnershipEvidence, type QualityDiscoveryResult } from '../../lib/types/research-discovery';
 import { isResearchCalendarDate } from '../../lib/research/calendar-input';
 import { earningsTimingLabel } from '../../lib/research/earnings-ticket';
 import { isEarningsWarning } from '../../lib/research/discovery-earnings';
@@ -47,7 +47,17 @@ export function valuationScreenText(valuation: QualityDiscoveryResult['valuation
 
 export const unknownFinancialCoverage = 'Financial input coverage unknown';
 
-export function balanceComparisonWarning(coverage: DiscoveryQualityCoverage) {
+export const qualityInputLabels: Record<DiscoveryQualityKey, string> = {
+    revenueGrowthPercent: 'Revenue growth',
+    grossMarginPercent: 'Gross margin',
+    operatingMarginPercent: 'Operating margin',
+    freeCashFlow: 'Free cash flow',
+    debt: 'Debt',
+    cash: 'Cash',
+    shareChangePercent: 'Share count change',
+};
+
+export function balanceComparisonWarning(coverage: DiscoveryQualityCoverage, exactDates = false) {
     const cash = coverage.checks.find(check => check.key === 'cash');
     const debt = coverage.checks.find(check => check.key === 'debt');
     switch (coverage.balanceComparisonGap) {
@@ -59,7 +69,7 @@ export function balanceComparisonWarning(coverage: DiscoveryQualityCoverage) {
                 return 'Cash and debt reporting dates do not align';
             }
             const format = new Intl.DateTimeFormat('en-GB', {
-                timeZone: 'UTC', month: 'short', year: 'numeric', ...(a.slice(0, 7) === b.slice(0, 7) && { day: 'numeric' }),
+                timeZone: 'UTC', month: 'short', year: 'numeric', ...((exactDates || a.slice(0, 7) === b.slice(0, 7)) && { day: 'numeric' }),
             });
             return `Cash ${format.format(new Date(a))} vs debt ${format.format(new Date(b))} · comparison excluded`;
         }
@@ -73,10 +83,31 @@ export function balanceComparisonWarning(coverage: DiscoveryQualityCoverage) {
 }
 
 // Five individual inputs and one paired cash-to-debt check contribute to quality.
-export function usableQualityChecks(coverage: DiscoveryQualityCoverage) {
+export function usableQualityChecks(coverage: DiscoveryQualityCoverage, format: 'compact' | 'long' = 'compact') {
     const balances = coverage.checks.filter(check => (check.key === 'cash' || check.key === 'debt') && check.value !== null).length;
     const usable = coverage.availableCount - balances + (balances === 2 && !coverage.balanceComparisonGap ? 1 : 0);
-    return `${usable}/${discoveryQualityKeys.length - 1} checks usable`;
+    return `${usable}${format === 'compact' ? '/' : ' of '}${discoveryQualityKeys.length - 1} checks usable`;
+}
+
+export function rankedFinancialGap(coverage: QualityDiscoveryResult['qualityCoverage']) {
+    if (!coverage) return { label: 'Inputs unknown', reasons: ['This scan did not record which financial inputs were available.'] };
+    if (coverage.availableCount === discoveryQualityKeys.length && !coverage.balanceComparisonGap) return null;
+
+    const reasons = [`${financialInputsCount(coverage)}. Cash and debt form one check.`];
+    const warning = balanceComparisonWarning(coverage, true);
+    if (warning) reasons.push(warning);
+    const missing = coverage.checks.filter(check => check.value === null);
+    const commonReason = missing[0]?.missingReason;
+    if (!coverage.availableCount && commonReason && missing.every(check => !check.reportingPeriods.length && check.missingReason === commonReason)) {
+        reasons.push(commonReason);
+    } else {
+        for (const check of missing) {
+            const dates = check.reportingPeriods.filter(isResearchCalendarDate);
+            const periods = dates.length ? ` · SEC periods checked ${dates.join(' and ')}` : '';
+            reasons.push(`${qualityInputLabels[check.key]} · ${check.missingReason}${periods}`);
+        }
+    }
+    return { label: usableQualityChecks(coverage, 'long'), reasons };
 }
 
 export function financialInputsCount(coverage: QualityDiscoveryResult['qualityCoverage']) {

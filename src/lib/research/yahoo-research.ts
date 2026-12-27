@@ -20,6 +20,7 @@ export type YahooResearchResult = {
     readonly instrumentType?: string | null;
     readonly sharesOutstanding?: number | null;
     readonly observedAt?: string | null;
+    readonly scanPriceBasis?: 'quote' | 'close';
     readonly splitDates?: readonly string[];
     readonly splitCoverage?: { readonly startDate: string; readonly endDate: string };
     readonly splitRequest?: SplitRequest;
@@ -321,6 +322,9 @@ export const parseYahooResearchChart = (
         instrumentType: stringValue(meta.instrumentType),
         sharesOutstanding: numberValue(meta.sharesOutstanding) !== null && Number(meta.sharesOutstanding) > 0 ? Number(meta.sharesOutstanding) : null,
         observedAt,
+        ...(verified && extended?.trailingYear && price !== null && {
+            scanPriceBasis: regularPrice !== null ? 'quote' : 'close',
+        }),
         splitDates,
         ...(request && { splitRequest: request }),
         ...(splitCoverage && { splitCoverage }),

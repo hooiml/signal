@@ -47,6 +47,7 @@ type ScanState = Omit<DiscoveryScan, 'retry' | 'enrichmentPending'> & {
     ranked?: DiscoveryResponse;
     status: 'checking' | 'ready' | 'unchanged' | 'newer' | 'failed';
 };
+export type DiscoveryScanStatus = ScanState['status'];
 
 const newerThan = (scan: DiscoveryResponse, completed: DiscoveryResponse | null) =>
     !completed || Date.parse(scan.generatedAt) > Date.parse(completed.generatedAt);
@@ -166,7 +167,7 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
     }
     const savedSymbols = (records ?? []).filter(record => record.market === 'US').map(record => record.symbol);
     const scanInfo = <>
-            {scanEnabled && completed && <div className={styles.scanRefresh} data-discover-scan-status={progressive ? status : undefined} data-scan-layout={layout} data-scan-brief={briefScan || undefined}>
+            {scanEnabled && completed && !(v10Ranked && view === 'trending') && <div className={styles.scanRefresh} data-discover-scan-status={progressive ? status : undefined} data-scan-layout={layout} data-scan-brief={briefScan || undefined}>
                 <div>
                     <span data-scan-timestamp="">{briefScan ? <strong>Price scan </strong> : layout === 'standard' ? 'Scan from ' : 'Scan · '}
                         <time dateTime={completed.generatedAt}>{retrievedAt(completed.generatedAt).replace(', ', ',\n')}</time>
@@ -229,7 +230,7 @@ export function ResearchDiscoverV8({ initialView, activeView, scanParams, onView
             )}
             {scanEnabled && view === 'calendar' && !completed && scan.error && <ScanStatus scan={scan} />}
             {v10Ranked && (view === 'trending' || view === 'early') ? (scan.data ?
-                <V10Rankings key={view} list={view} params={scanParams} data={scan.data} scan={scan} checking={status === 'checking'}
+                <V10Rankings key={view} list={view} params={scanParams} data={scan.data} scan={scan} status={status}
                     newerRankings={completed && ranked && <RankedRefreshPreview scan={ranked} view={view} />}
                     mobile={phone} saved={savedSymbols} onSelect={symbol => select(symbol, 'US')} onSave={onSaveToWatchlist}>
                     {scanInfo}

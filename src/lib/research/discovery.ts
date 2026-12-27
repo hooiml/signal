@@ -98,7 +98,8 @@ const toCandidate = (symbol: string, data: YahooResearchResult, today: number): 
     const averageVolume = data.technicals.averageVolume20 ?? 0;
     const peakRecentVolume = Math.max(...volumes.slice(-20), averageVolume);
     const dailyMoves = closes.slice(-61).slice(1).map((close, index) => Math.abs(percentChange(close, closes.slice(-61)[index])));
-    const baseline3Month = data.history.observations?.at(-64)?.close ?? undefined;
+    const start3Month = data.history.observations?.at(-64);
+    const baseline3Month = start3Month?.close ?? undefined;
     const baseline6Month = data.history.observations?.at(-127)?.close ?? undefined;
     if (!hasMomentumBaseline(baseline3Month) || !hasMomentumBaseline(baseline6Month)) return null;
     return {
@@ -107,6 +108,14 @@ const toCandidate = (symbol: string, data: YahooResearchResult, today: number): 
         price,
         priceObservedAt: data.observedAt ?? undefined,
         momentum3MonthPercent: percentChange(price, baseline3Month),
+        ...(start3Month && baseline3Month !== undefined && lastObservation && data.scanPriceBasis
+            && data.observedAt?.slice(0, 10) === lastObservation.date
+            && (data.scanPriceBasis === 'quote' || lastObservation.close === price) && {
+            momentum3MonthBasis: {
+                start: start3Month.date, startClose: baseline3Month,
+                end: lastObservation.date, endpoint: data.scanPriceBasis,
+            },
+        }),
         momentum6MonthPercent: percentChange(price, baseline6Month),
         momentum3MonthAvailable: true,
         momentum6MonthAvailable: true,

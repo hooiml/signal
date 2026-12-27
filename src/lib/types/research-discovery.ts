@@ -80,6 +80,12 @@ export type DiscoveryCandidate = {
     readonly price: number;
     readonly priceObservedAt?: string;
     readonly momentum3MonthPercent: number;
+    readonly momentum3MonthBasis?: {
+        readonly start: string;
+        readonly startClose: number;
+        readonly end: string;
+        readonly endpoint: 'quote' | 'close';
+    };
     readonly momentum6MonthPercent: number;
     readonly momentum3MonthAvailable?: boolean;
     readonly momentum6MonthAvailable?: boolean;
@@ -168,6 +174,8 @@ export type DiscoveryRankHistoryRow = DiscoveryRankHistoryCoverage & Pick<Discov
 
 export type DiscoveryRankHistoryScan = {
     readonly generatedAt: string;
+    /** Only checked listings with quote and chart dates aligned to this US session. */
+    readonly session?: { readonly date: string; readonly previousDate: string; readonly alignedSymbols: readonly string[] };
     readonly candidates: readonly DiscoveryRankHistoryRow[] | null;
     readonly earlyCandidates: readonly DiscoveryRankHistoryRow[] | null;
     /** Symbols with enough ranking inputs to verify absence, with recorded filter evidence when available. */
@@ -208,7 +216,10 @@ export type DiscoveryRankMove = {
     };
 };
 
-export type DiscoveryRankHistoryEntry = { readonly generatedAt: string } & (
+export type DiscoveryRankHistoryEntry = {
+    readonly generatedAt: string;
+    readonly sessionDates?: { readonly current: string; readonly earlier: string };
+} & (
     | { readonly status: 'ranked'; readonly rank: number; readonly move?: DiscoveryRankMove }
     | { readonly status: 'unranked' | 'unknown' | 'outside-filters'; readonly rank: null }
 );

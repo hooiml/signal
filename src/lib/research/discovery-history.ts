@@ -233,8 +233,13 @@ export const selectDiscoveryRankHistory = (
     return recentDiscoveryRankHistory(generatedAt, comparablePriorSnapshots(generatedAt, scan.scope, snapshots))
         .map((snapshot) => {
             const { scanned, checked } = getSnapshotCoverage(snapshot, universe);
+            const session = scan.scope.market === 'US' ? snapshot.session : undefined;
+            const alignedSymbols = session?.alignedSymbols.filter(symbol => checked.includes(symbol)) ?? [];
             return {
                 generatedAt: snapshot.generatedAt,
+                ...(session && alignedSymbols.length > 0 && {
+                    session: { date: session.date, previousDate: session.previousDate, alignedSymbols },
+                }),
                 candidates: toRankHistoryRows(snapshot.candidates, universe, scanned),
                 earlyCandidates: toRankHistoryRows(snapshot.earlyCandidates, universe, scanned),
                 checkedCandidates: checked.map((symbol) => snapshot.filterEvidence?.get(symbol) ?? { symbol }),

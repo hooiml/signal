@@ -46,6 +46,7 @@ import { V10ResearchInbox } from './V10ResearchInbox';
 import { V10ResearchQuestions } from './V10ResearchQuestions';
 import { scanControls } from './discover-scan-navigation';
 import { previousScanExplanation, releaseResearchScan, researchScan, retainScanExplanation } from './discover-research-origin';
+import { matchScanDates } from './match-scan-dates';
 import type { ChartRange } from './V9PriceChartPlot';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
@@ -500,6 +501,8 @@ function ResearchListing({
     const initialLoading = loading && !snapshot;
     const peers = useV9PeerSuggestions(noteRecords, market, symbol, snapshot, !initialError && (panel === 'overview' || panel === 'peers' || (v10 && panel === 'compare')));
     const displayedChart = range === '5Y' && extendedChart ? extendedChart : snapshot?.chart;
+    const scanMatch = useMemo(() => origin && snapshot ? matchScanDates(origin, snapshot, assessmentTime) : undefined,
+        [origin, snapshot, assessmentTime]);
     const chartPoints = displayedChart?.points ?? [];
     const peerCharts = useV9PeerCharts(market, selectedPeers, !initialError && panel === 'overview' && chartPoints.length > 1);
     const chartSuggestions = [...new Map([...peers.suggested.slice(0, 4), ...selectedPeers]
@@ -715,6 +718,7 @@ function ResearchListing({
                         chart={<>
                             <V9ResearchPriceChart
                                 symbol={snapshot.symbol}
+                                scanMatch={scanMatch}
                                 points={chartPoints}
                                 provisionalDay={provisionalDay}
                                 currency={displayedChart?.provenance ? displayedChart.provenance.currency : snapshot.quote.currency}

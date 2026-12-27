@@ -1,5 +1,18 @@
 # Signal design decisions
 
+## Discover and Stock Research in V10.101–V10.108
+
+| Decision | Alternative | Why | Trade-off | Version and evidence |
+| --- | --- | --- | --- | --- |
+| Allow a server lead of up to 30 seconds when checking a Bursa pair. | Require the device clock to be ahead of both snapshots. | A small clock difference hid valid annual figures in production. | Larger leads block the comparison. A fast device can expire prices early. | [V10.101](V10_101.md) |
+| Offer Match scan dates on the 3M chart for a verified Discover handoff. | Change the ranking window for all scans. | The reader can reproduce the scan return and keep the usual chart range. | Old scans or updated quotes may lack matching evidence. | [V10.102](V10_102.md) |
+| Put Trending refresh and scan feedback beside the dates. | Repeat refresh controls in the summary and ideas. | Expired ideas and fresh scans with no matches need different explanations. | Refresh lives at the top of the list. | [V10.103](V10_103.md) |
+| Explain financial gaps in each affected row. | Show only the number of reported inputs. | Cash and debt together supply a single comparison. Seven inputs can still leave a check unusable. | Rows with gaps take more space. | [V10.104](V10_104.md) |
+| Count distinct verified trading dates over the same rank history window. | Count calendar dates of scan requests. | Several scans can reflect one trading session. | Partial session metadata leaves only scan counts. | [V10.105](V10_105.md) |
+| Show quarterly sales growth and operating margin change together in the summary. | Lead with sales growth alone. | Readers can inspect a counterpoint and open either calculation in place. | A gap in the latest slot stays unknown. | [V10.106](V10_106.md) |
+| Label the start and low of the largest decline and describe recovery in Chart tools. | Label the starting point Peak. | A later high can exceed the pre-drop close. | Recovery is limited to the displayed dates. | [V10.107](V10_107.md) |
+| Compare absolute gaps across shared quarters and identify changes in the leader. | Show only the latest aligned period. | A dated comparison makes narrowing and crossover visible. | Missing quarters can separate two matches. The comparison flags skips. | [V10.108](V10_108.md) |
+
 ## V10 workspace review · 27 December 2026
 
 | Decision | Alternative | Why | Trade-off | Version and evidence |

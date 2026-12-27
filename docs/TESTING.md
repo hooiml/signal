@@ -29,6 +29,23 @@ compare the first lines of wrapped labels and values at 375, 390 and 1280 px. Fo
 summary shortcut and return. Open **Add note**, type and erase a draft, then verify the editor stays
 open. Check that a saved stock keeps its personal tools available and the earnings link still works.
 
+### V10.101 through V10.108
+
+Run `npm run harness`, `npm run build` and `npm run check:pr`. Point
+`SIGNAL_QA_URL` at the bare loopback origin of that build. Run the V10
+workspace checks above, the previous quarterly journey and these guest cases.
+
+```powershell
+foreach ($version in 101..108) {
+    node "scripts/v10$version-qa.mjs"
+    if ($LASTEXITCODE) { throw "V10.$version browser checks failed" }
+}
+```
+
+- At 375, 768 and 1280 px in both themes, check [Bursa clock differences](V10_101.md), [matching chart dates](V10_102.md) and the return to filtered ranks. Verify switching years and dates uses loaded data.
+- Check [refresh](V10_103.md) after expiry, failure and an unchanged result. Open [financial gaps](V10_104.md) without opening Preview. Compare [session counts](V10_105.md) with older history that has no session dates.
+- Open both [quarterly figures](V10_106.md), close their dialogs and verify focus. Check [drawdown recovery](V10_107.md) and [common quarters](V10_108.md) including missing and nonconsecutive periods.
+
 ### V10.88 through V10.100
 
 Run `npm run harness`, `npm run build`, then `npm run check:pr`. Set

@@ -1,7 +1,8 @@
 import type { QualityDiscoveryResult } from '../../lib/types/research-discovery';
 
 type Reading = {
-    row: Pick<QualityDiscoveryResult, 'symbol' | 'discoveryScore' | 'price' | 'priceObservedAt' | 'reasons'>;
+    row: Pick<QualityDiscoveryResult, 'symbol' | 'discoveryScore' | 'price' | 'priceObservedAt' | 'reasons'
+        | 'momentum3MonthAvailable' | 'momentum3MonthPercent' | 'momentum3MonthBasis'>;
     generatedAt: string;
     list: 'Trending' | 'Early trends' | 'Recovery';
     group: string;
@@ -13,13 +14,24 @@ type Reading = {
     retainedEarnings?: boolean;
 };
 
+// Survives the idea handoff's object spread, but stays out of the versioned JSON review file.
+export const scanMomentum = Symbol('scanMomentum');
+
 // Keep the displayed evidence, never the live row or the full scan.
 export function discoveryOrigin({ row, generatedAt, list, group, rankingVersion, rank, warnings, gaps, earningsPending, retainedEarnings }: Reading) {
     const position = list === 'Recovery' ? 'Unranked' : rank ? `#${rank}` : 'Rank unavailable';
     const coverage = [...gaps];
     if (earningsPending) coverage.push('Earnings were still loading.');
     if (retainedEarnings) coverage.push('The earnings estimate may be stale.');
+    const basis = row.momentum3MonthBasis;
+    const momentum = row.momentum3MonthAvailable === true && Number.isFinite(row.momentum3MonthPercent)
+        && basis && typeof basis.start === 'string' && basis.start.length === 10
+        && typeof basis.end === 'string' && basis.end.length === 10 && Number.isFinite(basis.startClose)
+        && (basis.endpoint === 'quote' || basis.endpoint === 'close')
+        ? { start: basis.start, startClose: basis.startClose, end: basis.end, endpoint: basis.endpoint, percent: row.momentum3MonthPercent }
+        : undefined;
     return {
+        ...(momentum && { [scanMomentum]: momentum }),
         symbol: row.symbol, generatedAt, group, rankingVersion,
         reasons: [...row.reasons],
         price: row.price, observedAt: row.priceObservedAt,

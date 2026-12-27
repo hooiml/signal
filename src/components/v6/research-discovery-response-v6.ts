@@ -1,5 +1,5 @@
 import { discoveryUtcDay, parseDiscoveryRankCoverage, recentDiscoveryRankHistory, validDiscoveryQuoteTime } from '@/lib/research/discovery-history';
-import { recordedTradingChecks, validSessionDates } from '@/lib/research/discovery-sessions';
+import { parseDiscoverySession, recordedTradingChecks, validSessionDates } from '@/lib/research/discovery-sessions';
 import { rankComponents } from '@/lib/research/discovery-score';
 import { isSecShareProvenance } from '@/lib/research/snapshot-input';
 import { discoveryQualityKeys, discoveryTechnicalRiskKeys, discoveryValuationGaps, isEarningsSource, type DiscoveryQualityCoverage } from '@/lib/types/research-discovery';
@@ -168,13 +168,18 @@ function rankHistoryRows(value: unknown): readonly DiscoveryRankHistoryRow[] | n
 
 function parseRankHistory(value: unknown, generatedAt: string): readonly DiscoveryRankHistoryScan[] {
     if (!Array.isArray(value)) return [];
-    const scans = value.flatMap((scan): DiscoveryRankHistoryScan[] =>
-        isRecord(scan) && typeof scan.generatedAt === 'string' ? [{
+    const scans = value.flatMap((scan): DiscoveryRankHistoryScan[] => {
+        if (!isRecord(scan) || typeof scan.generatedAt !== 'string') return [];
+        const checkedCandidates = parseDiscoveryRankCoverage(scan.checkedCandidates) ?? [];
+        const session = parseDiscoverySession(scan.session, scan.generatedAt, checkedCandidates.map(row => row.symbol));
+        return [{
             generatedAt: scan.generatedAt,
+            ...(session && { session: { date: session.date, previousDate: session.previousDate, alignedSymbols: session.alignedSymbols } }),
             candidates: rankHistoryRows(scan.candidates),
             earlyCandidates: rankHistoryRows(scan.earlyCandidates),
-            checkedCandidates: parseDiscoveryRankCoverage(scan.checkedCandidates) ?? [],
-        }] : []);
+            checkedCandidates,
+        }];
+    });
     return recentDiscoveryRankHistory(generatedAt, scans);
 }
 

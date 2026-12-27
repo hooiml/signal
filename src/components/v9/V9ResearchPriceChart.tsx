@@ -16,6 +16,7 @@ import researchStyles from './v9-research.module.css';
 import chartStyles from './v10-price-chart.module.css';
 import { downloadChartImage } from './v10-chart-image';
 import { changeChartView, defaultChartView, readChartView } from './v10-chart-view';
+import type { matchScanDates } from './match-scan-dates';
 
 const shortDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const fullDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -54,6 +55,7 @@ function useDatedPoint(points: readonly ResearchChartPoint[]) {
 
 export function V9ResearchPriceChart({
     symbol,
+    scanMatch,
     points,
     provisionalDay,
     currency,
@@ -70,6 +72,7 @@ export function V9ResearchPriceChart({
     entryTarget,
 }: {
     readonly symbol: string;
+    readonly scanMatch?: ReturnType<typeof matchScanDates>;
     readonly points: readonly ResearchChartPoint[];
     readonly provisionalDay?: string;
     readonly currency: string | null;
@@ -140,7 +143,10 @@ export function V9ResearchPriceChart({
         return () => observer.disconnect();
     }, [fullscreen]);
 
-    const plot = useV9PriceChartPlot(points, range, reviewHistory, selectedPeers, peerCharts, choice, plotWidth, provisionalDay, expanded || fullscreen, showVolume);
+    const [matching, setMatching] = useState(false);
+    const scan = v10 && !selectedPeers.length && !choice ? scanMatch : undefined;
+    const matchedPoints = matching && range === '3M' ? scan?.points : undefined;
+    const plot = useV9PriceChartPlot(matchedPoints ?? points, range, reviewHistory, selectedPeers, peerCharts, choice, plotWidth, provisionalDay, expanded || fullscreen, showVolume);
     const {
         sliced, drawdown, milestones, rebased, reviewPins, hasPins, overlayActive, anchor,
         w, h, plotLeft, plotRight, coords, rebasedPeerPaths, volume,
@@ -163,6 +169,7 @@ export function V9ResearchPriceChart({
         : null;
     const showRebased = !!anchor?.baseline || (overlayActive && !anchor?.reason);
     const togglePeerOverlay = (peer: string) => {
+        setMatching(false);
         onOverlayChange(selectedPeers.includes(peer)
             ? selectedPeers.filter(item => item !== peer)
             : [...selectedPeers.slice(-1), peer]);
@@ -248,17 +255,23 @@ export function V9ResearchPriceChart({
         const matched = rebased?.peers.find(series => series.symbol === peer)?.points.find(point => point.index === activeIdx);
         return matched ? `${peer} ${matched.pct >= 0 ? '+' : ''}${matched.pct.toFixed(1)}%` : `${peer} unavailable for this date`;
     }) : [];
+    const selectedMarker = milestones.find(mark => mark.point === active)?.label;
     const selectedPriceValue = active ? [
         active.time.slice(0, 10),
         showRebased ? rebasedReadout ?? `${symbol} rebased return unavailable` : fmtPrice(active.close, currency),
         ...peerReadouts,
         provisional ? `Provisional price and volume, ${volumeLabel}` : volumeLabel,
+        ...(selectedMarker ? [selectedMarker] : []),
     ].join(', ') : undefined;
-    const selectRange = (item: ChartRange, reset = false) => {
+    const clearSelection = () => {
         setHoverIndex(null);
         setFocusIndex(null);
         clearMeasurement();
         setActiveReviewId(null);
+    };
+    const selectRange = (item: ChartRange, reset = false) => {
+        clearSelection();
+        setMatching(false);
         if (v10) setView(changeChartView(view, reset ? defaultChartView : { range: item }));
         onRangeChange(item);
     };
@@ -322,6 +335,25 @@ export function V9ResearchPriceChart({
                 </strong>}
                 {rangeDates && <span>{rangeDates}{currency && ` · ${currency}`}{provisional && ' · Provisional'}</span>}
             </div>}
+            {scan && <div className={chartStyles.scan} data-testid="scan-dates">
+                {range !== '3M' ? <span>Select 3M to check the scan dates.</span>
+                    : scan.points ? <>
+                        <button type="button" className={researchStyles.chartCompareButton} onClick={() => {
+                            clearSelection();
+                            setMatching(!matching);
+                        }}>{matching ? 'Use usual 3M' : 'Match scan dates'}</button>
+                        <span role="status">
+                            <strong>Scan {scan.percent >= 0 ? '+' : ''}{scan.percent.toFixed(1)}%</strong>
+                            {matching && <>
+                                {' · '}{scan.start} close {fmtPrice(scan.startClose, 'USD')}
+                                {' → '}{scan.end} {scan.endpoint} {fmtPrice(scan.endPrice, 'USD')}
+                                {scan.endpoint === 'quote' && fmtPrice(scan.endClose, 'USD') !== fmtPrice(scan.endPrice, 'USD')
+                                    && <> · Chart price {fmtPrice(scan.endClose, 'USD')}</>}
+                                {provisionalDay === scan.end && ' · Latest session provisional'}
+                            </>}
+                        </span>
+                    </> : <span role="status">Showing usual 3M. {scan.reason}</span>}
+            </div>}
             <div className={styles.chartControls}>
                 <div className={`${styles.chartControlLeft} ${researchStyles.priceControlRow}`}>
                     <V9SegmentedPill<ChartRange>
@@ -344,7 +376,7 @@ export function V9ResearchPriceChart({
                                 aria-controls={chartCompareId} onClick={() => setView(changeChartView(view, { compare: !showCompare }))}>＋ Compare</button>
                             : <Link className={researchStyles.chartCompareButton} href={compareHref ?? '#'}>＋ Compare</Link>}
                         <div className={researchStyles.chartUtilities}>
-                            <button type="button" className={researchStyles.rangeOptions} aria-label="Chart ranges and downloads" aria-expanded={showTools}
+                            <button type="button" className={researchStyles.rangeOptions} aria-label="Chart tools, including decline and recovery, chart ranges and downloads" aria-expanded={showTools}
                                 aria-controls={chartOptionsId} onClick={() => setShowTools(value => !value)}><ChartIcon name="options" />Chart tools</button>
                             <button type="button" className={researchStyles.csvShortcut} aria-label="Download daily prices as CSV" title="Download daily prices as CSV"
                                 disabled={!coords.length} onClick={downloadPrices}><ChartIcon name="download" /></button>
@@ -382,6 +414,7 @@ export function V9ResearchPriceChart({
                             <time dateTime={active.time.slice(0, 10)}>{active.time.slice(0, 10)}</time>
                         </>
                     )}
+                    {selectedMarker && !activePin && <span>{selectedMarker}</span>}
                     {provisional && !activePin && <span>Provisional</span>}
                 </div>}
             </div>
@@ -412,11 +445,9 @@ export function V9ResearchPriceChart({
                     <label>Chart baseline{' '}
                         <select value={choice ?? ''} onChange={event => {
                             const value = event.target.value;
+                            setMatching(false);
                             setChoice(value === 'earliest' || value === 'latest' ? value : null);
-                            setHoverIndex(null);
-                            setFocusIndex(null);
-                            setActiveReviewId(null);
-                            clearMeasurement();
+                            clearSelection();
                         }}>
                             <option value="">Default</option>
                             <option value="earliest">Earliest saved review</option>
@@ -608,6 +639,7 @@ export function V9ResearchPriceChart({
                             aria-hidden="true"
                         >
                             <span className={styles.v9PriceTooltipDate}>{active.time.slice(0, 10)}</span>
+                            {selectedMarker && <span>{selectedMarker}</span>}
                             {rebased && activeCoord.pct !== null ? (
                                 <strong className={styles.v9PriceTooltipVal}>
                                     {symbol} {activeCoord.pct >= 0 ? '+' : ''}{activeCoord.pct.toFixed(1)}%
@@ -677,7 +709,8 @@ export function V9ResearchPriceChart({
                     {milestones.map(mark => <span key={mark.label}>
                         <span aria-hidden="true">{mark.glyph} </span>{mark.label} {mark.point.time} · {fmtPrice(mark.point.close, currency)}
                     </span>)}
-                    {drawdown.recovery === null && <span>Unrecovered within this window</span>}
+                    <span>{drawdown.recovery === null ? 'Unrecovered within this window'
+                        : 'Recovery marks the first close back at or above the price before the drop.'}</span>
                 </> : <span>{drawdown ? 'No closing decline in this window.' : sliced.length - (provisionalDay ? 1 : 0) < 2
                     ? 'At least two closing prices are needed.' : 'Chronological closing prices are unavailable.'}</span>}
             </div>}

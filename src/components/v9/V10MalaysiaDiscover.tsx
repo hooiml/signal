@@ -64,7 +64,7 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
             setComparison(current => current === result ? {
                 gap: 'Prices have expired. Refresh comparison to check again.', stale: true, financials: result.financials,
             } : current);
-        }, result.expiresAt - Date.now() + 1);
+        }, result.expiresAt - (Date.now() + result.serverLeadMs) + 1);
         return () => window.clearTimeout(timer);
     }, [result]);
 

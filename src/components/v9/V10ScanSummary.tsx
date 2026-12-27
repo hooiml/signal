@@ -1,10 +1,12 @@
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { type DiscoveryResponse, type QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import { type discoveryRankChanges } from '@/lib/research/discover-v9';
 import { retrievedAt } from '@/components/shared/research-connected-data';
 import { rankedFinancialCoverage } from './discovery-evidence-text';
 import { RankChanges } from './DiscoveryScanChanges';
 import { ScanCacheNote } from './DiscoveryScanSummary';
+import type { DiscoveryScan, DiscoveryScanStatus } from '../shared/ResearchDiscover';
+import { scanFeedback, scanTiming } from './v10103-scan';
 import ui from './v10-scan.module.css';
 
 type Changes = ReturnType<typeof discoveryRankChanges>;
@@ -49,11 +51,34 @@ export function V10ScanSummarySkeleton() {
     </div>;
 }
 
-export function V10ScanSummary({ data, early, rows, activeGroup, moves, details, history, pending, checking, newerRankings, rules, matches, recovery, showRankings }: {
+function TrendingTiming({ data, count, prompt }: { data: DiscoveryResponse; count: number; prompt: boolean }) {
+    const [now, setNow] = useState(() => Date.now());
+    const { age, remaining, priceDate } = scanTiming(data, now);
+    useEffect(() => {
+        if (!remaining) return;
+        const timer = setTimeout(() => setNow(Date.now()), remaining);
+        return () => clearTimeout(timer);
+    }, [remaining]);
+    return <>
+        <div>US scan · <time dateTime={data.generatedAt}>{retrievedAt(data.generatedAt)}</time></div>
+        <div>Price date · {priceDate ? <time dateTime={priceDate}>{priceDate}</time> : 'Unavailable'}</div>
+        <div data-scan-age={age}>
+            {age === 'stale' ? <>{count} {count === 1 ? 'stock' : 'stocks'} ranked in the last scan.{prompt && ' Refresh for current ideas.'}</>
+                : age === 'unknown' ? 'Scan age unknown. Ideas need a valid scan time.'
+                : !priceDate ? 'Ideas need verified US trading dates.' : null}
+        </div>
+    </>;
+}
+
+export function V10ScanSummary({ data, early, rows, activeGroup, moves, details, history, pending, status, scan, newerRankings, rules, matches, recovery, showRankings }: {
     data: DiscoveryResponse; early: boolean; rows: readonly QualityDiscoveryResult[]; activeGroup: string;
-    moves: Changes; details: ReactNode; history: ReactNode; pending: boolean; checking: boolean;
+    moves: Changes; details: ReactNode; history: ReactNode; pending: boolean; status: DiscoveryScanStatus;
+    scan: Pick<DiscoveryScan, 'retry' | 'error'>;
     rules: boolean; matches?: number; recovery: boolean; newerRankings: ReactNode; showRankings?: () => void;
 }) {
+    const [requested, setRequested] = useState(false);
+    const checking = status === 'checking';
+    const feedback = scanFeedback(status, requested);
     const coverage = rankedFinancialCoverage(rows);
     const missing = data.universeSize - data.scannedCount;
     const warning = missing > 0 ? `${missing} ${missing === 1 ? 'price' : 'prices'} missing`
@@ -92,7 +117,7 @@ export function V10ScanSummary({ data, early, rows, activeGroup, moves, details,
                     View rankings <span aria-hidden="true">↓</span>
                 </button>}
             </div>
-            <div className={ui.scanMeta}>
+            {early ? <div className={ui.scanMeta}>
                 <div>US scan · <time dateTime={data.generatedAt}>{scanDate}</time>
                     <ScanCacheNote key={data.generatedAt} generatedAt={data.generatedAt} showRecent />
                 </div>
@@ -101,7 +126,21 @@ export function V10ScanSummary({ data, early, rows, activeGroup, moves, details,
                         {newerRankings}
                     </Disclosure> : pending ? 'Holder filings loading…' : checking ? 'Checking for a newer scan…' : warning}
                 </div>
-            </div>
+            </div> : <div className={`${ui.scanMeta} ${ui.trendingMeta}`} data-discover-scan-status={status}>
+                <div role="status">
+                    <TrendingTiming key={data.generatedAt} data={data} count={rows.length} prompt={!feedback && !recovery} />
+                    {warning && !pending && <div className={ui.warning}>{warning}</div>}
+                    {newerRankings ? <Disclosure title="Newer scan" className={ui.new} trigger="Preview newer rankings ›">
+                        {newerRankings}
+                    </Disclosure> : pending ? 'Holder filings loading…' : feedback && <div className={scan.error ? ui.warning : undefined}>
+                        {feedback} {scan.error}
+                    </div>}
+                </div>
+                <button type="button" className={ui.rankingsLink} disabled={pending || checking}
+                    onClick={() => { setRequested(true); scan.retry(); }}>
+                    {checking ? 'Checking…' : scan.error ? 'Retry scan' : 'Refresh scan'}
+                </button>
+            </div>}
         </div>
         <Disclosure title="Recent rank changes" className={ui.moves} trigger={<>
             <span className={ui.moveTitle}>Recent rank changes <small>History ›</small></span>

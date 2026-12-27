@@ -100,6 +100,7 @@ export function discoveryCandidateRankHistory(
     symbol: string,
     filters: DiscoveryFilterState,
     savedSymbols: ReadonlySet<string>,
+    currentSessionDate?: string,
 ): readonly DiscoveryRankHistoryEntry[] {
     const otherList = list === 'candidates' ? 'earlyCandidates' : 'candidates';
     return (history ?? []).map((scan): DiscoveryRankHistoryEntry => {
@@ -112,11 +113,15 @@ export function discoveryCandidateRankHistory(
             sector: ranked?.sector ?? sameScanFilterValue(checked?.sector, other?.sector),
             risk: ranked?.risk ?? sameScanFilterValue(checked?.risk, other?.risk),
         }, { ...filters, rules: undefined }, savedSymbols);
-        const generatedAt = scan.generatedAt;
-        if (filterMatch === 'outside-filters') return { generatedAt, status: 'outside-filters', rank: null };
+        const { generatedAt, session } = scan;
+        const reading = currentSessionDate && checked && rows && session?.alignedSymbols.includes(symbol)
+            && session.date <= currentSessionDate
+            ? { generatedAt, sessionDates: { current: currentSessionDate, earlier: session.date } }
+            : { generatedAt };
+        if (filterMatch === 'outside-filters') return { ...reading, status: 'outside-filters', rank: null };
         if (filterMatch === 'unknown' || rows === null) return { generatedAt, status: 'unknown', rank: null };
-        if (ranked) return { generatedAt, status: 'ranked', rank: ranked.rank };
-        return { generatedAt, status: checked ? 'unranked' : 'unknown', rank: null };
+        if (ranked) return { ...reading, status: 'ranked', rank: ranked.rank };
+        return { ...reading, status: checked ? 'unranked' : 'unknown', rank: null };
     });
 }
 
@@ -178,7 +183,9 @@ export function explainDiscoveryRankMove(
 /** Keep the rank observation even when the previous scan cannot explain it. */
 export function discoveryRankEvidence(data: DiscoveryResponse, list: DiscoveryRankedList, symbol: string,
     filters: DiscoveryFilterState, savedSymbols: ReadonlySet<string>): readonly DiscoveryRankHistoryEntry[] {
-    const entries = discoveryCandidateRankHistory(data.rankHistory, list, symbol, filters, savedSymbols);
+    const currentSessionDate = data.scanCoverage?.checkedSymbols.includes(symbol) && data.dailyChanges?.alignedSymbols?.includes(symbol)
+        ? data.dailyChanges.date : undefined;
+    const entries = discoveryCandidateRankHistory(data.rankHistory, list, symbol, filters, savedSymbols, currentSessionDate);
     const first = entries[0];
     if (first?.status !== 'ranked') return entries;
     const rows = (list === 'candidates' ? [...data.candidates, ...data.contenders] : data.emergingCandidates)

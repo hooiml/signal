@@ -59,11 +59,8 @@ function IdeaQuestions({ primary, additional, generatedAt, href, remember }: {
     </>;
 }
 
-function explanation({ ageMinutes, counts, status, ideas, filterGaps }: ReturnType<typeof trendingIdeaSummary>, filtered: boolean) {
-    if (status === 'unknown') return 'Scan age unknown. Ideas need a valid scan time.';
-    if (status === 'expired') return 'Scan expired. It is at least an hour old.';
+function explanation({ ageMinutes, counts, ideas, filterGaps }: ReturnType<typeof trendingIdeaSummary>, filtered: boolean) {
     const age = ageMinutes ? `Scanned ${ageMinutes} min ago.` : 'Scanned less than a minute ago.';
-    if (status === 'session') return `${age} The US trading dates are missing or out of date.`;
     const { returned, incomplete, highRisk, missed, overlap, alternatives } = counts;
     if (!returned) return `${age} The scan returned no ranked stocks.`;
     return [
@@ -80,7 +77,7 @@ function explanation({ ageMinutes, counts, status, ideas, filterGaps }: ReturnTy
     ].filter(Boolean).join(' ');
 }
 
-export function V10TrendingIdeas({ data, matched, outside, unknownFilters, leaderCount, href, remember, retry, clearFilters, checking, returningSymbol }: {
+export function V10TrendingIdeas({ data, matched, outside, unknownFilters, leaderCount, href, remember, clearFilters, returningSymbol }: {
     data: DiscoveryResponse;
     outside: readonly OutsidePeer[];
     matched: readonly (QualityDiscoveryResult & { rank: number })[];
@@ -88,9 +85,7 @@ export function V10TrendingIdeas({ data, matched, outside, unknownFilters, leade
     leaderCount: number;
     href: V9Href;
     remember: Remember;
-    retry: () => void;
     clearFilters?: () => void;
-    checking: boolean;
     returningSymbol?: string;
 }) {
     const [now, setNow] = useState(() => Date.now());
@@ -104,12 +99,11 @@ export function V10TrendingIdeas({ data, matched, outside, unknownFilters, leade
         const timer = setTimeout(() => setNow(Date.now()), remaining % 60_000 || 60_000);
         return () => clearTimeout(timer);
     }, [remaining]);
-    const reset = status === 'ready' && counts.filtered > 0 && !summary.filterGaps && clearFilters;
-    const refresh = status !== 'ready' || !!summary.filterGaps || !counts.returned || counts.incomplete === counts.returned;
+    if (status !== 'ready') return null;
+    const reset = counts.filtered > 0 && !summary.filterGaps && clearFilters;
     if (!ideas.length) return <div className={ui.empty} role="status" data-idea-summary={status}>
-        <span><strong>No ideas.</strong> {explanation(summary, !!clearFilters)}</span>
-        {reset ? <button type="button" onClick={reset}>Clear scan filters</button>
-            : refresh && <button type="button" disabled={checking} onClick={retry}>{checking ? 'Checking…' : 'Refresh scan'}</button>}
+        <span><strong>{counts.incomplete ? 'Incomplete data.' : 'No ideas.'}</strong> {explanation(summary, !!clearFilters)}</span>
+        {reset && <button type="button" onClick={reset}>Clear scan filters</button>}
     </div>;
     function card(idea: Idea) {
         const { id, symbol, rank, reason, concern } = idea;

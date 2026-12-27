@@ -29,6 +29,7 @@ export type BursaComparison = { gap: string; financials?: Financials; stale?: bo
     prices: ReadonlyMap<string, number>;
     times: ReadonlyMap<string, string>;
     expiresAt: number;
+    serverLeadMs: number;
     financials: Financials;
 };
 
@@ -39,18 +40,22 @@ const clock = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', second: '2-digit',
 });
 const quoteLifetime = 4 * 86_400_000;
+const maxServerLeadMs = 30_000;
 
 type Reading = { gap: string } | {
     snapshot: ReturnType<typeof parseResearchSnapshotResponse>;
     quote: { gap: string; stale?: boolean } | { date: string; observed: number; price: number };
 };
 
-async function readCompany(company: BursaCompany, signal: AbortSignal): Promise<Reading> {
+async function readCompany(company: BursaCompany, signal: AbortSignal) {
     const payload = await readData(snapshotUrl(company.symbol, 'MY'), signal, { ...readPolicies.provider, retry: false });
+    const received = Date.now();
     const snapshot = parseResearchSnapshotResponse(payload);
-    const { market, symbol, quote, fetchedAt } = snapshot;
-    const fetched = marketClockTime(fetchedAt);
-    const now = Date.now();
+    return { company, snapshot, received, fetched: marketClockTime(snapshot.fetchedAt) };
+}
+
+function checkCompany({ company, snapshot, received, fetched }: Awaited<ReturnType<typeof readCompany>>, now: number): Reading {
+    const { market, symbol, quote } = snapshot;
     // The snapshot echoes the requested code. Also check the provider's company name.
     if (market !== 'MY' || symbol !== company.symbol
         || !matchesBursaIssuer(company, quote.name ?? '')
@@ -58,11 +63,13 @@ async function readCompany(company: BursaCompany, signal: AbortSignal): Promise<
         || !(marketClockTime(quote.classification?.retrievedAt) <= fetched)) {
         return { gap: `${company.name} equity identity could not be confirmed.` };
     }
-    if (fetched > now) return { gap: `${company.name} has an old or invalid quote date.` };
     if (quote.currency !== 'MYR' || quote.price == null || !Number.isFinite(quote.price) || quote.price <= 0) {
         return { snapshot, quote: { gap: `${company.name} has no confirmed MYR price.` } };
     }
     const observed = marketClockTime(quote.observedAt);
+    if (observed > received && observed <= fetched) {
+        return { snapshot, quote: { gap: `${company.name}’s quote is ahead of your device clock. Check your clock and try again.` } };
+    }
     if (!(observed <= fetched && now - observed <= quoteLifetime)) {
         return { snapshot, quote: { gap: `${company.name} has an old or invalid quote date. Refresh comparison to check again.`, stale: true } };
     }
@@ -76,8 +83,16 @@ export async function compareBursa(sectorName: string, signal: AbortSignal, cust
     if (companies.length !== 2 || companies[0].symbol === companies[1].symbol || companies.some(item => !isBursaCode(item.symbol))) {
         throw new Error('Choose two distinct Bursa listings.');
     }
-    const [first, second] = await Promise.all(companies.map(company => readCompany(company, signal)));
+    const readings = await Promise.all(companies.map(company => readCompany(company, signal)));
     signal.throwIfAborted();
+    // Measure each lead at receipt so waiting for the second response still ages both prices.
+    // An older snapshot must never turn back the clock and extend a price's lifetime.
+    const serverLeadMs = Math.max(0, ...readings.map(item => item.fetched - item.received));
+    if (!Number.isFinite(serverLeadMs) || serverLeadMs > maxServerLeadMs) {
+        return { gap: 'Cannot verify the snapshot date. Check your device clock and try again.' };
+    }
+    const now = Date.now() + serverLeadMs;
+    const [first, second] = readings.map(item => checkCompany(item, now));
     if ('gap' in first) return first;
     if ('gap' in second) return second;
     const financials = bursaFinancials(sector.name, first.snapshot, second.snapshot);
@@ -93,6 +108,7 @@ export async function compareBursa(sectorName: string, signal: AbortSignal, cust
         prices: new Map([[first.snapshot.symbol, left.price], [second.snapshot.symbol, right.price]]),
         times: new Map([[first.snapshot.symbol, clock.format(left.observed)], [second.snapshot.symbol, clock.format(right.observed)]]),
         expiresAt: Math.min(left.observed, right.observed) + quoteLifetime,
+        serverLeadMs,
         financials,
     };
 }

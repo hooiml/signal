@@ -75,9 +75,9 @@ export function useV9PriceChartPlot(
         provisionalDay && sliced.at(-1)?.time === provisionalDay ? sliced.slice(0, -1) : sliced
     ), [sliced, provisionalDay]);
     const milestones = drawdown?.kind === 'decline' ? [
-        { label: 'Peak', index: drawdown.peak, glyph: '▲', path: 'M 0 -5 L 5 4 H -5 Z' },
-        { label: 'Trough', index: drawdown.trough, glyph: '▼', path: 'M 0 5 L 5 -4 H -5 Z' },
-        { label: 'Recovery', index: drawdown.recovery, glyph: '■', path: 'M -4 -4 H 4 V 4 H -4 Z' },
+        { kind: 'Peak', label: 'Before drop', index: drawdown.peak, glyph: '▲', path: 'M 0 -5 L 5 4 H -5 Z' },
+        { kind: 'Trough', label: 'Low after drop', index: drawdown.trough, glyph: '▼', path: 'M 0 5 L 5 -4 H -5 Z' },
+        { kind: 'Recovery', label: 'Recovered', index: drawdown.recovery, glyph: '■', path: 'M -4 -4 H 4 V 4 H -4 Z' },
     ].flatMap(mark => mark.index === null ? [] : [{ ...mark, point: sliced[mark.index], index: mark.index }]) : [];
 
     const rebased = useMemo(
@@ -156,7 +156,8 @@ export function useV9PriceChartPlot(
         });
         const max = Math.max(0, ...values.map(({ value }) => value));
         const barWidth = Math.min(10, (plotRight - plotLeft) / Math.max(1, coords.length - 1) * 0.72);
-        const top = plotBottom + 17;
+        // Leave room for the low label when the drop reaches the bottom of the plot.
+        const top = plotBottom + (drawdown?.kind === 'decline' ? 24 : 17);
         const bottom = top + 36;
         const paths = { up: [] as string[], down: [] as string[], flat: [] as string[] };
         for (const { x, value, point } of values) {
@@ -168,7 +169,7 @@ export function useV9PriceChartPlot(
             paths[direction].push(`M${(x - barWidth / 2).toFixed(2)} ${bottom}v-${height.toFixed(2)}h${barWidth.toFixed(2)}V${bottom}Z`);
         }
         return { count: values.length, max, top, bottom, paths };
-    }, [coords, plotBottom, plotRight, sliced]);
+    }, [coords, drawdown?.kind, plotBottom, plotRight, sliced]);
     const visibleVolume = showVolume && volume.count > 0;
     const h = (visibleVolume ? volume.bottom : plotBottom + 9) + padBottom;
 
@@ -386,15 +387,14 @@ export function V9PriceChartLayers({
                     const index = rebased ? rebased.subject.findIndex(point => point.date === mark.point.time) : mark.index;
                     const coord = coords[index];
                     if (!coord) return null;
-                    const label = mark.label === 'Peak' ? `Peak ${axisPrice.format(mark.point.close)}` : mark.label;
-                    const labelHalfWidth = label.length * 3.5;
-                    const showLabel = !rebased && w >= 265 && !activeCoord && !spanLeft && mark.label !== 'Recovery'
+                    const labelHalfWidth = mark.label.length * 3.5;
+                    const showLabel = !rebased && !activeCoord && !spanLeft && mark.kind !== 'Recovery'
                         && labelHalfWidth * 2 < plotRight - plotLeft;
                     const labelX = Math.max(plotLeft + labelHalfWidth, Math.min(plotRight - labelHalfWidth, coord.x));
-                    return <g key={mark.label}>
-                        <path data-drawdown-point={mark.label} d={mark.path} transform={`translate(${coord.x} ${coord.y})`} />
-                        {showLabel && <text x={labelX} y={coord.y + (mark.label === 'Peak' ? -10 : 15)}
-                            textAnchor="middle" className={researchStyles.priceMilestone}>{label}</text>}
+                    return <g key={mark.kind}>
+                        <path data-drawdown-point={mark.kind} d={mark.path} transform={`translate(${coord.x} ${coord.y})`} />
+                        {showLabel && <text x={labelX} y={coord.y + (mark.kind === 'Peak' ? -10 : 17)}
+                            textAnchor="middle" className={researchStyles.priceMilestone}>{mark.label}</text>}
                     </g>;
                 })}
             </g>

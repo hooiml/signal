@@ -12,6 +12,7 @@ import { quarterTrend } from '@/lib/research/v1077-quarter-trend';
 import type { ListingEarnings } from '@/lib/research/use-listing-earnings';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { accountingConditions, earningsCheckpoint, metricLabels } from './assessment-conditions';
+import { QuarterlySummary } from './V1082QuarterlyTrend';
 import styles from './v9-workspace.module.css';
 import researchStyles from './v9-research.module.css';
 import { useV10 } from './v9-navigation';
@@ -215,6 +216,9 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
             quarterly.sales.direction === 'Reversal' && 'sales growth',
             quarterly.margin.direction === 'Reversal' && 'operating margin',
         ].filter(Boolean) : [];
+        // Keep the latest trend slot even when it represents a gap.
+        const lastQuarter = snapshot.quarterlyTrend ? snapshot.quarterlyTrend.quarters.at(-1)
+            : snapshot.quarterly && { fiscalPeriod: snapshot.quarterly.fiscalPeriod, comparison: snapshot.quarterly };
         const destination = snapshot.quarterlyTrend ? 'v10-quarterly-trend'
             : reversals.length ? 'v10-quarter-vs-year' : 'v10-latest-quarter';
         const summaryRows = [
@@ -229,6 +233,8 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
             <h2>Research summary</h2>
             <p className={researchStyles.assessmentMeta}>{[labels[assessment.status], fundamentals.source, period].filter(Boolean).join(' · ')}</p>
             {reversals.length > 0 && <p>Latest quarter reversed the annual trend in {reversals.join(' and ')}.</p>}
+            {snapshot.market === 'US' && lastQuarter && <QuarterlySummary
+                key={`${snapshot.symbol}:${snapshot.quarterlyTrend?.through ?? snapshot.quarterly?.current.end}`} symbol={snapshot.symbol} slot={lastQuarter} />}
             {snapshot.market === 'US' && (snapshot.quarterlyTrend || snapshot.quarterly) && <button type="button" className={styles.ghostBtn}
                 aria-controls={destination} onClick={() => {
                     const trend = document.getElementById(destination);

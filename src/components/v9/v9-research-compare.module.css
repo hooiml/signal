@@ -110,7 +110,7 @@
 .emptyPair { padding: clamp(15px, 2vw, 24px); text-align: center; }
 .emptyPair h3 { font-size: 1.0625rem; }
 .emptyPair p { margin: 4px 0 11px; color: var(--muted); font-size: .8125rem; }
-.emptyPair button, .pairTools button {
+.emptyPair button, .pairTools button, .quarterPicker select {
     min-height: 40px;
     padding-inline: 9px;
     border: 1px solid var(--line-strong);
@@ -125,6 +125,9 @@
 .pairTools > div { display: flex; gap: 6px; flex-wrap: wrap; }
 .pairTools button { overflow-wrap: anywhere; }
 .pairTools button[aria-pressed="true"] { color: var(--on-cta); background: var(--cta); font-weight: 650; }
+.quarterPicker { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-block: 6px; }
+.quarterPicker select { min-height: 44px; max-width: 100%; font-variant-numeric: tabular-nums; }
+.quarterGaps { margin-top: 9px; font-variant-numeric: tabular-nums; }
 .quarterPair { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .quarterPair :is(th, td) { padding: 7px 2px; text-align: right; border-bottom: 1px solid var(--line); }
 .quarterPair th:first-child { text-align: left; width: 37%; }
@@ -145,7 +148,7 @@
 .tradeOffs { overflow-wrap: anywhere; line-height: 1.5; }
 .tradeOffs h3 { font-size: .9375rem; margin-bottom: 4px; }
 .tradeOffs summary { padding-block: 9px; cursor: pointer; color: var(--link); width: fit-content; }
-.tradeOffs summary:focus-visible, .pairTools button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.tradeOffs summary:focus-visible, .pairTools button:focus-visible, .quarterPicker select:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 .tradeOffs details[open] { padding-bottom: 9px; }
 .difference {
     display: flex;

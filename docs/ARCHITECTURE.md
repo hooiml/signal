@@ -214,6 +214,20 @@ and provider durations must not be added together.
 
 ## Data Sources
 
+### Discover and Research updates in V10.101–V10.108
+
+The scan can carry the observed three-month starting close, dates and endpoint
+basis. Research checks the same listing, price and chart history before it
+offers a matching window. The usual 66-point chart and ranking formulas stay
+unchanged. Verified trading-session dates come from existing scan metadata.
+Older scans remain readable without these fields. Financial gap explanations
+and refresh feedback reuse the current scan.
+
+Bursa checks both retrieval times at receipt and applies the larger positive
+clock offset, bounded at 30 seconds, to price expiry. The quarterly summary,
+drawdown markers and common-period comparisons reuse loaded snapshot data.
+See [decisions](DESIGN_DECISIONS.md) and [checks](TESTING.md#v10101-through-v10108).
+
 ### Discover and Research updates in V10.88–V10.100
 
 The US comparison intersects the current and year-ago dates in two loaded

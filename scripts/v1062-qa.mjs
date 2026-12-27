@@ -56,14 +56,14 @@ async function run(browser, width, theme) {
         const capture = async (state, root = summary) => {
             await root.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
             assert.equal(await page.locator('html').getAttribute('data-v8-theme'), theme);
-            assert.equal(await root.getByRole('button').count(), 1);
+            assert.equal(await root.getByRole('button').count(), state === 'unknown-earnings' ? 0 : 1);
             if (state === 'overlap') {
                 await page.getByRole('region', { name: 'US stock scan' }).getByRole('button', { name: 'View rankings' }).waitFor();
                 await root.getByRole('button', { name: 'Find a peer outside my filters for MSFT' }).waitFor();
             }
             assert.ok(await root.evaluate(el => {
                 const box = el.getBoundingClientRect();
-                const children = [...el.querySelectorAll('button, a, article, p[data-idea-summary], :scope > span')];
+                const children = [...el.querySelectorAll('button, a, article, p[data-idea-summary], :scope > span, :scope > [role=status]')];
                 const rects = children.map(child => child.getBoundingClientRect());
                 return document.documentElement.scrollWidth <= innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1
                     && children.every((child, i) => {
@@ -85,12 +85,14 @@ async function run(browser, width, theme) {
         assert.equal(await panel.count(), 0);
         await capture('rule');
         await page.clock.fastForward(51 * 60_000);
-        const refresh = summary.getByRole('button', { name: 'Refresh scan', exact: true });
-        await refresh.waitFor();
-        assert.match(await summary.innerText(), /Scan expired/);
+        const scan = page.locator('[data-discover-scan-status]');
+        const refresh = scan.getByRole('button', { name: 'Refresh scan', exact: true });
+        await scan.locator('[data-scan-age="stale"]').waitFor();
+        assert.match(await scan.innerText(), /4 stocks ranked in the last scan\. Refresh for current ideas\./);
+        assert.equal(await summary.count(), 0);
         assert.equal(params().get('screen'), screen);
         assert.equal(scans, 1, 'Expiration must not fetch another scan');
-        await capture('expired');
+        await capture('expired', scan);
         fixture.data.generatedAt = new Date(generated + 3_600_000).toISOString();
         await refresh.press('Enter');
         await clear.waitFor();
@@ -131,7 +133,7 @@ async function run(browser, width, theme) {
         await page.waitForLoadState('networkidle');
         const afterReturn = scans;
         await page.clock.fastForward(60 * 60_000);
-        await refresh.waitFor();
+        await scan.locator('[data-scan-age="stale"]').waitFor();
         assert.equal(await panel.count(), 0, 'A visible idea must expire in place');
         assert.equal(scans, afterReturn);
         if (width === 375 && theme === 'dark') {
@@ -139,6 +141,7 @@ async function run(browser, width, theme) {
             const earnings = encodeURIComponent(JSON.stringify({ earningsDays: 7 }));
             await page.goto(origin + '/v10?view=discover&discover=trending&market=US&screen=' + earnings,
                 { waitUntil: 'networkidle' });
+            await summary.filter({ hasText: '4 lacked current data' }).waitFor();
             await refresh.waitFor();
             assert.match(await summary.innerText(), /4 lacked current data for the active filters/);
             assert.equal(await clear.count(), 0);

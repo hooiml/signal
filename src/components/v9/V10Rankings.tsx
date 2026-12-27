@@ -3,11 +3,10 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
 import { V9Navigation } from './v9-navigation';
-import { discoveryQualityKeys } from '@/lib/types/research-discovery';
 import { discoveryRankEvidence, discoveryRankChanges, extractDiscoverySectors, filterDiscoveryRows, matchDiscoveryFilters, defaultDiscoveryFilterState } from '@/lib/research/discover-v9';
 import type { QualityDiscoveryResult as Stock, DiscoveryResponse, DiscoveryRankHistoryEntry } from '@/lib/types/research-discovery';
 import { isEarningsWarning } from '@/lib/research/discovery-earnings';
-import type { DiscoveryScan } from '../shared/ResearchDiscover';
+import type { DiscoveryScan, DiscoveryScanStatus } from '../shared/ResearchDiscover';
 import { ScanUniverse } from '../shared/ResearchTrending';
 import { useDiscoverScanList } from './useDiscoverScanList';
 import { DiscoveryScanFilters } from './DiscoveryScanFilters';
@@ -19,7 +18,7 @@ import { ResearchOrigin, V9DiscoverQuickPeekDrawer } from './V9DiscoverQuickPeek
 import { previewExceptions } from './DiscoveryCandidateEvidence';
 import { discoveryOrigin, type DiscoveryOrigin, type DiscoveryReview } from './discover-research-origin';
 import { stageLabels } from '@/lib/research/discovery-screen';
-import { discoveryEarningsUnavailable, discoveryTrendText, earningsDisplay, financialInputsText, nextCatalystText, sharedScanGaps, signedPercent } from './discovery-evidence-text';
+import { discoveryEarningsUnavailable, discoveryTrendText, earningsDisplay, holderFilingsText, nextCatalystText, rankedFinancialGap, sharedScanGaps, signedPercent } from './discovery-evidence-text';
 import { readScanFilters, scanControls, selectedGroup, writeGroup, type ScanList, type ScanGroup, type ScanParams } from './discover-scan-navigation';
 import { newlyRankedSinceVisit, priorScanRank, rankedVisit, readRankedVisit } from './discover-ranked-visit';
 import { V10DataNotice } from './V10DataNotice';
@@ -75,7 +74,7 @@ export function V10RankingsLoading({ list }: { list: ScanList }) {
 }
 
 type Props = {
-    list: ScanList; params?: ScanParams; scan: DiscoveryScan; data: DiscoveryResponse; mobile: boolean; checking: boolean;
+    list: ScanList; params?: ScanParams; scan: DiscoveryScan; data: DiscoveryResponse; mobile: boolean; status: DiscoveryScanStatus;
     saved: readonly string[]; onSelect: (symbol: string) => void; children: ReactNode; newerRankings: ReactNode;
     onSave?: (symbol: string, name: string) => Promise<{ ok: boolean; error?: string }>;
 };
@@ -86,7 +85,7 @@ function Bookmark({ saved }: { saved: boolean }) {
     </svg>;
 }
 
-export function V10Rankings({ list, params, scan, data, checking, mobile, saved, onSelect, onSave, children, newerRankings }: Props) {
+export function V10Rankings({ list, params, scan, data, status, mobile, saved, onSelect, onSave, children, newerRankings }: Props) {
     const early = list === 'early';
     const key = early ? 'earlyCandidates' : 'candidates';
     const title = early ? 'Early trends' : 'Trending';
@@ -272,14 +271,14 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
     return <div className={ui.scan} ref={scanRoot}>
         <V10ScanSummary data={data} early={early} rows={rows} activeGroup={names[group]} moves={moves}
             showRankings={!early && !recovery ? showRankings : undefined}
-            rules={!!filters.rules} pending={pending} checking={checking} newerRankings={newerRankings}
+            rules={!!filters.rules} pending={pending} status={status} scan={scan} newerRankings={newerRankings}
             recovery={recovery} matches={filtered ? matched.length : undefined}
             history={!pending && !recovery && <DiscoveryScanChanges data={data} list={key} rows={rows} filters={filters} savedSymbols={savedSet} scanChangesOpen />}
             details={<>{children}
                 <ScanUniverse coverage={data.scanCoverage} rows={trending} recoveries={rebounds} early={data.emergingCandidates} />
                 <ScanCoverageNote gaps={gaps} count={recovery ? recovering.length : visible.length} mobile={false} />
             </>} />
-        {scan.error && <V10DataNotice title="Showing the last completed scan" action="Retry scan" onAction={scan.retry}>{scan.error}</V10DataNotice>}
+        {early && scan.error && <V10DataNotice title="Showing the last completed scan" action="Retry scan" onAction={scan.retry}>{scan.error}</V10DataNotice>}
         <section className={ui.ranking} aria-label={title}>
             <div className={ui.head}>
                 <h2>{title}</h2>
@@ -289,7 +288,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                 </span>
                 {early && <button type="button" className={ui.momentumToggle} aria-pressed={momentum}
                     onClick={() => setMomentum(value => !value)}>3M / 6M</button>}
-                <button type="button" onClick={scan.retry} aria-label="Check for a newer scan" title="Check for a newer scan" disabled={pending || checking}>↻</button>
+                {early && <button type="button" onClick={scan.retry} aria-label="Check for a newer scan" title="Check for a newer scan" disabled={pending || status === 'checking'}>↻</button>}
             </div>
             <DiscoveryScanFilters filters={filters} setFilters={setFilters} sectors={sectors} label={`Filter ${title} candidates`}
                 previewGroup={{ name: names[group], rows: recovery ? rebounds : inGroup(group, rows) }}
@@ -306,7 +305,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                     unknownFilters={new Set(rows.filter(row => matchDiscoveryFilters(
                         scan.retainedAt?.has(row.symbol) ? { ...row, catalyst: null, nextEarnings: null } : row,
                         filters, savedSet, data.generatedAt) === 'unknown').map(row => row.symbol))}
-                    checking={checking} retry={scan.retry} clearFilters={filtered ? () => setFilters(defaultDiscoveryFilterState) : undefined}
+                    clearFilters={filtered ? () => setFilters(defaultDiscoveryFilterState) : undefined}
                     remember={(symbol, idea) => rememberResearchLink(symbol, undefined, idea)}
                     returningSymbol={resume?.fromIdea && resume.scope === returnScope && resume.symbol === selected
                         ? resume.symbol : undefined} />}
@@ -353,13 +352,10 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                     const estimate = r.nextEarnings ?? r.catalyst;
                     const staleEarnings = scan.retainedAt?.has(symbol);
                     const move = moves?.find(c => c.symbol === symbol);
-                    const coverage = r.qualityCoverage;
-                    const qualityGap = !coverage ? 'Inputs unknown'
-                        : coverage.balanceComparisonGap ? 'Cash/debt gap'
-                        : coverage.availableCount < discoveryQualityKeys.length ? `${coverage.availableCount}/${discoveryQualityKeys.length} inputs` : '';
+                    const gap = rankedFinancialGap(r.qualityCoverage);
                     return <li key={symbol} data-scan-row={symbol} data-scan-return-row={selected === symbol || undefined} value={r.rank} onClick={event => {
-                        // Leave controls and text selection alone. Keep the native Preview button as the single keyboard target.
-                        if (!(event.target instanceof Element) || event.target.closest('button, label, input, a') || window.getSelection()?.type === 'Range') return;
+                        // Only plain row content forwards a click to Preview.
+                        if (!(event.target instanceof Element) || event.target.closest('button, label, input, a, details') || window.getSelection()?.type === 'Range') return;
                         event.currentTarget.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')?.click();
                     }}>
                         <label className={ui.pick}><input type="checkbox" aria-label={'Compare '+symbol} checked={picked} onChange={() => toggle(symbol)}
@@ -382,7 +378,6 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                             </span>
                             <span className={ui.quality}>
                                 <small>Quality </small>{r.qualityScore ?? '—'}
-                                {qualityGap && <span className={`${ui.metricDetail} ${ui.gap}`} data-scan-quality-gap="" title={financialInputsText(coverage)}>{qualityGap}</span>}
                             </span>
                             <span className={ui.earnings} data-scan-earnings="" title={nextCatalystText(r, awaitingEarnings, unavailable, scan.retainedAt)}>
                                 <small>Est. earnings </small>{estimate ? earningsDisplay(estimate).when.split(' · ')[0] : '—'}
@@ -398,10 +393,15 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                             </button>
                             <button type="button" aria-label={'Open '+symbol+' research'} onClick={() => openResearch(symbol)}>›</button>
                         </span>
-                        {(r.reasons[0] || newSinceVisit.has(symbol)) && <span className={ui.rowContext}>
+                        {(gap || r.reasons[0] || newSinceVisit.has(symbol)) && <div className={ui.rowContext}>
+                            {gap && <details className={ui.financialGap}>
+                                <summary aria-label={`${symbol} financials · ${gap.label}`}>Financials · <span data-scan-quality-gap="">{gap.label}</span></summary>
+                                {gap.reasons.map(reason => <p key={reason}>{reason}</p>)}
+                                {!r.ownership && <p>{holderFilingsText(null, pending)} · Institutional ownership is separate from these checks.</p>}
+                            </details>}
                             {newSinceVisit.has(symbol) && <span className={ui.visitMark} data-scan-new-since-visit="">New since last visit</span>}
                             {r.reasons[0] && <span>{r.reasons[0]}</span>}
-                        </span>}
+                        </div>}
                         {early && momentum && <span className={ui.momentum}>
                             <span>3M <b>{discoveryTrendText(r.momentum3MonthPercent, r.momentum3MonthAvailable)}</b></span>
                             <span>6M <b>{discoveryTrendText(r.momentum6MonthPercent, r.momentum6MonthAvailable)}</b></span>

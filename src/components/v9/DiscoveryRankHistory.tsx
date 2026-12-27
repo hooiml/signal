@@ -40,14 +40,15 @@ function RankMovement({ symbol, entries: [prior] }: Column) {
 }
 
 function RankConsistency({ symbol, entries }: Column) {
-    const { scans, appearances, longest, unranked, unknown, outside, entered } = rankConsistency(entries);
+    const { scans, sessions, appearances, longest, unranked, unknown, outside, entered } = rankConsistency(entries);
     const gaps = [
         unranked && `${unranked} checked but unranked`,
         unknown && `${unknown} with unknown coverage`,
         outside && `${outside} outside filters`,
     ].filter(Boolean).join(' · ');
     return <p data-rank-consistency={symbol}>
-        <strong>{symbol} · Ranked in {appearances} of {scans} scans</strong> · Longest run {longest}
+        <strong>{symbol} · Ranked in {appearances} of {scans} scans</strong>
+        {sessions && <> · {sessions} verified trading session{sessions === 1 ? '' : 's'}</>} · Longest run {longest}
         {entered && <><br />{appearances > 1 ? 'Re-entered' : 'New entrant'} since the previous scan</>}
         {gaps && <><br />{gaps}</>}
     </p>;
