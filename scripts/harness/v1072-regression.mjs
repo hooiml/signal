@@ -92,11 +92,13 @@ new Function('require', 'exports', outputText)(id => {
     if (id.startsWith('@/')) return load('src/' + id.slice(2) + '.ts');
     if (id.endsWith('.module.css')) return {};
     if (id === './V10ResearchQuestions') return { V10ResearchQuestions: () => null };
+    if (id === './V1086QuarterlyQuestions') return { V1086QuarterlyQuestions: () => null };
     if (id === './V10ResearchInbox') return { V10ResearchInbox: () => null };
     return requireModule(id);
 }, view);
 const render = (current, previous = baseline) => renderToStaticMarkup(createElement(view.V10ResearchChanges, {
     visit: { previous, current, comparison: changes(current, previous), available: true }, showAnnual: true,
+    snapshot: { market: current.market, symbol: current.symbol }, assessmentTime: now,
     showEarnings: false, financialsHref: '/v10?tab=financials', technicalsHref: '/v10?tab=technicals',
 }));
 const html = render(revision);

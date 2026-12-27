@@ -68,3 +68,17 @@
 }
 .advanced > section { border-bottom: 0; }
 .advanced small { color: var(--muted); }
+
+.preview {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--surface-subtle);
+    color: var(--muted);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.preview :is(strong, b) { color: var(--ink); }

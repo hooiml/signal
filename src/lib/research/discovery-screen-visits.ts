@@ -14,7 +14,7 @@ type Visit = {
     scope: string;
     checked: string[];
     partial: boolean;
-    screens: { key: string; readings: Reading[]; misses?: Miss[] }[];
+    screens: { key: string; readings: Reading[]; misses?: Miss[]; inputGaps?: string[] }[];
 };
 export type Visits = { current: Visit; previous?: Visit; older?: Visit[] };
 export const maxScreenVisits = 5;
@@ -75,6 +75,19 @@ function singleMiss(row: QualityDiscoveryResult, preset: Preset, date: string): 
     return null;
 }
 
+// An explicit failure takes precedence over 'unknown' in the combined result.
+// Check inputs separately only when a failure could have hidden a gap.
+function hasInputGap(row: QualityDiscoveryResult, preset: Preset, date: string) {
+    if ((preset.lowRiskOnly && row.risk === undefined) || (preset.sector !== 'all' && row.sector === undefined)) return true;
+    const { rules } = preset;
+    if (!rules) return false;
+    return (Object.keys(rules) as (keyof ScreenRules)[]).some(key => {
+        const isolated = key === 'minCustomScore' ? { minCustomScore: rules.minCustomScore, trendWeight: rules.trendWeight }
+            : { [key]: rules[key] };
+        return matchRules(row, isolated, date) === 'unknown';
+    });
+}
+
 function validValue(rule: keyof ScreenRules, value: number | string) {
     if (rule === 'stage') return typeof value === 'string' && Object.hasOwn(stageLabels, value);
     if (rule === 'valuation') return typeof value === 'string' && Object.hasOwn(valuationLabels, value);
@@ -108,15 +121,18 @@ export function screenVisit(
         screens: presets.map(preset => {
             // Store only public results. Apply today's watchlist to both observations at display time.
             const misses: Miss[] = [];
+            const inputGaps: string[] = [];
             const readings = evidence.map((row): Reading => {
                 const status = matchDiscoveryFilters(row, preset, emptyWatchlist, data.generatedAt);
                 if (status === 'outside-filters' && checked.includes(row.symbol)) {
                     const miss = singleMiss(row, preset, data.generatedAt);
                     if (miss) misses.push(miss);
+                    else if (hasInputGap(row, preset, data.generatedAt)) inputGaps.push(row.symbol);
                 }
                 return [row.symbol, status];
             });
-            return { key: screenKey(preset), readings, ...(misses.length && { misses }) };
+            // An empty list distinguishes measured visits from older records without this check.
+            return { key: screenKey(preset), readings, inputGaps, ...(misses.length && { misses }) };
         }),
     };
 }
@@ -139,7 +155,12 @@ function validVisit(value: unknown): value is Visit {
                 && screen.misses.every((miss: Miss) => Array.isArray(miss) && miss.length === 3
                     && visit.checked.includes(miss[0]) && validValue(miss[1], miss[2])
                     && screen.readings.some(([ticker, status]: Reading) => ticker === miss[0] && status === 'outside-filters'))
-                && new Set(screen.misses.map(([symbol]: Miss) => symbol)).size === screen.misses.length)))
+                && new Set(screen.misses.map(([symbol]: Miss) => symbol)).size === screen.misses.length))
+            && (screen.inputGaps === undefined || (Array.isArray(screen.inputGaps) && screen.inputGaps.length <= screen.readings.length
+                && new Set(screen.inputGaps).size === screen.inputGaps.length
+                && screen.inputGaps.every((symbol: string) => visit.checked.includes(symbol)
+                    && !screen.misses?.some(([ticker]: Miss) => ticker === symbol)
+                    && screen.readings.some(([ticker, status]: Reading) => ticker === symbol && status === 'outside-filters')))))
         && new Set(visit.screens.map(screen => screen.key)).size === visit.screens.length;
 }
 
@@ -268,19 +289,51 @@ export function compareScreenRules(
     if (!changes) return null;
     const { rules } = preset;
     const key = screenKey(preset);
-    const misses = previous.screens.find(screen => screen.key === key)?.misses ?? [];
+    const prior = previous.screens.find(screen => screen.key === key)!;
+    const latest = current.screens.find(screen => screen.key === key)!;
+    const earlier = new Map(prior.readings);
+    const newlyRanked: string[] = [];
+    const newCoverage: string[] = [];
+    const changedInputs: string[] = [];
+    const unknown: string[] = [];
     const cleared = [];
-    // Only the earlier miss needs storage. The current match is still in the loaded US scan.
-    for (const [symbol, rule, before] of misses) {
-        if (!rules || !changes.entered.includes(symbol) || !Object.hasOwn(rules, rule)) continue;
-        const target = rules[rule];
-        if (!failedRule(rule, before, target)) continue;
+    for (const [symbol, status] of latest.readings) {
+        if (status !== 'matches' || !current.checked.includes(symbol) || (preset.hideSaved && saved.has(symbol))) continue;
+        const previousStatus = earlier.get(symbol);
+        const checked = previous.checked.includes(symbol);
+        if (checked && previousStatus === 'matches') continue;
         const row = rows.find(candidate => candidate.symbol === symbol);
-        if (!row || matchDiscoveryFilters(row, preset, saved, current.date) !== 'matches') continue;
+        if (!prior.inputGaps || !latest.inputGaps || !row || matchDiscoveryFilters(row, preset, saved, current.date) !== 'matches') {
+            unknown.push(symbol);
+            continue;
+        }
+        if (!checked || previousStatus === 'unknown' || prior.inputGaps.includes(symbol)) {
+            newCoverage.push(symbol);
+            continue;
+        }
+        if (!previousStatus) {
+            newlyRanked.push(symbol);
+            continue;
+        }
+        // Only a measured near miss can identify one specific rule. The second reading is in the loaded scan.
+        const miss = prior.misses?.find(([ticker]) => ticker === symbol);
+        if (!miss) {
+            changedInputs.push(symbol);
+            continue;
+        }
+        const [, rule, before] = miss;
+        if (!rules || !Object.hasOwn(rules, rule) || !failedRule(rule, before, rules[rule])) {
+            unknown.push(symbol);
+            continue;
+        }
+        const target = rules[rule];
         const after = ruleValue(row, rules, rule, current.date);
-        if (after == null || !validValue(rule, after)) continue;
+        if (after == null || !validValue(rule, after) || failedRule(rule, after, target)) {
+            unknown.push(symbol);
+            continue;
+        }
         const label = rule === 'minCustomScore' ? `Custom score ≥ ${target}` : describeRules({ [rule]: target })[0];
         cleared.push({ symbol, label, before: formatValue(rule, before), after: formatValue(rule, after) });
     }
-    return { ...changes, cleared };
+    return { ...changes, cleared, newlyRanked, newCoverage, changedInputs, unknown };
 }

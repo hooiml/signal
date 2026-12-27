@@ -1,5 +1,7 @@
-import type { ResearchQuarterly, SecQuarter } from '@/lib/types/research-snapshot';
+import type { ResearchQuarterly, ResearchSnapshot, SecQuarter } from '@/lib/types/research-snapshot';
 import { financialPercentage } from '@/lib/research/financial-display';
+import { quarterTrend } from '@/lib/research/v1077-quarter-trend';
+import { V1083CashComparison } from './V1083CashComparison';
 import styles from './v9-workspace.module.css';
 import local from './v1063-quarterly.module.css';
 
@@ -7,12 +9,15 @@ function margin(row: SecQuarter) {
     return financialPercentage(row.operatingIncome === null || row.revenue === 0 ? null : row.operatingIncome / row.revenue * 100);
 }
 
-function Filing({ row, cik }: { readonly row: SecQuarter; readonly cik: string }) {
-    const url = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${row.accession.replaceAll('-', '')}/${row.accession}-index.html`;
-    return <a href={url} target="_blank" rel="noopener noreferrer">{row.form} filed {row.filed}</a>;
+function filingUrl(cik: string, accession: string) {
+    return `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${accession.replaceAll('-', '')}/${accession}-index.html`;
 }
 
-export function V1063Quarterly({ quarterly, fmtCompact }: {
+function Filing({ row, cik }: { readonly row: SecQuarter; readonly cik: string }) {
+    return <a href={filingUrl(cik, row.accession)} target="_blank" rel="noopener noreferrer">{row.form} filed {row.filed}</a>;
+}
+
+function QuarterTable({ quarterly, fmtCompact }: {
     readonly quarterly?: ResearchQuarterly;
     readonly fmtCompact: (amount: number | null) => string;
 }) {
@@ -34,11 +39,62 @@ export function V1063Quarterly({ quarterly, fmtCompact }: {
                 </tbody>
             </table>
             {!prior && <p>Same quarter last year unavailable on a comparable basis.</p>}
-            {cash && <p>Operating cash flow · {quarterly.fiscalPeriod === 'Q4' ? 'Full fiscal year' : 'Year to date'} ({cash.start} to {current.end}) <strong>USD {fmtCompact(cash.value)}</strong></p>}
+            {cash && <V1083CashComparison quarterly={quarterly} fmtCompact={fmtCompact} />}
             <div className={local.filings}>
                 <span>{prior?.accession === current.accession ? 'Both periods' : 'Current'} · <Filing row={current} cik={quarterly.cik} /></span>
                 {prior && prior.accession !== current.accession && <span>Year ago · <Filing row={prior} cik={quarterly.cik} /></span>}
             </div>
         </>}
     </section>;
+}
+
+function signed(value: number | null, unit: string) {
+    return value === null ? '—' : value.toLocaleString('en-US', { maximumFractionDigits: 2, signDisplay: 'exceptZero' }) + unit;
+}
+
+function TrendPanel({ snapshot, now }: { readonly snapshot: ResearchSnapshot; readonly now: number }) {
+    const q = snapshot.quarterly;
+    if (!q) return null;
+    const trend = quarterTrend(snapshot, now);
+    const periods = (label: string, current: Pick<SecQuarter, 'end' | 'accession'>, prior: Pick<SecQuarter, 'end' | 'accession'>) =>
+        <span>{label} ended <a href={filingUrl(q.cik, current.accession)} target="_blank" rel="noopener noreferrer">
+            {current.end}{current.accession === prior.accession && ` vs ${prior.end}`}
+        </a>{current.accession !== prior.accession && <> vs <a href={filingUrl(q.cik, prior.accession)}
+            target="_blank" rel="noopener noreferrer">{prior.end}</a></>}</span>;
+    return <section className={`${styles.card} ${local.panel}`} aria-label="Quarter versus annual trend">
+        <h2>Quarter versus annual trend</h2>
+        {trend.issue !== null ? <p>{trend.issue}</p> : <>
+            <p>Each period is compared with the same period a year earlier. Margin changes are in percentage points (pp).</p>
+            <table>
+                <thead><tr><th scope="col">Year over year</th><th scope="col">{q.fiscalPeriod}</th><th scope="col">Full year</th></tr></thead>
+                <tbody>
+                    {[
+                        { label: 'Sales growth', metric: trend.sales, unit: '%' },
+                        { label: 'Operating margin', metric: trend.margin, unit: ' pp' },
+                    ].map(({ label, metric, unit }) => <tr key={label}>
+                        <th scope="row">{label}{metric.direction && <strong className={local.direction}
+                            data-reversal={metric.direction === 'Reversal'}>{metric.direction}</strong>}</th>
+                        <td>{signed(metric.quarter, unit)}</td><td>{signed(metric.annual, unit)}</td>
+                    </tr>)}
+                </tbody>
+            </table>
+            {[trend.sales, trend.margin].some(metric => metric.quarter === null || metric.annual === null)
+                && <p>— means comparable figures are unavailable.</p>}
+            <div className={local.filings}>
+                {q.fiscalPeriod !== 'Q4' && q.prior && periods(q.fiscalPeriod, q.current, q.prior)}
+                {periods(q.fiscalPeriod === 'Q4' ? 'Q4 and year' : 'Year', trend.year, trend.lastYear)}
+            </div>
+        </>}
+    </section>;
+}
+
+export function V1063Quarterly({ snapshot, now, fmtCompact }: {
+    readonly snapshot: ResearchSnapshot;
+    readonly now: number;
+    readonly fmtCompact: (amount: number | null) => string;
+}) {
+    return <>
+        <QuarterTable quarterly={snapshot.quarterly} fmtCompact={fmtCompact} />
+        <TrendPanel snapshot={snapshot} now={now} />
+    </>;
 }

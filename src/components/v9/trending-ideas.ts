@@ -8,7 +8,7 @@ import { ideaQuestions } from '../../lib/research/discovery-questions';
 export { ideaQuestions };
 
 type Ranked = QualityDiscoveryResult & { rank: number };
-type Idea = { id: keyof typeof ideaQuestions; symbol: string; rank: number; reason: string; concern: string };
+export type Idea = { id: keyof typeof ideaQuestions; symbol: string; rank: number; reason: string; concern: string };
 const day = 86_400_000;
 const easternDate = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -54,7 +54,8 @@ export function trendingIdeaSummary(data: DiscoveryResponse, matched: readonly R
     const counts = { returned: returned.size, filtered: returned.size - included.size - filterGaps,
         incomplete: 0, highRisk: 0, missed: 0, overlap: 0, alternatives: 0 };
     const remaining = ideaTimeLeft(generatedAt, now);
-    const summary = { ageMinutes, remaining, counts, filterGaps, ideas: [] as Idea[] };
+    const additional = new Map<string, Idea[]>();
+    const summary = { ageMinutes, remaining, counts, filterGaps, ideas: [] as Idea[], additional };
     if (ageMinutes === null) return { ...summary, status: 'unknown' as const };
     if (!remaining) return { ...summary, status: 'expired' as const };
     if (!dailyChanges || !validSessionDates(dailyChanges, generatedAt)) return { ...summary, status: 'session' as const };
@@ -103,8 +104,15 @@ export function trendingIdeaSummary(data: DiscoveryResponse, matched: readonly R
     }
 
     const ideas = distinctIdeas(emerging, quality, improving);
-    const slots = [emerging, quality, improving].map(list => new Set(list.map(item => item.symbol)));
-    const eligible = new Set([...emerging, ...quality, ...improving].map(item => item.symbol));
+    const questions = [emerging, quality, improving];
+    // Keep the existing picks. Take at most one match per other question for each displayed stock.
+    for (const pick of ideas) {
+        const others = questions.map(list => list.find(item => item.symbol === pick.symbol && item.id !== pick.id))
+            .filter((item): item is Idea => !!item);
+        if (others.length) additional.set(pick.symbol, others);
+    }
+    const slots = questions.map(list => new Set(list.map(item => item.symbol)));
+    const eligible = new Set(questions.flat().map(item => item.symbol));
     for (const symbol of included) {
         if (eligible.has(symbol)) {
             if (slots.filter(slot => slot.has(symbol)).length > 1) counts.overlap++;

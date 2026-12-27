@@ -26,6 +26,7 @@ import { V10DataNotice } from './V10DataNotice';
 import { V10IssuerMark } from './V10IssuerMark';
 import { V10DiscoveryHeatmap } from './V10DiscoveryHeatmap';
 import { V10TrendingIdeas } from './V10TrendingIdeas';
+import { outsideIdeaPeers } from './v1067-idea-peer';
 import { V10QualityPullbacks } from './V10QualityPullbacks';
 import { V10ScanSummary, V10ScanSummarySkeleton, RankMove } from './V10ScanSummary';
 import loading from './v9-loading.module.css';
@@ -284,11 +285,13 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                 <button type="button" onClick={scan.retry} aria-label="Check for a newer scan" title="Check for a newer scan" disabled={pending || checking}>↻</button>
             </div>
             <DiscoveryScanFilters filters={filters} setFilters={setFilters} sectors={sectors} label={`Filter ${title} candidates`}
+                previewGroup={{ name: names[group], rows: recovery ? rebounds : inGroup(group, rows) }}
                 mobileCount={mobile ? (recovery ? recovering.length : visible.length) : undefined}
                 coverage={null} list={list} rows={rows} scan={scan} savedSymbols={savedSet}>{comparison}</DiscoveryScanFilters>
             {!early && !recovery && !pending && href && (!filters.hideSaved || scan.watchlistStatus === 'ready')
                 && (filters.rules?.earningsDays === undefined || !awaitingEarnings) &&
                 <V10TrendingIdeas key={data.generatedAt} data={data} leaderCount={leaders.length} href={href}
+                    outside={outsideIdeaPeers(rows, filters, savedSet, data.generatedAt, scan.retainedAt)}
                     matched={filters.rules?.earningsDays === undefined ? matched : matched.filter(row => !scan.retainedAt?.has(row.symbol))}
                     unknownFilters={new Set(rows.filter(row => matchDiscoveryFilters(
                         scan.retainedAt?.has(row.symbol) ? { ...row, catalyst: null, nextEarnings: null } : row,

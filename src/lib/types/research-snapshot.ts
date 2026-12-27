@@ -237,10 +237,27 @@ export type ResearchQuarterly = {
     readonly current: SecQuarter;
     readonly prior: SecQuarter | null;
     readonly operatingCashYtd: { readonly start: string; readonly value: number } | null;
+    // Both columns inherit their end date and filing from the corresponding quarter.
+    readonly cashComparison?: {
+        readonly currentNetIncome: number;
+        readonly priorStart: string;
+        readonly priorOperatingCash: number;
+        readonly priorNetIncome: number;
+    };
+};
+
+export type ResearchQuarterlyTrend = {
+    readonly through: string;
+    readonly quarters: readonly {
+        readonly fiscalYear: number;
+        readonly fiscalPeriod: ResearchQuarterly['fiscalPeriod'];
+        readonly comparison: Omit<ResearchQuarterly, 'operatingCashYtd' | 'cashComparison'> | null;
+    }[];
 };
 
 export type ResearchSnapshot = {
     readonly quarterly?: ResearchQuarterly;
+    readonly quarterlyTrend?: ResearchQuarterlyTrend;
     readonly symbol: string;
     readonly market: ResearchMarket;
     readonly fetchedAt: string;

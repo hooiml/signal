@@ -26,6 +26,7 @@ import { V10DataNotice } from './V10DataNotice';
 import { V10ResearchChanges } from './V10ResearchChanges';
 import { openIdeaQuestion } from './V10ResearchQuestions';
 import { V10EarningsHistory } from './V10EarningsHistory';
+import { V1082QuarterlyTrend } from './V1082QuarterlyTrend';
 import { V1063Quarterly } from './V1063Quarterly';
 import type { V10ListingVisit } from './useV10ListingVisit';
 import styles from './v9-workspace.module.css';
@@ -283,7 +284,7 @@ export function V9ResearchOverview({
                 {!v10 && <V9ResearchKeyMetrics snapshot={snapshot} instrument={instrument} />}
             </section>
             {v10 && <>
-                <V10ResearchChanges visit={listingVisit} technicalsHref={panelHref('technicals')}
+                <V10ResearchChanges visit={listingVisit} snapshot={snapshot} assessmentTime={assessmentTime} technicalsHref={panelHref('technicals')}
                     financialsHref={`${panelHref('financials')}#v10-financial-evidence`} showAnnual={equity} showEarnings={equity && earnings.supported} />
                 {children}
                 <V10ResearchActivity instrument={instrument} snapshot={snapshot} earnings={earnings} record={savedRecord ?? null}
@@ -296,7 +297,8 @@ export function V9ResearchOverview({
                     <V9ResearchKeyMetrics snapshot={snapshot} instrument={instrument} />
                 </div>
             </>}
-            {v10 && equity && snapshot.market === 'US' && <V1063Quarterly quarterly={snapshot.quarterly} fmtCompact={fmtCompact} />}
+            {v10 && equity && snapshot.market === 'US' && <V1063Quarterly snapshot={snapshot} now={assessmentTime} fmtCompact={fmtCompact} />}
+            {v10 && equity && snapshot.market === 'US' && <V1082QuarterlyTrend trend={snapshot.quarterlyTrend} />}
             {equity && <V9AnnualFinancialsCard
                 snapshot={snapshot}
                 financialsHref={panelHref('financials')}

@@ -1,0 +1,19 @@
+.wrap, .choices button { overflow-wrap: anywhere; }
+
+.choices, .company {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+}
+
+.choices li { min-width: 0; padding-top: 8px; }
+.choices button { max-width: 100%; padding-block: 6px; }
+.company { border-top: 1px solid var(--line); }
+.company > a:first-child { flex: 1 1 16rem; min-width: 0; border: 0; }
+.company > button { margin-block: 4px; }
+
+@container (max-width: 34rem) {
+    .company { gap: 0; padding-bottom: 8px; }
+    .company > button { width: 100%; }
+}

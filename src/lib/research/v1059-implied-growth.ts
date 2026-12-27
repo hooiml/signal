@@ -98,3 +98,21 @@ export function requiredEarningsGrowth(marketCap: number, income: number, multip
     return positive(requiredIncome) && Number.isFinite(annualPercent) && annualPercent > -100
         ? { requiredIncome, annualPercent } : null;
 }
+
+export function earningsGrowthSensitivity(marketCap: number, income: number, multiple: number, years: number) {
+    const selected = requiredEarningsGrowth(marketCap, income, multiple, years);
+    if (!selected) return null;
+
+    // Keep both historical windows visible and limit the table to three rate columns.
+    const horizons = [3, 5, years === 3 || years === 5 ? 10 : years].sort((a, b) => a - b);
+    const multiples = [...new Set([10, 15, 20, multiple])].sort((a, b) => a - b);
+    const rows = multiples.map(pe => ({
+        multiple: pe,
+        cells: horizons.map(horizon => {
+            const current = pe === multiple && horizon === years;
+            const result = current ? selected : requiredEarningsGrowth(marketCap, income, pe, horizon);
+            return { years: horizon, current, annualPercent: result?.annualPercent ?? null };
+        }),
+    }));
+    return { selected, horizons, rows };
+}

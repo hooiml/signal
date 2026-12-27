@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { formatResearchPrice } from '@/lib/research/price-format';
-import { impliedGrowthBasis, requiredEarningsGrowth } from '@/lib/research/v1059-implied-growth';
+import { earningsGrowthSensitivity, impliedGrowthBasis } from '@/lib/research/v1059-implied-growth';
 import styles from './research-valuation-v9.module.css';
+import sensitivity from './v1085-sensitivity.module.css';
 
 const amount = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 6 });
 const growth = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
@@ -19,12 +20,14 @@ export function V1059ImpliedGrowth({ snapshot }: { snapshot: ResearchSnapshot })
         <div className={styles.titleGroup}><h3>{title}</h3><p>Scenario unavailable. {data}</p></div>
     </section>;
 
-    const result = requiredEarningsGrowth(data.marketCap, data.income, Number(multiple), Number(years));
+    const grid = earningsGrowthSensitivity(data.marketCap, data.income, Number(multiple), Number(years));
+    const result = grid?.selected;
     return <section className={styles.section} aria-label={title}>
         <div className={styles.titleGroup}>
             <h3>{title}</h3>
-            <p>In this scenario, {snapshot.symbol} stays at {formatResearchPrice(data.price, data.currency)} (Yahoo Finance, {data.day} UTC).
-                Choose the price-to-earnings multiple at the end of the period. Shares stay fixed. No discounting or dividends.</p>
+            <p>All scenarios hold {snapshot.symbol} at <strong>{formatResearchPrice(data.price, data.currency)}</strong> (Yahoo Finance, {data.day} UTC)
+                and keep <strong>{data.shares.toLocaleString()} shares</strong> fixed. No discounting or dividends.</p>
+            <p>Choose the price-to-earnings multiple at the end of the period. These examples provide no forecast or recommendation.</p>
         </div>
         <div className={styles.inputGrid}>
             <label className={styles.field}>
@@ -47,6 +50,23 @@ export function V1059ImpliedGrowth({ snapshot }: { snapshot: ResearchSnapshot })
             <p>Annual net income would need to {result.annualPercent < 0 ? 'fall to' : result.annualPercent > 0 ? 'rise to' : 'stay at'}{' '}
                 <strong>{amount.format(result.requiredIncome)} {data.currency}</strong> by year {Number(years)},
                 from {amount.format(data.income)} {data.currency} for the year ended {data.period}.</p>
+        </div>}
+        {grid && <div className={sensitivity.comparison}>
+            <table className={styles.sensitivityTable}>
+                <caption>Required annual net income growth</caption>
+                <thead><tr>
+                    <th scope="col">Terminal P/E</th>
+                    {grid.horizons.map(horizon => <th key={horizon} scope="col">{horizon} {horizon === 1 ? 'year' : 'years'}</th>)}
+                </tr></thead>
+                <tbody>{grid.rows.map(row => <tr key={row.multiple}>
+                    <th scope="row">{row.multiple}×</th>
+                    {row.cells.map(cell => <td key={cell.years} aria-current={cell.current || undefined}
+                        className={cell.current ? styles.centerValue : undefined}>
+                        {cell.annualPercent === null ? 'Unavailable' : growth.format(cell.annualPercent) + '%'}
+                    </td>)}
+                </tr>)}</tbody>
+            </table>
+            <p className={styles.status}>The outlined cell matches your inputs.</p>
         </div>}
         {result && data.history.length > 0 && <div className={styles.titleGroup} role="group" aria-label="Historical net income growth">
             <h3>Historical net income growth</h3>

@@ -3,6 +3,7 @@ import { snapshotUrl } from '@/components/shared/workspace-read';
 import { marketClockTime } from '@/lib/market-observation-date';
 import { verifiedResearchInstrument } from '@/lib/research/instrument-classification';
 import { parseResearchSnapshotResponse } from '@/lib/research/snapshot-input';
+import { isBursaCode, matchesBursaIssuer, type BursaCompany, type BursaPair } from '@/lib/research/v1081-bursa-pair';
 import { bursaFinancials } from './v1069-bursa-financials';
 
 // Bursa Malaysia stock codes (24 Mar 2025) and sector constituents (30 May 2025).
@@ -22,7 +23,6 @@ export const bursaSectors = [
     ] },
 ] as const;
 
-type Company = typeof bursaSectors[number]['companies'][number];
 type Financials = ReturnType<typeof bursaFinancials>;
 export type BursaComparison = { gap: string; financials?: Financials } | {
     date: string;
@@ -33,23 +33,21 @@ export type BursaComparison = { gap: string; financials?: Financials } | {
 const myt = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit',
 });
-const issuerKey = (name: string) => name.trim().toUpperCase().replace(/\s+(BERHAD|BHD)\.?$/, '');
 
 type Reading = { gap: string } | {
     snapshot: ReturnType<typeof parseResearchSnapshotResponse>;
     quote: { gap: string } | { date: string; price: number };
 };
 
-async function readCompany(company: Company, signal: AbortSignal): Promise<Reading> {
+async function readCompany(company: BursaCompany, signal: AbortSignal): Promise<Reading> {
     const payload = await readData(snapshotUrl(company.symbol, 'MY'), signal, { ...readPolicies.provider, retry: false });
     const snapshot = parseResearchSnapshotResponse(payload);
     const { market, symbol, quote, fetchedAt } = snapshot;
     const fetched = marketClockTime(fetchedAt);
     const now = Date.now();
     // The snapshot echoes the requested code. Also check the provider's company name.
-    const providerName = issuerKey(quote.name ?? '');
     if (market !== 'MY' || symbol !== company.symbol
-        || ![company.issuer, company.name].some(name => issuerKey(name) === providerName)
+        || !matchesBursaIssuer(company, quote.name ?? '')
         || verifiedResearchInstrument(quote, now) !== 'EQUITY'
         || !(marketClockTime(quote.classification?.retrievedAt) <= fetched)) {
         return { gap: `${company.name} equity identity could not be confirmed.` };
@@ -65,10 +63,14 @@ async function readCompany(company: Company, signal: AbortSignal): Promise<Readi
     return { snapshot, quote: { date: myt.format(observed), price: quote.price } };
 }
 
-export async function compareBursa(sectorName: string, signal: AbortSignal): Promise<BursaComparison> {
+export async function compareBursa(sectorName: string, signal: AbortSignal, custom?: BursaPair): Promise<BursaComparison> {
     const sector = bursaSectors.find(item => item.name === sectorName);
     if (!sector) throw new Error('Unknown Bursa sector.');
-    const [first, second] = await Promise.all(sector.companies.map(company => readCompany(company, signal)));
+    const companies = custom ?? sector.companies;
+    if (companies.length !== 2 || companies[0].symbol === companies[1].symbol || companies.some(item => !isBursaCode(item.symbol))) {
+        throw new Error('Choose two distinct Bursa listings.');
+    }
+    const [first, second] = await Promise.all(companies.map(company => readCompany(company, signal)));
     signal.throwIfAborted();
     if ('gap' in first) return first;
     if ('gap' in second) return second;
