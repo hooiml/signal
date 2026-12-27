@@ -1,0 +1,37 @@
+.panel {
+    margin-bottom: 14px;
+    padding-inline: 16px;
+    color: var(--ink);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+.panel summary {
+    padding-block: 13px;
+    font-size: 15px;
+    font-weight: 650;
+    cursor: pointer;
+}
+.panel summary span { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.panel p { margin: 0 0 12px; color: var(--muted); }
+.panel ol { list-style: none; margin: 0; padding: 0; }
+.panel li {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding-block: 12px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+.panel li div { display: grid; gap: 3px; align-content: start; justify-items: start; }
+.panel li a { color: var(--link); font-size: 15px; font-weight: 650; }
+.panel li strong { color: var(--ink); font-weight: 600; }
+.panel time { white-space: nowrap; }
+.panel [data-nearest=true] { color: var(--ink); font-weight: 700; }
+.panel [data-overdue] :is(strong, [data-nearest]) { color: var(--muted); }
+.reason { grid-column: 1 / -1; }
+@media (max-width: 700px) {
+    .panel { padding-inline: 12px; }
+    .panel li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .panel li a { display: inline-flex; align-items: center; min-height: 44px; }
+}

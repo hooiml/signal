@@ -24,6 +24,7 @@ import { newlyRankedSinceVisit, priorScanRank, rankedVisit, readRankedVisit } fr
 import { V10DataNotice } from './V10DataNotice';
 import { V10IssuerMark } from './V10IssuerMark';
 import { V10DiscoveryHeatmap } from './V10DiscoveryHeatmap';
+import { V10StockMap } from './V10StockMap';
 import { V10TrendingIdeas } from './V10TrendingIdeas';
 import { outsideIdeaPeers } from './v1067-idea-peer';
 import { V10QualityPullbacks } from './V10QualityPullbacks';
@@ -317,6 +318,8 @@ export function V10Rankings({ list, params, scan, data, status, mobile, saved, o
                 </button>)}
             </div>
             <div className={ui.sr} role="status">{names[group]} · {recovery ? recovering.length : visible.length} stocks</div>
+            {!early && !recovery && !empty && !pending && <V10StockMap group={names[group]} rows={visible}
+                picks={picks} onToggle={toggle} onPreview={row => preview(row, true)} />}
             {!empty && !pending && <V10DiscoveryHeatmap group={names[group]} rows={recovery ? recovering : visible}
                 dailyChanges={data.dailyChanges} list={recovery ? undefined : key}
                 generatedAt={data.generatedAt} onPreview={row => preview(row, true)} />}

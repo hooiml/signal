@@ -1,0 +1,87 @@
+.map {
+    padding-inline: clamp(10px, 2cqw, 18px);
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.map summary {
+    padding-block: 13px;
+    font-weight: 620;
+    cursor: pointer;
+}
+.map summary::marker { color: var(--link); }
+.map summary span { margin-left: 6px; font-weight: 450; color: var(--muted); }
+.map p { margin: 5px 0; color: var(--muted); }
+.map p[role=status] { color: var(--ink); font-weight: 600; }
+.map :is(button, input, summary) { scroll-margin-block: calc(var(--top) + 65px) 90px; }
+.map :is(button, input, summary):focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+.controls { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px; }
+.controls button { padding: 0 10px; min-height: 44px; border-radius: 8px; font-weight: 600; color: var(--link); }
+.controls button[aria-pressed=true] { background: var(--current-bg); color: var(--current-ink); }
+.body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 16px;
+    padding-block: 8px 16px;
+}
+@container (min-width: 740px) {
+    .body:has(.chart) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+}
+.chart {
+    background: var(--surface-subtle);
+    padding: 12px;
+    border-radius: 10px;
+    text-align: center;
+}
+.chart > b:first-child { display: block; text-align: left; }
+.plane {
+    position: relative;
+    margin: 28px 28px 55px 52px;
+    height: 240px;
+    background:
+        linear-gradient(to right, var(--line) 1px, transparent 1px) 0 0 / 50% 100%,
+        linear-gradient(to bottom, var(--line) 1px, transparent 1px) 0 0 / 100% 50%;
+    box-shadow: 1px 1px var(--line);
+}
+.plane svg { display: block; overflow: visible; color: var(--link); }
+.vertical, .horizontal {
+    position: absolute;
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted);
+}
+.vertical { right: calc(100% + 26px); top: -8px; bottom: -8px; width: max-content; white-space: nowrap; flex-direction: column; text-align: right; }
+.horizontal { top: calc(100% + 26px); left: -30px; right: -30px; }
+.horizontal span { width: 60px; }
+.plane button {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+}
+.plane button b {
+    width: 30px;
+    line-height: 30px;
+    border-radius: 50%;
+    color: var(--on-cta);
+    background: var(--cta);
+}
+.plane button:is(:hover, :focus-visible) b { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--link); }
+.readings { width: 100%; border-collapse: collapse; text-align: right; }
+.readings th, .readings td { padding: 5px 3px; vertical-align: middle; border-bottom: 1px solid var(--line); }
+.readings th:first-child { text-align: left; }
+.readings th:last-child:not(:first-child), .readings td:last-child { width: 44px; padding-inline: 0; text-align: center; }
+.readings tbody tr { position: relative; }
+.readings tbody tr:has(button):is(:hover, :focus-within, :has(input:checked)) { background: var(--surface-subtle); }
+.readings small { display: block; color: var(--muted); font-size: 12px; }
+.readings button { min-height: 44px; padding: 0; color: var(--link); font-weight: 650; text-align: left; }
+.readings button::after { content: ''; position: absolute; inset: 0 44px 0 0; }
+.readings label { position: relative; display: grid; place-items: center; width: 44px; min-height: 44px; cursor: pointer; }
+.readings input { accent-color: var(--brand); width: 16px; height: 16px; }

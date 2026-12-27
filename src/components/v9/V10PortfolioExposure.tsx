@@ -1,28 +1,40 @@
 import { useEffect, useState } from 'react';
-import { accountExposures, dividendProjection, priceStress } from '@/lib/portfolio/position-exposure';
+import { accountExposures, dividendProjection, priceStress, reversePriceStress } from '@/lib/portfolio/position-exposure';
 import { DIVIDEND_CASH_FLOW_CHANGE_EVENT, DIVIDEND_CASH_FLOW_STORAGE_KEY, loadDividendCashFlowSnapshot } from '@/lib/portfolio/dividend-cashflow-client';
 import type { PortfolioReconciledHolding } from '@/lib/portfolio/holdings';
 import type { PortfolioHoldingsSnapshot } from '@/lib/types/portfolio-holdings';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { V10PortfolioRisk } from './V10PortfolioRisk';
 import styles from './v10-portfolio-exposure.module.css';
+import stress from './v10115-stress.module.css';
 
 type Account = ReturnType<typeof accountExposures>[number];
-const number = new Intl.NumberFormat('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const money = (account: Account, cents: number) => account.currency + ' ' + number.format(cents / 100);
+const whole = new Intl.NumberFormat('en');
+const money = (account: Account, cents: number) => account.currency + ' ' + whole.format(Math.floor(cents / 100))
+    + '.' + String(cents % 100).padStart(2, '0');
 const sectorName = (sector: string) => sector === 'ETF' ? 'ETFs · direct holdings' : sector === 'Unknown' ? 'Unclassified' : sector;
+
+function requiredDrop(percent: number) {
+    if (percent > 0 && percent < 0.01) return '<0.01%';
+    if (percent > 99.99 && percent < 100) return '>99.99%';
+    return percent.toLocaleString('en', { maximumFractionDigits: 2 }) + '%';
+}
 
 function Scenario({ account }: { account: Account }) {
     const [target, setTarget] = useState('all');
     const [decline, setDecline] = useState(10);
-    const result = priceStress(account, target, decline);
+    const [reverse, setReverse] = useState(false);
+    const [loss, setLoss] = useState('');
+    const calculation = reverse ? reversePriceStress(account, target, loss) : null;
+    const result = calculation?.status === 'ready' ? calculation : !reverse && priceStress(account, target, decline);
+    const unavailable = calculation ? calculation.status === 'unavailable' : !result;
     const amount = (cents: number) => money(account, cents);
     return <div>
         <h3>Price stress test</h3>
         <div className={styles.fields}>
             <label>Apply to
                 <select value={target} onChange={event => setTarget(event.target.value)}>
-                    {!result && <option value={target} disabled>Selection unavailable</option>}
+                    {unavailable && <option value={target} disabled>Selection unavailable</option>}
                     <option value="all">All priced positions</option>
                     <optgroup label="Groups">{account.sectors.map(([sector]) =>
                         <option key={sector} value={'sector:' + sector}>{sectorName(sector)}</option>)}</optgroup>
@@ -30,18 +42,41 @@ function Scenario({ account }: { account: Account }) {
                         <option key={listing} value={listing}>{listing}</option>)}</optgroup>
                 </select>
             </label>
-            <label>Price drop
+        </div>
+        <div className={styles.fields}>
+            <label>Start with
+                <select value={reverse ? 'loss' : 'percent'} onChange={event => setReverse(event.target.value === 'loss')}>
+                    <option value="percent">Percentage</option>
+                    <option value="loss">Loss amount</option>
+                </select>
+            </label>
+            {reverse ? <label>Loss ({account.currency})
+                <input className={stress.amount} inputMode="decimal" size={10} placeholder="0.00" autoComplete="off"
+                    value={loss} onChange={event => setLoss(event.target.value)} aria-describedby="stress-result"
+                    aria-invalid={calculation?.status === 'invalid' || calculation?.status === 'unreachable'} />
+            </label> : <label>Price drop
                 <select value={decline} onChange={event => setDecline(Number(event.target.value))}>
                     {[5, 10, 20, 30, 50].map(value => <option key={value} value={value}>{value}%</option>)}
                 </select>
-            </label>
+            </label>}
         </div>
-        <div role="status">{result ? <>
-            <p>Positions affected · {result.count} of {account.priced.length} priced</p>
-            <p>{amount(result.exposed)} × {decline}% = <b data-tone="down">{amount(result.loss)} loss</b></p>
-            <p>Priced value before → after</p>
-            <strong>{amount(account.cents)} → {amount(result.after)}</strong>
-        </> : 'Choose a priced target.'}</div>
+        <div role="status" id="stress-result">
+            {calculation?.status === 'empty' && <p>Enter a loss up to {amount(calculation.exposed)}.</p>}
+            {calculation?.status === 'invalid' && <p>Enter zero or a positive amount with up to two decimal places.</p>}
+            {calculation?.status === 'zero' && <p>The selected value is zero. Choose a position with a positive price.</p>}
+            {calculation?.status === 'unreachable' && <p>A 100% drop would lose only {amount(calculation.exposed)}. Choose a smaller loss.</p>}
+            {unavailable && <p>Choose a priced target.</p>}
+            {result && <>
+                <p>Positions affected · {result.count} of {account.priced.length} priced</p>
+                {calculation?.status === 'ready' ? <>
+                    <strong>Required drop · {requiredDrop(calculation.decline)}</strong>
+                    <p>{amount(result.loss)} loss on {amount(result.exposed)}</p>
+                </> : <p>{amount(result.exposed)} × {decline}% = <b data-tone="down">{amount(result.loss)} loss</b></p>}
+                <p>Priced value before → after</p>
+                <strong>{amount(account.cents)} → {amount(result.after)}</strong>
+            </>}
+            {reverse && account.missing.length > 0 && <p>Missing prices · {account.missing.length} excluded from account value.</p>}
+        </div>
         <p>Hypothetical drop only. Other prices stay fixed.</p>
     </div>;
 }
@@ -119,7 +154,9 @@ export function V10PortfolioExposure({ rows, quotes, snapshot, today, pending }:
                     {account.cents > 0 && <p>Quote sectors or US discovery groups. ETFs shown as held.</p>}
                 </>}
             </div>
-            {!pending && account.cents > 0 && <Scenario account={account} />}
+            {!pending && account.cents > 0 && (Number.isSafeInteger(account.cents)
+                ? <Scenario account={account} />
+                : <p>Account value is too large to stress in cents.</p>)}
             <Dividends account={account} snapshot={snapshot} today={today} />
         </div>
         {!pending && <V10PortfolioRisk key={JSON.stringify([account.key, account.priced, today])}

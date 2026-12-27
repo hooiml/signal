@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { earningsWeight as weight } from '@/lib/portfolio/earnings-concentration';
 import { earningsExposure } from '@/lib/portfolio/earnings-exposure';
 import type { PortfolioActualCurrencySummary, PortfolioReconciledHolding } from '@/lib/portfolio/holdings';
 import { isResearchCalendarSymbol } from '@/lib/research/calendar-input';
@@ -12,18 +13,14 @@ import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchCalendarEvent } from '@/lib/types/research-calendar';
 import { EARNINGS_COVERAGE_PARTIAL_WARNING } from '@/lib/types/research-discovery';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
-import type { V9Href } from './v9-navigation';
+import { useV10, type V9Href } from './v9-navigation';
 import type { V9AlertsScanState } from './useV9AlertsScan';
 import { V9HoldingEvents } from './V9HoldingEvents';
+import { V10EarningsConcentration } from './V10EarningsConcentration';
 import styles from '../shared/research-holdings.module.css';
 
 const money = (value: number, currency: string) =>
     new Intl.NumberFormat('en', { style: 'currency', currency }).format(value);
-
-function weight(value: number, denominator: number) {
-    const percent = value / denominator * 100;
-    return percent > 0 && percent < 0.1 ? '<0.1%' : `${percent.toFixed(1)}%`;
-}
 
 function useEarningsCalendar(records: readonly ResearchRecord[] | null) {
     // Query the saved list independently of the local positions, as Holdings does for quotes.
@@ -96,6 +93,7 @@ export function V9HoldingsEarnings({ records, rows, summaries, href, alerts, rec
     readonly href: V9Href;
 }) {
     const [days, setDays] = useState<7 | 14 | 30>(7);
+    const v10 = useV10();
     const calendar = useEarningsCalendar(recordsFailed ? null : records);
     const ready = !recordsFailed && records !== null && !calendar.loading;
     const { lastDay, nextByListing, currencies, watchlist } = earningsExposure(calendar, days, records ?? [], rows, summaries, quotes);
@@ -117,6 +115,9 @@ export function V9HoldingsEarnings({ records, rows, summaries, href, alerts, rec
         {!!calendar.partial?.size && <p role="status">Earnings coverage is partial. Some dates could not be checked.</p>}
         {(!!calendar.unavailable?.size || !!calendar.partial?.size) &&
             <button type="button" className={styles.stockLink} onClick={calendar.retry}>Retry earnings</button>}
+        {v10 && days !== 30 && <p>Select 30 days to see earnings concentration.</p>}
+        {v10 && days === 30 && ready && !quotesLoading &&
+            <V10EarningsConcentration key={calendar.today} today={calendar.today} currencies={currencies} />}
         {ready && watchlist.total > 0 && <p><strong>Watchlist only</strong> · {watchlist.total} {watchlist.total === 1 ? 'listing' : 'listings'}
             {watchlist.total > watchlist.gaps && ` · ${watchlist.reporting} with estimates in this window`}
             {watchlist.gaps > 0 && ` · ${watchlist.gaps} missing coverage`} · excluded from weights</p>}

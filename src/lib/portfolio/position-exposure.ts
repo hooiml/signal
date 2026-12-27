@@ -46,14 +46,36 @@ export function accountExposures(rows: readonly PortfolioReconciledHolding[], qu
     });
 }
 
-export function priceStress(account: AccountExposure, target: string, decline: number) {
-    if (!Number.isInteger(decline) || decline < 0 || decline > 100) return null;
+function stressTarget(account: AccountExposure, target: string) {
     const affected = account.priced.filter(({ listing, sector }) =>
         target === 'all' || target === listing || target === 'sector:' + sector);
-    if (!affected.length || account.cents === 0) return null;
     const exposed = affected.reduce((sum, row) => sum + row.cents, 0);
+    return { exposed, count: affected.length };
+}
+
+export function priceStress(account: AccountExposure, target: string, decline: number) {
+    if (!Number.isInteger(decline) || decline < 0 || decline > 100) return null;
+    const { exposed, count } = stressTarget(account, target);
+    if (!count || account.cents === 0) return null;
     const loss = Math.round(exposed * decline / 100);
-    return { exposed, loss, after: account.cents - loss, count: affected.length };
+    return { exposed, loss, after: account.cents - loss, count };
+}
+
+export function reversePriceStress(account: AccountExposure, target: string, amount: string) {
+    const selection = stressTarget(account, target);
+    const { exposed, count } = selection;
+    if (!count || !Number.isSafeInteger(exposed) || exposed < 0 ||
+        !Number.isSafeInteger(account.cents) || account.cents < exposed) return { status: 'unavailable' } as const;
+    if (!exposed) return { status: 'zero' } as const;
+    const text = amount.trim();
+    if (!text) return { status: 'empty', exposed } as const;
+    if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(text)) return { status: 'invalid' } as const;
+    // Build integer cents from the digits so decimal input never rounds across the 100% boundary.
+    const [whole, fraction = ''] = text.split('.');
+    const loss = Number(whole + fraction.padEnd(2, '0'));
+    if (!Number.isSafeInteger(loss)) return { status: 'invalid' } as const;
+    if (loss > exposed) return { status: 'unreachable', exposed } as const;
+    return { status: 'ready', ...selection, loss, after: account.cents - loss, decline: loss / exposed * 100 } as const;
 }
 
 export function dividendProjection(account: AccountExposure, snapshot: PortfolioHoldingsSnapshot,

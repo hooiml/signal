@@ -27,6 +27,7 @@ import { V10ResearchChanges } from './V10ResearchChanges';
 import { openIdeaQuestion } from './V10ResearchQuestions';
 import { V10EarningsHistory } from './V10EarningsHistory';
 import { V1082QuarterlyTrend } from './V1082QuarterlyTrend';
+import { V10117Ringgit } from './V10117Ringgit';
 import { V1063Quarterly } from './V1063Quarterly';
 import type { V10ListingVisit } from './useV10ListingVisit';
 import styles from './v9-workspace.module.css';
@@ -289,6 +290,8 @@ export function V9ResearchOverview({
                         <span>Daily prices</span>
                     </div>}
                     {chart}
+                    {v10 && snapshot.market === 'MY' && <V10117Ringgit
+                        key={`${snapshot.symbol}:${snapshot.fetchedAt}`} snapshot={snapshot} />}
                 </div>
                 {v10 && entryGap !== null && entry !== null && <a className={researchStyles.entrySummary} href="#v10-entry-guardrail">
                     <span><strong>{entryGap === 0 ? 'At target' : `${Math.abs(entryGap).toFixed(1)}% ${entryGap >= 0 ? 'above' : 'below'} target`}</strong>

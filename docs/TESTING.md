@@ -29,6 +29,24 @@ compare the first lines of wrapped labels and values at 375, 390 and 1280 px. Fo
 summary shortcut and return. Open **Add note**, type and erase a draft, then verify the editor stays
 open. Check that a saved stock keeps its personal tools available and the earnings link still works.
 
+### V10.109 through V10.117
+
+Run `npm run harness`, `npm run build` and then `npm run check:pr`. Set
+`SIGNAL_QA_URL` to the bare loopback origin of that production build. Run the
+workspace checks above, then exercise the nine new views with fixture data.
+
+```powershell
+foreach ($version in 109..117) {
+    node "scripts/v10$version-qa.mjs"
+    if ($LASTEXITCODE) { throw "V10.$version browser checks failed" }
+}
+```
+
+- In [Discover](V10_109.md), open a plotted listing and return to the same filtered list. Check missing coordinates and keyboard selection.
+- For [quarterly profit](V10_110.md), check signed values and incomplete periods. Inspect the [Bursa bank comparison](V10_113.md) across shared dates and the [ringgit comparison](V10_117.md) with mismatched observations.
+- Check [earnings windows](V10_111.md) and [Watchlist plan distances](V10_112.md) with incomplete coverage and mismatched currencies. Verify guests cannot see owner plans.
+- Exercise [candidate fit](V10_114.md), [reverse stress](V10_115.md) and [historical replay](V10_116.md) with synthetic holdings. Inspect the history requests and verify that no quantities, weights or private notes leave the browser. Check unavailable data as well as successful results.
+
 ### V10.101 through V10.108
 
 Run `npm run harness`, `npm run build` and `npm run check:pr`. Point

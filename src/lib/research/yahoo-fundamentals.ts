@@ -150,7 +150,7 @@ export const parseYahooFundamentalTimeseries = (
             revenueGrowthPercent: comparableAnnual ? change(period.annualRevenue, previous?.annualRevenue ?? null) : null,
             grossMarginPercent: ratio(period.grossProfit, period.annualRevenue),
             operatingMarginPercent: ratio(period.operatingIncome, period.annualRevenue),
-            annualNetIncome: period.annualNetIncome,
+            annualNetIncome: conflictingIncome.has(reportingPeriod) ? null : period.annualNetIncome,
             freeCashFlow: period.freeCashFlow,
             debt: period.debt,
             cash: period.cash,

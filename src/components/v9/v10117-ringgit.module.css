@@ -1,0 +1,35 @@
+.panel {
+    margin-top: 8px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: .8125rem;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.panel summary, .panel button {
+    min-height: 44px;
+    align-content: center;
+    color: var(--link);
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.panel p { margin: 0 0 6px; }
+.panel :is(strong, table, figcaption) { color: var(--ink); }
+.panel th span { display: inline-block; }
+.panel ul { max-height: 10rem; overflow: auto; margin: 0; padding-inline-start: 18px; }
+.plot { margin: 12px 0 0; }
+.plot svg { width: 100%; display: block; margin-block: 5px; }
+.plot div, .plot figcaption { display: flex; gap: 4px 14px; flex-wrap: wrap; }
+.plot div { justify-content: space-between; }
+.plot figcaption span::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 10px;
+    margin-inline-end: 5px;
+    background: var(--chart-line);
+}
+.plot figcaption span + span::before { background: var(--benchmark-line); }

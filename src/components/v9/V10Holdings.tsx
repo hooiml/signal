@@ -12,6 +12,7 @@ import { V10IssuerMark } from './V10IssuerMark';
 import { V10AccountValuation } from './V10AccountValuation';
 import { V10DatedPerformance } from './V10DatedPerformance';
 import { V10PortfolioExposure } from './V10PortfolioExposure';
+import { V10PortfolioReplay } from './V10PortfolioReplay';
 import { V10HoldingDetails, type HoldingDetailsMode, type MatchHolding, type SaveHolding } from './V10HoldingDetails';
 import styles from './v10-portfolio.module.css';
 
@@ -226,6 +227,8 @@ export function V10Holdings({ rows, summaries, snapshot, readiness, quotes, quot
         </section>
         {!unpricedOnly && shown.length > 0 && readiness && <V10PortfolioExposure rows={shown} quotes={quotes}
             snapshot={snapshot} today={readiness.utcDay} pending={pending} />}
+        {!unpricedOnly && shown.length > 0 && readiness && !pending && !failed &&
+            <V10PortfolioReplay rows={shown} today={readiness.utcDay} href={href} />}
         {position && <V10HoldingDetails dialog={details} row={position.row} initialMode={position.mode}
             evidence={evidence(position.row)} onSave={onEdit} onMatch={onMatch} onClose={() => setPosition(null)}
             onDone={text => { setMessage(text); details.current?.close(); }} onOpen={() => {

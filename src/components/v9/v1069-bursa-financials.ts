@@ -1,7 +1,7 @@
 import { parseMarketReportDate } from '@/lib/market-observation-date';
 import { alignedBalanceSheet } from '@/lib/research/balance-sheet';
 import { annualAmountComparison, compactFinancialAmount, financialPercentage } from '@/lib/research/financial-display';
-import { annualReportingDates } from '@/lib/research/metric-provenance';
+import { annualReportingDates, isAnnualShareSpan } from '@/lib/research/metric-provenance';
 import type { ResearchFundamentalPeriod, ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { bursaSectors } from './bursa-sample';
 
@@ -57,6 +57,30 @@ function debtToCash({ f, end, row, latest }: Annual) {
     return Number.isFinite(ratio) ? ratio : null;
 }
 
+function netIncome({ f, current, row }: Annual) {
+    return current.annualNetIncome === row.annualNetIncome && Number.isFinite(row.annualNetIncome)
+        && !f.annualCurrencyMismatches?.some(item => item.reportingPeriod === row.reportingPeriod && item.field === 'annualNetIncome')
+        ? row.annualNetIncome : null;
+}
+
+type IncomePair = { end: string; amounts: readonly [number, number]; prior?: string };
+
+function bankGrowth(history: IncomePair[]) {
+    const base = history.find(item => item.amounts.every(amount => amount > 0));
+    const points: (IncomePair & { indices: number[]; connected: boolean })[] = [];
+    for (const item of history) {
+        if (!base || item.end < base.end) continue;
+        const indices = item.amounts.map((amount, i) => amount / base.amounts[i] * 100);
+        if (!indices.every(Number.isFinite)) continue;
+        const previous = points.at(-1);
+        const connected = !!previous && item.prior === previous.end && isAnnualShareSpan(previous.end, item.end);
+        points.push({ ...item, indices, connected });
+    }
+    return { points, earlier: history.filter(item => !base || item.end < base.end) };
+}
+
+export type BankGrowth = ReturnType<typeof bankGrowth>;
+
 function comparePeriod(a: Annual, b: Annual, banks: boolean) {
     const rows: { label: string; values: string[] | null }[] = [];
     const add = (label: string, read: (item: Annual) => number | null, format: (n: number) => string) => {
@@ -64,16 +88,19 @@ function comparePeriod(a: Annual, b: Annual, banks: boolean) {
         rows.push({ label, values: left === null || right === null ? null : [format(left), format(right)] });
     };
     add('Revenue growth', item => a.prior === b.prior ? item.growth : null, financialPercentage);
+    let income: IncomePair | null = null;
     if (banks) {
-        add('Net income', ({ f, current, row }) => current.annualNetIncome === row.annualNetIncome
-            && !f.annualCurrencyMismatches?.some(item => item.reportingPeriod === row.reportingPeriod && item.field === 'annualNetIncome')
-            ? row.annualNetIncome : null, n => compactFinancialAmount(n, 'MYR'));
+        const left = netIncome(a), right = netIncome(b);
+        if (left !== null && right !== null) {
+            income = { end: a.end, amounts: [left, right], prior: a.prior === b.prior ? a.prior : undefined };
+        }
+        rows.push({ label: 'Net income', values: income ? income.amounts.map(n => compactFinancialAmount(n, 'MYR')) : null });
     } else {
         add('Operating margin', ({ current, row, revenue }) => revenue && current.operatingMarginPercent === row.operatingMarginPercent
             ? row.operatingMarginPercent : null, financialPercentage);
         add('Debt / cash', debtToCash, n => n.toFixed(2) + '×');
     }
-    return { end: a.end, prior: rows[0].values ? a.prior : null, rows };
+    return { end: a.end, prior: rows[0].values ? a.prior : null, rows, income };
 }
 
 // Called only after both selected issuers and equity classifications are confirmed.
@@ -96,15 +123,16 @@ export function bursaFinancials(sector: Sector, first: ResearchSnapshot, second:
 
     const banks = sector === 'Financial Services';
     const periods = [];
+    const history: IncomePair[] = [];
     for (const [end, left] of a.periods) {
         const right = b.periods.get(end);
         if (!right) continue;
-        const period = comparePeriod(left, right, banks);
-        if (period.rows.some(row => row.values)) periods.push(period);
-        if (periods.length === 3) break;
+        const { income, ...period } = comparePeriod(left, right, banks);
+        if (income) history.unshift(income);
+        if (periods.length < 3 && period.rows.some(row => row.values)) periods.push(period);
     }
     if (!periods.length) return gap(a.end !== b.end ? 'Fiscal year ends differ.' : 'No shared year has figures for both companies.');
     const latest = periods[0];
     const latestDates = latest.end !== a.end || latest.end !== b.end ? dates : null;
-    return { industry, banks, latestDates, periods, ...latest };
+    return { industry, banks, latestDates, periods, growth: banks ? bankGrowth(history) : null, ...latest };
 }

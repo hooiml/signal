@@ -34,6 +34,8 @@ try {
             return fixture(route);
         });
         const panel = page.getByRole('region', { name: 'Latest reported quarter', exact: true });
+        const filings = panel.locator('a[href^="https://www.sec.gov/Archives/"]');
+        const summary = panel.getByRole('link', { name: 'Back to summary' });
         const annual = page.getByRole('region', { name: 'Annual financials', exact: true });
         const capture = async () => {
             await annual.waitFor();
@@ -67,14 +69,16 @@ try {
         await panel.getByText(/Fiscal Q4/).waitFor();
         assert.deepEqual(await panel.locator('tbody td').allTextContents(), ['380.00', '310.00', '15%', '10%', '38.00', '12.00']);
         assert.match(await panel.innerText(), /Full fiscal year.*2025-07-01 to 2026-06-30.*142.00/);
-        assert.equal(await panel.getByRole('link').count(), 1);
+        assert.equal(await filings.count(), 1);
+        assert.equal(await summary.getAttribute('href'), '#v10-research-summary');
         assert.equal(await panel.getByRole('link', { name: '10-K filed 2026-08-14' }).getAttribute('href'),
             'https://www.sec.gov/Archives/edgar/data/1/000000000126000003/0000000001-26-000003-index.html');
         await capture();
         for (state of ['missing', 'annual']) {
             await page.reload({ waitUntil: 'domcontentloaded' });
             await panel.getByText(state === 'missing' ? /Same quarter last year unavailable/ : /No separate quarter available/).waitFor();
-            assert.equal(await panel.getByRole('link').count(), state === 'missing' ? 1 : 0);
+            assert.equal(await filings.count(), state === 'missing' ? 1 : 0);
+            assert.equal(await summary.count(), state === 'missing' ? 1 : 0);
             assert.equal(await panel.getByRole('table').count(), state === 'missing' ? 1 : 0);
             await capture();
         }

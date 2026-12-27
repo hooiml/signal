@@ -24,6 +24,7 @@ import loadingStyles from './v9-loading.module.css';
 import { V9WatchlistLoading } from './V9WatchlistLoading';
 import { V10QuoteCoverage, V10WatchlistIcon, V10WatchlistLayout, V10WatchlistManager, V10WatchlistRail, V10WeeklyCard } from './V10WatchlistPanels';
 import { useV10WatchlistLists } from './useV10WatchlistLists';
+import { V10WatchlistPlanDistances } from './V10WatchlistPlanDistances';
 import v10Styles from './v10-watchlist.module.css';
 
 type Listing = Pick<ResearchRecord, 'symbol' | 'market'>;
@@ -322,6 +323,8 @@ export function V9WatchlistView({
                 ) : null}
             </div>
         )}
+        {v10 && owner && view === 'all' && !!records?.length && <V10WatchlistPlanDistances
+            records={records} quotes={quotes} status={quoteStatus} today={today} href={href} />}
         <Layout>
         <ResearchWatchlistV8
             workspace="v9"

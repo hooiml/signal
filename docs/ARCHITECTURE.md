@@ -214,6 +214,22 @@ and provider durations must not be added together.
 
 ## Data Sources
 
+### Discover, Research and Portfolio in V10.109–V10.117
+
+The Discover map uses the filtered rankings and preserves their published ranks.
+Research derives the operating profit breakdown from quarterly reports. The
+Bursa bank comparison uses shared reporting periods. The ringgit comparison
+requests the existing Malaysia FX series on demand and pairs changes only when
+the stock and currency have the same two observation dates.
+
+Watchlist compares the owner's saved levels with dated quotes in the same
+currency. Portfolio uses priced holdings for earnings windows and reverse
+stress. Candidate comparisons reuse loaded risk history and add one chart.
+Both baskets use the same intervals. Pulse replay verifies archived score
+details before applying today's weights to the first shared close in the
+period. These scenarios run in the browser. Chart requests carry listing
+identifiers and market, while quantities and hypothetical weights stay local.
+
 ### Discover and Research updates in V10.101–V10.108
 
 The scan can carry the observed three-month starting close, dates and endpoint

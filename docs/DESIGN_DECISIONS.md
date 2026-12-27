@@ -1,5 +1,19 @@
 # Signal design decisions
 
+## Discover, Research and Portfolio in V10.109–V10.117
+
+| Decision | Alternative | Why | Trade-off | Version and evidence |
+| --- | --- | --- | --- | --- |
+| Plot the filtered group and keep the list available. | Plot every symbol in the scan count. | Only returned, measured stocks have coordinates. Opening a point keeps its published rank. | Missing coordinates keep some companies off the plot. | [Discover map](V10_109.md) |
+| Apply the earlier margin to the sales change, then the current sales to the margin change. | Attribute the full profit difference to revenue growth. | The two amounts explain the reported change in operating income. | A different calculation order would divide the combined effect differently. | [Operating profit](V10_110.md) |
+| Compare fixed spans within the next 30 calendar days by priced value. | Rank dates by company count. | One large position can outweigh several smaller positions. | Estimates and missing dates limit the comparison. | [Earnings concentration](V10_111.md) |
+| Sort saved price levels by distance and keep the direction visible. | Mark a price crossing from the latest quote. | One dated quote establishes distance only. | Listings need a comparable owner plan and quote. | [Plan distances](V10_112.md) |
+| Index bank profits to a shared positive base and show the MYR amounts. | Chart the two latest reported amounts side by side. | Readers can compare growth across companies of different sizes. | A valid pair may have too little shared history. | [Bursa bank growth](V10_113.md) |
+| Compare both baskets over identical price intervals. | Compare the candidate with the previously displayed full sample. | A shorter candidate history could otherwise change the result by itself. | Fewer intervals may qualify. | [Candidate fit](V10_114.md) |
+| Accept a hypothetical loss in the selected account currency. | Try percentage drops until one is close. | Readers can test an amount directly against selected exposure. | The result assumes other prices stay fixed. | [Reverse stress](V10_115.md) |
+| Replay today's basket over recorded Pulse periods. | Treat current positions as historical transactions. | A reader can test a hypothetical basket without rewriting performance. | Results depend on available matched history. | [Portfolio replay](V10_116.md) |
+| Compare Bursa and currency changes only when both observation dates align. | Match observations by array position. | Market holidays and missing quotes can change the length of a return. | A short series can leave too few pairs. | [Ringgit comparison](V10_117.md) |
+
 ## Discover and Stock Research in V10.101–V10.108
 
 | Decision | Alternative | Why | Trade-off | Version and evidence |

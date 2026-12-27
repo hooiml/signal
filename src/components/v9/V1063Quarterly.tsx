@@ -5,6 +5,7 @@ import { quarterTrend } from '@/lib/research/v1077-quarter-trend';
 import { quarterlyEvidence } from '@/lib/research/v1086-quarterly-questions';
 import { V1083CashComparison } from './V1083CashComparison';
 import { openQuarterlyQuestion } from './V1086QuarterlyQuestions';
+import { V10110OperatingProfit } from './V10110OperatingProfit';
 import styles from './v9-workspace.module.css';
 import local from './v1063-quarterly.module.css';
 
@@ -44,6 +45,7 @@ function QuarterTable({ quarterly, fmtCompact, backToSummary }: {
                 </tbody>
             </table>
             {!prior && <p>Same quarter last year unavailable on a comparable basis.</p>}
+            <V10110OperatingProfit quarterly={quarterly} />
             {cash && <V1083CashComparison quarterly={quarterly} fmtCompact={fmtCompact} />}
             <div className={local.filings}>
                 <span>{prior?.accession === current.accession ? 'Both periods' : 'Current'} · <Filing row={current} cik={quarterly.cik} /></span>

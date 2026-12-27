@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { beginWorkspaceRead } from '@/components/shared/workspace-read';
+import { financialPercentage } from '@/lib/research/financial-display';
 import { toYahooSymbol } from '@/lib/research/listing-identity';
 import { validSecurityQuery, type SecuritySearchResult } from '@/lib/research/security-search';
 import { bursaChoices, type BursaCompany, type BursaPair } from '@/lib/research/v1081-bursa-pair';
@@ -11,12 +12,14 @@ import type { ResearchRecord } from '@/lib/types/research';
 import { bursaSectors, compareBursa, malaysiaListings, searchMalaysia, type BursaComparison } from './malaysia-discovery';
 import { V9Navigation } from './v9-navigation';
 import { bursaVisit, rememberBursaPair } from './v1099-bursa-return';
+import type { BankGrowth } from './v1069-bursa-financials';
 import discover from './v9-discover.module.css';
 import styles from './v9-workspace.module.css';
 import malaysia from './v10-malaysia-discover.module.css';
 import sample from './v1056-bursa.module.css';
 import annual from './v1069-bursa.module.css';
 import custom from './v1081-bursa.module.css';
+import growthChart from './v10113-bursa.module.css';
 
 type Search = 'idle' | 'loading' | 'invalid' | 'failed' | readonly SecuritySearchResult[];
 const price = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
@@ -270,6 +273,8 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
                     </details>
                 </>}
             </section>}
+            {pair && financials && !('issue' in financials) && financials.growth &&
+                <V10BursaGrowth pair={pair} growth={financials.growth} />}
             <p>Coverage is partial. Ranked scans and rank history cover US stocks only.</p>
             <details>
                 <summary>Sample sources, trading hours and currency</summary>
@@ -282,4 +287,68 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
             </details>
         </section>
     </div>;
+}
+
+const amount = new Intl.NumberFormat('en-MY', { maximumSignificantDigits: 21 });
+const incomeIndex = new Intl.NumberFormat('en-MY', { maximumFractionDigits: 2 });
+const tick = new Intl.NumberFormat('en-MY', { notation: 'compact', maximumFractionDigits: 1 });
+const markers = [growthChart.circle, growthChart.square];
+const income = (value: number) => `MYR ${amount.format(value)}${value < 0 ? ' (loss)' : ''}`;
+
+function V10BursaGrowth({ pair, growth: { points, earlier } }: {
+    readonly pair: BursaPair;
+    readonly growth: BankGrowth;
+}) {
+    const [date, setDate] = useState('');
+    const selected = points.find(point => point.end === date) ?? points.at(-1);
+    const describe = (values: readonly number[]) => values.map((value, i) => `${pair[i].symbol} ${income(value)}`).join(' · ');
+    const values = points.flatMap(point => point.indices);
+    const low = Math.min(95, ...values), high = Math.max(105, ...values);
+    // Halve before subtracting so opposite signed extremes still give a finite range.
+    const y = (value: number) => 8 + 84 * ((high / 2 - value / 2) / (high / 2 - low / 2));
+    const ticks = [100];
+    for (const value of [0, high, low]) {
+        if (value >= low && ticks.every(other => Math.abs(y(other) - y(value)) > 13)) ticks.push(value);
+    }
+    return <section className={annual.report} aria-labelledby="bursa-growth">
+        <h3 id="bursa-growth">Net income growth</h3>
+        {points.length >= 2 && selected ? <>
+            <p>Each bank’s net income starts at 100 on {points[0].end}. An index of 118 means earnings grew 18% since then.
+                Share returns are excluded.</p>
+            <div className={growthChart.chart}>
+                {ticks.map(value => <span key={value} className={growthChart.tick} aria-hidden="true"
+                    style={{ top: y(value) + '%' }}>{tick.format(value)}</span>)}
+                <svg viewBox={`0 0 ${points.length * 100} 100`} preserveAspectRatio="none" aria-hidden="true">
+                    {points.map((point, i) => point.connected && <g key={point.end}>
+                        {point.indices.map((value, j) => <line key={pair[j].symbol}
+                            x1={i * 100 - 50} x2={i * 100 + 50}
+                            y1={y(points[i - 1].indices[j])} y2={y(value)}
+                            vectorEffect="non-scaling-stroke" />)}
+                    </g>)}
+                </svg>
+                {points.map(point => <button type="button" key={point.end}
+                    aria-label={`${point.end} · ${describe(point.amounts)}`}
+                    aria-pressed={point === selected} onClick={() => setDate(point.end)}>
+                    {point.indices.map((value, j) => <span key={pair[j].symbol}
+                        className={markers[j]} style={{ top: y(value) + '%' }} />)}
+                    <span className={growthChart.year}>{point.end.slice(0, 4)}</span>
+                </button>)}
+            </div>
+            <div aria-live="polite" aria-atomic="true">
+                <p>{selected.end} · Change since {points[0].end}</p>
+                <div className={growthChart.figures}>
+                    {pair.map(({ symbol }, i) => <div key={symbol}>
+                        <strong><span className={markers[i]} />{symbol} · {financialPercentage(selected.indices[i] - 100)}</strong>
+                        Index {incomeIndex.format(selected.indices[i])} · {income(selected.amounts[i])}
+                    </div>)}
+                </div>
+            </div>
+            <p>Select a year to see both amounts.
+                {points.some((point, i) => i > 0 && !point.connected) && ' Gaps mark missing or unmatched annual figures.'}</p>
+        </> : <p>Growth needs a shared year with positive net income for both banks and a later shared year with both amounts.</p>}
+        {earlier.length > 0 && <details>
+            <summary>Years without a shared positive base</summary>
+            {earlier.map(item => <p key={item.end}>{item.end} · {describe(item.amounts)}</p>)}
+        </details>}
+    </section>;
 }

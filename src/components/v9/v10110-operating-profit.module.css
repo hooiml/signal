@@ -1,0 +1,29 @@
+.figure {
+    margin: 12px 0 0;
+    border-bottom: 1px solid var(--line);
+    line-height: 1.5;
+}
+.figure ol { margin: 6px 0 0; padding: 0; list-style: none; }
+.figure li {
+    display: grid;
+    grid-template-columns: 4.5em minmax(0, 1fr) 6em;
+    gap: 10px;
+    align-items: center;
+    min-height: 30px;
+    color: var(--muted);
+}
+.figure li strong { text-align: right; }
+.track { position: relative; align-self: stretch; }
+.zero, .connector, .bar { position: absolute; }
+.zero { inset-block: 0; border-left: 1px solid var(--line-strong); }
+.connector { top: 50%; height: 100%; border-left: 1px dashed var(--muted); }
+.figure li:last-child .connector { display: none; }
+.bar {
+    top: calc(50% - 6px);
+    height: 12px;
+    min-width: 2px;
+    background: var(--muted);
+    border-radius: 2px;
+}
+.bar[data-direction="up"] { background: var(--up-mark); }
+.bar[data-direction="down"] { background: var(--down-mark); }
