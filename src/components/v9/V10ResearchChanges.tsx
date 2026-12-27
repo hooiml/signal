@@ -4,7 +4,9 @@ import { compactFinancialAmount, financialPercentage } from '@/lib/research/fina
 import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
 import { formatResearchPrice } from '@/lib/research/price-format';
 import { visitAnnualAmountThreshold, visitMarginThreshold, visitPriceThreshold } from '@/lib/research/v10-listing-visit';
+import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import type { V10ListingVisit } from './useV10ListingVisit';
+import { V1086QuarterlyQuestions } from './V1086QuarterlyQuestions';
 import { V10ResearchInbox } from './V10ResearchInbox';
 import { V10ResearchQuestions } from './V10ResearchQuestions';
 import layout from './v9-workspace.module.css';
@@ -19,8 +21,10 @@ export function visitHasDevelopments({ comparison }: V10ListingVisit) {
         || (comparison?.filing && comparison.filing.kind !== 'gap'));
 }
 
-export function V10ResearchChanges({ visit, technicalsHref, financialsHref, showAnnual, showEarnings }: {
+export function V10ResearchChanges({ visit, snapshot, assessmentTime, technicalsHref, financialsHref, showAnnual, showEarnings }: {
     readonly visit: V10ListingVisit;
+    readonly snapshot: ResearchSnapshot;
+    readonly assessmentTime: number;
     readonly technicalsHref: string;
     readonly financialsHref: string;
     readonly showAnnual: boolean;
@@ -107,6 +111,8 @@ export function V10ResearchChanges({ visit, technicalsHref, financialsHref, show
             </details>
         </>}
         <V10ResearchQuestions key={`${current?.market}:${current?.symbol}`} current={current} financialsHref={financialsHref} />
-        <V10ResearchInbox current={current} />
+        {showAnnual && snapshot.market === 'US' && <V1086QuarterlyQuestions key={snapshot.symbol}
+            snapshot={snapshot} now={assessmentTime} />}
+        <V10ResearchInbox current={current} snapshot={snapshot} />
     </section>;
 }

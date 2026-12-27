@@ -120,13 +120,28 @@ function ScreenHistory({ history, item, savedSymbols, rows }: Pick<Controls, 'sa
                 <br />{comparable === 0 ? 'No stocks comparable across both scans' :
                     `${comparable} ${comparable === 1 ? 'stock' : 'stocks'} checked and ranked with known results on both scans`}
                 <MatchChanges result={result} comparable={comparable > 0} />
+                {!!(result.cleared.length || result.changedInputs.length || result.newlyRanked.length || result.newCoverage.length || result.unknown.length) &&
+                    <b className={activeStyles.feedback}>Why they match now</b>}
                 {result.cleared.map(change => <span key={change.symbol} className={activeStyles.feedback} data-cleared-rule={change.symbol}>
                     <b>{change.symbol} cleared {change.label}</b>
                     <br />{change.before} → {change.after}
                 </span>)}
-                {item.rules && result.entered.length > result.cleared.length && <span className={activeStyles.feedback}>
-                    No verified single-rule miss for {result.entered.filter(symbol =>
-                        !result.cleared.some(change => change.symbol === symbol)).join(', ')}.
+                {!!result.changedInputs.length && <span className={activeStyles.feedback} data-match-driver="inputs">
+                    <b>Filter inputs changed</b>
+                    {item.rules ? <><br />No verified single-rule miss for {result.changedInputs.join(', ')}.</>
+                        : <> · {result.changedInputs.join(', ')}</>}
+                </span>}
+                {!!result.newlyRanked.length && <span className={activeStyles.feedback} data-match-driver="ranked">
+                    <b>Newly ranked</b> · {result.newlyRanked.join(', ')}
+                    <br />Checked but unranked on the earlier scan.
+                </span>}
+                {!!result.newCoverage.length && <span className={activeStyles.feedback} data-match-driver="coverage">
+                    <b>New coverage</b> · {result.newCoverage.join(', ')}
+                    <br />The earlier scan lacked a required reading. A rule crossing is unconfirmed.
+                </span>}
+                {!!result.unknown.length && <span className={activeStyles.feedback} data-match-driver="unknown">
+                    <b>Reason unknown</b> · {result.unknown.join(', ')}
+                    <br />Too little evidence to compare inputs.
                 </span>}
             </span>
         </>}
@@ -332,8 +347,9 @@ function activeFilters(filters: DiscoveryFilterState, mobile: boolean) {
     return chips;
 }
 
-export function DiscoveryScanFilters({ label, children, mobileCount, coverage, ...controls }: Controls & {
+export function DiscoveryScanFilters({ label, children, mobileCount, coverage, previewGroup, ...controls }: Controls & {
     label: string; children: ReactNode; mobileCount?: number; coverage: ReactNode;
+    previewGroup?: { name: string; rows: readonly QualityDiscoveryResult[] };
 }) {
     const { filters, setFilters, sectors, rows, scan, savedSymbols } = controls;
     const opener = useRef<HTMLButtonElement>(null);
@@ -367,6 +383,7 @@ export function DiscoveryScanFilters({ label, children, mobileCount, coverage, .
                 onClick={() => setFilters({ ...filters, hideSaved: !filters.hideSaved })}>Hide saved stocks</button>
         </>}
         <DiscoveryScreenRules filters={filters} setFilters={setFilters} opener={opener}
+            preview={previewGroup && { ...previewGroup, scan, savedSymbols }}
             mobileCount={mobile ? chips.length - Number(filters.sector !== 'all') : undefined} />
         {/* Keep the dialog in place on rotation. Moving an open native dialog drops its modal state. */}
         <SavedFilters {...controls} />

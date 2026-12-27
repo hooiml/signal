@@ -1,5 +1,8 @@
 import { useId, useState, type RefObject } from 'react';
 import type { DiscoveryFilterState } from '@/lib/research/discover-v9';
+import type { DiscoveryScan } from '@/components/shared/ResearchDiscover';
+import type { QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import { previewRuleChange } from '@/lib/research/discovery-rule-preview';
 import { coverageLabels, describeRules, parseScreenRules, ranges, stageLabels, valuationLabels } from '@/lib/research/discovery-screen';
 import { useV10 } from './v9-navigation';
 import styles from '@/components/shared/research-discover.module.css';
@@ -18,26 +21,88 @@ function TrendWeight({ initial }: { initial?: number }) {
     </label>;
 }
 
-export function DiscoveryScreenRules({ filters, setFilters, opener, mobileCount }: {
+type Preview = {
+    name: string;
+    rows: readonly QualityDiscoveryResult[];
+    scan: DiscoveryScan;
+    savedSymbols: ReadonlySet<string>;
+};
+
+function readCriteria(form: HTMLFormElement, filters: DiscoveryFilterState) {
+    if (form.matches(':invalid')) return 'Check the allowed ranges before previewing.';
+    const raw: Record<string, number | string> = {};
+    const fields = new FormData(form);
+    // Keep pending phone edits through rotation, but let unchanged toggles follow the desktop controls.
+    const toggles: { lowRiskOnly?: boolean; hideSaved?: boolean } = {};
+    for (const key of ['lowRiskOnly', 'hideSaved'] as const) {
+        if (fields.has(key) !== filters[key]) toggles[key] = fields.has(key);
+        fields.delete(key);
+    }
+    for (const [key, value] of fields) {
+        if (typeof value === 'string' && value) raw[key] = Object.hasOwn(ranges, key) ? Number(value) : value;
+    }
+    if (raw.minCustomScore !== undefined && raw.trendWeight === undefined) {
+        return 'Enter a trend weight from 0 to 100 to use a minimum custom score.';
+    }
+    const rules = parseScreenRules(raw);
+    if (!rules) return 'Each minimum price change must be at or below its maximum.';
+    return { ...toggles, rules: Object.keys(rules).length ? rules : undefined };
+}
+
+function rulePreview({ name, rows, scan, savedSymbols }: Preview, filters: DiscoveryFilterState, draft?: ReturnType<typeof readCriteria>) {
+    if (typeof draft === 'string') return draft;
+    const hint = 'Change one numeric field to preview which stocks enter or leave.';
+    if (!draft) return hint;
+    if (!scan.data || scan.enrichmentPending) return 'Waiting for the completed scan.';
+    if (filters.hideSaved && scan.watchlistStatus !== 'ready') return 'A loaded watchlist is needed to exclude saved stocks.';
+    const earnings = filters.rules?.earningsDays !== undefined || draft.rules?.earningsDays !== undefined;
+    if (earnings && scan.earningsPending) return 'Waiting for earnings dates.';
+    const change = previewRuleChange(filters, { ...filters, ...draft }, rows, savedSymbols, scan.data.generatedAt, scan.retainedAt);
+    if (!change) return hint;
+    if (!rows.length) return `No stocks loaded in ${name}.`;
+    const { key, before, after, entered, exited, unknown } = change;
+    return <>
+        <strong>{ranges[key][0]} · {before ?? 'Off'} → {after ?? 'Off'}</strong>
+        <span>Preview in {name} · {rows.length} loaded</span>
+        <span><b>Enter ({entered.length})</b> {entered.join(', ') || 'None'}</span>
+        <span><b>Leave ({exited.length})</b> {exited.join(', ') || 'None'}</span>
+        <span><b>Unknown ({unknown.length})</b> {unknown.join(', ') || 'None'}</span>
+        {!!unknown.length && <span>Missing readings{earnings && ' or retained earnings dates'} can’t confirm a change.</span>}
+    </>;
+}
+
+type CriteriaProps = {
     filters: DiscoveryFilterState;
     setFilters: (filters: DiscoveryFilterState) => void;
-    opener: RefObject<HTMLButtonElement | null>;
+    preview?: Preview;
     mobileCount?: number;
+};
+
+export function DiscoveryScreenRules({ opener, ...props }: CriteriaProps & {
+    opener: RefObject<HTMLButtonElement | null>;
 }) {
     const [open, setOpen] = useState(false);
-    const [error, setError] = useState('');
     const id = useId();
+    const count = props.mobileCount ?? describeRules(props.filters.rules).length;
+    function close() {
+        setOpen(false);
+        opener.current?.focus();
+    }
+    return <>
+        <button ref={opener} type="button" className={styles.filterChip} aria-expanded={open} aria-controls={id}
+            onClick={() => open ? close() : setOpen(true)}>{props.mobileCount !== undefined ? 'Filters' : 'More filters'}{count > 0 && ` (${count})`}</button>
+        {open && <CriteriaForm key={JSON.stringify(props.filters.rules)} {...props} id={id} close={close} />}
+    </>;
+}
+
+function CriteriaForm({ filters, setFilters, preview, mobileCount, id, close }: CriteriaProps & { id: string; close: () => void }) {
+    const [error, setError] = useState('');
+    const [draft, setDraft] = useState<ReturnType<typeof readCriteria>>();
     const mobile = mobileCount !== undefined;
     const v10 = useV10();
     const { rules } = filters;
     const advanced = rules?.trendWeight !== undefined || rules?.minRevenueGrowth !== undefined || rules?.minGrossMargin !== undefined
         || rules?.minOperatingMargin !== undefined || rules?.maxShareChange !== undefined;
-    const count = mobileCount ?? describeRules(rules).length;
-    function close() {
-        setOpen(false);
-        setError('');
-        opener.current?.focus();
-    }
     function choice(name: 'stage' | 'valuation' | 'coverage', title: string, options: Record<string, string>) {
         return <label>{title}
             <select name={name} defaultValue={rules?.[name] ?? ''}>
@@ -53,29 +118,17 @@ export function DiscoveryScreenRules({ filters, setFilters, opener, mobileCount 
                 placeholder={min === 0 ? `0–${max}` : 'Any'} defaultValue={rules?.[name]} />
         </label>;
     }
-    return <>
-        <button ref={opener} type="button" className={styles.filterChip} aria-expanded={open} aria-controls={id}
-            onClick={() => open ? close() : setOpen(true)}>{mobile ? 'Filters' : 'More filters'}{count > 0 && ` (${count})`}</button>
-        {open && <form key={JSON.stringify(rules)} id={id} className={discover.rules} aria-label="Screen criteria"
-            onInput={() => { if (error) setError(''); }}
+    return <form id={id} className={discover.rules} aria-label="Screen criteria"
+            onInput={event => {
+                if (error) setError('');
+                if (preview) setDraft(readCriteria(event.currentTarget, filters));
+            }}
             onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } }}
             onSubmit={event => {
                 event.preventDefault();
-                const raw: Record<string, number | string> = {};
-                const fields = new FormData(event.currentTarget);
-                // These inputs stay mounted across rotation, including pending phone edits.
-                const toggles = { lowRiskOnly: fields.has('lowRiskOnly'), hideSaved: fields.has('hideSaved') };
-                fields.delete('lowRiskOnly');
-                fields.delete('hideSaved');
-                for (const [key, value] of fields) {
-                    if (typeof value === 'string' && value) raw[key] = Object.hasOwn(ranges, key) ? Number(value) : value;
-                }
-                if (raw.minCustomScore !== undefined && raw.trendWeight === undefined) {
-                    return setError('Enter a trend weight from 0 to 100 to use a minimum custom score.');
-                }
-                const next = parseScreenRules(raw);
-                if (!next) return setError('Each minimum price change must be at or below its maximum.');
-                setFilters({ ...filters, ...toggles, rules: Object.keys(next).length ? next : undefined });
+                const next = readCriteria(event.currentTarget, filters);
+                if (typeof next === 'string') return setError(next);
+                setFilters({ ...filters, ...next });
                 close();
             }}>
             <div className={discover.quickFilters} hidden={!mobile}>
@@ -98,11 +151,13 @@ export function DiscoveryScreenRules({ filters, setFilters, opener, mobileCount 
                     {number('minCustomScore')}
                 </section>
             </details>}
-            {error && <p role="alert">{error}</p>}
+            {error ? <p role="alert">{error}</p> : preview && <section className={activeStyles.preview}
+                role="status" aria-label="Rule change preview" aria-atomic="true">
+                {rulePreview(preview, filters, draft)}
+            </section>}
             <div>
                 <button type="submit" className={styles.filterChip}>Apply filters</button>
                 <button type="button" className={styles.link} onClick={close}>Cancel</button>
             </div>
-        </form>}
-    </>;
+        </form>;
 }

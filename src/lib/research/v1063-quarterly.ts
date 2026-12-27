@@ -1,6 +1,7 @@
 import { parseMarketReportDate } from '../market-observation-date';
 import type { ResearchQuarterly, ResearchSnapshot, SecQuarter } from '../types/research-snapshot';
 import { isEntityWide, operatingCashConcepts, revenueConcepts } from './sec-financial-facts';
+import { matchCashEarnings } from './v1083-cash-comparison';
 
 type Period = ResearchQuarterly['fiscalPeriod'];
 type Reading = Omit<SecQuarter, 'revenue' | 'operatingIncome' | 'netIncome'> & {
@@ -28,7 +29,7 @@ const ytdSpan = (start: string, current: Pick<SecQuarter, 'start' | 'end'>, fp: 
 const sameFiling = (a: Reading, b: Reading) => a.accession === b.accession && a.form === b.form
     && a.filed === b.filed && a.fp === b.fp && a.fy === b.fy;
 const revenueRank = (concept: string) => revenueConcepts.findIndex(name => name === concept);
-const timely = (row: Pick<SecQuarter, 'end' | 'filed'>) => days(row.end, row.filed) <= 120;
+export const timely = (row: Pick<SecQuarter, 'end' | 'filed'>) => days(row.end, row.filed) <= 120;
 
 function selectRevenue(rows: Reading[]) {
     const [first, ...rest] = rows.sort((a, b) => b.filed.localeCompare(a.filed)
@@ -46,7 +47,8 @@ function unique(rows: Reading[]) {
 
 // Company Facts tags comparatives with the filing's fp and fy. A comparative
 // may supply last year's column, but cannot by itself establish a new quarter.
-export function parseSecQuarterly(gaap: Record<string, unknown>, issuer: unknown, sourceUrl?: string): ResearchQuarterly | null {
+export function secQuarterFacts(gaap: Record<string, unknown>, issuer: unknown, sourceUrl?: string,
+    annualPeriods?: ReadonlyMap<string, { start: string } | null>) {
     const cik = /^https:\/\/data\.sec\.gov\/api\/xbrl\/companyfacts\/CIK(\d{10})\.json$/.exec(sourceUrl ?? '')?.[1];
     if (!cik || !Number(cik) || issuer !== Number(cik)) return null;
     const rows: Reading[] = [];
@@ -87,8 +89,14 @@ export function parseSecQuarterly(gaap: Record<string, unknown>, issuer: unknown
     };
     const revenues = rows.filter(row => revenueRank(row.concept) >= 0 && quarterSpan(row.start, row.end)
         && (row.fp !== 'Q4' || annualStart(row) !== null));
-    const current = selectRevenue(revenues.filter(row => timely(row)
-        && (annual >= latest ? row.fp === 'Q4' && row.end === annual : row.fp !== 'Q4' && row.end === latest)));
+    return { cik, annual, latest, rows, revenues, annualStart, annualRevenues, annualPeriods };
+}
+
+export type SecQuarterFacts = NonNullable<ReturnType<typeof secQuarterFacts>>;
+
+export function readSecQuarter(facts: SecQuarterFacts, end: string, yearEnd: boolean): ResearchQuarterly | null {
+    const { cik, annual, rows, revenues, annualStart, annualRevenues, annualPeriods } = facts;
+    const current = selectRevenue(revenues.filter(row => timely(row) && row.end === end && (row.fp === 'Q4') === yearEnd));
     if (!current) return null;
 
     // Prefer the restated comparison from the same report. Otherwise require
@@ -101,20 +109,40 @@ export function parseSecQuarterly(gaap: Record<string, unknown>, issuer: unknown
     const prior = selectRevenue(presented.length ? presented : originals);
     const aligned = (anchor: Reading, concept: string) => rows.filter(row =>
         row.concept === concept && row.end === anchor.end && sameFiling(row, anchor));
+    const metric = (anchor: Reading, concept: string) =>
+        unique(aligned(anchor, concept).filter(row => row.start === anchor.start))?.value ?? null;
     const read = (anchor: Reading): SecQuarter => {
-        const metric = (concept: string) => unique(aligned(anchor, concept).filter(row => row.start === anchor.start))?.value ?? null;
         const { start, end, filed, form, accession } = anchor;
         return { start, end, filed, form, accession, revenue: anchor.value,
-            operatingIncome: metric('OperatingIncomeLoss'), netIncome: metric('NetIncomeLoss') };
+            operatingIncome: metric(anchor, 'OperatingIncomeLoss'), netIncome: metric(anchor, 'NetIncomeLoss') };
     };
     const cash = unique(aligned(current, operatingCashConcepts[0]).filter(row =>
         current.fp === 'Q4' ? row.start === annualStart(current)
             : ytdSpan(row.start, current, current.fp) && (!annual || days(annual, row.start) === 1)));
+    const priorQuarter = prior?.concept === current.concept ? prior : null;
+    const priorCash = priorQuarter && unique(aligned(priorQuarter, operatingCashConcepts[0]).filter(row =>
+        current.fp === 'Q4' ? row.start === annualStart(priorQuarter) : ytdSpan(row.start, priorQuarter, current.fp)));
+    const priorYearEnd = current.fp === 'Q4' ? priorQuarter?.end : annual;
+    const cashComparison = cash && priorCash && priorYearEnd && comparable(priorCash, cash)
+        && (!annualPeriods || annualPeriods.get(priorYearEnd)?.start === priorCash.start)
+        && matchCashEarnings(priorCash, annualRevenues.filter(row => row.end === priorYearEnd),
+            metric(cash, 'NetIncomeLoss'), metric(priorCash, 'NetIncomeLoss'));
     return {
         cik, currency: 'USD', fiscalPeriod: current.fp, revenueConcept: current.concept,
-        current: read(current), prior: prior?.concept === current.concept ? read(prior) : null,
+        current: read(current), prior: priorQuarter ? read(priorQuarter) : null,
         operatingCashYtd: cash ? { start: cash.start, value: cash.value } : null,
+        ...(cashComparison && { cashComparison }),
     };
+}
+
+export function latestSecQuarter(facts: SecQuarterFacts | null) {
+    if (!facts) return null;
+    const { annual, latest } = facts;
+    return readSecQuarter(facts, annual >= latest ? annual : latest, annual >= latest);
+}
+
+export function parseSecQuarterly(gaap: Record<string, unknown>, issuer: unknown, sourceUrl?: string) {
+    return latestSecQuarter(secQuarterFacts(gaap, issuer, sourceUrl));
 }
 
 function validQuarter(row: unknown, fetchedAt: string, fiscalPeriod: Period): row is SecQuarter {
@@ -126,24 +154,49 @@ function validQuarter(row: unknown, fetchedAt: string, fiscalPeriod: Period): ro
         && (row.netIncome === null || finite(row.netIncome));
 }
 
-export function validQuarterly(value: unknown, snapshot: ResearchSnapshot): value is ResearchQuarterly {
+export function validQuarterPair(value: unknown, snapshot: ResearchSnapshot): value is Omit<ResearchQuarterly, 'operatingCashYtd' | 'cashComparison'> {
     const { fundamentals, fetchedAt } = snapshot;
     if (snapshot.market !== 'US' || fundamentals.source !== 'SEC EDGAR' || !record(value)
         || value.currency !== 'USD' || typeof value.cik !== 'string' || !/^\d{10}$/.test(value.cik) || !Number(value.cik)
         || (value.fiscalPeriod !== 'Q4' && !interimPeriod(value.fiscalPeriod))
         || typeof value.revenueConcept !== 'string' || revenueRank(value.revenueConcept) < 0) return false;
-    const { current, prior, operatingCashYtd: cash, fiscalPeriod } = value;
+    const { current, prior, fiscalPeriod } = value;
     const source = `https://data.sec.gov/api/xbrl/companyfacts/CIK${value.cik}.json`;
     if (!validQuarter(current, fetchedAt, fiscalPeriod) || !timely(current)) return false;
-    const yearEnd = fiscalPeriod === 'Q4';
-    const annualStart = yearEnd ? fundamentals.history.find(row => row.reportingPeriod === current.end)?.annualRevenuePeriodStart : null;
-    if (yearEnd ? current.end !== fundamentals.reportingPeriod || !annualStart || !yearApart(annualStart, current.end)
-        : current.end <= (fundamentals.reportingPeriod ?? '')) return false;
-    if (fundamentals.history.some(row => (yearEnd ? row.reportingPeriod > current.end : row.reportingPeriod >= current.end)
-        || (row.sourceUrl && row.sourceUrl !== source))) return false;
+    if (fiscalPeriod === 'Q4') {
+        const start = fundamentals.history.find(row => row.reportingPeriod === current.end)?.annualRevenuePeriodStart;
+        if (!start || !yearApart(start, current.end)) return false;
+    }
+    if (fundamentals.history.some(row => row.sourceUrl && row.sourceUrl !== source)) return false;
     if (prior !== null && (!validQuarter(prior, fetchedAt, fiscalPeriod) || !comparable(prior, current)
         || (prior.accession === current.accession ? prior.form !== current.form || prior.filed !== current.filed
             : !timely(prior) || prior.filed >= current.filed))) return false;
+    return true;
+}
+
+export function validQuarterly(value: unknown, snapshot: ResearchSnapshot): value is ResearchQuarterly {
+    if (!record(value)) return false;
+    const { operatingCashYtd: cash, cashComparison: comparison } = value;
+    if (!validQuarterPair(value, snapshot)) return false;
+    const { fundamentals } = snapshot;
+    const { current, prior, fiscalPeriod } = value;
+    const yearEnd = fiscalPeriod === 'Q4';
+    const annualStart = yearEnd ? fundamentals.history.find(row => row.reportingPeriod === current.end)?.annualRevenuePeriodStart : null;
+    if (yearEnd ? current.end !== fundamentals.reportingPeriod : current.end <= (fundamentals.reportingPeriod ?? '')) return false;
+    if (fundamentals.history.some(row => yearEnd ? row.reportingPeriod > current.end : row.reportingPeriod >= current.end)) return false;
+    if (comparison !== undefined) {
+        if (!prior || !record(cash) || typeof cash.start !== 'string' || !record(comparison)
+            || !finite(comparison.currentNetIncome) || !finite(comparison.priorNetIncome) || !finite(comparison.priorOperatingCash)
+            || typeof comparison.priorStart !== 'string' || !parseMarketReportDate(comparison.priorStart)
+            || !ytdSpan(comparison.priorStart, prior, fiscalPeriod)
+            || !comparable({ start: comparison.priorStart, end: prior.end }, { start: cash.start, end: current.end })) return false;
+        const priorYearEnd = yearEnd ? prior.end : fundamentals.reportingPeriod;
+        const previous = fundamentals.history.find(row => row.reportingPeriod === priorYearEnd);
+        const source = `https://data.sec.gov/api/xbrl/companyfacts/CIK${value.cik}.json`;
+        if (previous?.annualRevenuePeriodStart !== comparison.priorStart || previous.sourceUrl !== source
+            || (fiscalPeriod === 'Q1' && (comparison.currentNetIncome !== current.netIncome
+                || comparison.priorNetIncome !== prior.netIncome))) return false;
+    }
     return cash === null || (record(cash) && finite(cash.value) && typeof cash.start === 'string'
         && !!parseMarketReportDate(cash.start) && ytdSpan(cash.start, current, fiscalPeriod)
         && (yearEnd ? cash.start === annualStart

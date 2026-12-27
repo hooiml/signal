@@ -1,12 +1,14 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { earningsExample } from '@/lib/research/earnings-example';
 import type { EpsReceipt } from '@/lib/research/earnings-history';
 import { earningsImportLimit, importEarnings } from '@/lib/research/earnings-import';
 import { earningsTicketContext } from '@/lib/research/earnings-ticket';
 import { financialPercentage } from '@/lib/research/financial-display';
 import { formatResearchTimestamp } from '@/lib/research/metric-provenance';
+import { readRecentSecFilings, type SecFilingDiscoveryResult } from '@/lib/research/sec-filing-selection';
 import type { ListingEarnings } from '@/lib/research/use-listing-earnings';
 import { earningsReview } from '@/lib/research/v1057-earnings';
+import { earningsFilings } from '@/lib/research/v1084-earnings-filings';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import styles from './v9-workspace.module.css';
 import local from './v10-earnings-history.module.css';
@@ -65,18 +67,67 @@ type EarningsProps = {
     readonly assessmentTime: number;
 };
 
+function StatementLink({ href, form, filed }: { href: string; form?: string; filed?: string }) {
+    return <a href={href} target="_blank" rel="noopener noreferrer">
+        {form && filed ? <>{form}{form.endsWith('/A') && ' amendment'} filed <time dateTime={filed}>{filed}</time></>
+            : 'SEC filing · Date unavailable'}
+    </a>;
+}
+
+function FilingTimeline({ snapshot, children }: { snapshot: ResearchSnapshot; children: ReactNode }) {
+    const [read, setRead] = useState<{ data: SecFilingDiscoveryResult; checkedAt: string } | 'pending' | null>(null);
+    const request = useRef<AbortController | null>(null);
+    useEffect(() => () => request.current?.abort(), []);
+    async function check() {
+        const controller = new AbortController();
+        request.current = controller;
+        setRead('pending');
+        const data = await readRecentSecFilings(snapshot.symbol, controller.signal);
+        if (!controller.signal.aborted) setRead({ data, checkedAt: new Date().toISOString() });
+    }
+
+    const response = read === 'pending' ? null : read;
+    const data = response?.data;
+    const { original, amendment, mismatch, annual, quarter } = earningsFilings(snapshot, data ?? null,
+        response?.checkedAt ?? snapshot.fetchedAt);
+    return <section aria-label="Earnings and filing dates" className={local.timeline}>
+        <h3>Earnings and filing dates</h3>
+        {children}
+        <div role="status">
+            <p><strong>Latest results filing</strong> · {!read ? 'Recent SEC filings not checked.'
+                : read === 'pending' ? 'Checking recent SEC filings…'
+                : data?.status === 'degraded' ? data.message
+                : mismatch ? 'Unavailable. SEC issuer does not match this listing.'
+                : original ? <><StatementLink href={original.sourceUrl} form={original.form} filed={original.filingDate} /> · Item 2.02</>
+                : 'No original 8-K with Item 2.02 found in recent filings.'}</p>
+            {amendment && <p><strong>Latest results amendment</strong> · <StatementLink href={amendment.sourceUrl}
+                form={amendment.form} filed={amendment.filingDate} /> · Item 2.02</p>}
+            {data?.status === 'ready' && data.hasInvalidRows && <p>Partial coverage. Some SEC entries were invalid.</p>}
+        </div>
+        {(data?.status !== 'degraded' || data.retryable) && <div className={local.actions}>
+            <button className={styles.ghostBtn} type="button" onClick={check} disabled={read === 'pending'}>
+                {data?.status === 'degraded' || mismatch ? 'Retry SEC check' : 'Check recent SEC filings'}
+            </button>
+        </div>}
+        <p><strong>Quarterly figures</strong> · {quarter ? <>Quarter ended {quarter.end} · <StatementLink {...quarter} /></> : 'Filing unavailable'}</p>
+        <p><strong>Annual revenue</strong> · {annual ? <>Year ended {annual.end} · <StatementLink {...annual} /></> : 'Filing unavailable'}</p>
+        <p>Filings may cover different periods. A past estimate does not confirm publication. Filing dates do not establish the release date.</p>
+    </section>;
+}
+
 function EarningsPreparation({ snapshot, earnings, assessmentTime }: EarningsProps) {
     const review = earningsReview(snapshot, assessmentTime);
     const { current } = earnings;
     const event = current?.event;
     const context = event && earningsTicketContext(event.detail);
+    const calendar = <p>{!earnings.supported ? 'Earnings calendar unavailable for Malaysia.'
+        : !current ? 'Checking estimated dates…'
+        : current.failed ? 'Estimated date unavailable. Check Activity for coverage.'
+        : !event ? 'No estimated date in the next 30 days.'
+        : <><strong>Estimated date · <time dateTime={event.displayDate}>{event.displayDate}</time></strong>
+            {' · '}{event.source} · Unconfirmed{current.partial && ' · Partial coverage'}{context && ` · ${context}`}</>}</p>;
     return <section aria-label="Earnings preparation">
-        <p>{!earnings.supported ? 'Earnings calendar unavailable for Malaysia.'
-            : !current ? 'Checking estimated dates…'
-            : current.failed ? 'Estimated date unavailable. Check Activity for coverage.'
-            : !event ? 'No estimated date in the next 30 days.'
-            : <><strong>Estimated date · <time dateTime={event.displayDate}>{event.displayDate}</time></strong>
-                {' · '}{event.source} · Unconfirmed{current.partial && ' · Partial coverage'}{context && ` · ${context}`}</>}</p>
+        {snapshot.market === 'US' ? <FilingTimeline key={snapshot.fetchedAt} snapshot={snapshot}>{calendar}</FilingTimeline> : calendar}
         {!review ? <p>Annual figures unavailable. Check the latest fiscal year, source and currency in Financials.</p> : <>
             <p><strong>Last reported fiscal year · {review.end}</strong> · {review.source} · {review.currency}
                 {review.priorEnd && ` · Compared with ${review.priorEnd}`}</p>
@@ -98,7 +149,7 @@ function EarningsPreparation({ snapshot, earnings, assessmentTime }: EarningsPro
                     Refresh the snapshot after a new annual report appears.</p>
             </details>
         </>}
-        <p>The snapshot has no quarterly operating figures or release dates. An EPS surprise requires a matching estimate dated before release.</p>
+        <p>An EPS surprise requires a matching estimate dated before release.</p>
     </section>;
 }
 
@@ -137,7 +188,7 @@ export function V10EarningsHistory(props: EarningsProps) {
     }
 
     return <details className={`${styles.card} ${local.panel}`} id="v10-earnings-history">
-        <summary>Earnings history and revisions <span>Report preparation and annual changes</span></summary>
+        <summary>Earnings history and revisions <span>{market === 'US' ? 'Filing dates and annual changes' : 'Report preparation and annual changes'}</span></summary>
         <EarningsPreparation {...props} />
         {!supported ? <p>History imports require a US equity quoted in USD.</p> : <>
             <p><strong>Optional quarterly EPS history</strong> · Import USD GAAP diluted EPS for <strong>US:{symbol}</strong>.

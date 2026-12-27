@@ -130,7 +130,7 @@ try {
             stage = 'failed';
             await visit();
             page.once('dialog', dialog => dialog.accept());
-            await button('Clear all saved questions').click();
+            await button('Clear all annual questions').click();
             assert.equal(await saved(), null);
             stage = 'next';
             await page.goto(base + '/v9?view=research&market=US&ticker=AAPL', { waitUntil: 'domcontentloaded' });

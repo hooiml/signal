@@ -54,7 +54,17 @@
     text-decoration: underline;
     text-underline-offset: 3px;
 }
-.ideas :is(button, a):focus-visible, .empty button:focus-visible {
+.additional { border-top: 1px solid var(--scan-border); }
+.additional summary {
+    min-height: 44px;
+    padding-block: 12px;
+    cursor: pointer;
+    color: var(--link);
+    font-weight: 600;
+}
+.additional > div { display: grid; gap: 3px; padding-bottom: 4px; }
+.additional > div + div { border-top: 1px solid var(--scan-border); padding-top: 8px; }
+.ideas :is(button, a, summary):focus-visible, .empty button:focus-visible {
     outline: 2px solid var(--link);
     outline-offset: 1px;
 }

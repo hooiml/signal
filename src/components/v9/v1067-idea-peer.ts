@@ -1,4 +1,7 @@
 import type { QualityDiscoveryResult } from '@/lib/types/research-discovery';
+import { defaultDiscoveryFilterState, type DiscoveryFilterState } from '@/lib/research/discover-v9';
+import { almostMatched } from '@/lib/research/discovery-almost-matched';
+import { describeRules, type ScreenRules } from '@/lib/research/discovery-screen';
 import { assessResearchPeerSuggestions } from '@/lib/research/peer-suggestions';
 
 type Candidate = Pick<QualityDiscoveryResult, 'symbol' | 'sector' | 'qualityCoverage'>;
@@ -6,19 +9,45 @@ const usTicker = (symbol: string) => /^[A-Z0-9][A-Z0-9.-]{0,14}$/.test(symbol) &
 const yearEnd = (row: Candidate) => row.qualityCoverage?.checks
     .find(check => check.key === 'operatingMarginPercent')?.reportingPeriods.at(-1);
 
+export type OutsidePeer = Candidate & { misses: string[]; unknown: string[] };
+
+export function outsideIdeaPeers(rows: readonly QualityDiscoveryResult[], filters: DiscoveryFilterState,
+    saved: ReadonlySet<string>, generatedAt: string, retainedAt?: ReadonlyMap<string, string>): OutsidePeer[] {
+    const { rules = {}, lowRiskOnly, hideSaved } = filters;
+    // Evaluate one threshold at a time so a measured miss cannot mask a missing input.
+    const checks = (Object.keys(rules) as (keyof ScreenRules)[]).filter(key => key !== 'minCustomScore')
+        .map(key => key === 'trendWeight' ? { trendWeight: rules.trendWeight, minCustomScore: rules.minCustomScore }
+            : { [key]: rules[key] });
+    if (!checks.length && !lowRiskOnly) return [];
+    return rows.flatMap(row => {
+        if (hideSaved && saved.has(row.symbol.trim().toUpperCase())) return [];
+        const misses: string[] = [], unknown: string[] = [];
+        if (lowRiskOnly && row.risk !== 'low') {
+            if (row.risk === 'high' || row.risk === 'moderate') misses.push(`Risk · ${row.risk} · requires low`);
+            else unknown.push('Low risk');
+        }
+        for (const rule of checks) {
+            const result = almostMatched([row], { ...defaultDiscoveryFilterState, rules: rule }, saved, generatedAt, retainedAt);
+            if (result.matches.length) misses.push(result.matches[0].reason);
+            if (result.unknown) unknown.push(describeRules(rule).join(' '));
+        }
+        return misses.length || unknown.length ? [{ ...row, misses, unknown }] : [];
+    });
+}
+
 // Scan sectors narrow the search. Only Research can establish an industry match.
-export function ideaPeerPool(symbol: string, matched: readonly Candidate[]) {
+export function ideaPeerPool(symbol: string, matched: readonly Candidate[], outside?: readonly OutsidePeer[]) {
     const subject = matched.find(row => row.symbol === symbol);
     if (!subject?.sector.trim() || subject.sector === 'Other' || !usTicker(symbol)) return [];
-    const seen = new Set([symbol]);
-    return matched.flatMap(row => {
+    const seen = new Set(outside ? matched.map(row => row.symbol) : [symbol]);
+    return (outside ?? matched).flatMap(row => {
         if (seen.has(row.symbol) || !usTicker(row.symbol) || row.sector !== subject.sector) return [];
         seen.add(row.symbol);
         return [{ symbol: row.symbol, end: yearEnd(row) }];
     });
 }
 
-export type PeerCheck = { message: string; peer?: string; next?: number };
+export type PeerCheck = { message: string; peer?: string; next?: number; exhausted?: boolean };
 export const batchSize = 3;
 
 export async function checkIdeaPeers(symbol: string, pool: ReturnType<typeof ideaPeerPool>, offset: number, signal: AbortSignal): Promise<PeerCheck> {
@@ -52,5 +81,6 @@ export async function checkIdeaPeers(symbol: string, pool: ReturnType<typeof ide
         message: incomplete ? 'Some readings were unavailable. No match confirmed.'
             : 'No match confirmed for industry, company type and annual dates.',
         next: next < pool.length ? next : undefined,
+        exhausted: next >= pool.length,
     };
 }

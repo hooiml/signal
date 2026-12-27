@@ -129,12 +129,12 @@ export function V10ResearchQuestions({ current, listing = current, financialsHre
     }
 
     function clear(question: ResearchQuestion | null) {
-        if (question === null && !window.confirm('Clear saved questions for all listings in this browser?')) return;
+        if (question === null && !window.confirm('Clear all annual questions and their reviews in this browser? Quarterly questions will stay saved.')) return;
         try {
             setQuestions(clearQuestion(window.localStorage, question));
             window.dispatchEvent(new Event(questionsChanged));
             setError('');
-            setMessage(question ? 'Question cleared.' : 'All questions cleared.');
+            setMessage(question ? 'Question cleared.' : 'Annual questions cleared. Quarterly questions are unchanged.');
         } catch {
             setMessage('');
             setError('Could not clear saved questions. Check browser storage and try again.');
@@ -211,7 +211,7 @@ export function V10ResearchQuestions({ current, listing = current, financialsHre
         <div className={styles.actions}>
             {error && <button type="button" className={layout.ghostBtn} onClick={load}>Retry storage</button>}
             {(!!questions?.length || (!questions && error)) &&
-                <button type="button" className={layout.ghostBtn} onClick={() => clear(null)}>Clear all saved questions</button>}
+                <button type="button" className={layout.ghostBtn} onClick={() => clear(null)}>Clear all annual questions</button>}
         </div>
     </details>;
 }

@@ -214,6 +214,25 @@ and provider durations must not be added together.
 
 ## Data Sources
 
+### Discover and Research updates in V10.75–V10.87
+
+Trending keeps the selected question with the listing on the return trip.
+An explicit peer search can use other loaded leaders and contenders while
+leaving filters intact. Rule previews and sector statistics use loaded rows.
+Saved screen visits distinguish missing inputs from measured changes.
+The Bursa comparison accepts two verified search results and preserves each
+listing's search ticker when opening Research.
+
+The existing SEC Company Facts response supplies standalone quarters for
+the four-quarter strip, the annual comparison and cumulative cash analysis.
+The earnings timeline keeps calendar estimates separate from filing dates.
+Valuation scenarios reuse the implied growth calculation and its inputs.
+
+Annual and quarterly questions stay in separate browser records. One manual
+inbox refresh reads a listing for both. Each review freezes an outcome.
+Carrying forward creates the next inbox baseline without editing the original
+figures. See [quarterly evidence](V10_86.md) and [review history](V10_87.md).
+
 ### Discover and Research updates in V10.62–V10.74
 
 Trending explains missing evidence separately from failed filters. Rank history

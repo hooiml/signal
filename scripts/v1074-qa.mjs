@@ -136,7 +136,7 @@ try {
         await inbox.getByText(/SyntheticPrivateInbox revenue/).waitFor({ state: 'detached' });
         assert.equal(JSON.parse(await stored()).length, 3);
         page.once('dialog', dialog => dialog.accept());
-        await editor.getByRole('button', { name: 'Clear all saved questions' }).click();
+        await editor.getByRole('button', { name: 'Clear all annual questions' }).click();
         await inbox.getByText(/Save a question/).waitFor();
         assert.equal(await stored(), null);
         assert.deepEqual(errors, []);

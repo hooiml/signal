@@ -51,3 +51,11 @@
 .map small { font-size: 12px; font-weight: 450; }
 .sectors span, .stocks b { display: flex; flex-wrap: wrap; gap: 2px 5px; justify-content: space-between; }
 .stocks span, .sectors span { font-weight: 600; }
+.sectors button { justify-content: flex-start; }
+.sectors .strength {
+    display: grid;
+    gap: 3px;
+    padding-block-start: 5px;
+    border-top: 1px solid var(--line);
+}
+.strength span { display: block; font-weight: 450; }

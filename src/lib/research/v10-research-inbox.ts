@@ -8,7 +8,7 @@ import { nextResearchReading } from './v10-research-reading';
 type Listing = Pick<ResearchQuestion, 'market' | 'symbol'>;
 export const inboxKey = ({ market, symbol }: Listing) => researchListingKey(market, symbol);
 
-export function inboxListings(questions: ResearchQuestion[]) {
+export function inboxListings(questions: readonly Listing[]) {
     const listings = new Map<string, Listing>();
     for (const { market, symbol } of questions) {
         if (symbol !== '.' && symbol !== '..') listings.set(inboxKey({ market, symbol }), { market, symbol });

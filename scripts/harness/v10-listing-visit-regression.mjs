@@ -140,6 +140,7 @@ function loadView(name) {
 const { V10ResearchChanges } = loadView('V10ResearchChanges');
 const renderChanges = (comparison, baseline = revenueOnly, latest = cashFlowOnly) => renderToStaticMarkup(createElement(V10ResearchChanges, {
     visit: { previous: baseline, current: latest, available: true, comparison },
+    snapshot: { ...next, symbol: latest.symbol, market: latest.market }, assessmentTime: Date.parse(afterTime),
     technicalsHref: '/v10?tab=technicals', financialsHref: '/v10?tab=financials', showAnnual: true, showEarnings: latest.market === 'US',
 }));
 assert.match(renderChanges(unmatched), /Comparable readings are unavailable for these visits/);

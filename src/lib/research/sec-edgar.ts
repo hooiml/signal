@@ -8,11 +8,13 @@ import { capexConcepts, isEntityWide, netIncomeConcepts, noncontrollingConcepts,
 import { isAnnualFactDuration, isAnnualShareSpan, isSecAnnualShareFilingForm, isSecShareCount, isSecShareFilingForm } from './metric-provenance';
 import type { AnnualCashFlowInputs, AnnualCurrencyMismatch, FiveYearIncomeBase, ResearchFundamentalPeriod, ResearchFundamentalProvenance } from '../types/research-snapshot';
 
-import { parseSecQuarterly } from './v1063-quarterly';
-import type { ResearchQuarterly } from '../types/research-snapshot';
+import { latestSecQuarter, secQuarterFacts } from './v1063-quarterly';
+import { parseQuarterlyTrend } from './v1082-quarterly-trend';
+import type { ResearchQuarterly, ResearchQuarterlyTrend } from '../types/research-snapshot';
 
 type SecFundamentals = {
     readonly quarterly?: ResearchQuarterly;
+    readonly quarterlyTrend?: ResearchQuarterlyTrend;
     readonly balanceSheet: ResearchBalanceSheet;
     readonly metricProvenance: ResearchFundamentalProvenance;
     readonly revenueGrowthPercent: number | null;
@@ -332,13 +334,15 @@ export const parseSecCompanyFacts = (payload: unknown, sourceUrl?: string): SecF
     if (!facts || (!gaap && !objectValue(dei?.EntityCommonStockSharesOutstanding)))
         throw new Error('SEC EDGAR returned an invalid company facts response.');
     const usGaap = gaap ?? {};
-    const quarterly = parseSecQuarterly(usGaap, root?.cik, sourceUrl);
+    const revenueByPeriod = annualFacts(usGaap, revenueConcepts, 'USD');
+    const quarterFacts = secQuarterFacts(usGaap, root?.cik, sourceUrl, revenueByPeriod);
+    const quarterly = latestSecQuarter(quarterFacts);
+    const quarterlyTrend = parseQuarterlyTrend(quarterFacts, quarterly);
     const balanceAt = secBalanceSheets(usGaap);
     const closing = balanceFacts(usGaap, closingConcepts);
     const { evidence: balanceSheet, debt, metricProvenance: balanceProvenance } = balanceAt();
     const shares = readShareFacts(facts, sourceUrl);
     const latestShares = selectShareFact(shares.filter(({ provenance }) => provenance.basis === 'outstanding'));
-    const revenueByPeriod = annualFacts(usGaap, revenueConcepts, 'USD');
     const grossProfit = annualFacts(usGaap, ['GrossProfit'], 'USD', revenueByPeriod);
     const operatingIncome = annualFacts(usGaap, ['OperatingIncomeLoss'], 'USD', revenueByPeriod);
     const income = annualMonetaryFacts(usGaap, netIncomeConcepts, revenueByPeriod);
@@ -431,6 +435,7 @@ export const parseSecCompanyFacts = (payload: unknown, sourceUrl?: string): SecF
         history,
         ...(fiveYearIncomeBase && { fiveYearIncomeBase }),
         ...(quarterly && { quarterly }),
+        ...(quarterlyTrend && { quarterlyTrend }),
         ...(annualCurrencyMismatches.length && { annualCurrencyMismatches }),
     };
 };

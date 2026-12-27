@@ -21,6 +21,24 @@ Recovery has no ranking. Only changes for current group members appear in the hi
 Complete changes and exits remain in the history dialog. Tracking from Preview lasts until workspace reload.
 Check that Research returns to the selected row and that global search opens a separate visit.
 
+### V10.75 through V10.87
+
+Run `npm run harness`, `npm run build`, then `npm run check:pr`. Set
+`SIGNAL_QA_URL` to the bare loopback origin of the built app and run
+the guest journeys with the repository's fixture data.
+
+```powershell
+foreach ($version in 75..87) {
+    node "scripts/v10$version-qa.mjs"
+    if ($LASTEXITCODE) { throw "V10.$version browser checks failed" }
+}
+```
+
+- [Additional ideas](V10_75.md), [peers outside filters](V10_76.md) and [quarter versus year](V10_77.md). Open a second question on the same stock. Return to the filtered scan, compare a peer and verify the filing links.
+- [Rule preview](V10_78.md), [sector breadth](V10_79.md), [new matches](V10_80.md) and [Bursa pairs](V10_81.md). Confirm preview and cancel leave ranks and saved filters intact. Check incomplete readings, sector samples and issuer mismatches.
+- [Quarterly trends](V10_82.md), [cash and earnings](V10_83.md), [filing timeline](V10_84.md) and [valuation scenarios](V10_85.md). Check missing quarters, fiscal spans, calendar estimates and unsupported valuations.
+- [Quarterly questions](V10_86.md) and [inbox reviews](V10_87.md). Try a new observation, a revision, reload, undo, clear and blocked storage. Verify no saved text enters a request or URL.
+
 ### V10.62 through V10.74
 
 Use `npm run harness` for the offline cases. Run `npm run build` and

@@ -5,6 +5,7 @@ import { marketClockTime } from '../market-observation-date';
 import { resolveSecBalanceSheet } from './balance-sheet';
 import { validWorkingCapital } from './v1064-working-capital';
 import { validQuarterly } from './v1063-quarterly';
+import { validQuarterlyTrend } from './v1082-quarterly-trend';
 import { readResearchChartProvenance } from './chart-provenance';
 import { researchPriceCurrency } from './price-format';
 import { netIncomeConcepts, revenueConcepts } from './sec-financial-facts';
@@ -300,7 +301,17 @@ export const parseResearchSnapshotResponse = (payload: unknown): ResearchSnapsho
     let snapshot = chart === payload.data.chart ? payload.data : { ...payload.data, chart };
     if (snapshot.quarterly !== undefined) {
         const { quarterly, ...annual } = snapshot;
-        if (!validQuarterly(quarterly, snapshot)) snapshot = annual;
+        const candidate: unknown = quarterly;
+        if (!validQuarterly(candidate, snapshot)) {
+            // Reject an orphaned cash comparison independently of the reported quarter.
+            const { cashComparison, ...base } = isRecord(candidate) ? candidate : {};
+            snapshot = cashComparison !== undefined && validQuarterly(base, snapshot)
+                ? { ...annual, quarterly: base } : annual;
+        }
+    }
+    if (snapshot.quarterlyTrend !== undefined) {
+        const { quarterlyTrend, ...rest } = snapshot;
+        if (!validQuarterlyTrend(quarterlyTrend, snapshot)) snapshot = rest;
     }
     if (!isValidClassification(snapshot.quote.classification)) {
         return { ...snapshot, quote: { ...snapshot.quote, classification: null } };

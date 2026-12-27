@@ -2,11 +2,62 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { DiscoveryResponse, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { V9Href } from './v9-navigation';
-import { ideaQuestions, trendingIdeaSummary } from './trending-ideas';
+import { ideaQuestions, trendingIdeaSummary, type Idea } from './trending-ideas';
+import type { OutsidePeer } from './v1067-idea-peer';
 import { V1067IdeaPeer } from './V1067IdeaPeer';
 import ui from './v10-trending-ideas.module.css';
 
 const labels = { emerging: 'Emerging trend', quality: 'Strong financials', improving: 'Improving contender' };
+
+// V10Rankings restores focus to the link marked with the returning symbol.
+// Remember only which question to mark, scoped to this scan and its filters.
+let pendingQuestion: { symbol: string; id: Idea['id']; generatedAt: string; scope: string } | undefined;
+
+type Remember = (symbol: string, idea: { reason: string; concern: string }) => void;
+
+function IdeaQuestions({ primary, additional, generatedAt, href, remember }: {
+    primary: Idea;
+    additional: Idea[];
+    generatedAt: string;
+    href: V9Href;
+    remember: Remember;
+}) {
+    const { symbol } = primary;
+    const [resume] = useState(() => pendingQuestion?.symbol === symbol && pendingQuestion.generatedAt === generatedAt
+        && pendingQuestion.scope === href('discover') && new URLSearchParams(location.search).get('scanRow') === symbol
+        ? pendingQuestion : undefined);
+    const returning = additional.find(item => item.id === resume?.id);
+    const [open, setOpen] = useState(!!returning);
+    useEffect(() => {
+        if (pendingQuestion === resume) pendingQuestion = undefined;
+    }, [resume]);
+
+    function question({ id, reason, concern }: Idea) {
+        const focusId = open && returning ? returning.id : primary.id;
+        return <Link prefetch={false} data-idea-symbol={id === focusId ? symbol : undefined}
+            onNavigate={() => {
+                pendingQuestion = id === primary.id ? undefined : { symbol, id, generatedAt, scope: href('discover') };
+                remember(symbol, { reason, concern });
+            }}
+            href={href('research', { market: 'US', ticker: symbol, scanRow: symbol, idea: id })}
+            aria-label={symbol + ' research · ' + ideaQuestions[id]}>
+            {ideaQuestions[id]} <span aria-hidden="true">→</span>
+        </Link>;
+    }
+
+    return <>
+        {question(primary)}
+        {!!additional.length && <details className={ui.additional} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+            <summary>Also qualifies for ({additional.length})</summary>
+            {open && additional.map(item => <div key={item.id} data-additional-idea={item.id}>
+                <strong>{labels[item.id]}</strong>
+                <p>{item.reason}</p>
+                <p><strong>Concern</strong> {item.concern}</p>
+                {question(item)}
+            </div>)}
+        </details>}
+    </>;
+}
 
 function explanation({ ageMinutes, counts, status, ideas, filterGaps }: ReturnType<typeof trendingIdeaSummary>, filtered: boolean) {
     if (status === 'unknown') return 'Scan age unknown. Ideas need a valid scan time.';
@@ -29,13 +80,14 @@ function explanation({ ageMinutes, counts, status, ideas, filterGaps }: ReturnTy
     ].filter(Boolean).join(' ');
 }
 
-export function V10TrendingIdeas({ data, matched, unknownFilters, leaderCount, href, remember, retry, clearFilters, checking, showRankings }: {
+export function V10TrendingIdeas({ data, matched, outside, unknownFilters, leaderCount, href, remember, retry, clearFilters, checking, showRankings }: {
     data: DiscoveryResponse;
+    outside: readonly OutsidePeer[];
     matched: readonly (QualityDiscoveryResult & { rank: number })[];
     unknownFilters: ReadonlySet<string>;
     leaderCount: number;
     href: V9Href;
-    remember: (symbol: string, idea: { reason: string; concern: string }) => void;
+    remember: Remember;
     retry: () => void;
     clearFilters?: () => void;
     checking: boolean;
@@ -66,16 +118,14 @@ export function V10TrendingIdeas({ data, matched, unknownFilters, leaderCount, h
         </div>
         {ideas.length === 1 && <p className={ui.summary} data-idea-summary={status}>{explanation(summary, !!clearFilters)}</p>}
         <div className={ui.cards}>
-            {ideas.map(({ id, symbol, rank, reason, concern }) => <article key={id} data-idea={id}>
+            {ideas.map(({ id, symbol, rank, reason, concern }) => <article key={symbol + ':' + id} data-idea={id}>
                 <h4>{symbol} <span>#{rank} · {labels[id]}</span></h4>
                 <p>{reason}</p>
                 <p><strong>Concern</strong> {concern}</p>
-                <Link prefetch={false} data-idea-symbol={symbol} onNavigate={() => remember(symbol, { reason, concern })}
-                    href={href('research', { market: 'US', ticker: symbol, scanRow: symbol, idea: id })}
-                    aria-label={symbol + ' research · ' + ideaQuestions[id]}>
-                    {ideaQuestions[id]} <span aria-hidden="true">→</span>
-                </Link>
-                <V1067IdeaPeer key={symbol + ':' + matched.map(row => row.symbol).join(',')}
+                <IdeaQuestions primary={{ id, symbol, rank, reason, concern }} additional={summary.additional.get(symbol) ?? []}
+                    generatedAt={data.generatedAt} href={href} remember={remember} />
+                <V1067IdeaPeer key={JSON.stringify([symbol, matched.map(row => row.symbol), outside.map(row => row.symbol)])}
+                    outside={outside}
                     symbol={symbol} matched={matched} href={href} onNavigate={() => remember(symbol, { reason, concern })} />
             </article>)}
         </div>

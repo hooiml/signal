@@ -64,11 +64,12 @@ export const getResearchSnapshot = async (
     const yahooPromise = measured('quote', () => fetchYahooResearch(symbol, market, undefined, market === 'US' ? '5y' : '1y'));
     const fundamentalsPromise = measured('fundamentals', async () => {
         if (market === 'US') {
-            const { quarterly, ...fundamentals } = await fetchSecFundamentals(symbol);
-            return { fundamentals, quarterly, ordinaryShares: null as DatedOrdinaryShares | null, historyError: null as string | null };
+            const { quarterly, quarterlyTrend, ...fundamentals } = await fetchSecFundamentals(symbol);
+            return { fundamentals, quarterly, quarterlyTrend, ordinaryShares: null as DatedOrdinaryShares | null, historyError: null as string | null };
         }
         return fetchYahooFundamentalHistory(symbol, market).then(({ history, annualCurrencyMismatches, fiveYearIncomeBase, ordinaryShares, historyError }) => ({
             quarterly: undefined,
+            quarterlyTrend: undefined,
             fundamentals: {
                 ...fundamentalsFromHistory(history),
                 ...(annualCurrencyMismatches?.length ? { annualCurrencyMismatches } : {}),
@@ -157,6 +158,8 @@ export const getResearchSnapshot = async (
         fundamentals,
         ...(fundamentalResult.status === 'fulfilled' && fundamentalResult.value.quarterly
             && { quarterly: fundamentalResult.value.quarterly }),
+        ...(fundamentalResult.status === 'fulfilled' && fundamentalResult.value.quarterlyTrend
+            && { quarterlyTrend: fundamentalResult.value.quarterlyTrend }),
         valuation: {
             ...valuation,
             ...(secShares?.provenance && { secShare: secShares.provenance }),

@@ -66,6 +66,27 @@ function SectorBreadth({ matches }: { matches: ReturnType<typeof matchedRanks> }
     </>;
 }
 
+const minimumSample = 3;
+
+function SectorStrength({ sample, measured }: {
+    sample: { symbol: string; value: number }[];
+    measured: number;
+}) {
+    const count = sample.length;
+    if (count < minimumSample || new Set(sample.map(stock => stock.symbol)).size !== count) return null;
+    const sorted = [...sample].sort((a, b) => b.value - a.value);
+    const middle = Math.floor(count / 2);
+    const median = count % 2 ? sorted[middle].value : (sorted[middle - 1].value + sorted[middle].value) / 2;
+    const positive = sorted.filter(stock => stock.value > 0).length;
+    const rest = sorted.slice(1).reduce((sum, stock) => sum + stock.value, 0);
+    return <small className={ui.strength}>
+        <b>{positive}/{count} verified stocks up</b>
+        {count !== measured && <span>Verified avg. {signedPercent((rest + sorted[0].value) / count)}</span>}
+        <span>Median {signedPercent(median)}</span>
+        <span>Avg. without {sorted[0].symbol} {signedPercent(rest / (count - 1))}</span>
+    </small>;
+}
+
 function Tiles({ rows, dailyChanges, list, generatedAt, onPreview, group }: Props & { dailyChanges: DiscoveryDailyChanges }) {
     const [period, setPeriod] = useState<'3M' | '6M'>('3M');
     const [sector, setSector] = useState<string | null>(null);
@@ -83,7 +104,8 @@ function Tiles({ rows, dailyChanges, list, generatedAt, onPreview, group }: Prop
                     onClick={() => setPeriod(id)}>{id}</button>)}
             </div>
         </div>
-        <p>{period} price change · Sector averages give each measured stock in this group equal weight. Chart dates can vary by stock. Colour intensity peaks at ±30%.</p>
+        <p>{period} price change · Averages give each measured stock in the returned group equal weight. Chart dates can vary by stock. Colour intensity peaks at ±30%.</p>
+        <p>With {minimumSample} or more stocks verified by matching quote and chart sessions, compare the average without the top performer.</p>
         {covered < rows.length && <p>Stocks without a matching quote date or a measured change show as unavailable.</p>}
         {!!matches.length && <p>
             <b>Top 5 in {list === 'candidates' ? 'Trending' : 'Early trends'}</b> · {previousDate} → {date}.
@@ -95,10 +117,16 @@ function Tiles({ rows, dailyChanges, list, generatedAt, onPreview, group }: Prop
                 const members = stocks.filter(({ row }) => row.sector === name);
                 const values = members.flatMap(({ value }) => value === null ? [] : [value]);
                 const mean = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+                const sample = members.flatMap(({ row, value }) => {
+                    const available = period === '3M' ? row.momentum3MonthAvailable : row.momentum6MonthAvailable;
+                    return value !== null && available === true && dailyChanges.alignedSymbols?.includes(row.symbol)
+                        ? [{ symbol: row.symbol, value }] : [];
+                });
                 return <button type="button" key={name} style={tint(mean)} aria-pressed={sector === name}
                     onClick={() => setSector(sector === name ? null : name)}>
                     <b>{name}</b>
                     <span>{mean === null ? 'Unavailable' : signedPercent(mean)} <small>{values.length}/{members.length}</small></span>
+                    {name.trim() && name !== 'Other' && <SectorStrength sample={sample} measured={values.length} />}
                     <SectorBreadth matches={matches.filter(row => row.sector === name)} />
                 </button>;
             })}
