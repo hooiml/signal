@@ -84,7 +84,8 @@ export function V9ResearchThesis({
     ].filter(Boolean);
 
     return (
-        <section id={v10 ? 'v10-my-research' : undefined} className={`${styles.card} ${researchStyles.thesis}`} aria-label="Thesis and note">
+        <section id={v10 ? 'v10-my-research' : undefined} tabIndex={v10 ? -1 : undefined}
+            className={`${styles.card} ${researchStyles.thesis}`} aria-label="Thesis and note">
             <div className={styles.sectionHead}>
                 <div>
                     <h2>{v10 ? 'My research' : 'Your Thesis & Note'}</h2>

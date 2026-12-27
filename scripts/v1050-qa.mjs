@@ -57,6 +57,9 @@ async function run(browser, width, theme, index) {
         const journal = page.locator('summary').filter({ hasText: /^Decision journal$/ });
         const sector = page.getByLabel('Filter by sector', { exact: true });
         const table = page.getByTestId('research-trending');
+        const scan = page.getByRole('region', { name: 'US stock scan' });
+        const rankings = scan.getByRole('button', { name: 'View rankings' });
+        const showMore = panel.getByRole('button', { name: 'Show 2 more ideas' });
         const link = id => panel.locator('[data-idea="' + id + '"] a');
         await panel.waitFor();
         assert.equal(await page.locator('html').getAttribute('data-v8-theme'), theme);
@@ -65,6 +68,28 @@ async function run(browser, width, theme, index) {
         assert.equal(await journal.evaluate(el => el.parentElement.open), false);
         const journalBox = await journal.boundingBox(), tableBox = await table.boundingBox();
         assert.ok(width === 375 ? journalBox.y > tableBox.y + tableBox.height : journalBox.y < tableBox.y);
+        const compact = await showMore.isVisible();
+        if (width === 375) assert.equal(compact, true);
+        if (compact) {
+            assert.equal(await showMore.getAttribute('aria-expanded'), 'false');
+            assert.equal(await link('emerging').isVisible(), true);
+            assert.equal(await link('quality').isVisible(), false);
+            assert.equal(await link('improving').isVisible(), false);
+        }
+        await scan.getByRole('button', { name: /^Stocks ranked/ }).press('Enter');
+        await page.getByRole('dialog', { name: 'How ranking works' }).getByText('Original ranks stay visible after filtering.').waitFor();
+        await page.keyboard.press('Escape');
+        const heatmap = page.locator('summary', { hasText: 'Sector heatmap' });
+        await heatmap.press('Enter');
+        await rankings.press('Enter');
+        assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-scan-group')), 'leaders');
+        await page.waitForFunction(() => {
+            const group = document.activeElement?.getBoundingClientRect();
+            const row = document.querySelector('[data-scan-row]')?.getBoundingClientRect();
+            return group && row && group.top >= 0 && row.top >= group.bottom - 1 && row.bottom <= innerHeight;
+        });
+        await heatmap.press('Enter');
+        if (compact) await showMore.press('Enter');
         assert.ok(await panel.evaluate(root => {
             const box = root.getBoundingClientRect();
             const cards = [...root.querySelectorAll('article')].map(el => el.getBoundingClientRect());
@@ -75,8 +100,7 @@ async function run(browser, width, theme, index) {
         }), label + ' card geometry');
         await panel.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
         await page.screenshot({ path: output + '/' + label + '.png' });
-        await panel.getByRole('button', { name: /Rankings/ }).press('Enter');
-        assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-scan-group')), 'leaders');
+        if (compact) await panel.getByRole('button', { name: 'Show fewer ideas' }).press('Enter');
         await journal.press('Enter');
         await page.getByRole('region', { name: 'Local decision journal' }).waitFor();
         await journal.press('Enter');
@@ -87,6 +111,7 @@ async function run(browser, width, theme, index) {
         await sector.selectOption('Technology');
         await panel.waitFor();
         assert.equal(await table.locator('[data-scan-row]').count(), 2);
+        if (compact) await showMore.press('Enter');
         for (const [id, symbol, question] of cases) {
             assert.ok((await link(id).innerText()).includes(question));
             const query = new URL(await link(id).getAttribute('href'), base).searchParams;
@@ -115,6 +140,7 @@ async function run(browser, width, theme, index) {
         assert.equal(await explanation.innerText(), text);
         await page.getByRole('link', { name: 'Return to filtered scan' }).click();
         await page.waitForFunction(value => document.activeElement?.getAttribute('data-idea-symbol') === value, symbol);
+        if (compact) assert.equal(await panel.getByRole('button', { name: 'Show fewer ideas' }).getAttribute('aria-expanded'), 'true');
         assert.equal(await sector.inputValue(), 'Technology');
         assert.equal(new URL(page.url()).searchParams.get('market'), market);
         assert.equal(new URL(page.url()).searchParams.get('lowRisk'), '1');

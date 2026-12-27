@@ -31,6 +31,6 @@ export function TrackButton({ symbol, market = 'US', className }: { symbol: stri
     const tracked = tracking.listings.some(item => researchListingKey(item.market, item.symbol) === researchListingKey(market, symbol));
     const full = !tracked && tracking.listings.length >= researchAlertLimit;
     return <button type="button" className={className} aria-pressed={tracked} disabled={full} onClick={() => tracking.toggle({ symbol, market })}>
-        {tracked ? 'Stop tracking' : full ? 'Tracking limit reached' : 'Track'}
+        {tracked ? 'Stop tracking' : full ? 'Tracking limit reached' : 'Track for this visit'}
     </button>;
 }

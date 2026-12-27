@@ -677,15 +677,12 @@
 .v10Overview .pendingChanges { min-height: 79px; padding: 16px 18px; }
 .v10Overview .pendingChanges h2 { margin: 0; font-size: 1rem; }
 .v10Overview > [id="v10-listing-changes"] { grid-area: 2 / 1 / auto / -1; }
-.v10Overview > .thesis { grid-area: 3 / 1; }
-.v10Overview > .activity { grid-area: 3 / 2; }
 .v10Overview .chartContent { padding: 16px 18px 8px; }
 .v10Overview :is(.assessment, .activity, .thesis) { padding: 17px 18px; }
 .v10Overview .assessment { background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 4%, var(--surface)), var(--surface) 64%); }
-.v10Overview .fullResearchRow, .v10Overview .planning, .v10Overview > :not(.assessmentColumn, .chartPanel, .thesis, .activity) { grid-column: 1 / -1; min-width: 0; }
+.v10Overview > :not(.assessmentColumn, .chartPanel) { grid-column: 1 / -1; min-width: 0; }
 .v10Overview .chartPanel:has([data-expanded="true"]) { grid-area: 2 / 1 / auto / -1; }
 .v10Overview:has(.chartPanel [data-expanded="true"]) > [id="v10-listing-changes"] { grid-row: 3; }
-.v10Overview:has(.chartPanel [data-expanded="true"]) > :is(.thesis, .activity) { grid-row: 4; }
 .v10Overview [id] { scroll-margin-top: 84px; }
 .page:has(.directTabs) .v10Overview :is([id="v1086-quarterly-questions"], [id="v10-research-inbox"]) {
     scroll-margin-top: calc(var(--research-top, 61px) + 56px);
@@ -710,14 +707,22 @@
     display: grid;
     grid-template-columns: minmax(88px, .65fr) minmax(0, 1.35fr);
     gap: 6px 12px;
-    align-items: baseline;
+    align-items: start;
     padding: 7px 0;
     border-top: 1px solid var(--line);
     font-size: .79rem;
     line-height: 1.4;
 }
-.summaryRows a { display: inline-block; padding-block: 3px; color: var(--link); font-weight: 650; }
+.summaryRows a { color: var(--link); font-weight: 650; }
 .summaryRows dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.overviewJumps { display: flex; flex-wrap: wrap; gap: 4px 8px; padding-block-start: 6px; border-top: 1px solid var(--line); }
+.overviewJumps a, .summaryReturn { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; color: var(--link); font-size: .75rem; }
+.overviewJumps a { padding-inline: 7px; border-radius: 6px; background: var(--surface-subtle); font-weight: 650; }
+.overviewJumps a:hover { background: var(--surface-muted); }
+.personalResearch.personalResearch { padding: 0; }
+.personalResearch > summary { padding: 12px 16px; min-height: 44px; align-content: center; font-size: .875rem; font-weight: 650; cursor: pointer; }
+.personalResearch > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px; padding: 0 10px 10px; }
+.personalResearch > div > * { min-width: 0; }
 .assessmentWarning {
     display: flex;
     justify-content: space-between;
@@ -833,14 +838,20 @@
 
 @media (max-width: 1023px) {
     .v10Overview { grid-template-columns: minmax(0, 1fr); }
-    .v10Overview > :is(.assessmentColumn, .chartPanel, .thesis, .activity, [id="v10-listing-changes"]),
+    .v10Overview > :is(.assessmentColumn, .chartPanel, [id="v10-listing-changes"]),
     .v10Overview .chartPanel:has([data-expanded="true"]),
-    .v10Overview:has(.chartPanel [data-expanded="true"]) > :is(.thesis, .activity, [id="v10-listing-changes"]) { grid-area: auto; }
+    .v10Overview:has(.chartPanel [data-expanded="true"]) > [id="v10-listing-changes"] { grid-area: auto; }
     .v10Overview .assessmentColumn { display: contents; }
 }
 
 @media (max-width: 720px) {
     :global([data-signal-version="10"]) .page, .v10Overview { gap: 8px; }
+    .personalResearch > div { grid-template-columns: minmax(0, 1fr); padding-inline: 6px; }
+    .overviewJumps a, .summaryReturn { min-height: 44px; }
+    .page:has(.directTabs) .v10Overview :is([id="v10-research-summary"], [id="v10-my-research"], [id="v9-company-and-earnings"],
+        [id="key-price-ladder"], [id="v10-latest-quarter"], [id="v10-quarterly-trend"], [id="v10-annual-financials"]) {
+        scroll-margin-top: calc(var(--research-top, 61px) + 56px);
+    }
     .v10Security {
         grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas: "identity actions" "quote quote" "meta meta";

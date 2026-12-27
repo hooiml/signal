@@ -56,9 +56,9 @@ async function run(browser, width, theme) {
         const capture = async (state, root = summary) => {
             await root.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
             assert.equal(await page.locator('html').getAttribute('data-v8-theme'), theme);
-            assert.equal(await root.getByRole('button').count(), state === 'overlap' ? 2 : 1);
+            assert.equal(await root.getByRole('button').count(), 1);
             if (state === 'overlap') {
-                await root.getByRole('button', { name: 'Rankings ↓' }).waitFor();
+                await page.getByRole('region', { name: 'US stock scan' }).getByRole('button', { name: 'View rankings' }).waitFor();
                 await root.getByRole('button', { name: 'Find a peer outside my filters for MSFT' }).waitFor();
             }
             assert.ok(await root.evaluate(el => {

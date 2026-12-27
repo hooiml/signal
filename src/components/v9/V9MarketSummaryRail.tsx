@@ -196,6 +196,38 @@ export function V9MarketSummaryRail({
             VIX is at <b>{vixComponent.value.toFixed(2)}</b>, above 25. Its weight rises from {(baselineUsVixWeight * 100).toFixed(0)}% to <b>{(elevatedWeights.vix * 100).toFixed(1)}%</b>.
         </p>}
     </>;
+    const coverageTitle = v10 && brief.status === 'limited' ? 'Limited evidence' : 'Evidence coverage';
+    const coverageWeight = v10 && coverage.configuredWeightsVerified && observedPct !== null
+        ? `${Number(observedPct.toFixed(1))}% of score weight` : weightLabel;
+    const coveragePanel = (
+        <div className={pulseStyles.coverageWrap} data-limited={brief.status === 'limited' || unavailable || undefined}>
+            <button type="button" className={pulseStyles.coverageReview}
+                aria-label={`Review indicator evidence · ${v10 ? coverageTitle + ' · ' : ''}${inputCount} · ${coverageWeight}`}
+                aria-describedby={sourceStatus || fallbackLabel ? coverageNoteId : undefined} onClick={onReviewEvidence}>
+                <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.4" fill="none" aria-hidden="true"><path d="m2 6 8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/></svg>
+                <span className={pulseStyles.coverageTitle}>{coverageTitle}</span>
+                {!v10 && <small className={pulseStyles.coverageCount}>{inputCount}</small>}
+                <span className={pulseStyles.coverageWeight}>{coverageWeight}</span>
+                <span className={pulseStyles.coverageArrow} aria-hidden="true">›</span>
+            </button>
+            {partitionAvailable && (
+                <div className={styles.v9CoverageTrack} role="img" aria-label={`Evidence weight: ${Math.round(freshPct)}% fresh, ${Math.round(stalePct)}% stale, ${Math.round(fallbackPct)}% fallback`}>
+                    {freshPct > 0 && <span className={styles.v9CovSegFresh} style={{ flex: freshPct }} />}
+                    {stalePct > 0 && <span className={styles.v9CovSegStale} style={{ flex: stalePct }} />}
+                    {fallbackPct > 0 && <span className={styles.v9CovSegMissing} style={{ flex: fallbackPct }} />}
+                </div>
+            )}
+            {v10 && <div className={v10Styles.coverageCopy}>{inputCount} used
+                {partitionAvailable && fallbackPct > 0 && ` · ${Number(fallbackPct.toFixed(1))}% fallback`}
+                {partitionAvailable && stalePct > 0 && ` · ${Number(stalePct.toFixed(1))}% stale`}
+                {!sourceStatus && !fallbackLabel && coverage.configuredWeightsVerified && partitionAvailable && stalePct === 0 && fallbackPct === 0 && ' · All available'}
+            </div>}
+            {(sourceStatus || fallbackLabel) && <div id={coverageNoteId} className={pulseStyles.coverageNotes}>
+                {sourceStatus && <p>{!v10 && limitedByMissingInputs && <span>Limited evidence · </span>}<span data-missing={missingLabels.length > 0 || undefined}>{sourceStatus}</span></p>}
+                {fallbackLabel && <p>{fallbackLabel}</p>}
+            </div>}
+        </div>
+    );
 
     return (
         <section className={`${pulseStyles.sentiment} ${v10 ? v10Styles.sentiment : ''}`} data-tone={tone} aria-label="Market assessment">
@@ -222,6 +254,7 @@ export function V9MarketSummaryRail({
             ) : currentScore !== null && <>
                 <V9MarketGauge score={currentScore} mode={mode} tone={tone} label={marketReadingLabel(signal.tier)} testId="connected-score" />
             </>}
+            {v10 && coveragePanel}
             {!comparisonNotice && (!v10 || !change || unavailable) && (
                 <button type="button" className={pulseStyles.sentimentDelta} onClick={onOpenDrivers}>
                     {change ? `${unavailable ? 'Calculated score' : 'Score'} ${change.delta === 0 ? 'unchanged' : signed(change.delta, 1) + ' pts'} since ${marketTimestampLabel(change.previous_date)} ↗`
@@ -233,7 +266,7 @@ export function V9MarketSummaryRail({
             {!unavailable && <V9PulseContextReading signal={signal} config={{ market, mode, enableSocial: social }}
                 brief={brief} freshVolatility={coverage.freshKeys.includes('vix')} v10={v10} />}
             {v10 && (limitedReason || comparisonNotice || elevatedWeights) && <details className={v10Styles.readingLimits}>
-                <summary>{[limitedReason && 'Limited evidence', comparisonNotice && 'Comparison unavailable', elevatedWeights && 'Higher VIX weight'].filter(Boolean).join(' · ')}</summary>
+                <summary>{[limitedReason && 'Why evidence is limited', comparisonNotice && 'Comparison unavailable', elevatedWeights && 'Higher VIX weight'].filter(Boolean).join(' · ')}</summary>
                 {limits}
             </details>}
             {!v10 && limitedReason && <p className={pulseStyles.limitedReason}><b>Limited evidence · {marketReadingLabel(signal.tier)}</b> {limitedReason.text}</p>}
@@ -255,33 +288,7 @@ export function V9MarketSummaryRail({
                         </span>
                     </div>
                 )}
-            <div className={pulseStyles.coverageWrap} data-limited={brief.status === 'limited' || unavailable || undefined}>
-                <button type="button" className={pulseStyles.coverageReview}
-                    aria-label={`Review indicator evidence · ${inputCount} · ${weightLabel}`}
-                    aria-describedby={sourceStatus || fallbackLabel ? coverageNoteId : undefined} onClick={onReviewEvidence}>
-                    <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.4" fill="none" aria-hidden="true"><path d="m2 6 8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/></svg>
-                    <span className={pulseStyles.coverageTitle}>Evidence coverage</span>
-                    {!v10 && <small className={pulseStyles.coverageCount}>{inputCount}</small>}
-                    <span className={pulseStyles.coverageWeight}>{v10 && coverage.configuredWeightsVerified && observedPct !== null ? `${Math.round(observedPct)}%` : weightLabel}</span>
-                    <span className={pulseStyles.coverageArrow} aria-hidden="true">›</span>
-                </button>
-                {partitionAvailable && (
-                    <div className={styles.v9CoverageTrack} role="img" aria-label={`Evidence weight: ${Math.round(freshPct)}% fresh, ${Math.round(stalePct)}% stale, ${Math.round(fallbackPct)}% fallback`}>
-                        {freshPct > 0 && <span className={styles.v9CovSegFresh} style={{ flex: freshPct }} />}
-                        {stalePct > 0 && <span className={styles.v9CovSegStale} style={{ flex: stalePct }} />}
-                        {fallbackPct > 0 && <span className={styles.v9CovSegMissing} style={{ flex: fallbackPct }} />}
-                    </div>
-                )}
-                {v10 && <div className={v10Styles.coverageCopy}>{inputCount}
-                    {partitionAvailable && fallbackPct > 0 && ` · ${Number(fallbackPct.toFixed(1))}% fallback`}
-                    {partitionAvailable && stalePct > 0 && ` · ${Number(stalePct.toFixed(1))}% stale`}
-                    {!sourceStatus && !fallbackLabel && coverage.configuredWeightsVerified && partitionAvailable && stalePct === 0 && fallbackPct === 0 && ' · All available'}
-                </div>}
-                {(sourceStatus || fallbackLabel) && <div id={coverageNoteId} className={pulseStyles.coverageNotes}>
-                    {sourceStatus && <p>{limitedByMissingInputs && <span>Limited evidence · </span>}<span data-missing={missingLabels.length > 0 || undefined}>{sourceStatus}</span></p>}
-                    {fallbackLabel && <p>{fallbackLabel}</p>}
-                </div>}
-            </div>
+            {!v10 && coveragePanel}
             {v10 && upcomingEvents}
             <div className={pulseStyles.scoreActions}>
                 <button type="button" className={pulseStyles.link} onClick={v10 ? onOpenDrivers : onOpenToday}>{v10 ? 'What changed?' : 'What changed today?'}</button>

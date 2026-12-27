@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import type { ResearchRecord } from '@/lib/types/research';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
@@ -112,10 +112,12 @@ export function V9AnnualFinancialsCard({
     snapshot,
     financialsHref,
     fmtCompact,
+    backToSummary,
 }: {
     readonly snapshot: ResearchSnapshot;
     readonly financialsHref: string;
     readonly fmtCompact: (value: number | null, currency?: string | null) => string;
+    readonly backToSummary?: ReactNode;
 }) {
     const [mode, setMode] = useState<FinancialsMode>('revenue');
     const fundamentals = snapshot.fundamentals;
@@ -160,7 +162,8 @@ export function V9AnnualFinancialsCard({
     const hasLatestMargins = fundamentals.grossMarginPercent !== null || fundamentals.operatingMarginPercent !== null;
 
     return (
-        <section className={`${styles.card} ${researchStyles.financialSummary}`} aria-label="Annual financials" data-testid="v9-annual-financials">
+        <section id={backToSummary ? 'v10-annual-financials' : undefined} tabIndex={backToSummary ? -1 : undefined}
+            className={`${styles.card} ${researchStyles.financialSummary}`} aria-label="Annual financials" data-testid="v9-annual-financials">
             <div className={styles.sectionHead}>
                 <div>
                     <h2>Annual Financials</h2>
@@ -179,6 +182,7 @@ export function V9AnnualFinancialsCard({
                     <Link className={styles.textLink} href={financialsHref}>Financials &amp; valuation →</Link>
                 </div>
             </div>
+            {backToSummary}
 
             {mode === 'revenue' && (
                 annuals.length > 0 ? (

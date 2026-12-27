@@ -33,7 +33,21 @@
     padding: 6px 15px;
     text-align: left;
 }
-.metric:first-child { border-inline-end: 1px solid var(--line); }
+.scanTotals > .metric:first-child { border-inline-end: 1px solid var(--line); }
+.ranked { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; align-content: center; }
+.ranked > .metric { flex: 1 0 124px; padding-inline-end: 6px; }
+.rankingsLink {
+    min-height: 44px;
+    margin: 0 8px 4px;
+    padding-inline: 8px;
+    border-radius: 9px;
+    background: var(--current-bg);
+    color: var(--current-ink);
+    font-size: 13px;
+    font-weight: 650;
+}
+.rankingsLink:hover { text-decoration: underline; text-underline-offset: 3px; }
+.rankingsLink:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 .metric:hover > span, .metric i { color: var(--link); }
 .metric i { font-size: 1.15em; font-style: normal; }
 .metric strong { font-size: 21px; line-height: 1.2; letter-spacing: -.035em; }
@@ -109,6 +123,7 @@
 .groups button[aria-pressed=true], .choice > button { background: var(--current-bg); color: var(--current-ink); }
 .sr { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .scan .rows, .scan .rebounds { margin: 0; padding: 0; list-style: none; }
+.rows { scroll-margin-top: calc(var(--top) + 96px); }
 .rows > li, .labels {
     display: grid;
     grid-template-columns: var(--columns);
@@ -194,6 +209,7 @@
 }
 @container (max-width: 735px) {
     .labels { display: none; }
+    .rows { scroll-margin-top: calc(var(--top) + 58px); }
     .rows > li.pendingRow { min-height: 112px; grid-template-areas: none; }
     .rows > li {
         grid-template-columns: 30px 36px minmax(0,1fr) minmax(65px,auto) 80px;
@@ -230,6 +246,8 @@
     .summary { grid-template-columns: minmax(0, 1fr); gap: 8px; }
     .moves { padding: 6px 12px; }
     .metric { padding-inline: 12px; min-height: 55px; }
+    .ranked { display: contents; }
+    .rankingsLink { grid-column: 1 / -1; margin: 0 8px 8px; }
     .scanMeta { min-height: 39px; padding-inline: 12px; }
     .groups { padding: 5px 4px; gap: 0; }
     .groups button { padding-inline: 2px; font-size: clamp(11px,3.3cqw,13px); flex: 1 0 auto; min-height: 44px; }

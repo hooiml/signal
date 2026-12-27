@@ -1,5 +1,5 @@
 import { ActionIconButton } from '@/components/ActionIconButton';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ResearchEarningsTicketView } from '@/components/shared/ResearchEarningsTicket';
@@ -15,7 +15,7 @@ import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { V9ResearchEvidenceSummary } from './V9ResearchEvidenceSummary';
 import { V9ResearchKeyMetrics } from './V9ResearchKeyMetrics';
 import { ResearchLoadingStatus, ResearchSkeletonLine } from './V9ResearchLoading';
-import { V9ResearchPriceLadder } from './V9ResearchPriceLadder';
+import { hasOverviewPriceLevels, V9ResearchPriceLadder } from './V9ResearchPriceLadder';
 import { V9SinceReview } from './V9SinceReview';
 import { V9BusinessQuality, V9ResearchProgress } from './V9ResearchDepth';
 import { V9AnnualFinancialsCard, V9EntryGuardrailCard } from './V9ResearchOverviewCards';
@@ -80,7 +80,7 @@ export function V9SecurityHeading({
         }} />;
     const detail = equity && snapshot && <div id={v10 ? undefined : 'v9-company-and-earnings'} className={researchStyles.companyDetail}>
         {(v10 || !phone) && facts && <p>{facts}</p>}
-        {earnings && (v10 ? <a className={styles.textLink} href="#v9-company-and-earnings">Earnings and activity</a> : earnings.supported
+        {earnings && (v10 ? <a className={styles.textLink} href="#v9-company-and-earnings">{earnings.supported ? 'Earnings calendar' : 'Earnings and activity'}</a> : earnings.supported
             ? <ResearchEarningsTicketView symbol={snapshot.symbol} market={snapshot.market} earnings={earnings} />
             : <p data-testid="v9-earnings-coverage-note">Earnings · Unavailable for Malaysia listings (US calendar only)</p>)}
     </div>;
@@ -225,6 +225,7 @@ function V10ResearchIdea({ snapshot, now, equity, panelHref }: {
 
 export function V9ResearchOverview({
     snapshot, instrument, assessmentTime, earnings, ownerRecord, savedRecord, panelHref, chart, children, splitChart, workspace, reviewCue, reviewDetail, listingVisit,
+    hasNoteDraft,
 }: {
     readonly snapshot: ResearchSnapshot;
     readonly splitChart: ResearchSnapshot['chart'];
@@ -235,6 +236,7 @@ export function V9ResearchOverview({
     readonly listingVisit: V10ListingVisit;
     readonly ownerRecord: ResearchRecord | null;
     readonly savedRecord?: ResearchRecord | null;
+    readonly hasNoteDraft: boolean;
     readonly panelHref: (tab: 'sources' | 'financials' | 'technicals' | 'valuation' | 'filings' | 'review') => string;
     readonly chart: ReactNode;
     readonly children: ReactNode;
@@ -247,6 +249,13 @@ export function V9ResearchOverview({
     const entry = position?.markers.find(marker => marker.id === 'entry')?.price ?? null;
     const entryGap = entryGuardrailDistances(entry, snapshot.quote.price, null, null, null).quoteToTargetPercent;
     const reviewHref = panelHref('review');
+    const hasCalendar = equity && earnings.supported;
+    const hasPriceLevels = hasOverviewPriceLevels(snapshot.technicals);
+    const usEquity = equity && snapshot.market === 'US';
+    const quarterHref = usEquity && (snapshot.quarterly?.current ? '#v10-latest-quarter'
+        : snapshot.quarterlyTrend ? '#v10-quarterly-trend' : null);
+    const hasAnnualFigures = equity && snapshot.fundamentals.history.some(row => row.annualRevenue !== null || row.freeCashFlow !== null);
+    const backToSummary = <a className={researchStyles.summaryReturn} href="#v10-research-summary"><span aria-hidden="true">↑</span> Back to summary</a>;
 
     return <>
         {v10 && snapshot.market === 'US' && <V10ResearchIdea snapshot={snapshot} now={assessmentTime}
@@ -265,6 +274,11 @@ export function V9ResearchOverview({
                     sourcesHref={panelHref('sources')}
                     filingsHref={panelHref('filings')}
                     reviewCue={reviewCue}
+                    overviewLinks={v10 && (hasPriceLevels || quarterHref || hasAnnualFigures) ? <nav className={researchStyles.overviewJumps} aria-label="Jump to research section">
+                        {hasPriceLevels && <a href="#key-price-ladder">Price levels</a>}
+                        {quarterHref && <a href={quarterHref}>Quarterly results</a>}
+                        {hasAnnualFigures && <a href="#v10-annual-financials">Annual figures</a>}
+                    </nav> : undefined}
                 />
                 {!v10 && <V9ResearchPriceLadder snapshot={snapshot} technicalsHref={panelHref('technicals')} />}
             </div>
@@ -286,34 +300,47 @@ export function V9ResearchOverview({
             {v10 && <>
                 <V10ResearchChanges visit={listingVisit} snapshot={snapshot} assessmentTime={assessmentTime} technicalsHref={panelHref('technicals')}
                     financialsHref={`${panelHref('financials')}#v10-financial-evidence`} showAnnual={equity} showEarnings={equity && earnings.supported} />
-                {children}
-                <V10ResearchActivity instrument={instrument} snapshot={snapshot} earnings={earnings} record={savedRecord ?? null}
-                    ownerRecord={ownerRecord} reviewHref={reviewHref} />
+                <V10PersonalResearch key={`${snapshot.market}:${snapshot.symbol}`} active={!!savedRecord || hasNoteDraft}>
+                    {children}
+                    <V10ResearchActivity hasCalendar={hasCalendar} earningsSupported={earnings.supported}
+                        record={savedRecord ?? null} ownerRecord={ownerRecord} reviewHref={reviewHref} />
+                    {workspace !== 'checking' && <V9ResearchProgress key={workspace} snapshot={snapshot} equity={equity} record={ownerRecord} />}
+                    {ownerRecord && !ownerRecord.reviewHistory.length && <div id="v10-since-review" tabIndex={-1}>
+                        <V9SinceReview record={ownerRecord} snapshot={snapshot} now={assessmentTime} equity={equity} splitChart={splitChart} />
+                    </div>}
+                </V10PersonalResearch>
+                {hasCalendar && <section id="v9-company-and-earnings" className={`${styles.card} ${researchStyles.activity}`} tabIndex={-1}>
+                    <h2>Earnings calendar</h2>
+                    <ResearchEarningsTicketView symbol={snapshot.symbol} market={snapshot.market} earnings={earnings} />
+                </section>}
                 {equity && <V10EarningsHistory key={`${snapshot.market}:${snapshot.symbol}`}
                     snapshot={snapshot} earnings={earnings} assessmentTime={assessmentTime} />}
-                <V9ResearchPriceLadder snapshot={snapshot} technicalsHref={panelHref('technicals')} />
-                {reviewDetail && <div id="v10-due-review" className={researchStyles.fullResearchRow}>{reviewDetail}</div>}
-                <div className={researchStyles.fullResearchRow}>
+                <V9ResearchPriceLadder snapshot={snapshot} technicalsHref={panelHref('technicals')}
+                    backToSummary={hasPriceLevels ? backToSummary : undefined} />
+                {reviewDetail && <div id="v10-due-review">{reviewDetail}</div>}
+                <div>
                     <V9ResearchKeyMetrics snapshot={snapshot} instrument={instrument} />
                 </div>
             </>}
-            {v10 && equity && snapshot.market === 'US' && <V1063Quarterly snapshot={snapshot} now={assessmentTime} fmtCompact={fmtCompact} />}
-            {v10 && equity && snapshot.market === 'US' && <V1082QuarterlyTrend key={`${snapshot.symbol}:${snapshot.fetchedAt}`}
-                symbol={snapshot.symbol} trend={snapshot.quarterlyTrend} />}
+            {v10 && usEquity && <V1063Quarterly snapshot={snapshot} now={assessmentTime} fmtCompact={fmtCompact}
+                backToSummary={quarterHref === '#v10-latest-quarter' ? backToSummary : undefined} />}
+            {v10 && usEquity && <V1082QuarterlyTrend key={`${snapshot.symbol}:${snapshot.fetchedAt}`}
+                symbol={snapshot.symbol} trend={snapshot.quarterlyTrend} backToSummary={snapshot.quarterlyTrend ? backToSummary : undefined} />}
             {equity && <V9AnnualFinancialsCard
                 snapshot={snapshot}
                 financialsHref={panelHref('financials')}
                 fmtCompact={fmtCompact}
+                backToSummary={v10 && hasAnnualFigures ? backToSummary : undefined}
             />}
-            {(equity || workspace !== 'checking') && <div className={researchStyles.planning}>
+            {(equity || (!v10 && workspace !== 'checking')) && <div className={v10 ? undefined : researchStyles.planning}>
                 {equity && <V9BusinessQuality snapshot={snapshot} now={assessmentTime} chart={splitChart} />}
-                {workspace !== 'checking' && <V9ResearchProgress key={`${workspace}:${snapshot.market}:${snapshot.symbol}`}
+                {!v10 && workspace !== 'checking' && <V9ResearchProgress key={`${workspace}:${snapshot.market}:${snapshot.symbol}`}
                     snapshot={snapshot} equity={equity} record={ownerRecord} />}
             </div>}
-            {ownerRecord && (v10 ? <div id="v10-since-review">
+            {ownerRecord && (!v10 || !!ownerRecord.reviewHistory.length) && (v10 ? <div id="v10-since-review">
                 <V9SinceReview record={ownerRecord} snapshot={snapshot} now={assessmentTime} equity={equity} splitChart={splitChart} />
             </div> : <V9SinceReview record={ownerRecord} snapshot={snapshot} now={assessmentTime} equity={equity} splitChart={splitChart} />)}
-            {v10 ? <div id="v10-entry-guardrail" className={researchStyles.fullResearchRow}>
+            {v10 ? <div id="v10-entry-guardrail">
                 <V9EntryGuardrailCard snapshot={snapshot} ownerRecord={ownerRecord} reviewHref={reviewHref} fmtPrice={fmtPrice} />
             </div> : <div className={researchStyles.planning}>
                 <V9EntryGuardrailCard snapshot={snapshot} ownerRecord={ownerRecord} reviewHref={reviewHref} fmtPrice={fmtPrice} />
@@ -325,10 +352,35 @@ export function V9ResearchOverview({
 
 const activityFilters = ['All', 'Events', 'Plan', 'Notes'] as const;
 
-function V10ResearchActivity({ instrument, snapshot, earnings, record, ownerRecord, reviewHref }: {
-    readonly instrument: ResearchInstrument;
-    readonly snapshot: ResearchSnapshot;
-    readonly earnings: ListingEarnings;
+function V10PersonalResearch({ active, children }: { readonly active: boolean; readonly children: ReactNode }) {
+    const disclosure = useRef<HTMLDetailsElement>(null);
+    useEffect(() => {
+        if (active && disclosure.current) disclosure.current.open = true;
+    }, [active]);
+
+    useEffect(() => {
+        const reveal = () => {
+            const target = document.getElementById(window.location.hash.slice(1));
+            const details = disclosure.current;
+            if (!details || !target || !details.contains(target) || target === details) return;
+            details.open = true;
+            if (!target.contains(document.activeElement)) target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: 'start' });
+        };
+        reveal();
+        window.addEventListener('hashchange', reveal);
+        return () => window.removeEventListener('hashchange', reveal);
+    }, []);
+
+    return <details ref={disclosure} id="v10-personal-research" className={`${styles.card} ${researchStyles.personalResearch}`}>
+        <summary>Personal research</summary>
+        <div>{children}</div>
+    </details>;
+}
+
+function V10ResearchActivity({ hasCalendar, earningsSupported, record, ownerRecord, reviewHref }: {
+    readonly hasCalendar: boolean;
+    readonly earningsSupported: boolean;
     readonly record: ResearchRecord | null;
     readonly ownerRecord: ResearchRecord | null;
     readonly reviewHref: string;
@@ -339,7 +391,8 @@ function V10ResearchActivity({ instrument, snapshot, earnings, record, ownerReco
     const planPrice = plan?.plannedEntryPrice;
     const invalidation = plan?.invalidationPrice;
     const show = (category: typeof filter) => filter === 'All' || filter === category;
-    return <section id="v9-company-and-earnings" className={`${styles.card} ${researchStyles.activity}`}>
+    return <section id={hasCalendar ? undefined : 'v9-company-and-earnings'} tabIndex={hasCalendar ? undefined : -1}
+        className={`${styles.card} ${researchStyles.activity}`}>
         <div className={researchStyles.activityHead}>
             <h2>Activity</h2>
             <a href="#v10-my-research">All notes <span aria-hidden="true">→</span></a>
@@ -349,9 +402,8 @@ function V10ResearchActivity({ instrument, snapshot, earnings, record, ownerReco
         </div>
         {show('Events') && <div className={researchStyles.activityRow}>
             <h3>Quarterly earnings</h3>
-            {earnings.supported && instrument === 'EQUITY'
-                ? <ResearchEarningsTicketView symbol={snapshot.symbol} market={snapshot.market} earnings={earnings} />
-                : <p>{earnings.supported ? 'Earnings dates are available for verified equities.' : 'Earnings dates unavailable for Malaysia listings (US calendar only)'}</p>}
+            {hasCalendar ? <a href="#v9-company-and-earnings">Earnings calendar</a>
+                : <p>{earningsSupported ? 'Earnings dates are available for verified equities.' : 'Earnings dates unavailable for Malaysia listings (US calendar only)'}</p>}
         </div>}
         {show('Plan') && <div className={researchStyles.activityRow}>
             <h3>Position plan</h3>

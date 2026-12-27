@@ -49,10 +49,10 @@ export function V10ScanSummarySkeleton() {
     </div>;
 }
 
-export function V10ScanSummary({ data, early, rows, activeGroup, moves, details, history, pending, checking, newerRankings, rules, matches, recovery }: {
+export function V10ScanSummary({ data, early, rows, activeGroup, moves, details, history, pending, checking, newerRankings, rules, matches, recovery, showRankings }: {
     data: DiscoveryResponse; early: boolean; rows: readonly QualityDiscoveryResult[]; activeGroup: string;
     moves: Changes; details: ReactNode; history: ReactNode; pending: boolean; checking: boolean;
-    rules: boolean; matches?: number; recovery: boolean; newerRankings: ReactNode;
+    rules: boolean; matches?: number; recovery: boolean; newerRankings: ReactNode; showRankings?: () => void;
 }) {
     const coverage = rankedFinancialCoverage(rows);
     const missing = data.universeSize - data.scannedCount;
@@ -70,23 +70,28 @@ export function V10ScanSummary({ data, early, rows, activeGroup, moves, details,
             <Disclosure title="Scan coverage" className={ui.metric} label={`Prices scanned ${scanned}. Scan coverage`} trigger={<>
                 <span>Prices scanned <i aria-hidden="true">›</i></span><strong>{scanned}</strong>
             </>}>{details}</Disclosure>
-            <Disclosure title="How ranking works" className={ui.metric}
-                label={`Stocks ranked ${rows.length} total${matches === undefined ? '' : `, ${matches} match filters`}. How ranking works`}
-                trigger={<>
-                    <span title="How ranking works">Stocks ranked <i aria-hidden="true">›</i></span>
-                    <strong>{rows.length}<small> total{matches !== undefined && ` · ${matches} match`}</small></strong>
-                </>}>
-                <p>Original ranks stay visible after filtering.</p>
-                {early ? <>
-                    <p>Early uptrend comes first. Score orders stocks within each stage. Both require a positive six-month return, price above both moving averages and a trading risk score below 40.</p>
-                    <p>Early uptrend requires a three-month gain of at least 5% and a price up to 6% above the 50-day average. Uptrend requires a gain of at least 8% and a price over 6% to 12% above the average.</p>
-                    <p>Moves above 35% in three months or more than 12% above the average are extended. The list includes up to eight stocks.</p>
-                </> : <>
-                    <p>The first ten ranked stocks are leaders. Up to ten more are contenders. The scan starts with the highest trend scores among stocks priced at least $5 with at least $20 million in average daily trading value and a trading risk score below 40.</p>
-                    <p>Stocks must have positive three- and six-month returns and trade above both the 50-day and 200-day averages. Recovery keeps shorter rebounds separate from the ranking and Stock Picker.</p>
-                </>}
-                <p>Scores combine trend and available quality evidence. Missing financial inputs can leave only trend points. Open a stock preview for its checks.</p>
-            </Disclosure>
+            <div className={ui.ranked}>
+                <Disclosure title="How ranking works" className={ui.metric}
+                    label={`Stocks ranked ${rows.length} total${matches === undefined ? '' : `, ${matches} match filters`}. How ranking works`}
+                    trigger={<>
+                        <span title="How ranking works">Stocks ranked <i aria-hidden="true">›</i></span>
+                        <strong>{rows.length}<small> total{matches !== undefined && ` · ${matches} match`}</small></strong>
+                    </>}>
+                    <p>Original ranks stay visible after filtering.</p>
+                    {early ? <>
+                        <p>Early uptrend comes first. Score orders stocks within each stage. Both require a positive six-month return, price above both moving averages and a trading risk score below 40.</p>
+                        <p>Early uptrend requires a three-month gain of at least 5% and a price up to 6% above the 50-day average. Uptrend requires a gain of at least 8% and a price over 6% to 12% above the average.</p>
+                        <p>Moves above 35% in three months or more than 12% above the average are extended. The list includes up to eight stocks.</p>
+                    </> : <>
+                        <p>The first ten ranked stocks are leaders. Up to ten more are contenders. The scan starts with the highest trend scores among stocks priced at least $5 with at least $20 million in average daily trading value and a trading risk score below 40.</p>
+                        <p>Stocks must have positive three- and six-month returns and trade above both the 50-day and 200-day averages. Recovery keeps shorter rebounds separate from the ranking and Stock Picker.</p>
+                    </>}
+                    <p>Scores combine trend and available quality evidence. Missing financial inputs can leave only trend points. Open a stock preview for its checks.</p>
+                </Disclosure>
+                {showRankings && <button type="button" className={ui.rankingsLink} onClick={showRankings}>
+                    View rankings <span aria-hidden="true">↓</span>
+                </button>}
+            </div>
             <div className={ui.scanMeta}>
                 <div>US scan · <time dateTime={data.generatedAt}>{scanDate}</time>
                     <ScanCacheNote key={data.generatedAt} generatedAt={data.generatedAt} showRecent />

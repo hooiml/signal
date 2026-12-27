@@ -102,6 +102,7 @@ const dependencies = {
     'next/navigation': { useSearchParams: () => params },
     'next/link': { default: ({ href, children }) => runtime.jsx('a', { href, children }) },
     './v9-navigation': { useV10: () => v10 },
+    './V9ResearchPriceLadder': { hasOverviewPriceLevels: () => false },
     '@/lib/research/financial-display': load('src/lib/research/financial-display.ts'),
     '@/lib/research/v10-research-idea': load('src/lib/research/v10-research-idea.ts'),
 };

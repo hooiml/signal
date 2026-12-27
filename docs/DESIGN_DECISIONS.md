@@ -1,5 +1,15 @@
 # Signal design decisions
 
+## V10 workspace review · 27 December 2026
+
+| Decision | Alternative | Why | Trade-off | Version and evidence |
+| --- | --- | --- | --- | --- |
+| Put **View rankings** beside the scan count and start narrow lists with one idea. | Stack all the ideas before the ranking groups. | Readers can go straight to the active group and still open the count for its definition. | Seeing all ideas on a phone takes another tap. | [Discover checks](../scripts/v1050-qa.mjs) |
+| Show the evidence limit and share of score weight directly under the gauge. | Put coverage after the market context. | One observed input can account for much more than a quarter of a four-input score. | The comparison link follows the coverage panel. | [Pulse checks](../scripts/v102-pulse-qa.mjs) |
+| Link the summary to available price levels, quarters and annual figures. Collapse unused personal tools and keep earnings dates visible. | Always show the blank editor and activity list. | A reader can inspect a figure and return to the same summary without switching stocks. | Opening unused tools takes a tap. **Add note** opens the editor directly. | [Overview](../src/components/v9/V9ResearchOverview.tsx) |
+| Align summary labels and values on their first line. | Use the baseline of a wrapped link. | A two-line label stays aligned with its value on a phone and in the desktop side column. | Wrapped labels leave space below shorter values. | [Summary rows](../src/components/v9/v9-research.module.css) |
+| Label temporary tracking **Track for this visit** and keep **Open full research** on its own row. | Stack three full-width actions. | Readers can distinguish tracking from saving and see more of Preview. | The secondary actions wrap when space is tight. | [Preview checks](../scripts/v10-discover-qa.mjs) |
+
 ## Discover and Stock Research in V10.88–V10.100
 
 | Decision | Alternative | Why | Trade-off | Version and evidence |

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ResearchQuarterlyTrend, SecQuarter } from '@/lib/types/research-snapshot';
 import { quarterlyChanges } from '@/lib/research/v1082-quarterly-trend';
 import styles from './v9-workspace.module.css';
@@ -93,7 +93,11 @@ function TrendRow({ slots, metric, onOpen }: {
     </tbody>;
 }
 
-export function V1082QuarterlyTrend({ trend, symbol }: { readonly trend?: ResearchQuarterlyTrend; readonly symbol: string }) {
+export function V1082QuarterlyTrend({ trend, symbol, backToSummary }: {
+    readonly trend?: ResearchQuarterlyTrend;
+    readonly symbol: string;
+    readonly backToSummary?: ReactNode;
+}) {
     const [point, setPoint] = useState<Point | null>(null);
     return <section id="v10-quarterly-trend" tabIndex={-1} className={`${styles.card} ${local.panel}`} aria-label="Quarterly trend">
         <h2>Quarterly trend</h2>
@@ -113,5 +117,6 @@ export function V1082QuarterlyTrend({ trend, symbol }: { readonly trend?: Resear
                 setPoint(null);
             }} />}
         </> : <p>Quarterly trend unavailable for this snapshot.</p>}
+        {backToSummary}
     </section>;
 }

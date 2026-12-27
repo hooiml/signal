@@ -100,14 +100,6 @@ export function V9ResearchOverviewLoading() {
                     <h2>Since your last visit</h2>
                     <ResearchSkeletonLine className={research.skeletonIdentity} />
                 </section>
-                <section className={`${styles.card} ${research.thesis}`} aria-hidden="true">
-                    <h2>My research</h2>
-                    <ResearchSkeletonRows />
-                </section>
-                <section className={`${styles.card} ${research.activity}`} aria-hidden="true">
-                    <h2>Activity</h2>
-                    <ResearchSkeletonRows />
-                </section>
             </>}
         </div>
     </>;

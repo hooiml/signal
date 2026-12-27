@@ -3294,6 +3294,12 @@ a.ghostBtn { color: var(--link); }
 }
 .quickPeekSecondary:hover:not(:disabled) { border-color: var(--line-strong); background: var(--surface-subtle); }
 .quickPeekSecondary:disabled { opacity: 0.7; cursor: default; }
+.quickPeekFooter .quickPeekActions:has([aria-pressed]) .quickPeekSecondary {
+    flex-basis: max-content;
+    padding-inline: 10px;
+    overflow-wrap: anywhere;
+}
+.quickPeekFooter .quickPeekActions:has([aria-pressed]) .quickPeekPrimary { flex-basis: 100%; }
 
 /* Listing identity and closing prices share the same five-session response. */
 .tickerAvatar[data-mark] { background: #fafbfc; color: #172330; }

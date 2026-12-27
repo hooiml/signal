@@ -259,6 +259,14 @@ try {
             await page.goto(origin + '/v10?' + query, { waitUntil: 'domcontentloaded' });
             const regime = page.getByTestId('pulse-regime');
             await regime.getByText(/Past year · percentile/).waitFor();
+            const assessment = page.getByRole('region', { name: 'Market assessment', exact: true });
+            const evidence = assessment.getByRole('button', { name: /^Review indicator evidence/ });
+            assert.match(await evidence.innerText(), /Limited evidence\s+40% of score weight/);
+            assert.match(await assessment.innerText(), /1 of 4 inputs used · 60% fallback/);
+            const gaugeBox = await assessment.getByRole('img', { name: /out of 100/ }).boundingBox();
+            const evidenceBox = await evidence.boundingBox();
+            assert.ok(evidenceBox.y >= gaugeBox.y + gaugeBox.height - 1
+                && evidenceBox.y < gaugeBox.y + gaugeBox.height + 24, 'Coverage belongs immediately below the gauge');
             await regime.locator('summary').click();
             assert.match(await page.getByTestId('pulse-year-context').innerText(), /of 365 comparable daily scores/);
             assert.match(await regime.innerText(), /Missing inputs use 50\/100/);

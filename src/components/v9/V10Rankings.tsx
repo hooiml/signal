@@ -162,6 +162,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
     const restored = useRef<string | null>(null);
     const bar = useRef<HTMLDivElement>(null);
     const firstRow = useRef<HTMLDivElement>(null);
+    const rankedList = useRef<HTMLOListElement>(null);
     const picks = chosen.flatMap(symbol => matched.filter(r => r.symbol === symbol));
     const comparisonAnchor = picks.find(pick => visible.some(row => row.symbol === pick.symbol)) ?? picks[0];
     // Only explicit picks can cross groups. Recovery has no comparable ranks.
@@ -245,6 +246,11 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
         window.history.replaceState(null, '', url);
         if (pinned) requestAnimationFrame(() => firstRow.current?.scrollIntoView({ block: 'start', behavior: 'instant' }));
     }
+    function showRankings() {
+        bar.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+        // Expanded sector or pullback details can separate the sticky groups from the list.
+        (rankedList.current ?? firstRow.current)?.scrollIntoView({ block: 'start' });
+    }
     async function save(symbol: string, name: string) {
         if (!onSave || busy || savedSet.has(symbol)) return;
         setMessage(''); setBusy(symbol);
@@ -265,6 +271,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
             list={key} filters={filters} savedSymbols={savedSet} onSave={onSave} label={compareLabel} />);
     return <div className={ui.scan} ref={scanRoot}>
         <V10ScanSummary data={data} early={early} rows={rows} activeGroup={names[group]} moves={moves}
+            showRankings={!early && !recovery ? showRankings : undefined}
             rules={!!filters.rules} pending={pending} checking={checking} newerRankings={newerRankings}
             recovery={recovery} matches={filtered ? matched.length : undefined}
             history={!pending && !recovery && <DiscoveryScanChanges data={data} list={key} rows={rows} filters={filters} savedSymbols={savedSet} scanChangesOpen />}
@@ -301,10 +308,8 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                         filters, savedSet, data.generatedAt) === 'unknown').map(row => row.symbol))}
                     checking={checking} retry={scan.retry} clearFilters={filtered ? () => setFilters(defaultDiscoveryFilterState) : undefined}
                     remember={(symbol, idea) => rememberResearchLink(symbol, undefined, idea)}
-                    showRankings={() => {
-                        bar.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
-                        firstRow.current?.scrollIntoView({ block: 'start' });
-                    }} />}
+                    returningSymbol={resume?.fromIdea && resume.scope === returnScope && resume.symbol === selected
+                        ? resume.symbol : undefined} />}
             <div ref={firstRow} style={{ scrollMarginTop: 'var(--top)' }} />
             <div className={ui.groups} role="group" aria-label={title+' groups'} ref={bar}>
                 {groups[list].map(id => <button key={id} type="button" aria-pressed={group === id}
@@ -339,7 +344,7 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
             <div className={ui.labels} aria-hidden="true"><span/><span>Rank</span><span>Stock · Preview</span><span>Price USD</span>
                 <span>{early ? 'vs 50D' : 'Trend'}</span><span>Quality</span>
                 <span>Score</span><span>Risk</span><span>Est. earnings</span><span/></div>
-            <ol className={ui.rows} data-testid={early ? 'research-early-trends' : 'research-trending'}>
+            <ol ref={rankedList} className={ui.rows} data-testid={early ? 'research-early-trends' : 'research-trending'}>
                 {visible.map(r => {
                     const { symbol } = r;
                     const overlap = trending.find(item => item.row.symbol === symbol);

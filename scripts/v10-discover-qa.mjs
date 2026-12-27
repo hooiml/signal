@@ -240,7 +240,15 @@ export async function checkV10Discover({ base, setupContext, assertNoOverflow, o
             assert.match(await totals.innerText(), /5\s*total · 1 match/);
             await page.getByRole('button', { name: 'Preview COST', exact: true }).click();
             const drawer = page.getByRole('dialog');
-            await drawer.getByRole('button', { name: 'Track', exact: true }).click();
+            const track = drawer.getByRole('button', { name: 'Track for this visit', exact: true });
+            const save = drawer.getByRole('button', { name: 'Save to watchlist', exact: true });
+            if (width >= 375) {
+                const trackBox = await track.boundingBox();
+                const saveBox = await save.boundingBox();
+                assert.equal(trackBox.y, saveBox.y, label + ' preview secondary actions share a row');
+                assert.ok(trackBox.x + trackBox.width <= saveBox.x);
+            }
+            await track.click();
             await drawer.getByRole('button', { name: 'Stop tracking', exact: true }).waitFor();
             await drawer.getByRole('button', { name: /Open full research/ }).click();
             await page.getByRole('link', { name: 'Return to filtered scan' }).click();
@@ -285,7 +293,7 @@ export async function checkV10Discover({ base, setupContext, assertNoOverflow, o
             await page.locator('[data-scan-group="contenders"]').click();
             await page.getByRole('button', { name: 'Preview COST', exact: true }).click();
             const drawer = page.getByRole('dialog');
-            await drawer.getByRole('button', { name: 'Track', exact: true }).click();
+            await drawer.getByRole('button', { name: 'Track for this visit', exact: true }).click();
             await page.keyboard.press('Escape');
             await drawer.waitFor({ state: 'hidden' });
 

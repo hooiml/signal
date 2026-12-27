@@ -8,14 +8,15 @@
     line-height: 1.45;
     overflow-wrap: anywhere;
 }
-.heading, .empty {
+.empty {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 4px 12px;
 }
-.heading h3, .cards h4 { margin: 0; font-size: 14px; font-weight: 650; }
-.heading button, .empty button, .cards a {
+.heading, .cards h4 { margin: 0; font-size: 14px; font-weight: 650; }
+.heading { padding-block: 8px; }
+.moreToggle, .empty button, .cards a {
     min-height: 44px;
     color: var(--link);
     font-weight: 600;
@@ -38,10 +39,12 @@
     grid-auto-columns: minmax(0, 1fr);
     border-top: 1px solid var(--scan-border);
 }
+.moreToggle { display: none; text-align: left; }
+.moreCards { display: contents; }
 .cards article { display: flex; flex-direction: column; gap: 3px; padding: 10px 14px 3px; }
-.cards article:first-child { padding-left: 0; }
+.cards > article:first-child { padding-left: 0; }
 .cards article:last-child { padding-right: 0; }
-.cards article + article { border-left: 1px solid var(--scan-border); }
+.moreCards article { border-left: 1px solid var(--scan-border); }
 .cards h4 span { color: var(--muted); font-size: 12px; font-weight: 550; }
 .cards p { margin: 0; color: var(--muted); }
 .cards strong { color: var(--ink); font-weight: 600; }
@@ -72,8 +75,16 @@
     .ideas, .empty { margin-inline: 8px; padding-inline: 10px; }
     .cards { grid-auto-flow: row; }
     .cards article { padding: 8px 0 0; gap: 1px; }
-    .cards article + article { border-left: 0; border-top: 1px solid var(--scan-border); }
+    .moreToggle { display: block; }
+    .moreToggle[aria-expanded=false] + .moreCards { display: none; }
+    .moreCards article { border-left: 0; border-top: 1px solid var(--scan-border); }
     .empty { flex-wrap: wrap; }
+}
+@media (min-width: 601px) {
+    .trending:has(> details) { grid-template-columns: minmax(0, 1fr) auto auto; }
+    .trending > * { grid-column: 1 / -1; }
+    .trending > a { grid-column: 2; align-self: center; min-height: 44px; }
+    .trending > details:not([open]) { grid-column: 3; }
 }
 @media (max-width: 600px) {
     /* Keep the same journal instance and any unsaved work across rotation. */

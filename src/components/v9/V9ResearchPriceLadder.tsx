@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { formatResearchPrice, researchPriceCurrency } from '@/lib/research/price-format';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import workspace from './v9-workspace.module.css';
@@ -7,22 +8,32 @@ import styles from './v9-research.module.css';
 const relativePrice = new Intl.NumberFormat('en', { style: 'percent', signDisplay: 'exceptZero', minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const availablePrice = (value: number | null): value is number => value !== null && Number.isFinite(value) && value > 0;
 
-export function V9ResearchPriceLadder({ snapshot, technicalsHref }: {
+const priceLevels = [
+    ['52-week high', 'high52Week'],
+    ['Recent high', 'resistance'],
+    ['50-session average', 'ma50'],
+    ['200-session average', 'ma200'],
+    ['Recent low', 'support'],
+    ['52-week low', 'low52Week'],
+] as const;
+
+export function hasOverviewPriceLevels(technicals: ResearchSnapshot['technicals']) {
+    return priceLevels.some(([, key]) => availablePrice(technicals[key]));
+}
+
+export function V9ResearchPriceLadder({ snapshot, technicalsHref, backToSummary }: {
     readonly snapshot: ResearchSnapshot;
     readonly technicalsHref: string;
+    readonly backToSummary?: ReactNode;
 }) {
     const { quote, technicals, chart } = snapshot;
     const quoteCurrency = researchPriceCurrency(quote.currency);
     const seriesCurrency = chart.provenance ? researchPriceCurrency(chart.provenance.currency) : quoteCurrency;
     const now = availablePrice(quote.price) && quoteCurrency !== null && quoteCurrency === seriesCurrency ? quote.price : null;
-    const levels = [
-        { label: '52-week high', price: technicals.high52Week },
-        { label: 'Recent high', price: technicals.resistance },
-        { label: '50-session average', price: technicals.ma50 },
-        { label: '200-session average', price: technicals.ma200 },
-        { label: 'Recent low', price: technicals.support },
-        { label: '52-week low', price: technicals.low52Week },
-    ].flatMap(({ label, price }) => availablePrice(price) ? [{ label, price, current: false }] : []);
+    const levels = priceLevels.flatMap(([label, key]) => {
+        const price = technicals[key];
+        return availablePrice(price) ? [{ label, price, current: false }] : [];
+    });
     const entries = [
         ...levels,
         ...(availablePrice(quote.price) ? [{ label: 'Latest quote', price: quote.price, current: true }] : []),
@@ -36,9 +47,10 @@ export function V9ResearchPriceLadder({ snapshot, technicalsHref }: {
 
     return <section className={`${workspace.card} ${styles.ladder}`} aria-labelledby="key-price-ladder">
         <div className={styles.panelHeading}>
-            <h2 id="key-price-ladder">Key Price Ladder</h2>
+            <h2 id="key-price-ladder" tabIndex={backToSummary ? -1 : undefined}>Key Price Ladder</h2>
             <Link className={workspace.textLink} href={technicalsHref}>Technicals <span aria-hidden="true">↗</span></Link>
         </div>
+        {backToSummary}
         {entries.length ? <table aria-label="Key price levels">
             <thead><tr><th scope="col">Level</th><th scope="col">Price</th><th scope="col">% vs Now</th></tr></thead>
             <tbody>{comparisons.map(({ label, price, current, delta }) =>

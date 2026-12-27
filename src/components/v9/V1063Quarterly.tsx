@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { ResearchQuarterly, ResearchSnapshot, SecQuarter } from '@/lib/types/research-snapshot';
 import { financialPercentage } from '@/lib/research/financial-display';
 import { quarterTrend } from '@/lib/research/v1077-quarter-trend';
@@ -19,13 +20,15 @@ function Filing({ row, cik }: { readonly row: SecQuarter; readonly cik: string }
     return <a href={filingUrl(cik, row.accession)} target="_blank" rel="noopener noreferrer">{row.form} filed {row.filed}</a>;
 }
 
-function QuarterTable({ quarterly, fmtCompact }: {
+function QuarterTable({ quarterly, fmtCompact, backToSummary }: {
     readonly quarterly?: ResearchQuarterly;
     readonly fmtCompact: (amount: number | null) => string;
+    readonly backToSummary?: ReactNode;
 }) {
     const { current, prior, operatingCashYtd: cash } = quarterly ?? {};
     return <section id="v10-latest-quarter" tabIndex={-1} className={`${styles.card} ${local.panel}`} aria-label="Latest reported quarter">
         <h2>Latest reported quarter</h2>
+        {backToSummary}
         {!quarterly || !current ? <p>No separate quarter available for the latest SEC reporting period.</p> : <>
             <p>Fiscal {quarterly.fiscalPeriod} · USD · {current.start} to {current.end}</p>
             <table>
@@ -94,13 +97,14 @@ function TrendPanel({ snapshot, now }: { readonly snapshot: ResearchSnapshot; re
     </section>;
 }
 
-export function V1063Quarterly({ snapshot, now, fmtCompact }: {
+export function V1063Quarterly({ snapshot, now, fmtCompact, backToSummary }: {
     readonly snapshot: ResearchSnapshot;
     readonly now: number;
     readonly fmtCompact: (amount: number | null) => string;
+    readonly backToSummary?: ReactNode;
 }) {
     return <>
-        <QuarterTable quarterly={snapshot.quarterly} fmtCompact={fmtCompact} />
+        <QuarterTable quarterly={snapshot.quarterly} fmtCompact={fmtCompact} backToSummary={backToSummary} />
         <TrendPanel snapshot={snapshot} now={now} />
     </>;
 }

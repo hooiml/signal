@@ -581,8 +581,18 @@ function ResearchListing({
                     <button type="button" className={styles.ghostBtn} disabled={saving} onClick={handleSaveNote}>Save stock</button>
                 )}
                 researchActions={snapshot && workspace !== 'checking' && <Link className={researchStyles.addNote}
-                    href={ownerRecord ? panelHref('review') : `${panelHref('overview')}#v10-my-research`}
-                    onClick={() => { if (workspace === 'guest' && panel === 'overview') document.querySelector<HTMLTextAreaElement>('#v10-my-research textarea')?.focus({ preventScroll: true }); }}>
+                    href={ownerRecord ? panelHref('review') : panel === 'overview' ? '#v10-my-research' : `${panelHref('overview')}#v10-my-research`}
+                    onClick={event => {
+                        if (ownerRecord || panel !== 'overview' || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                        const note = document.getElementById('v10-my-research');
+                        if (!note) return;
+                        event.preventDefault();
+                        if (window.location.hash !== '#v10-my-research') window.history.pushState(null, '', '#v10-my-research');
+                        const tools = note.closest('details');
+                        if (tools) tools.open = true;
+                        note.scrollIntoView({ block: 'start' });
+                        (note.querySelector('textarea') ?? note).focus({ preventScroll: true });
+                    }}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
                         <path d="M10 5H5v15h15v-6m-11 2 1-4 8-8 3 3-8 8z" />
                     </svg>
@@ -695,6 +705,7 @@ function ResearchListing({
                         listingVisit={listingVisit}
                         ownerRecord={ownerRecord}
                         savedRecord={savedRecord}
+                        hasNoteDraft={dirtyNote || saving}
                         panelHref={panelHref}
                         reviewDetail={dueDetail}
                         reviewCue={dueDetail && <a className={researchStyles.reviewCue} href="#v10-due-review">

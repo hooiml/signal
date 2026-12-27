@@ -21,6 +21,14 @@ Recovery has no ranking. Only changes for current group members appear in the hi
 Complete changes and exits remain in the history dialog. Tracking from Preview lasts until workspace reload.
 Check that Research returns to the selected row and that global search opens a separate visit.
 
+For the V10 workspace layout, also run `node scripts/v1050-qa.mjs`, `node scripts/v1062-qa.mjs`,
+`node scripts/v102-pulse-qa.mjs` and `node scripts/v1090-journey-qa.mjs` against the same build.
+Check **View rankings** and the separate count explanation. Expand the extra ideas on a phone,
+open one and return. Check the input count and score weight under the gauge. In Stock Research,
+compare the first lines of wrapped labels and values at 375, 390 and 1280 px. Follow each available
+summary shortcut and return. Open **Add note**, type and erase a draft, then verify the editor stays
+open. Check that a saved stock keeps its personal tools available and the earnings link still works.
+
 ### V10.88 through V10.100
 
 Run `npm run harness`, `npm run build`, then `npm run check:pr`. Set

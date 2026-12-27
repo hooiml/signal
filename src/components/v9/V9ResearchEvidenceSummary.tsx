@@ -79,7 +79,7 @@ function EvidenceFindings({ findings, fundamentals, href }: {
     })}</ul>;
 }
 
-export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings, technicalsHref, financialsHref, valuationHref, sourcesHref, filingsHref, reviewCue }: {
+export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings, technicalsHref, financialsHref, valuationHref, sourcesHref, filingsHref, reviewCue, overviewLinks }: {
     readonly snapshot: ResearchSnapshot;
     readonly instrument: ResearchInstrument;
     readonly now: number;
@@ -90,12 +90,14 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
     readonly sourcesHref: string;
     readonly filingsHref: string;
     readonly reviewCue?: ReactNode;
+    readonly overviewLinks?: ReactNode;
 }) {
     const v10 = useV10();
     if (instrument !== 'EQUITY') {
         const classification = snapshot.quote.classification;
         const closes = snapshot.chart.points.length;
-        return <section className={`${styles.card} ${researchStyles.assessment}`} aria-label="Evidence summary" data-testid="v9-research-evidence" data-status="unsupported">
+        return <section id={v10 ? 'v10-research-summary' : undefined} tabIndex={v10 ? -1 : undefined}
+            className={`${styles.card} ${researchStyles.assessment}`} aria-label="Evidence summary" data-testid="v9-research-evidence" data-status="unsupported">
             <div className={`${styles.sectionHead} ${researchStyles.evidenceHeader}`}>
                 <h2>{v10 ? 'Research summary' : 'Research Assessment'}</h2>
                 <span className={researchStyles.coverage} data-status="unsupported">{researchInstrumentLabel[instrument]}</span>
@@ -107,6 +109,7 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
             {v10 && <p><strong>Momentum</strong> · {buildTechnicalOutlook(snapshot).momentum.label}</p>}
             <p><Link href={technicalsHref}>Chart &amp; technicals</Link> · <Link href={sourcesHref}>Sources &amp; coverage</Link></p>
             {v10 && reviewCue}
+            {overviewLinks}
         </section>;
     }
     const evidence = overviewAccountingEvidence(snapshot, now);
@@ -222,7 +225,7 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
             ['Risks', risk, '#v10-assessment-details'],
         ];
 
-        return <section className={`${styles.card} ${researchStyles.assessment} ${researchStyles.v10Assessment}`} aria-label="Evidence summary" data-testid="v9-research-evidence" data-status={assessment.status}>
+        return <section id="v10-research-summary" tabIndex={-1} className={`${styles.card} ${researchStyles.assessment} ${researchStyles.v10Assessment}`} aria-label="Evidence summary" data-testid="v9-research-evidence" data-status={assessment.status}>
             <h2>Research summary</h2>
             <p className={researchStyles.assessmentMeta}>{[labels[assessment.status], fundamentals.source, period].filter(Boolean).join(' · ')}</p>
             {reversals.length > 0 && <p>Latest quarter reversed the annual trend in {reversals.join(' and ')}.</p>}
@@ -250,6 +253,7 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
             <div className={researchStyles.assessmentFoot}>
                 <Link href={`${financialsHref}#v10-financial-evidence`}>Statements and calculations <span aria-hidden="true">→</span></Link>
             </div>
+            {overviewLinks}
             <details id="v10-assessment-details" className={researchStyles.assessmentDisclosure}>
                 <summary>Evidence</summary>
                 <p className={researchStyles.assessmentLead}>{trend?.text ?? assessment.summary}</p>

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { DiscoveryResponse, QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { V9Href } from './v9-navigation';
 import { ideaQuestions, trendingIdeaSummary, type Idea } from './trending-ideas';
@@ -80,7 +80,7 @@ function explanation({ ageMinutes, counts, status, ideas, filterGaps }: ReturnTy
     ].filter(Boolean).join(' ');
 }
 
-export function V10TrendingIdeas({ data, matched, outside, unknownFilters, leaderCount, href, remember, retry, clearFilters, checking, showRankings }: {
+export function V10TrendingIdeas({ data, matched, outside, unknownFilters, leaderCount, href, remember, retry, clearFilters, checking, returningSymbol }: {
     data: DiscoveryResponse;
     outside: readonly OutsidePeer[];
     matched: readonly (QualityDiscoveryResult & { rank: number })[];
@@ -91,43 +91,53 @@ export function V10TrendingIdeas({ data, matched, outside, unknownFilters, leade
     retry: () => void;
     clearFilters?: () => void;
     checking: boolean;
-    showRankings: () => void;
+    returningSymbol?: string;
 }) {
     const [now, setNow] = useState(() => Date.now());
     const summary = trendingIdeaSummary(data, matched, leaderCount, now, unknownFilters);
     const { ideas, status, counts, remaining } = summary;
+    const moreId = useId();
+    const [expanded, setExpanded] = useState(() => ideas.findIndex(idea => idea.symbol === returningSymbol) > 0);
     useEffect(() => {
         if (!remaining) return;
         // Keep the age current even if a filter later narrows three cards to one.
         const timer = setTimeout(() => setNow(Date.now()), remaining % 60_000 || 60_000);
         return () => clearTimeout(timer);
     }, [remaining]);
-    const rankings = <button type="button" onClick={showRankings}>Rankings ↓</button>;
     const reset = status === 'ready' && counts.filtered > 0 && !summary.filterGaps && clearFilters;
     const refresh = status !== 'ready' || !!summary.filterGaps || !counts.returned || counts.incomplete === counts.returned;
     if (!ideas.length) return <div className={ui.empty} role="status" data-idea-summary={status}>
         <span><strong>No ideas.</strong> {explanation(summary, !!clearFilters)}</span>
         {reset ? <button type="button" onClick={reset}>Clear scan filters</button>
-            : refresh ? <button type="button" disabled={checking} onClick={retry}>{checking ? 'Checking…' : 'Refresh scan'}</button>
-                : rankings}
+            : refresh && <button type="button" disabled={checking} onClick={retry}>{checking ? 'Checking…' : 'Refresh scan'}</button>}
     </div>;
+    function card(idea: Idea) {
+        const { id, symbol, rank, reason, concern } = idea;
+        return <article key={symbol + ':' + id} data-idea={id}>
+            <h4>{symbol} <span>#{rank} · {labels[id]}</span></h4>
+            <p>{reason}</p>
+            <p><strong>Concern</strong> {concern}</p>
+            <IdeaQuestions primary={idea} additional={summary.additional.get(symbol) ?? []}
+                generatedAt={data.generatedAt} href={href} remember={remember} />
+            <V1067IdeaPeer key={JSON.stringify([symbol, matched.map(row => row.symbol), outside.map(row => row.symbol)])}
+                outside={outside}
+                symbol={symbol} matched={matched} href={href} onNavigate={() => remember(symbol, { reason, concern })} />
+        </article>;
+    }
+
+    const [first, ...more] = ideas;
     return <section className={ui.ideas} aria-label="Ideas to investigate">
-        <div className={ui.heading}>
-            <h3>Ideas to investigate</h3>
-            {rankings}
-        </div>
+        <h3 className={ui.heading}>Ideas to investigate</h3>
         {ideas.length === 1 && <p className={ui.summary} data-idea-summary={status}>{explanation(summary, !!clearFilters)}</p>}
         <div className={ui.cards}>
-            {ideas.map(({ id, symbol, rank, reason, concern }) => <article key={symbol + ':' + id} data-idea={id}>
-                <h4>{symbol} <span>#{rank} · {labels[id]}</span></h4>
-                <p>{reason}</p>
-                <p><strong>Concern</strong> {concern}</p>
-                <IdeaQuestions primary={{ id, symbol, rank, reason, concern }} additional={summary.additional.get(symbol) ?? []}
-                    generatedAt={data.generatedAt} href={href} remember={remember} />
-                <V1067IdeaPeer key={JSON.stringify([symbol, matched.map(row => row.symbol), outside.map(row => row.symbol)])}
-                    outside={outside}
-                    symbol={symbol} matched={matched} href={href} onNavigate={() => remember(symbol, { reason, concern })} />
-            </article>)}
+            {card(first)}
+            {!!more.length && <>
+                <button type="button" className={ui.moreToggle} aria-expanded={expanded} aria-controls={moreId}
+                    onClick={() => setExpanded(value => !value)}>
+                    {expanded ? 'Show fewer ideas' : `Show ${more.length} more ${more.length === 1 ? 'idea' : 'ideas'}`}
+                </button>
+                <div id={moreId} className={ui.moreCards}>{more.map(card)}</div>
+            </>}
         </div>
     </section>;
 }

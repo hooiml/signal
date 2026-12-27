@@ -24,7 +24,9 @@ try {
         page.on('requestfailed', request => {
             if (request.failure()?.errorText !== 'net::ERR_ABORTED') errors.push(request.url());
         });
-        await page.addInitScript(value => localStorage.setItem('signal-v8-theme-v1', value), theme);
+        await page.addInitScript(value => {
+            if (location.protocol === 'http:' || location.protocol === 'https:') localStorage.setItem('signal-v8-theme-v1', value);
+        }, theme);
         const platform = v9PlatformReadFixture(base);
         let state;
         await page.route('**/*', route => {
@@ -34,8 +36,11 @@ try {
                 return route.abort();
             }
             if (target.pathname.startsWith('/api/')) requests.push(target.pathname);
-            if (target.pathname === '/api/research/symbol/AAPL')
-                return route.fulfill({ json: trendFixture(new Date().toISOString(), state) });
+            if (target.pathname === '/api/research/symbol/AAPL') {
+                const response = trendFixture(new Date().toISOString(), state);
+                if (state === 'full') response.data.technicals.support = 95;
+                return route.fulfill({ json: response });
+            }
             return platform(route);
         });
         const shortcut = page.getByTestId('v9-research-evidence').getByRole('button', { name: 'View quarterly trend' });
@@ -50,6 +55,7 @@ try {
             await panel.waitFor();
             if (state === 'legacy') {
                 assert.equal(await shortcut.count(), 0);
+                assert.equal(await page.getByRole('navigation', { name: 'Jump to research section' }).getByRole('link', { name: 'Price levels' }).count(), 0);
                 assert.equal(await panel.getByRole('button').count(), 0);
                 const latest = page.getByRole('button', { name: 'View quarterly results' });
                 const target = await latest.getAttribute('aria-controls');
@@ -98,6 +104,44 @@ try {
             }
             assert.equal(page.url(), location);
             assert.deepEqual(requests, before, 'Opening quarterly evidence must not fetch data');
+            if (state === 'full' && theme === 'light' && [375, 1280].includes(width)) {
+                const personal = page.locator('#v10-personal-research');
+                const note = personal.getByRole('textbox', { name: 'Research note' });
+                const addNote = page.getByRole('link', { name: 'Add note', exact: true });
+                await addNote.waitFor();
+                assert.equal(await personal.evaluate(el => el.open), false, 'Empty personal tools start closed');
+                await activate(addNote);
+                assert.ok(await focused(note), 'Add note opens and focuses the editor');
+                await note.fill('Draft kept while jumping');
+                const jumps = page.getByRole('navigation', { name: 'Jump to research section' });
+                for (const [name, id] of [
+                    ['Price levels', 'key-price-ladder'],
+                    ['Quarterly results', 'v10-latest-quarter'],
+                    ['Annual figures', 'v10-annual-financials'],
+                ]) {
+                    const link = jumps.getByRole('link', { name, exact: true });
+                    await activate(link);
+                    assert.equal(new URL(page.url()).hash, '#' + id);
+                    assert.ok(await focused(page.locator('#' + id)));
+                    const back = page.locator(id === 'key-price-ladder' ? 'section[aria-labelledby="key-price-ladder"]' : '#' + id)
+                        .getByRole('link', { name: 'Back to summary', exact: true });
+                    await activate(back);
+                    assert.ok(await focused(page.locator('#v10-research-summary')));
+                    assert.equal(new URL(page.url()).search, new URL(location).search);
+                }
+                await activate(addNote);
+                assert.equal(await note.inputValue(), 'Draft kept while jumping');
+                await note.fill('');
+                assert.ok(await focused(note), 'Clearing a draft leaves the editor open and focused');
+                await personal.locator(':scope > summary').click();
+                await activate(addNote);
+                assert.ok(await focused(note), 'Add note reopens a manually closed editor');
+
+                await page.goto('about:blank');
+                await page.goto(location + '#v10-my-research', { waitUntil: 'domcontentloaded' });
+                await note.waitFor();
+                assert.ok(await focused(page.locator('#v10-my-research')), 'A direct note link reveals and focuses its section');
+            }
         }
         assert.deepEqual(errors, []);
         await page.close();
