@@ -68,23 +68,72 @@ function SectorBreadth({ matches }: { matches: ReturnType<typeof matchedRanks> }
 
 const minimumSample = 3;
 
-function SectorStrength({ sample, measured }: {
-    sample: { symbol: string; value: number }[];
-    measured: number;
-}) {
+function verifiedSector(name: string, members: { row: Stock; value: number | null }[], period: '3M' | '6M',
+    aligned: DiscoveryDailyChanges['alignedSymbols']) {
+    const excluded: string[] = [];
+    const sample = members.flatMap(({ row, value }) => {
+        const available = period === '3M' ? row.momentum3MonthAvailable : row.momentum6MonthAvailable;
+        if (value !== null && available === true && aligned?.includes(row.symbol)) return [{ symbol: row.symbol, value }];
+        excluded.push(row.symbol);
+        return [];
+    });
+    if (!name.trim() || name === 'Other' || new Set(sample.map(stock => stock.symbol)).size !== sample.length) return null;
+    const total = sample.reduce((sum, stock) => sum + stock.value, 0);
     const count = sample.length;
-    if (count < minimumSample || new Set(sample.map(stock => stock.symbol)).size !== count) return null;
-    const sorted = [...sample].sort((a, b) => b.value - a.value);
+    const sorted = sample.sort((a, b) => b.value - a.value).map(({ symbol, value }) => ({
+        symbol, value, contribution: value / count, without: count > 1 ? (total - value) / (count - 1) : null,
+    }));
+    return { sorted, average: count ? total / count : null, excluded };
+}
+
+type VerifiedSector = ReturnType<typeof verifiedSector>;
+
+function SectorStrength({ reading, measured }: { reading: VerifiedSector; measured: number }) {
+    if (!reading || reading.average === null || reading.sorted.length < minimumSample) return null;
+    const { sorted, average } = reading;
+    const count = sorted.length;
     const middle = Math.floor(count / 2);
     const median = count % 2 ? sorted[middle].value : (sorted[middle - 1].value + sorted[middle].value) / 2;
     const positive = sorted.filter(stock => stock.value > 0).length;
-    const rest = sorted.slice(1).reduce((sum, stock) => sum + stock.value, 0);
     return <small className={ui.strength}>
         <b>{positive}/{count} verified stocks up</b>
-        {count !== measured && <span>Verified avg. {signedPercent((rest + sorted[0].value) / count)}</span>}
+        {count !== measured && <span>Verified avg. {signedPercent(average)}</span>}
         <span>Median {signedPercent(median)}</span>
-        <span>Avg. without {sorted[0].symbol} {signedPercent(rest / (count - 1))}</span>
+        {sorted[0].without !== null && <span>Avg. without {sorted[0].symbol} {signedPercent(sorted[0].without)}</span>}
     </small>;
+}
+
+const points = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)} pp`;
+
+function SectorContributors({ reading, period }: { reading: VerifiedSector; period: string }) {
+    if (!reading) return <p>Contributions unavailable. Each stock needs a distinct symbol and a known sector.</p>;
+    const { sorted, excluded, average } = reading;
+    const count = sorted.length;
+    const gain = sorted[0];
+    const loss = sorted[count - 1];
+    return <section aria-label="Sector contributors" className={ui.contributors}>
+        <div role="status">
+            <b>{period} verified average {average === null ? 'unavailable' : signedPercent(average)}</b>
+            <div>{count} of {count + excluded.length} verified · {excluded.length} excluded{excluded.length > 0 && ' (' + excluded.join(', ') + ')'}</div>
+            {count === 1 && <div>Only contributor · {gain.symbol} {points(gain.contribution)}</div>}
+            {count > 1 && gain.value > 0 && <div>Added most · {gain.symbol} {points(gain.contribution)}</div>}
+            {count > 1 && loss.value < 0 && <div>Subtracted most · {loss.symbol} {points(loss.contribution)}</div>}
+            {count > 1 && gain.value === 0 && loss.value === 0 && <div>All verified stocks were flat.</div>}
+        </div>
+        {average === null ? <p>No measured changes with verified quote and chart sessions.</p> : <details>
+            <summary>Contributions by stock</summary>
+            <p>Each stock’s {period} change divided by {count} gives its contribution in percentage points (pp).
+                The contributions add up to the verified average before rounding.</p>
+            <table aria-label="Contributions to the verified average">
+                <thead><tr><th scope="col">Stock</th><th scope="col">Contribution</th><th scope="col">Avg. without stock</th></tr></thead>
+                <tbody>{sorted.map(stock => <tr key={stock.symbol}>
+                    <th scope="row">{stock.symbol}</th>
+                    <td>{points(stock.contribution)}</td>
+                    <td>{stock.without === null ? 'No stocks left' : signedPercent(stock.without)}</td>
+                </tr>)}</tbody>
+            </table>
+        </details>}
+    </section>;
 }
 
 function Tiles({ rows, dailyChanges, list, generatedAt, onPreview, group }: Props & { dailyChanges: DiscoveryDailyChanges }) {
@@ -93,9 +142,15 @@ function Tiles({ rows, dailyChanges, list, generatedAt, onPreview, group }: Prop
     const { date, previousDate } = dailyChanges;
     const stocks = rows.map(row => ({ row, value: change(row, period, date, generatedAt) }));
     const matches = matchedRanks(stocks, dailyChanges, list, generatedAt);
-    const sectors = [...new Set(rows.map(row => row.sector))];
+    const sectors = [...new Set(rows.map(row => row.sector))].map(name => {
+        const members = stocks.filter(({ row }) => row.sector === name);
+        const values = members.flatMap(({ value }) => value === null ? [] : [value]);
+        const mean = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+        return { name, members, values, mean, reading: verifiedSector(name, members, period, dailyChanges.alignedSymbols) };
+    });
+    const selected = sectors.find(item => item.name === sector);
     const covered = stocks.filter(stock => stock.value !== null).length;
-    const visible = stocks.filter(({ row }) => !sector || row.sector === sector);
+    const visible = selected?.members ?? stocks;
     return <div className={ui.body}>
         <div className={ui.line}>
             <span>US · <time dateTime={date}>{date}</time> · {group} · {covered}/{rows.length} measured</span>
@@ -105,7 +160,7 @@ function Tiles({ rows, dailyChanges, list, generatedAt, onPreview, group }: Prop
             </div>
         </div>
         <p>{period} price change · Averages give each measured stock in the returned group equal weight. Chart dates can vary by stock. Colour intensity peaks at ±30%.</p>
-        <p>With {minimumSample} or more stocks verified by matching quote and chart sessions, compare the average without the top performer.</p>
+        <p>Select a sector to see contributions from stocks with matching quote and chart sessions. With {minimumSample} or more verified stocks, the tile also shows the average without the top performer.</p>
         {covered < rows.length && <p>Stocks without a matching quote date or a measured change show as unavailable.</p>}
         {!!matches.length && <p>
             <b>Top 5 in {list === 'candidates' ? 'Trending' : 'Early trends'}</b> · {previousDate} → {date}.
@@ -113,28 +168,20 @@ function Tiles({ rows, dailyChanges, list, generatedAt, onPreview, group }: Prop
             Counts use the same stocks and their full-list ranks on both dates.
         </p>}
         <div className={ui.sectors} role="group" aria-label="Sector averages">
-            {sectors.map(name => {
-                const members = stocks.filter(({ row }) => row.sector === name);
-                const values = members.flatMap(({ value }) => value === null ? [] : [value]);
-                const mean = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
-                const sample = members.flatMap(({ row, value }) => {
-                    const available = period === '3M' ? row.momentum3MonthAvailable : row.momentum6MonthAvailable;
-                    return value !== null && available === true && dailyChanges.alignedSymbols?.includes(row.symbol)
-                        ? [{ symbol: row.symbol, value }] : [];
-                });
-                return <button type="button" key={name} style={tint(mean)} aria-pressed={sector === name}
+            {sectors.map(({ name, members, values, mean, reading }) =>
+                <button type="button" key={name} style={tint(mean)} aria-pressed={sector === name}
                     onClick={() => setSector(sector === name ? null : name)}>
                     <b>{name}</b>
                     <span>{mean === null ? 'Unavailable' : signedPercent(mean)} <small>{values.length}/{members.length}</small></span>
-                    {name.trim() && name !== 'Other' && <SectorStrength sample={sample} measured={values.length} />}
+                    <SectorStrength reading={reading} measured={values.length} />
                     <SectorBreadth matches={matches.filter(row => row.sector === name)} />
-                </button>;
-            })}
+                </button>)}
         </div>
         <div className={ui.line}>
             <b>{sector || 'All sectors'} · {visible.length} {visible.length === 1 ? 'stock' : 'stocks'}</b>
             {sector && <button type="button" onClick={() => setSector(null)}>Show all sectors</button>}
         </div>
+        {selected && <SectorContributors key={selected.name} reading={selected.reading} period={period} />}
         <div className={ui.stocks} role="group" aria-label="Preview stocks">
             {visible.map(({ row, value }) => <button key={row.symbol} type="button" style={tint(value)}
                 onClick={() => onPreview(row)}>

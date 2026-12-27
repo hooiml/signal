@@ -211,20 +211,44 @@ export function screenRuns(visits: Visits, preset: Preset, saved: ReadonlySet<st
         const screen = visit.screens.find(item => item.key === key);
         if (!screen) break;
         const known = new Set<string>();
+        const observations = new Map<string, ScreenMatch>();
         const matches = [];
         let unverified = 0;
         for (const [symbol, status] of screen.readings) {
             if (preset.hideSaved && saved.has(symbol)) continue;
-            if (status === 'unknown' || !visit.checked.includes(symbol)) {
+            // A failed rule can mask an input gap. Older visits only prove complete
+            // inputs for a miss when they recorded the single failed rule.
+            const gap = status === 'outside-filters' && (screen.inputGaps?.includes(symbol)
+                ?? !screen.misses?.some(([ticker]) => ticker === symbol));
+            if (gap || status === 'unknown' || !visit.checked.includes(symbol)) {
+                observations.set(symbol, 'unknown');
                 unverified++;
                 continue;
             }
+            observations.set(symbol, status);
             known.add(symbol);
             if (status === 'matches') matches.push(symbol);
         }
-        runs.push({ visit, known, matches, unverified });
+        runs.push({ visit, known, matches, unverified, observations });
     }
     return runs;
+}
+
+export function screenConsistency(runs: ReturnType<typeof screenRuns>) {
+    // Lead with current matches, but keep earlier and never-matched stocks selectable.
+    const symbols = new Set(runs.flatMap(run => run.matches));
+    for (const run of runs) for (const symbol of run.observations.keys()) symbols.add(symbol);
+    return [...symbols].map(symbol => {
+        const scans = runs.map(({ visit, observations }) => ({
+            date: visit.date,
+            status: observations.get(symbol) ?? 'unknown',
+            checked: visit.checked.includes(symbol),
+            ranked: observations.has(symbol),
+        }));
+        const matches = scans.filter(scan => scan.status === 'matches').length;
+        const verified = scans.filter(scan => scan.status !== 'unknown').length;
+        return { symbol, matches, verified, unknown: scans.length - verified, scans };
+    });
 }
 
 // Compare only the shared, verified population of one completed scan.
@@ -280,6 +304,45 @@ function failedRule(rule: Rule, before: Miss[2], target: ScreenRules[Rule]) {
     return rule.startsWith('max') || rule === 'earningsDays' ? before > target : before < target;
 }
 
+function ruleLabel(rule: Rule, target: ScreenRules[Rule]) {
+    return rule === 'minCustomScore' ? `Custom score ≥ ${target}` : describeRules({ [rule]: target })[0];
+}
+
+type ExitReason = { symbol: string; kind: 'rule' | 'ranking' | 'unknown'; text: string };
+
+// A previous match stores no values. Report only failures measured on the loaded scan.
+function explainExit(
+    symbol: string, current: Visit, latest: Visit['screens'][number], partial: boolean,
+    preset: Preset, row?: QualityDiscoveryResult,
+): ExitReason {
+    const unknown = (text: string): ExitReason => ({ symbol, kind: 'unknown', text });
+    if (partial || !current.checked.includes(symbol)) return unknown('A partial scan cannot confirm an exit.');
+    const status = latest.readings.find(([ticker]) => ticker === symbol)?.[1];
+    if (!status && !row) {
+        return { symbol, kind: 'ranking', text: 'Checked but no longer ranked on this list. The scan cannot show which filters it meets.' };
+    }
+    if (status === 'unknown' || latest.inputGaps?.includes(symbol)) {
+        return unknown('The latest scan lacks a required reading.');
+    }
+    if (!row || !latest.inputGaps || status !== 'outside-filters' || hasInputGap(row, preset, current.date)
+        || matchDiscoveryFilters(row, preset, emptyWatchlist, current.date) !== status) {
+        return unknown('The loaded readings cannot verify the saved result.');
+    }
+    const misses = [];
+    if (preset.sector !== 'all' && row.sector.trim() !== preset.sector) misses.push(`Sector is ${row.sector}. Required sector is ${preset.sector}.`);
+    if (preset.lowRiskOnly && row.risk !== 'low') misses.push(`Risk is ${row.risk}. Low risk is required.`);
+    const rules = preset.rules ?? {};
+    for (const rule of Object.keys(rules) as (keyof ScreenRules)[]) {
+        if (rule === 'trendWeight') continue;
+        const value = ruleValue(row, rules, rule, current.date);
+        if (value != null && validValue(rule, value) && failedRule(rule, value, rules[rule])) {
+            misses.push(`${formatValue(rule, value)} now · ${ruleLabel(rule, rules[rule])}`);
+        }
+    }
+    return misses.length ? { symbol, kind: 'rule', text: misses.join(' · ') }
+        : unknown('No failed rule could be verified.');
+}
+
 export function compareScreenRules(
     visits: Visits, preset: Preset, saved: ReadonlySet<string>, rows: readonly QualityDiscoveryResult[],
 ) {
@@ -292,6 +355,17 @@ export function compareScreenRules(
     const prior = previous.screens.find(screen => screen.key === key)!;
     const latest = current.screens.find(screen => screen.key === key)!;
     const earlier = new Map(prior.readings);
+    const exitReasons: ExitReason[] = [];
+    for (const symbol of [...changes.exited, ...changes.ranking, ...changes.missing]) {
+        if (earlier.get(symbol) !== 'matches' || !previous.checked.includes(symbol)) continue;
+        const reason = explainExit(symbol, current, latest, changes.partial, preset, rows.find(row => row.symbol === symbol));
+        exitReasons.push(reason);
+        if (reason.kind === 'unknown' && !changes.missing.includes(symbol)) {
+            changes.exited = changes.exited.filter(ticker => ticker !== symbol);
+            changes.ranking = changes.ranking.filter(ticker => ticker !== symbol);
+            changes.missing.push(symbol);
+        }
+    }
     const newlyRanked: string[] = [];
     const newCoverage: string[] = [];
     const changedInputs: string[] = [];
@@ -332,8 +406,8 @@ export function compareScreenRules(
             unknown.push(symbol);
             continue;
         }
-        const label = rule === 'minCustomScore' ? `Custom score ≥ ${target}` : describeRules({ [rule]: target })[0];
+        const label = ruleLabel(rule, target);
         cleared.push({ symbol, label, before: formatValue(rule, before), after: formatValue(rule, after) });
     }
-    return { ...changes, cleared, newlyRanked, newCoverage, changedInputs, unknown };
+    return { ...changes, cleared, newlyRanked, newCoverage, changedInputs, unknown, exitReasons };
 }

@@ -51,7 +51,7 @@ function readCriteria(form: HTMLFormElement, filters: DiscoveryFilterState) {
 
 function rulePreview({ name, rows, scan, savedSymbols }: Preview, filters: DiscoveryFilterState, draft?: ReturnType<typeof readCriteria>) {
     if (typeof draft === 'string') return draft;
-    const hint = 'Change one numeric field to preview which stocks enter or leave.';
+    const hint = 'Change one or two numeric fields to preview which stocks enter or leave. Keep other filters unchanged.';
     if (!draft) return hint;
     if (!scan.data || scan.enrichmentPending) return 'Waiting for the completed scan.';
     if (filters.hideSaved && scan.watchlistStatus !== 'ready') return 'A loaded watchlist is needed to exclude saved stocks.';
@@ -60,14 +60,40 @@ function rulePreview({ name, rows, scan, savedSymbols }: Preview, filters: Disco
     const change = previewRuleChange(filters, { ...filters, ...draft }, rows, savedSymbols, scan.data.generatedAt, scan.retainedAt);
     if (!change) return hint;
     if (!rows.length) return `No stocks loaded in ${name}.`;
-    const { key, before, after, entered, exited, unknown } = change;
+    const { entered, exited, unknown } = change;
+    const missing = !!unknown.length && <span>Missing readings{earnings && ' or retained earnings dates'} can’t confirm a change.</span>;
+    if ('pair' in change) {
+        const { first, second, both, either, unclear } = change.pair;
+        const net = entered.length - exited.length;
+        return <>
+            <strong>Preview in {name} · {rows.length} loaded</strong>
+            <span>Enter ({entered.length}) · Leave ({exited.length}) · Unknown ({unknown.length})</span>
+            {unknown.length === rows.length ? <span>No verified comparisons.</span>
+                : <span>Verified net change {net > 0 && '+'}{net}</span>}
+            {missing}
+            <details className={activeStyles.advanced}>
+                <summary>Which edits mattered?</summary>
+                {[first, second].map(({ key, before, after, entered }) => <p key={key}>
+                    <b>{ranges[key][0]} · {before ?? 'Off'} → {after ?? 'Off'}</b>
+                    <br />This edit alone ({entered.length}) {entered.join(', ') || 'None'}
+                </p>)}
+                <p><b>Needs both edits ({both.length})</b> {both.join(', ') || 'None'}</p>
+                {!!either.length && <p><b>Either edit works ({either.length})</b> {either.join(', ')}</p>}
+                {!!unclear.length && <p><b>Enter ({unclear.length}) with unclear cause</b> {unclear.join(', ')}.
+                    An edit on its own is invalid or lacks evidence.</p>}
+                <p><b>Leave ({exited.length})</b> {exited.join(', ') || 'None'}</p>
+                <p><b>Unknown ({unknown.length})</b> {unknown.join(', ') || 'None'}</p>
+            </details>
+        </>;
+    }
+    const { key, before, after } = change;
     return <>
         <strong>{ranges[key][0]} · {before ?? 'Off'} → {after ?? 'Off'}</strong>
         <span>Preview in {name} · {rows.length} loaded</span>
         <span><b>Enter ({entered.length})</b> {entered.join(', ') || 'None'}</span>
         <span><b>Leave ({exited.length})</b> {exited.join(', ') || 'None'}</span>
         <span><b>Unknown ({unknown.length})</b> {unknown.join(', ') || 'None'}</span>
-        {!!unknown.length && <span>Missing readings{earnings && ' or retained earnings dates'} can’t confirm a change.</span>}
+        {missing}
     </>;
 }
 

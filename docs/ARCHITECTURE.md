@@ -214,6 +214,22 @@ and provider durations must not be added together.
 
 ## Data Sources
 
+### Discover and Research updates in V10.88–V10.100
+
+The US comparison intersects the current and year-ago dates in two loaded
+snapshots. The quarterly trend opens its source figures without another
+read. Reversals can prefill a quarterly question. The inbox can use an exact
+older target from the same history and preserves reviewed outcomes.
+Cash and earnings changes use equal spans. Sensitivity cells update the
+valuation inputs while price and shares stay fixed.
+
+Discover uses the current group for rule previews and sector contributions.
+Exit explanations and consistency counts reuse the saved screen's bounded
+scan history. Bursa restores the two listing identities and sector within a
+tab. Its financial view reads up to three aligned years from the existing
+pair of MYR histories. See the [design decisions](DESIGN_DECISIONS.md) and
+[verification steps](TESTING.md#v1088-through-v10100).
+
 ### Discover and Research updates in V10.75–V10.87
 
 Trending keeps the selected question with the listing on the return trip.

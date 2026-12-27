@@ -96,7 +96,7 @@ async function run(browser, width, theme) {
         } else {
             const toggle = form.getByRole('checkbox', { name: 'No risk warnings' });
             await toggle.check();
-            await preview.getByText(/Change one numeric field/).waitFor();
+            await preview.getByText(/Change one or two numeric fields/).waitFor();
             await toggle.uncheck();
             await preview.getByText('Unknown (1) NVDA', { exact: true }).waitFor();
         }
@@ -106,7 +106,9 @@ async function run(browser, width, theme) {
         await preview.getByText(/allowed ranges/).waitFor();
         await margin.fill('18');
         await form.locator('[name=minScore]').fill('79');
-        await preview.getByText(/Change one numeric field/).waitFor();
+        await preview.getByText('Which edits mattered?').waitFor();
+        await form.locator('[name=minQuality]').fill('70');
+        await preview.getByText(/Change one or two numeric fields/).waitFor();
         assert.equal(page.url(), before);
         assert.deepEqual(await rows(), initial);
         assert.deepEqual(await stored(), saved);

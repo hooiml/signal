@@ -1,0 +1,19 @@
+# Signal design decisions
+
+## Discover and Stock Research in V10.88–V10.100
+
+| Decision | Alternative | Why | Trade-off | Version and evidence |
+| --- | --- | --- | --- | --- |
+| Start with Annual and offer Quarterly for a US pair. | Match the latest fiscal labels. | Actual dates identify when both companies operated over the same span. | The common period may be older or unavailable. | [V10.88](V10_88.md) |
+| Link the summary to quarterly results and open figures from a single point. | Show every filing and calculation on Overview. | A reader can check one number and return to it without another request. | Inspecting another point requires closing the first. | [V10.89](V10_89.md) |
+| Open an editable question from a reversal and require a direction and Save. | Save a suggested test automatically. | The reader decides what to check and keeps any draft in progress. | An unfinished draft stays out of the inbox. | [V10.90](V10_90.md) |
+| Show the current miss or the reason a departure is uncertain. | Treat each absence as a failed rule. | Incomplete scans and rank changes do not prove a threshold crossing. | A previous value may be unavailable. | [V10.91](V10_91.md) |
+| Count stocks recovered by removing one rule while keeping the other filters. | Relax the screen automatically. | A guest can inspect a candidate without disturbing the ranked list. | Stocks missing two rules are excluded from these counts. | [V10.92](V10_92.md) |
+| Show net change first and expand to explain which edits mattered. | List every possible rule combination. | Two edits let readers see when one change would be insufficient. | A combination can be valid even when an edit alone cannot be tested. | [V10.93](V10_93.md) |
+| Count verified scans separately from unknowns for each saved screen. | Divide matches by every visit. | Missing evidence would depress the match rate. | Five retained scans give a short history. | [V10.94](V10_94.md) |
+| Expand a sector to show the contribution and average without each stock. | Add all contributors to every tile. | A reader can identify a single outsized move while scanning compact tiles. | The verified sample can be smaller than the tile's measured group. | [V10.95](V10_95.md) |
+| Check the saved quarter in loaded history and label late checks. | Use the newest report for a missed target. | A later quarter answers a different question. | A target outside the four slots can remain unresolved. | [V10.96](V10_96.md) |
+| Flag opposing cash and profit changes only for equal spans. | Compare every available year-to-date reading. | Unequal durations can change the comparison. | Some 52/53-week periods lack a change summary. | [V10.97](V10_97.md) |
+| Select a valuation cell and show one set of assumptions with Reset. | Display all ending earnings estimates at once. | The required growth rate stays tied to the selected horizon and multiple. | Historical comparisons require a matching three- or five-year series. | [V10.98](V10_98.md) |
+| Restore a Bursa pair and sector in the same tab and ask for fresh readings. | Restore old quotes alongside the selection. | The guest keeps the exact listings without mistaking old prices for new ones. | Getting current figures takes an explicit action. | [V10.99](V10_99.md) |
+| Offer up to three shared annual MYR periods with usable figures. | Pair companies by each one's latest year. | The same reporting date and industry give readers a comparable basis. | A valid pair of stocks may have no common year. | [V10.100](V10_100.md) |

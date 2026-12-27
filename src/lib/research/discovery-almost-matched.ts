@@ -1,10 +1,26 @@
 import type { DiscoveryQualityKey, QualityDiscoveryResult as Stock } from '../types/research-discovery';
 import { matchDiscoveryFilters, type DiscoveryFilterState } from './discover-v9';
 import {
-    coverageLabels, customScreenScore, earningsOffset, matchRules, stageLabels, valuationLabels, type ScreenRules,
+    coverageLabels, customScreenScore, describeRules, earningsOffset, matchRules, stageLabels, valuationLabels, type ScreenRules,
 } from './discovery-screen';
 
 type Rule = Exclude<keyof ScreenRules, 'minCustomScore'>;
+type Miss = { key: Rule; row: Stock; reason: string };
+
+function individualRules(rules: ScreenRules) {
+    // A custom threshold and its weights are one check. Each price bound is independently removable.
+    return (Object.keys(rules) as (keyof ScreenRules)[]).filter((key): key is Rule => key !== 'minCustomScore')
+        .map(key => ({
+            key, rule: key === 'trendWeight' ? { trendWeight: rules.trendWeight, minCustomScore: rules.minCustomScore }
+                : { [key]: rules[key] },
+        }));
+}
+
+export function limitingFilters(rules: ScreenRules, matches: readonly Miss[]) {
+    return individualRules(rules).map(({ key, rule }) => ({
+        key, label: describeRules(rule).join(''), matches: matches.filter(match => match.key === key),
+    })).sort((a, b) => b.matches.length - a.matches.length);
+}
 
 function explain(row: Stock, rules: ScreenRules, key: Rule, generatedAt: string) {
     const check = (field: DiscoveryQualityKey) => row.qualityCoverage?.checks.find(c => c.key === field)?.value;
@@ -38,19 +54,16 @@ export function almostMatched(
     generatedAt: string, retainedAt?: ReadonlyMap<string, string>,
 ) {
     const { rules, ...scope } = filters;
-    const matches: { row: Stock; reason: string }[] = [];
+    const matches: Miss[] = [];
     let unknown = 0;
     if (!rules) return { matches, unknown };
-    // A custom threshold and its weights are one check. Test each rule separately
-    // because a known failure takes precedence over missing data in the full matcher.
-    const keys = (Object.keys(rules) as (keyof ScreenRules)[]).filter(key => key !== 'minCustomScore');
+    // A known failure takes precedence over missing data in the full matcher.
+    const checks = individualRules(rules);
     for (const row of rows) {
         if (matchDiscoveryFilters(row, scope, savedSymbols) !== 'matches') continue;
         const misses: Rule[] = [];
         let incomplete = false;
-        for (const key of keys) {
-            const rule = key === 'trendWeight' ? { trendWeight: rules.trendWeight, minCustomScore: rules.minCustomScore }
-                : { [key]: rules[key] };
+        for (const { key, rule } of checks) {
             const result = key === 'earningsDays' && retainedAt?.has(row.symbol) ? 'unknown' : matchRules(row, rule, generatedAt);
             if (result === 'unknown') incomplete = true;
             if (result === 'outside-filters') misses.push(key);
@@ -59,7 +72,7 @@ export function almostMatched(
         if (incomplete) unknown++;
         else if (misses.length === 1) {
             const reason = explain(row, rules, misses[0], generatedAt);
-            if (reason) matches.push({ row, reason });
+            if (reason) matches.push({ key: misses[0], row, reason });
         }
     }
     return { matches, unknown };

@@ -1,13 +1,16 @@
 'use client';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useContext, useEffect, useRef, useState } from 'react';
+import { beginWorkspaceRead } from '@/components/shared/workspace-read';
 import { toYahooSymbol } from '@/lib/research/listing-identity';
 import { validSecurityQuery, type SecuritySearchResult } from '@/lib/research/security-search';
 import { bursaChoices, type BursaCompany, type BursaPair } from '@/lib/research/v1081-bursa-pair';
 import type { ResearchRecord } from '@/lib/types/research';
 import { bursaSectors, compareBursa, malaysiaListings, searchMalaysia, type BursaComparison } from './malaysia-discovery';
 import { V9Navigation } from './v9-navigation';
+import { bursaVisit, rememberBursaPair } from './v1099-bursa-return';
 import discover from './v9-discover.module.css';
 import styles from './v9-workspace.module.css';
 import malaysia from './v10-malaysia-discover.module.css';
@@ -25,17 +28,24 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
     readonly early: boolean;
 }) {
     const href = useContext(V9Navigation)!;
+    const params = useSearchParams();
+    const [restored, setRestored] = useState(() => bursaVisit(params));
     const [query, setQuery] = useState('');
     const [search, setSearch] = useState<Search>('idle');
-    const [sector, setSector] = useState('');
-    const [selected, setSelected] = useState<BursaPair>();
+    const [sector, setSector] = useState(restored?.sector ?? '');
+    const [selected, setSelected] = useState<BursaPair | undefined>(
+        restored?.pair.some(item => item.researchSymbol) ? restored.pair : undefined);
     const [replacing, setReplacing] = useState<number | null>(null);
     const input = useRef<HTMLInputElement>(null);
     const compareButton = useRef<HTMLButtonElement>(null);
     const [comparison, setComparison] = useState<BursaComparison | 'loading' | null>(null);
+    const [yearEnd, setYearEnd] = useState('');
     const request = useRef<AbortController | null>(null);
     useEffect(() => () => request.current?.abort(), []);
-    const pair = selected ?? bursaSectors.find(item => item.name === sector)?.companies;
+    useEffect(() => {
+        if (restored) compareButton.current?.focus();
+    }, [restored]);
+    const pair: BursaPair | undefined = selected ?? bursaSectors.find(item => item.name === sector)?.companies;
     const matches = typeof search === 'string' ? [] : search;
     const choices = pair && replacing !== null ? bursaChoices(matches, pair, examples) : [];
     const listings = selected ? selected.map(item => ({
@@ -44,6 +54,27 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
     })) : malaysiaListings(watchlistUnavailable ? [] : records ?? [], query, matches, sector);
     const result = comparison && comparison !== 'loading' && 'prices' in comparison ? comparison : null;
     const financials = comparison && comparison !== 'loading' ? comparison.financials : null;
+    const period = financials && !('issue' in financials)
+        ? financials.periods.find(item => item.end === yearEnd) ?? financials.periods[0] : null;
+    const stale = comparison && comparison !== 'loading' && 'gap' in comparison && comparison.stale;
+
+    useEffect(() => {
+        if (!result) return;
+        const timer = window.setTimeout(() => {
+            setComparison(current => current === result ? {
+                gap: 'Prices have expired. Refresh comparison to check again.', stale: true, financials: result.financials,
+            } : current);
+        }, result.expiresAt - Date.now() + 1);
+        return () => window.clearTimeout(timer);
+    }, [result]);
+
+    function leaveSelection() {
+        if (!params.has('bursaPair')) return;
+        setRestored(undefined);
+        const url = new URL(window.location.href);
+        url.searchParams.delete('bursaPair');
+        window.history.replaceState(null, '', url);
+    }
 
     function resetSearch(nextQuery: string) {
         request.current?.abort();
@@ -53,6 +84,7 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
     }
 
     function browse(nextSector: string, nextQuery: string) {
+        leaveSelection();
         resetSearch(nextQuery);
         setReplacing(null);
         setSelected(undefined);
@@ -66,7 +98,10 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
     }
 
     function finishReplacement(choice?: BursaCompany) {
-        if (pair && choice) setSelected(replacing === 0 ? [choice, pair[1]] : [pair[0], choice]);
+        if (pair && choice) {
+            leaveSelection();
+            setSelected(replacing === 0 ? [choice, pair[1]] : [pair[0], choice]);
+        }
         resetSearch('');
         setReplacing(null);
         requestAnimationFrame(() => compareButton.current?.focus());
@@ -77,6 +112,7 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
         const controller = new AbortController();
         request.current = controller;
         setComparison('loading');
+        setYearEnd('');
         try {
             const response = await compareBursa(sector, controller.signal, selected);
             if (!controller.signal.aborted) setComparison(response);
@@ -143,14 +179,15 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
                     {bursaSectors.map(item => <option key={item.name}>{item.name}</option>)}
                 </select>
                 {sector && <button ref={compareButton} className={styles.ghostBtn} type="button"
+                    aria-describedby="bursa-status"
                     disabled={comparison === 'loading' || replacing !== null} onClick={compare}>
-                    {result ? 'Refresh comparison' : 'Compare in MYR'}
+                    {result || restored || stale ? 'Refresh comparison' : 'Compare in MYR'}
                 </button>}
                 {selected && <button className={styles.ghostBtn} type="button" onClick={() => browse(sector, '')}>Restore examples</button>}
             </div>
             {!sector && (watchlistUnavailable ? <p>Watchlist unavailable. Examples and search still work.</p>
                 : !records && <p>Loading your watchlist…</p>)}
-            <p role="status" className={custom.wrap}>
+            <p id="bursa-status" role="status" className={custom.wrap}>
                 {comparison === 'loading' ? 'Checking both listings, prices and annual figures…'
                     : comparison && 'gap' in comparison ? comparison.gap
                     : result ? `Yahoo Finance · ${result.date} MYT · Prices per share may be delayed.`
@@ -161,6 +198,7 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
                     : replacing !== null ? search === 'idle' ? 'Your current pair stays selected until you choose a replacement.'
                         : choices.length ? 'Choose a different equity from the search results.'
                         : 'No other Malaysian equities found. Try another name or stock code.'
+                    : restored ? `Pair restored · ${restored.pair[0].symbol} and ${restored.pair[1].symbol}. Refresh comparison to check prices and annual figures.`
                     : sector ? 'Compare same-day MYR prices and available annual figures, or open either company in Research.'
                     : typeof search !== 'string' ? `${search.length} Yahoo Finance ${search.length === 1 ? 'match' : 'matches'} · Up to 8 per search`
                     : listings.length ? 'Saved listings and examples' : 'No local matches. Try searching Yahoo Finance.'}
@@ -168,9 +206,23 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
             {listings.length > 0 && <ul aria-label="Open in Research">
                 {listings.map((item, index) => <li key={item.symbol} className={pair ? custom.company : undefined}>
                     <Link href={href('research', { market: 'MY', ticker: selected?.[index].researchSymbol ?? item.symbol })} prefetch={false}
+                        onNavigate={event => {
+                            if (!pair) return;
+                            const bursaPair = rememberBursaPair(sector, pair, index, early);
+                            const origin = new URL(window.location.href);
+                            origin.searchParams.set('market', 'MY');
+                            origin.searchParams.set('bursaPair', bursaPair);
+                            window.history.replaceState(null, '', origin);
+                            event.preventDefault();
+                            const ticker = pair[index].researchSymbol ?? item.symbol;
+                            window.history.pushState(null, '', href('research', { market: 'MY', ticker, bursaPair }));
+                            beginWorkspaceRead();
+                            window.scrollTo(0, 0);
+                        }}
                         className={result ? sample.quoted : undefined}>
                         <span><strong>{item.name}</strong>
                             <small>{item.source} · MY · {item.symbol}{item.symbol !== item.providerSymbol && ` · Yahoo ${item.providerSymbol}`}</small>
+                            {result && <small>Observed {result.times.get(item.symbol)} MYT</small>}
                         </span>
                         {result && <strong className={sample.price}>MYR {price.format(result.prices.get(item.symbol)!)}</strong>}
                         <span>Research →</span>
@@ -184,24 +236,38 @@ export function V10MalaysiaDiscover({ records, watchlistUnavailable, early }: {
                 {'issue' in financials ? <>
                     <p>No comparable measures. {financials.issue}</p>
                     <p>{financials.dates}</p>
-                </> : <>
-                    <p>{financials.industry} · Yahoo Finance · MYR · Year ended {financials.end}</p>
+                </> : period && <>
+                    {financials.latestDates && <p>The newest reports cannot be compared. {financials.latestDates}</p>}
+                    {financials.periods.length > 1 && <div className={sample.controls}>
+                        <label htmlFor="bursa-year">Shared year end</label>
+                        <select id="bursa-year" value={period.end} onChange={event => setYearEnd(event.target.value)}>
+                            {financials.periods.map((item, index) => <option key={item.end} value={item.end}>
+                                {item.end}{index === 0 && ' · Latest comparable'}
+                            </option>)}
+                        </select>
+                    </div>}
+                    <p aria-live="polite">{financials.industry} · Yahoo Finance · MYR · Year ended {period.end}</p>
                     <table aria-label="Annual financials by stock code">
                         <thead><tr><th scope="col">Measure</th>
                             {listings.map(item => <th key={item.symbol} scope="col">{item.symbol}</th>)}
                         </tr></thead>
-                        <tbody>{financials.rows.map(row => <tr key={row.label}>
+                        <tbody>{period.rows.map(row => <tr key={row.label}>
                             <th scope="row">{row.label}</th>
                             {row.values ? row.values.map((value, i) => <td key={listings[i].symbol}>{value}</td>)
                                 : <td colSpan={2}>Unavailable</td>}
                         </tr>)}</tbody>
                     </table>
-                    <p>{financials.rows.filter(row => row.values).length} of {financials.rows.length} measures comparable.
-                        {financials.prior && ` Revenue growth compares with the year ended ${financials.prior}.`}
-                        {financials.rows.some(row => !row.values) && ' Unavailable means figures are missing or inconsistent for at least one company.'}
+                    <p>{period.rows.filter(row => row.values).length} of {period.rows.length} measures comparable.
+                        {period.prior && ` Revenue growth compares with the year ended ${period.prior}.`}
+                        {period.rows.some(row => !row.values) && ' Unavailable means figures are missing or inconsistent for at least one company.'}
                     </p>
-                    <p>{financials.banks ? 'Industrial debt and working capital measures do not apply to banks.'
-                        : 'Debt / cash divides total debt by cash, cash equivalents and short-term investments at year end.'}</p>
+                    <details>
+                        <summary>How years and measures are compared</summary>
+                        <p>We show up to three shared year ends with at least one measure for both companies.
+                            Revenue growth compares sales with the previous year. Both companies must have the same prior year end.</p>
+                        <p>{financials.banks ? 'Banks show net income. Industrial debt and working capital measures do not apply to banks.'
+                            : 'Operating margin is operating income divided by sales. Debt / cash divides total debt by cash, cash equivalents and short-term investments at year end.'}</p>
+                    </details>
                 </>}
             </section>}
             <p>Coverage is partial. Ranked scans and rank history cover US stocks only.</p>

@@ -15,6 +15,21 @@
 .panel td { font-weight: 600; }
 .direction { display: block; width: fit-content; margin-top: 3px; }
 .panel .direction[data-reversal="true"] { background: var(--caution-soft); color: var(--caution); border-radius: 4px; padding: 2px 5px; }
+.check {
+    display: block;
+    min-height: 44px;
+    max-width: 100%;
+    padding: 4px 0;
+    border: 0;
+    background: none;
+    color: var(--link);
+    font: inherit;
+    font-weight: 650;
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
 .filings { display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 6px; color: var(--muted); }
 .filings a { color: var(--link); display: inline-block; padding: 6px 0; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 600px) {

@@ -17,6 +17,7 @@ import { ResearchLoadingStatus, ResearchSkeletonLine } from './V9ResearchLoading
 import { useV10, V9Navigation } from './v9-navigation';
 import { V10IssuerMark } from './V10IssuerMark';
 import { V1060TradeOffs } from './V1060TradeOffs';
+import { V1088ComparisonSummary } from './V1088ComparisonSummary';
 import styles from './v9-research-compare.module.css';
 import researchStyles from './v9-research.module.css';
 import workspace from './v9-workspace.module.css';
@@ -359,10 +360,13 @@ export function V9ResearchCompare({ records, subject, suggestions, firstChoice, 
             <V9ComparisonPins pair={secondListing ? [firstListing, secondListing] : undefined} />
         </div> : <V9ComparisonPins pair={secondListing ? [firstListing, secondListing] : undefined} />}
         {v10 && secondListing && <aside className={styles.comparisonNotice}>
-            <V1060TradeOffs selections={[
-                { ...first, symbol: firstListing.symbol }, { ...second, symbol: secondListing.symbol },
-                ...(third ? [subject] : []),
-            ]} />
+            <V1088ComparisonSummary first={first} second={second}
+                usPair={!third && firstListing.market === 'US' && secondListing.market === 'US'}>
+                <V1060TradeOffs selections={[
+                    { ...first, symbol: firstListing.symbol }, { ...second, symbol: secondListing.symbol },
+                    ...(third ? [subject] : []),
+                ]} />
+            </V1088ComparisonSummary>
             {third && <p>The table and pins cover the first two stocks only.
                 {subject.error && <button type="button" onClick={subject.onRetry}>Retry {subject.symbol}</button>}</p>}
             {mixedCurrencies && <strong>Different quote currencies</strong>}

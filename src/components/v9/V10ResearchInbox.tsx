@@ -118,10 +118,8 @@ export function V10ResearchInbox({ current, snapshot }: {
     const annualLinks = inboxListings(questions ?? []);
     function changeQuarter(item: QuarterlyQuestion, action: 'review' | 'carry' | 'undo') {
         try {
-            const now = Date.now();
-            setQuarterly(updateQuarterReview(window.localStorage, item, readingFor(item), action, now));
-            setAssessedAt(now);
-            setReviewError('');
+            updateQuarterReview(window.localStorage, item, readingFor(item), action);
+            window.dispatchEvent(new Event(quarterlyQuestionsChanged));
         } catch {
             load();
             setReviewError('Quarterly review not updated. Check the saved question and browser storage, then try again.');
@@ -189,8 +187,8 @@ export function V10ResearchInbox({ current, snapshot }: {
             {reviews === null && <button type="button" className={layout.ghostBtn} onClick={() => load()}>Retry reviews</button>}
             <button type="button" className={layout.ghostBtn} onClick={clearReviews}>Clear all annual reviews</button>
         </div>}
-        {!questions && <p role="alert">Cannot read this device’s questions. Open Research questions to retry or clear them.</p>}
-        {!allRows.length ? questions && quarterly && <p>Save a question in Research questions or Next-quarter questions to compare figures across listings.</p>
+        {!questions && <p role="alert">Cannot read this device’s questions. Open Annual questions to retry or clear them.</p>}
+        {!allRows.length ? questions && quarterly && <p>Save a question in Annual questions or Next-quarter questions to compare figures across listings.</p>
                 : <>
                     <p>Refresh a listing to check its questions. Reviews stay in this browser profile.
                         Carrying forward changes the inbox baseline only. Manage original questions above.</p>

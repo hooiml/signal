@@ -1,7 +1,9 @@
 import type { ResearchQuarterly, ResearchSnapshot, SecQuarter } from '@/lib/types/research-snapshot';
 import { financialPercentage } from '@/lib/research/financial-display';
 import { quarterTrend } from '@/lib/research/v1077-quarter-trend';
+import { quarterlyEvidence } from '@/lib/research/v1086-quarterly-questions';
 import { V1083CashComparison } from './V1083CashComparison';
+import { openQuarterlyQuestion } from './V1086QuarterlyQuestions';
 import styles from './v9-workspace.module.css';
 import local from './v1063-quarterly.module.css';
 
@@ -22,7 +24,7 @@ function QuarterTable({ quarterly, fmtCompact }: {
     readonly fmtCompact: (amount: number | null) => string;
 }) {
     const { current, prior, operatingCashYtd: cash } = quarterly ?? {};
-    return <section className={`${styles.card} ${local.panel}`} aria-label="Latest reported quarter">
+    return <section id="v10-latest-quarter" tabIndex={-1} className={`${styles.card} ${local.panel}`} aria-label="Latest reported quarter">
         <h2>Latest reported quarter</h2>
         {!quarterly || !current ? <p>No separate quarter available for the latest SEC reporting period.</p> : <>
             <p>Fiscal {quarterly.fiscalPeriod} · USD · {current.start} to {current.end}</p>
@@ -61,19 +63,23 @@ function TrendPanel({ snapshot, now }: { readonly snapshot: ResearchSnapshot; re
             {current.end}{current.accession === prior.accession && ` vs ${prior.end}`}
         </a>{current.accession !== prior.accession && <> vs <a href={filingUrl(q.cik, prior.accession)}
             target="_blank" rel="noopener noreferrer">{prior.end}</a></>}</span>;
-    return <section className={`${styles.card} ${local.panel}`} aria-label="Quarter versus annual trend">
+    return <section id="v10-quarter-vs-year" tabIndex={-1} className={`${styles.card} ${local.panel}`} aria-label="Quarter versus annual trend">
         <h2>Quarter versus annual trend</h2>
         {trend.issue !== null ? <p>{trend.issue}</p> : <>
             <p>Each period is compared with the same period a year earlier. Margin changes are in percentage points (pp).</p>
             <table>
                 <thead><tr><th scope="col">Year over year</th><th scope="col">{q.fiscalPeriod}</th><th scope="col">Full year</th></tr></thead>
                 <tbody>
-                    {[
-                        { label: 'Sales growth', metric: trend.sales, unit: '%' },
-                        { label: 'Operating margin', metric: trend.margin, unit: ' pp' },
-                    ].map(({ label, metric, unit }) => <tr key={label}>
+                    {([
+                        { label: 'Sales growth', metric: trend.sales, unit: '%', key: 'growth' },
+                        { label: 'Operating margin', metric: trend.margin, unit: ' pp', key: 'margin' },
+                    ] as const).map(({ label, metric, unit, key }) => <tr key={key}>
                         <th scope="row">{label}{metric.direction && <strong className={local.direction}
-                            data-reversal={metric.direction === 'Reversal'}>{metric.direction}</strong>}</th>
+                            data-reversal={metric.direction === 'Reversal'}>{metric.direction}</strong>}
+                            {metric.direction === 'Reversal' && quarterlyEvidence(snapshot, key, now) &&
+                                <button type="button" className={local.check} aria-label={`Check next quarter · ${label}`}
+                                    onClick={event => openQuarterlyQuestion(key, event.currentTarget)}>Check next quarter</button>}
+                        </th>
                         <td>{signed(metric.quarter, unit)}</td><td>{signed(metric.annual, unit)}</td>
                     </tr>)}
                 </tbody>

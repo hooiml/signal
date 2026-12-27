@@ -59,3 +59,20 @@
     border-top: 1px solid var(--line);
 }
 .strength span { display: block; font-weight: 450; }
+.contributors {
+    padding: 10px 10px 0;
+    margin-bottom: 8px;
+    background: var(--surface-subtle);
+    border-radius: 9px;
+    font-variant-numeric: tabular-nums;
+}
+.contributors [role=status] { display: grid; gap: 3px; }
+.contributors details { padding-top: 8px; }
+.contributors summary { color: var(--link); min-height: 44px; }
+.contributors table { width: 100%; border-collapse: collapse; }
+.contributors :is(th, td) {
+    padding: 6px 2px;
+    border-top: 1px solid var(--line);
+    text-align: right;
+}
+.contributors th:first-child { text-align: left; }

@@ -114,7 +114,7 @@ async function run(browser, width, theme) {
     await entry.getByText('New period · criterion met').waitFor();
     assert.match(await entry.getByRole('link').getAttribute('href'), /#v9-profit-title$/);
     await card.getByRole('button', { name: 'Clear question' }).click();
-    await inbox.getByText(/Save a question in Research questions/).waitFor();
+    await inbox.getByText(/Save a question in Annual questions/).waitFor();
     assert.equal(await saved(), null);
     assert.equal(await legacy(), null);
 

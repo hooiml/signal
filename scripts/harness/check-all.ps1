@@ -169,6 +169,19 @@ foreach ($check in @(
     "v1085-regression.mjs",
     "v1086-regression.mjs",
     "v1087-regression.mjs",
+    "v1088-regression.mjs",
+    "v1089-regression.mjs",
+    "v1090-regression.mjs",
+    "v1091-regression.mjs",
+    "v1092-regression.mjs",
+    "v1093-regression.mjs",
+    "v1094-regression.mjs",
+    "v1095-regression.mjs",
+    "v1096-regression.mjs",
+    "v1097-regression.mjs",
+    "v1098-regression.mjs",
+    "v1099-regression.mjs",
+    "v10100-regression.mjs",
     "../v10-cold-score.test.mjs"
 )) {
     node (Join-Path $PSScriptRoot $check)

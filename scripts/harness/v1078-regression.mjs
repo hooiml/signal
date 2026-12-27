@@ -27,7 +27,7 @@ assert.deepEqual(preview(current, draft, []).entered, []);
 assert.deepEqual(preview(current, draft, data.contenders).entered, []);
 assert.deepEqual(preview(current, draft, data.emergingCandidates).entered, ['LLY']);
 assert.deepEqual(preview(current, { ...current, rules: { ...rules, minOperatingMargin: 17 } }, data.recoveryCandidates).entered, ['IBM']);
-for (const change of [{}, { rules: { ...rules, stage: 'emerging' } }, { rules: { minScore: 77, minOperatingMargin: 18 } },
+for (const change of [{}, { rules: { ...rules, stage: 'emerging' } }, { rules: { minScore: 77, minOperatingMargin: 18, minQuality: 70 } },
     { rules: { ...draft.rules, valuation: 'fair' } }, { rules: { ...draft.rules, coverage: 'full' } },
     { ...draft, sector: 'Technology' }, { ...draft, hideSaved: true }, { ...draft, lowRiskOnly: true }]) {
     assert.equal(preview(current, { ...current, ...change }), null);

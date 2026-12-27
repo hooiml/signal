@@ -687,6 +687,9 @@
 .v10Overview:has(.chartPanel [data-expanded="true"]) > [id="v10-listing-changes"] { grid-row: 3; }
 .v10Overview:has(.chartPanel [data-expanded="true"]) > :is(.thesis, .activity) { grid-row: 4; }
 .v10Overview [id] { scroll-margin-top: 84px; }
+.page:has(.directTabs) .v10Overview :is([id="v1086-quarterly-questions"], [id="v10-research-inbox"]) {
+    scroll-margin-top: calc(var(--research-top, 61px) + 56px);
+}
 .v10Overview :is(.assessment, .activity, .thesis, .chartTitle) h2 {
     margin: 0;
     color: var(--ink);

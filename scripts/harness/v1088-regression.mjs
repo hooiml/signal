@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { load } from './v1063-fixture.mjs';
+import { comparisonFixture, fetchedAt } from './v1088-fixture.mjs';
+
+const { parseResearchSnapshotResponse: parse } = load('src/lib/research/snapshot-input.ts');
+const { commonQuarter } = load('src/lib/research/v1088-common-quarter.ts');
+const { compareTradeOffs } = load('src/lib/research/v1060-trade-offs.ts');
+const first = parse(comparisonFixture('AAPL'));
+const peer = state => parse(comparisonFixture('NVDA', state));
+const rollover = peer('rollover');
+const annual = () => compareTradeOffs([first, rollover], Date.parse(fetchedAt));
+const original = annual();
+assert.match(original.basis, /Test equipment · 2025-07-01 to 2026-06-30/);
+const pair = commonQuarter(first, rollover);
+assert.deepEqual(pair.latest.map(item => item.through), ['2026-06-30', '2026-09-30']);
+assert.equal(pair.match.current.end, '2026-06-30');
+assert.equal(pair.match.prior.start, '2025-04-01');
+assert.deepEqual(pair.match.stocks.map(item => item.symbol), ['AAPL', 'NVDA']);
+assert.equal(commonQuarter(rollover, first).match.current.end, pair.match.current.end);
+assert.deepEqual(annual(), original);
+
+const gaps = peer('gaps');
+const { match: march, latest } = commonQuarter(first, gaps);
+assert.deepEqual(latest[1], { symbol: 'NVDA', end: '2026-03-31', through: '2026-06-30' });
+assert.equal(march.current.end, '2026-03-31');
+assert.deepEqual(march.stocks.map(({ sales, margin }) => [sales, margin]), [[0, -10], [10, null]]);
+const apart = peer('apart');
+assert.equal(apart.quarterlyTrend.quarters.filter(slot => slot.comparison).length, 2);
+assert.equal(commonQuarter(first, apart).match, null, 'Check both starts even when end dates and labels agree');
+const slots = gaps.quarterlyTrend.quarters;
+slots[2].comparison.prior = null;
+assert.equal(commonQuarter(first, gaps).match.current.end, '2025-09-30', 'Search back to the oldest slot');
+slots[0].comparison.prior.revenue = 0;
+assert.equal(commonQuarter(first, gaps).match.stocks[1].sales, null);
+slots[0].comparison.prior.end = '2024-09-29';
+assert.equal(commonQuarter(first, gaps).match, null);
+
+// A single explicit interim quarter can overlap a different fiscal label.
+const single = comparisonFixture('NVDA', 'legacy');
+const q = peer('gaps').quarterlyTrend.quarters[2].comparison;
+single.data.quarterly = { ...q, fiscalPeriod: 'Q1', operatingCashYtd: null };
+single.data.fundamentals.history.shift();
+single.data.fundamentals.reportingPeriod = '2025-06-30';
+const labels = commonQuarter(first, parse(single)).match;
+assert.deepEqual(labels.stocks.map(item => item.quarter.fiscalPeriod), ['Q3', 'Q1']);
+assert.equal(labels.current.start, '2026-01-01');
+delete single.data.quarterly;
+assert.equal(commonQuarter(first, parse(single)).match, null);
+assert.equal(commonQuarter(first, { ...first, symbol: 'OTHER' }), null, 'Same SEC issuer');
+assert.equal(commonQuarter(first, { ...rollover, market: 'MY' }), null);
+assert.equal(commonQuarter(first, first), null);
+console.log('V10.88 common quarter dates, gaps, fiscal labels, issuers and annual comparison passed.');

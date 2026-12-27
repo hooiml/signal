@@ -13,12 +13,44 @@
 .panel th span { display: inline-block; color: var(--muted); font-weight: 500; }
 .panel tbody th { border-top: 1px solid var(--line); padding: 7px 0 3px; text-align: left; }
 .panel td { padding-bottom: 6px; vertical-align: top; }
-.track { position: relative; height: 44px; margin-bottom: 3px; }
+.point {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--link);
+    font: inherit;
+    cursor: pointer;
+}
+.point:hover, .point:focus-visible { background: var(--surface-muted); }
+.track { display: block; position: relative; height: 44px; margin-bottom: 3px; }
 .track::before { content: ''; position: absolute; inset: 50% 0 auto; height: 1px; background: var(--line-strong); }
 .track span { position: absolute; left: 50%; transform: translateX(-50%); width: min(32%, 44px); min-height: 1px; }
 .track [data-direction="up"] { bottom: 50%; background: var(--up-mark); border-radius: 3px 3px 0 0; }
 .track [data-direction="down"] { top: 50%; background: var(--down-mark); border-radius: 0 0 3px 3px; }
 .track [data-direction="flat"] { bottom: calc(50% - 1px); background: var(--muted); }
+.dialog {
+    width: min(460px, calc(100% - 24px));
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    padding: 16px;
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: .875rem;
+    line-height: 1.5;
+}
+.dialog::backdrop { background: rgb(7 10 18 / 48%); }
+.dialog header { display: flex; align-items: start; justify-content: space-between; gap: 10px; }
+.dialog h3 { margin: 0; font-size: 1rem; }
+.dialog button, .dialog a { min-height: 44px; }
+.dialog a { display: flex; align-items: center; color: var(--link); }
+.period { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 @media (max-width: 600px) {
     .panel { padding: 12px; }
     .panel table { font-size: .75rem; }

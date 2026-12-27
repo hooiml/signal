@@ -288,6 +288,9 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                 previewGroup={{ name: names[group], rows: recovery ? rebounds : inGroup(group, rows) }}
                 mobileCount={mobile ? (recovery ? recovering.length : visible.length) : undefined}
                 coverage={null} list={list} rows={rows} scan={scan} savedSymbols={savedSet}>{comparison}</DiscoveryScanFilters>
+            {filters.rules && !pending && <V10AlmostMatched filters={filters} group={names[group]}
+                rows={recovery ? rebounds : inGroup(group, rows)} savedSymbols={savedSet}
+                scan={scan} generatedAt={data.generatedAt} onPreview={preview} />}
             {!early && !recovery && !pending && href && (!filters.hideSaved || scan.watchlistStatus === 'ready')
                 && (filters.rules?.earningsDays === undefined || !awaitingEarnings) &&
                 <V10TrendingIdeas key={data.generatedAt} data={data} leaderCount={leaders.length} href={href}
@@ -302,9 +305,6 @@ export function V10Rankings({ list, params, scan, data, checking, mobile, saved,
                         bar.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
                         firstRow.current?.scrollIntoView({ block: 'start' });
                     }} />}
-            {filters.rules && !pending && <V10AlmostMatched filters={filters} group={names[group]}
-                rows={recovery ? rebounds : inGroup(group, rows)} savedSymbols={savedSet}
-                scan={scan} generatedAt={data.generatedAt} onPreview={preview} />}
             <div ref={firstRow} style={{ scrollMarginTop: 'var(--top)' }} />
             <div className={ui.groups} role="group" aria-label={title+' groups'} ref={bar}>
                 {groups[list].map(id => <button key={id} type="button" aria-pressed={group === id}

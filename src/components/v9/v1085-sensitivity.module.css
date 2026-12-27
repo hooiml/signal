@@ -16,9 +16,47 @@
     background: var(--surface-subtle);
 }
 
+.reset {
+    align-self: end;
+}
+
+.comparison table td {
+    padding: 0;
+}
+
+.comparison button {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 6px;
+    border: 0;
+    background: transparent;
+    color: var(--link);
+    font: inherit;
+    text-align: right;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.comparison button:hover {
+    text-decoration: underline;
+}
+
+.comparison button:focus-visible,
+.reset:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -3px;
+}
+
 @media (max-width: 600px) {
-    .comparison table :is(th, td) {
+    .comparison table th {
         padding: 7px 3px;
+    }
+
+    .comparison button {
+        padding: 0 3px;
+    }
+
+    .comparison table :is(th, td) {
         font-size: 12px;
     }
 }

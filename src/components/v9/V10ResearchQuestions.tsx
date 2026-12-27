@@ -146,7 +146,7 @@ export function V10ResearchQuestions({ current, listing = current, financialsHre
     const others = new Map(questions?.filter(item => !here(item)).map(item => [item.market + ' ' + item.symbol, item] as const));
     const full = questions !== null && questions.length >= questionLimit;
     return <details className={styles.questions} id={anchor} ref={disclosure}>
-        <summary>Research questions{questions?.length ? ` · ${questions.length} saved on this device` : ''}</summary>
+        <summary>Annual questions{questions?.length ? ` · ${questions.length} saved on this device` : ''}</summary>
         <p>Check the next annual figure against your baseline or a threshold you choose.
             Questions stay in this browser and are visible to anyone using this profile.</p>
         {others.size > 0 && href && <nav className={styles.actions} aria-label="Other listings with questions">

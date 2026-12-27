@@ -12,7 +12,9 @@
     font-weight: 600;
     cursor: pointer;
 }
+.almost summary span { display: block; color: var(--muted); font-weight: 400; }
 .almost p { margin: 0 2px 10px; }
+.almost > div { padding-top: 10px; border-top: 1px solid var(--line); }
 .almost button {
     display: grid;
     grid-template-columns: minmax(4.5em, 12%) 1fr auto;

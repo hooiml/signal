@@ -24,19 +24,25 @@ export const bursaSectors = [
 ] as const;
 
 type Financials = ReturnType<typeof bursaFinancials>;
-export type BursaComparison = { gap: string; financials?: Financials } | {
+export type BursaComparison = { gap: string; financials?: Financials; stale?: boolean } | {
     date: string;
     prices: ReadonlyMap<string, number>;
+    times: ReadonlyMap<string, string>;
+    expiresAt: number;
     financials: Financials;
 };
 
 const myt = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit',
 });
+const clock = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
+const quoteLifetime = 4 * 86_400_000;
 
 type Reading = { gap: string } | {
     snapshot: ReturnType<typeof parseResearchSnapshotResponse>;
-    quote: { gap: string } | { date: string; price: number };
+    quote: { gap: string; stale?: boolean } | { date: string; observed: number; price: number };
 };
 
 async function readCompany(company: BursaCompany, signal: AbortSignal): Promise<Reading> {
@@ -57,10 +63,10 @@ async function readCompany(company: BursaCompany, signal: AbortSignal): Promise<
         return { snapshot, quote: { gap: `${company.name} has no confirmed MYR price.` } };
     }
     const observed = marketClockTime(quote.observedAt);
-    if (!(observed <= fetched && now - observed <= 4 * 86_400_000)) {
-        return { snapshot, quote: { gap: `${company.name} has an old or invalid quote date.` } };
+    if (!(observed <= fetched && now - observed <= quoteLifetime)) {
+        return { snapshot, quote: { gap: `${company.name} has an old or invalid quote date. Refresh comparison to check again.`, stale: true } };
     }
-    return { snapshot, quote: { date: myt.format(observed), price: quote.price } };
+    return { snapshot, quote: { date: myt.format(observed), observed, price: quote.price } };
 }
 
 export async function compareBursa(sectorName: string, signal: AbortSignal, custom?: BursaPair): Promise<BursaComparison> {
@@ -85,6 +91,8 @@ export async function compareBursa(sectorName: string, signal: AbortSignal, cust
     return {
         date: left.date,
         prices: new Map([[first.snapshot.symbol, left.price], [second.snapshot.symbol, right.price]]),
+        times: new Map([[first.snapshot.symbol, clock.format(left.observed)], [second.snapshot.symbol, clock.format(right.observed)]]),
+        expiresAt: Math.min(left.observed, right.observed) + quoteLifetime,
         financials,
     };
 }

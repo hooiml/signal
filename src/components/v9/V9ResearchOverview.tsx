@@ -298,7 +298,8 @@ export function V9ResearchOverview({
                 </div>
             </>}
             {v10 && equity && snapshot.market === 'US' && <V1063Quarterly snapshot={snapshot} now={assessmentTime} fmtCompact={fmtCompact} />}
-            {v10 && equity && snapshot.market === 'US' && <V1082QuarterlyTrend trend={snapshot.quarterlyTrend} />}
+            {v10 && equity && snapshot.market === 'US' && <V1082QuarterlyTrend key={`${snapshot.symbol}:${snapshot.fetchedAt}`}
+                symbol={snapshot.symbol} trend={snapshot.quarterlyTrend} />}
             {equity && <V9AnnualFinancialsCard
                 snapshot={snapshot}
                 financialsHref={panelHref('financials')}

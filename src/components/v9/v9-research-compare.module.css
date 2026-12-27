@@ -124,6 +124,11 @@
 .pairTools { display: flex; align-items: start; gap: 8px; flex-wrap: wrap; margin-block: 9px; }
 .pairTools > div { display: flex; gap: 6px; flex-wrap: wrap; }
 .pairTools button { overflow-wrap: anywhere; }
+.pairTools button[aria-pressed="true"] { color: var(--on-cta); background: var(--cta); font-weight: 650; }
+.quarterPair { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.quarterPair :is(th, td) { padding: 7px 2px; text-align: right; border-bottom: 1px solid var(--line); }
+.quarterPair th:first-child { text-align: left; width: 37%; }
+.tradeOffs details a { display: inline-block; max-width: 100%; padding: 12px 6px; color: var(--link); text-decoration: underline; }
 .pairTools .pins { display: flex; align-items: start; gap: 7px; flex-wrap: wrap; margin: 0; }
 .pinnedPairs > summary { display: flex; align-items: center; min-height: 40px; color: var(--link); cursor: pointer; font-size: .8125rem; }
 .pinnedPairs > summary::after { content: ' ⌄' / ''; padding-inline-start: 5px; }

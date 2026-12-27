@@ -3,7 +3,7 @@ import { defaultDiscoveryFilterState, matchDiscoveryFilters, type DiscoveryFilte
 import { customScreenScore, describeRules, parseScreenRules, type ScreenRules } from '@/lib/research/discovery-screen';
 import {
     compareSavedScreens, compareScreen, compareScreenRules, maxScreenVisits, nextVisits, readVisits, screenKey, screenRuns, screenVisit,
-    starterScreens, visitSequence, type Preset, type Visits,
+    screenConsistency, starterScreens, visitSequence, type Preset, type Visits,
 } from '@/lib/research/discovery-screen-visits';
 import type { QualityDiscoveryResult } from '@/lib/types/research-discovery';
 import type { DiscoveryScan } from '@/components/shared/ResearchDiscover';
@@ -80,19 +80,72 @@ function pruneVisits(presets: readonly Preset[]) {
     }
 }
 
-function MatchChanges({ result, comparable = true }: { result: NonNullable<ReturnType<typeof compareScreen>>; comparable?: boolean }) {
+type ExitReason = NonNullable<ReturnType<typeof compareScreenRules>>['exitReasons'][number];
+
+function ExitDisclosure({ reason, name }: { reason: ExitReason; name: string }) {
+    const id = useId();
+    const [open, setOpen] = useState(false);
+    const { symbol, kind, text } = reason;
+    const label = kind === 'unknown' ? 'What’s missing' : 'Why it left';
+    const status = kind === 'unknown' ? 'Exit unconfirmed' : kind === 'ranking' ? 'Left the ranked list' : 'Stopped matching';
+    return <span className={activeStyles.feedback} data-screen-exit={symbol}>
+        <b>{symbol}</b> · {status}{' '}
+        <button type="button" className={styles.filterChip} aria-label={`${label} for ${symbol} in ${name}`}
+            aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{label}</button>
+        <span id={id} hidden={!open}><br />{text}</span>
+    </span>;
+}
+
+function MatchChanges({ result, comparable = true }: {
+    result: NonNullable<ReturnType<typeof compareScreen>> & { exitReasons?: ExitReason[] }; comparable?: boolean;
+}) {
+    const unexplained = (symbol: string) => !result.exitReasons?.some(reason => reason.symbol === symbol);
+    const ranking = result.ranking.filter(unexplained);
+    const missing = result.missing.filter(unexplained);
     return <>
         {!!result.entered.length && <><br /><b>New matches</b> · {result.entered.join(', ')}</>}
-        {!!result.exited.length && <><br /><b>Stopped matching</b> · {result.exited.join(', ')}</>}
-        {comparable && !result.entered.length && !result.exited.length && <><br />No confirmed match changes</>}
-        {!!result.ranking.length && <><br />Ranked on one visit only · {result.ranking.join(', ')}</>}
-        {!!result.missing.length && <><br />Missing observations · {result.missing.join(', ')}</>}
+        {!result.exitReasons && !!result.exited.length && <><br /><b>Stopped matching</b> · {result.exited.join(', ')}</>}
+        {comparable && !result.entered.length && !result.exited.length && !result.exitReasons?.some(reason => reason.kind === 'ranking')
+            && <><br />No confirmed match changes</>}
+        {!!ranking.length && <><br />Ranked on one visit only · {ranking.join(', ')}</>}
+        {!!missing.length && <><br />Missing observations · {missing.join(', ')}</>}
     </>;
+}
+
+function MatchConsistency({ runs, name }: { runs: ReturnType<typeof screenRuns>; name: string }) {
+    const [symbol, setSymbol] = useState('');
+    const [expanded, setExpanded] = useState(false);
+    const id = useId();
+    const stocks = screenConsistency(runs);
+    const stock = stocks.find(item => item.symbol === symbol) ?? stocks[0];
+    if (!stock) return null;
+    const { matches, verified, unknown } = stock;
+    return <span className={activeStyles.feedback} data-match-consistency="">
+        <label className={activeStyles.baseline}>
+            Match consistency
+            <select aria-label={`Match consistency for ${name}`} value={stock.symbol} onChange={event => setSymbol(event.target.value)}>
+                {stocks.map(item => <option key={item.symbol}>{item.symbol}</option>)}
+            </select>
+        </label>
+        <span className={activeStyles.feedback} role="status">
+            <b>{verified ? `${matches} ${matches === 1 ? 'match' : 'matches'} from ${verified} verified ${verified === 1 ? 'scan' : 'scans'}`
+                : 'No verified scans'}</b> · {unknown} unknown
+        </span>
+        <button type="button" className={styles.link} aria-expanded={expanded} aria-controls={id}
+            aria-label={`Scan details for ${stock.symbol} in ${name}`} onClick={() => setExpanded(!expanded)}>Scan details</button>
+        <span id={id} hidden={!expanded}>
+            {stock.scans.map(scan => <span key={scan.date} className={activeStyles.feedback}>
+                {retrievedAt(scan.date)} · {scan.status === 'matches' ? 'Matched' : scan.status === 'outside-filters' ? 'Did not match'
+                    : !scan.checked ? 'Unknown (incomplete check)' : !scan.ranked ? 'Unknown (unranked)' : 'Unknown (incomplete evidence)'}
+            </span>)}
+        </span>
+    </span>;
 }
 
 function ScreenHistory({ history, item, savedSymbols, rows }: Pick<Controls, 'savedSymbols' | 'rows'> & { history: Visits; item: Preset }) {
     const [date, setDate] = useState('');
-    const [latest, ...earlier] = screenRuns(history, item, savedSymbols);
+    const runs = screenRuns(history, item, savedSymbols);
+    const [latest, ...earlier] = runs;
     if (!latest) return 'Checking visit history…';
     const prior = earlier.find(run => run.visit.date === date) ?? earlier[0];
     const result = prior && compareScreenRules({ current: latest.visit, previous: prior.visit }, item, savedSymbols, rows);
@@ -103,6 +156,7 @@ function ScreenHistory({ history, item, savedSymbols, rows }: Pick<Controls, 'sa
         {latest.visit.partial && ' · Partial scan coverage'}
         {latest.unverified > 0 && <> · {latest.unverified} unverified</>}
         {latest.matches.length > 0 && <><br />{latest.matches.join(', ')}</>}
+        {prior && <MatchConsistency runs={runs} name={item.name} />}
         {!prior || !result ? <><br />No earlier visit with the same rules and scan scope.</> : <>
             {earlier.length > 1 && <label className={activeStyles.baseline}>
                 Compare with
@@ -120,6 +174,9 @@ function ScreenHistory({ history, item, savedSymbols, rows }: Pick<Controls, 'sa
                 <br />{comparable === 0 ? 'No stocks comparable across both scans' :
                     `${comparable} ${comparable === 1 ? 'stock' : 'stocks'} checked and ranked with known results on both scans`}
                 <MatchChanges result={result} comparable={comparable > 0} />
+            </span>
+            {result.exitReasons.map(reason => <ExitDisclosure key={prior.visit.date + reason.symbol} reason={reason} name={item.name} />)}
+            <span role="status">
                 {!!(result.cleared.length || result.changedInputs.length || result.newlyRanked.length || result.newCoverage.length || result.unknown.length) &&
                     <b className={activeStyles.feedback}>Why they match now</b>}
                 {result.cleared.map(change => <span key={change.symbol} className={activeStyles.feedback} data-cleared-rule={change.symbol}>

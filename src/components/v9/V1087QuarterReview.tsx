@@ -32,7 +32,8 @@ export function V1087QuarterReview({ row, pending, change }: {
             {threshold !== undefined ? ' with the same threshold.' : ' against this result.'}</small>}
         {prior.length > 0 && <details>
             <summary>Previous quarterly reviews · {prior.length}</summary>
-            {prior.map(item => <p key={item.latest.end}>{item.baseline.end} · {number.format(item.baseline.value)}%
+            {prior.map(item => <p key={item.latest.end}>Fiscal {item.latest.fiscalPeriod} starting {item.latest.start}<br />
+                {item.baseline.end} · {number.format(item.baseline.value)}%
                 {' → '}{item.latest.end} · {number.format(item.latest.value)}% · {item.status}</p>)}
         </details>}
         {full && group === 'New comparable evidence' && <p>All {quarterReviewLimit} quarterly reviews are in use. Save a new question to continue.</p>}

@@ -21,6 +21,26 @@ Recovery has no ranking. Only changes for current group members appear in the hi
 Complete changes and exits remain in the history dialog. Tracking from Preview lasts until workspace reload.
 Check that Research returns to the selected row and that global search opens a separate visit.
 
+### V10.88 through V10.100
+
+Run `npm run harness`, `npm run build`, then `npm run check:pr`. Set
+`SIGNAL_QA_URL` to the bare loopback origin of that production build.
+Use the existing guest fixtures for the following checks.
+
+```powershell
+node scripts/v1090-journey-qa.mjs
+if ($LASTEXITCODE) { throw "Filtered scan to quarterly question failed" }
+foreach ($version in 88..100) {
+    node "scripts/v10$version-qa.mjs"
+    if ($LASTEXITCODE) { throw "V10.$version browser checks failed" }
+}
+```
+
+- Compare the [same quarter](V10_88.md), open the [source amounts](V10_89.md) without a request, save a [next-quarter question](V10_90.md) and return to the same filtered rank. Check the no-overlap path and annual fallback.
+- Check the [exit explanation](V10_91.md), [limiting rules](V10_92.md), [two-rule preview](V10_93.md), [scan history](V10_94.md) and [sector contributors](V10_95.md). Verify missing evidence, original ranks and cancellation.
+- Check [late results](V10_96.md), [cash versus earnings](V10_97.md) and [valuation assumptions](V10_98.md). Preserve frozen reviews, comparable spans and the selected horizon.
+- [Restore the Bursa pair](V10_99.md) and switch [matched financial years](V10_100.md). Confirm exact listings and no automatic refresh. The fixtures do not measure live coverage.
+
 ### V10.75 through V10.87
 
 Run `npm run harness`, `npm run build`, then `npm run check:pr`. Set

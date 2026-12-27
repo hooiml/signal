@@ -120,7 +120,7 @@ try {
             stages.US = 'failed';
             await visit('US');
             await page.getByRole('button', { name: 'Retry research data' }).waitFor();
-            await editor.getByText('Research questions', { exact: false }).first().waitFor();
+            await editor.getByText('Annual questions', { exact: false }).first().waitFor();
             await missing.getByText(/SyntheticPrivateInbox revenue/).waitFor();
             assert.equal(await missing.getByText(/No reading in this tab/).count(), 4);
             stages.US = 'next';

@@ -82,6 +82,8 @@ let params;
 const imports = {
     './v9-navigation': navigation,
     './malaysia-discovery': discovery,
+    './v1099-bursa-return': load('src/components/v9/v1099-bursa-return.ts'),
+    '@/components/shared/workspace-read': load('src/components/shared/workspace-read.ts'),
     './useV9OwnerResearch': { useV9OwnerResearch: () => ({}) },
     'next/navigation': { useRouter: () => ({}), useSearchParams: () => params },
     '@/components/shared/discover-view': load('src/components/shared/discover-view.ts'),

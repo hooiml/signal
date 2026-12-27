@@ -139,7 +139,7 @@ async function run(browser, width, theme) {
     assert.equal(await stored(), null);
     page.once('dialog', dialog => dialog.accept());
     await button(editor, 'Clear all annual questions').click();
-    await inbox.getByText(/Save a question in Research questions/).waitFor();
+    await inbox.getByText(/Save a question in Annual questions/).waitFor();
     assert.deepEqual(await originals(), [null, null]);
     assert.deepEqual(reads, Array(4).fill('GET /api/research/symbol/AAPL?market=US&benchmark=defer'));
     assert.deepEqual(errors, []);

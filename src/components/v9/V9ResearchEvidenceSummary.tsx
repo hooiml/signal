@@ -8,6 +8,7 @@ import { overviewAccountingEvidence, overviewValuationCoverage } from '@/lib/res
 import { researchPriceCurrency } from '@/lib/research/price-format';
 import { researchPanelCoverage } from '@/lib/research/reading-display';
 import { buildTechnicalOutlook } from '@/lib/research/technical-outlook';
+import { quarterTrend } from '@/lib/research/v1077-quarter-trend';
 import type { ListingEarnings } from '@/lib/research/use-listing-earnings';
 import type { ResearchSnapshot } from '@/lib/types/research-snapshot';
 import { accountingConditions, earningsCheckpoint, metricLabels } from './assessment-conditions';
@@ -206,6 +207,13 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
         };
         const risk = concerns.length ? concerns.map(item => riskLabel[item.metric]).join(' · ')
             : assessment.status === 'available' ? 'None flagged by the annual checks' : 'Annual checks have limited coverage';
+        const quarterly = snapshot.market === 'US' && snapshot.quarterly ? quarterTrend(snapshot, now) : null;
+        const reversals = quarterly?.issue === null ? [
+            quarterly.sales.direction === 'Reversal' && 'sales growth',
+            quarterly.margin.direction === 'Reversal' && 'operating margin',
+        ].filter(Boolean) : [];
+        const destination = snapshot.quarterlyTrend ? 'v10-quarterly-trend'
+            : reversals.length ? 'v10-quarter-vs-year' : 'v10-latest-quarter';
         const summaryRows = [
             ['Business quality', revenue?.text ?? (assessment.applicable ? assessment.headline : assessment.summary), financialsHref],
             ['Valuation', multiples.length ? multiples.join(' · ') : valuation.label, valuationHref],
@@ -217,6 +225,13 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
         return <section className={`${styles.card} ${researchStyles.assessment} ${researchStyles.v10Assessment}`} aria-label="Evidence summary" data-testid="v9-research-evidence" data-status={assessment.status}>
             <h2>Research summary</h2>
             <p className={researchStyles.assessmentMeta}>{[labels[assessment.status], fundamentals.source, period].filter(Boolean).join(' · ')}</p>
+            {reversals.length > 0 && <p>Latest quarter reversed the annual trend in {reversals.join(' and ')}.</p>}
+            {snapshot.market === 'US' && (snapshot.quarterlyTrend || snapshot.quarterly) && <button type="button" className={styles.ghostBtn}
+                aria-controls={destination} onClick={() => {
+                    const trend = document.getElementById(destination);
+                    trend?.focus({ preventScroll: true });
+                    trend?.scrollIntoView({ block: 'center' });
+                }}>{snapshot.quarterlyTrend ? 'View quarterly trend' : 'View quarterly results'} <span aria-hidden="true">↓</span></button>}
             <dl className={researchStyles.summaryRows}>
                 {summaryRows.map(([label, text, href]) => <div key={label}>
                     <dt>{href.startsWith('#') ? <a href={href} onClick={event => {

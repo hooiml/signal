@@ -5,6 +5,7 @@ import { researchEvidenceCutoff } from './retrieval-time';
 import { revenueConcepts } from './sec-financial-facts';
 import { nextResearchReading } from './v10-research-reading';
 import { validQuarterly } from './v1063-quarterly';
+import { validQuarterlyTrend } from './v1082-quarterly-trend';
 
 export const quarterlyQuestionKey = 'signal-v10-quarterly-questions-v1';
 export const quarterlyQuestionsChanged = 'signal:quarterly-questions-changed';
@@ -40,6 +41,7 @@ type Result = {
     kind: 'waiting' | 'revision' | 'unavailable' | 'met' | 'missed';
     status: string;
     latest: Evidence | null;
+    checkedLater?: true;
 };
 const day = 86_400_000;
 const storageLimit = 128000;
@@ -58,10 +60,15 @@ function percentage(metric: Metric, revenue: number, input: number) {
 }
 
 export function quarterlyEvidence(snapshot: ResearchSnapshot | null, metric: Metric, now: number): Evidence | null {
-    if (!snapshot?.quarterly || snapshot.market !== 'US' || verifiedResearchInstrument(snapshot.quote, now) !== 'EQUITY'
-        || nextResearchReading({ snapshot: null, checkedAt: 0 }, snapshot, now, true).issue
-        || !validQuarterly(snapshot.quarterly, snapshot)) return null;
-    const { cik, revenueConcept, fiscalPeriod, current, prior } = snapshot.quarterly;
+    if (!snapshot?.quarterly || !validQuarterly(snapshot.quarterly, snapshot)) return null;
+    return quarterFigure(snapshot, snapshot.quarterly, metric, now);
+}
+
+function quarterFigure(snapshot: ResearchSnapshot, pair: Omit<ResearchQuarterly, 'operatingCashYtd' | 'cashComparison'>,
+    metric: Metric, now: number): Evidence | null {
+    if (snapshot.market !== 'US' || verifiedResearchInstrument(snapshot.quote, now) !== 'EQUITY'
+        || nextResearchReading({ snapshot: null, checkedAt: 0 }, snapshot, now, true).issue) return null;
+    const { cik, revenueConcept, fiscalPeriod, current, prior } = pair;
     const { start, end, filed, form, accession, revenue, operatingIncome } = current;
     const cutoff = researchEvidenceCutoff(snapshot.fetchedAt, now);
     const input = metric === 'growth' ? prior?.revenue : operatingIncome;
@@ -136,12 +143,36 @@ export function clearQuarterlyQuestion(store: Store, savedAt: string | null, now
 }
 
 export function evaluateQuarterlyQuestion(question: QuarterlyQuestion, snapshot: ResearchSnapshot | null, now = Date.now()): Result {
-    if (!validQuestion(question, now) || !snapshot || snapshot.market !== question.market || snapshot.symbol !== question.symbol)
+    if (!Number.isFinite(now) || !validQuestion(question, now) || !validReviews(question, now))
+        return { kind: 'unavailable', status: 'Unavailable. The saved question could not be verified.', latest: null };
+    // The editor always shows the original test, even after the inbox carries it forward.
+    const first = question.reviews?.[0];
+    if (first) return reviewedQuarter(question, first);
+    if (!snapshot || snapshot.market !== question.market || snapshot.symbol !== question.symbol)
         return { kind: 'unavailable', status: 'Open the saved US listing to check this question.', latest: null };
-    return compareQuarter(question, quarterlyEvidence(snapshot, question.metric, now));
+    const { quarterlyTrend: trend, quarterly } = snapshot;
+    const { target, metric } = question;
+    // The last slot belongs to the reported-quarter path. It may be blank (e.g. annual-only Q4).
+    if (trend && (!quarterly || validQuarterly(quarterly, snapshot)) && validQuarterlyTrend(trend, snapshot)) {
+        const match = trend.quarters.slice(0, -1).find(slot => slot.fiscalPeriod === target.fiscalPeriod
+            && slot.comparison?.current.start === target.start)?.comparison;
+        if (match) {
+            // One filing may show this quarter and its year-ago comparison,
+            // but cannot establish another fiscal quarter at the same time.
+            const conflict = trend.quarters.some(({ comparison }) => comparison && comparison !== match
+                && (comparison.current.accession === match.current.accession
+                    || comparison.prior?.accession === match.current.accession));
+            if (conflict || match.current.accession === quarterly?.current.accession)
+                return { kind: 'unavailable', status: 'Unavailable. Conflicting quarters share a filing.', latest: null };
+            return compareQuarter(question, quarterFigure(snapshot, match, metric, now), new Date(now).toISOString());
+        }
+        if (!quarterly || quarterly.current.start > target.start)
+            return { kind: 'unavailable', status: 'Unavailable. The loaded history cannot verify this target quarter.', latest: null };
+    }
+    return compareQuarter(question, quarterlyEvidence(snapshot, metric, now));
 }
 
-function compareQuarter(question: QuarterlyQuestion, latest: Evidence | null): Result {
+function compareQuarter(question: QuarterlyQuestion, latest: Evidence | null, checkedLaterAt?: string): Result {
     const unavailable = (status: string): Result => ({ kind: 'unavailable', status, latest: null });
     const { baseline, target, metric, direction } = question;
     if (!latest) return unavailable(metric === 'growth' ? 'Unavailable. Comparable year-ago sales and current sales are required.'
@@ -166,15 +197,19 @@ function compareQuarter(question: QuarterlyQuestion, latest: Evidence | null): R
         return unavailable('Unavailable. The latest filing does not establish the named next quarter.');
     const threshold = question.threshold ?? baseline.value;
     const met = direction === 'higher' ? latest.value > threshold : latest.value < threshold;
-    return { kind: met ? 'met' : 'missed', latest, status: met ? 'New quarter · criterion met' : 'New quarter · criterion not met' };
+    const label = checkedLaterAt ? `Checked later on ${checkedLaterAt.slice(0, 10)} UTC` : 'New quarter';
+    return { kind: met ? 'met' : 'missed', latest, status: `${label} · ${met ? 'criterion met' : 'criterion not met'}`,
+        ...(checkedLaterAt && { checkedLater: true }) };
 }
 
 
 // Keep the original question and its outcomes in one atomic storage write.
 export const quarterReviewLimit = 8;
-type QuarterReview = { latest: Evidence; reviewedAt: string; carriedAt: string | null };
+type QuarterReview = { latest: Evidence; reviewedAt: string; carriedAt: string | null; checkedLater?: true };
+const reviewedQuarter = (question: QuarterlyQuestion, review: QuarterReview) =>
+    compareQuarter(question, review.latest, review.checkedLater ? review.reviewedAt : undefined);
 const advance = (question: QuarterlyQuestion, baseline: Evidence, savedAt: string): QuarterlyQuestion =>
-    ({ ...question, baseline, savedAt, target: nextFiscalQuarter(baseline) });
+    ({ ...question, reviews: undefined, baseline, savedAt, target: nextFiscalQuarter(baseline) });
 
 function validReviews(original: QuarterlyQuestion, now: number) {
     const reviews = original.reviews;
@@ -182,7 +217,8 @@ function validReviews(original: QuarterlyQuestion, now: number) {
     if (!Array.isArray(reviews) || reviews.length > quarterReviewLimit) return false;
     let question = original;
     for (const [index, review] of reviews.entries()) {
-        if (!review?.latest || typeof review.reviewedAt !== 'string') return false;
+        if (!review?.latest || typeof review.reviewedAt !== 'string'
+            || (review.checkedLater !== undefined && review.checkedLater !== true)) return false;
         const reviewed = marketClockTime(review.reviewedAt);
         if (!Number.isFinite(reviewed) || reviewed < marketClockTime(question.savedAt)
             || !validQuestion(advance(question, review.latest, review.reviewedAt), now)) return false;
@@ -200,13 +236,13 @@ export function quarterlyInboxRow(original: QuarterlyQuestion, snapshot: Researc
     let question = original;
     const history = (original.reviews ?? []).map(review => {
         const previous = question;
-        const status = compareQuarter(previous, review.latest).status;
+        const status = reviewedQuarter(previous, review).status;
         if (review.carriedAt) question = advance(previous, review.latest, review.carriedAt);
         return { ...review, baseline: previous.baseline, status };
     });
     const last = history.at(-1);
     const frozen = last?.carriedAt === null;
-    const result = frozen ? compareQuarter(question, last.latest) : evaluateQuarterlyQuestion(question, snapshot, now);
+    const result = frozen ? reviewedQuarter(question, last) : evaluateQuarterlyQuestion(question, snapshot, now);
     const group = frozen ? 'Reviewed' : result.kind === 'met' || result.kind === 'missed' ? 'New comparable evidence'
         : result.kind === 'waiting' ? 'Unchanged evidence' : 'Missing coverage';
     return { original, question, history, group, result };
@@ -222,7 +258,8 @@ export function updateQuarterReview(store: Store, original: QuarterlyQuestion, s
     const last = reviews.at(-1);
     const timestamp = new Date(now).toISOString();
     if (action === 'review' && group === 'New comparable evidence' && result.latest) {
-        reviews.push({ latest: result.latest, reviewedAt: timestamp, carriedAt: null });
+        reviews.push({ latest: result.latest, reviewedAt: timestamp, carriedAt: null,
+            ...(result.checkedLater && { checkedLater: true }) });
     } else if (action === 'carry' && last?.carriedAt === null) {
         last.carriedAt = timestamp;
     } else if (action === 'undo' && last) {

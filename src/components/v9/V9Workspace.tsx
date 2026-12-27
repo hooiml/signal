@@ -23,6 +23,7 @@ import { beginWorkspaceRead } from '@/components/shared/workspace-read';
 import { V8Settings } from '@/components/shared/Settings';
 import { V9Navigation, workspaceHref, useV10, type V9View, type V9Href } from './v9-navigation';
 import { scanControls, scanReturn } from './discover-scan-navigation';
+import { bursaVisit } from './v1099-bursa-return';
 import { useV9MarketSignal } from './useV9MarketSignal';
 import { useV9MarketToday } from './useV9MarketToday';
 import { useV9GuestDrafts } from './useV9GuestDrafts';
@@ -277,6 +278,8 @@ export function V9Workspace({ savedPulses: archive }: WorkspaceProps) {
 
     const returnScan = useMemo(() => view === 'research' && requestedTicker
         ? scanReturn(searchParams, market, requestedTicker, v10) : null, [view, requestedTicker, market, searchParams, v10]);
+    const returnBursa = useMemo(() => v10 && view === 'research' && !returnScan
+        ? bursaVisit(searchParams) : undefined, [v10, view, returnScan, searchParams]);
     const href = useCallback<V9Href>((next, params) => {
         let scan: Record<string, string> = {};
         if (next === 'discover' && view === 'discover') scan = scanControls(searchParams);
@@ -298,12 +301,13 @@ export function V9Workspace({ savedPulses: archive }: WorkspaceProps) {
         const source = v10 && params?.market && params.market !== market ? (params.market === 'MY' ? myDefault : usDefault) : social;
         return workspaceHref(next, { market, mode, enableSocial: source }, {
             ...scan,
+            ...(returnBursa && next === 'research' && params?.market === 'MY' && params.ticker === ticker && { bursaPair: returnBursa.id }),
             ...(view === 'research' && next === 'learn' && (params?.concept || params?.term) ? { ticker } : {}),
             ...(returnsToToday ? { returnTo: 'today' } : {}),
             ...(searchParams.get('tour') === '1' && (next === 'market' || next === 'research') ? { tour: '1' } : {}),
             ...params,
         }, v10 ? '/v10' : '/v9');
-    }, [market, mode, social, view, ticker, returnsToToday, searchParams, returnScan, v10, myDefault, usDefault]);
+    }, [market, mode, social, view, ticker, returnsToToday, searchParams, returnScan, returnBursa, v10, myDefault, usDefault]);
 
     const switchView = useCallback((next: V9View | 'watchlist') => {
         const target = next === 'market' && nextMarket ? workspaceHref('market', nextMarket, {}, '/v10')
@@ -320,7 +324,12 @@ export function V9Workspace({ savedPulses: archive }: WorkspaceProps) {
         const saved = records?.find(item => item.market === mkt && item.symbol.toUpperCase() === clean);
         writeRecentTicker(clean, mkt, saved?.companyName);
         setLastStock({ symbol: clean, market: mkt });
-        window.history.pushState(null, '', href('research', { market: mkt, ticker: clean, ...(fromRankedRow ? { scanRow: clean } : {}), ...(fromAlerts && { fromScan: 'alerts' }) }));
+        // A fresh lookup starts its own visit, even for the same ticker.
+        const target = new URL(href('research', {
+            market: mkt, ticker: clean, ...(fromRankedRow ? { scanRow: clean } : {}), ...(fromAlerts && { fromScan: 'alerts' }),
+        }), window.location.href);
+        target.searchParams.delete('bursaPair');
+        window.history.pushState(null, '', target);
         if (v10 && (view !== 'research' || showingWatchlist || market !== mkt || ticker !== clean)) beginWorkspaceRead();
         window.scrollTo(0, 0);
     }, [href, records, v10, view, showingWatchlist, market, ticker]);
@@ -525,7 +534,12 @@ export function V9Workspace({ savedPulses: archive }: WorkspaceProps) {
                     />
                 )}
 
-                {view === 'research' && (!v10 || returnScan || showingWatchlist) && <div className={styles.securityLookup}>
+                {view === 'research' && (!v10 || returnScan || returnBursa || showingWatchlist) && <div className={styles.securityLookup}>
+                    {returnBursa && <Link className={styles.textLink} prefetch={false}
+                        href={href('discover', { market: 'MY', discover: 'malaysia', bursaPair: returnBursa.id,
+                            returnList: returnBursa.early ? 'early' : 'trending' })}>
+                        Return to Bursa comparison · {returnBursa.pair[0].symbol} and {returnBursa.pair[1].symbol}
+                    </Link>}
                     {returnScan && <Link className={styles.textLink} href={href('discover')} scroll={false}>{returnScan.discover.discover === 'alerts' ? 'Return to Alerts' : 'Return to filtered scan'}</Link>}
                     {v10 ? showingWatchlist && <details className={styles.lookupPanel} id="company-search">
                         <summary>Find a stock by company name or ticker</summary>
