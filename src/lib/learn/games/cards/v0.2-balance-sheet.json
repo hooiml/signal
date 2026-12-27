@@ -1,0 +1,9 @@
+{
+  "play": "Sort assets and bills by when cash becomes available or due. Advance the calendar to see whether the cash drawer can cover each deadline.",
+  "cards": [
+    {"id":"v0.2-balance-sheet-1","prompt":"A bike shop has $8,000 in cash, $12,000 in bikes for sale and a $5,000 supplier bill. Which item is a liability?","options":["The bikes","The supplier bill","The cash"],"answer":1,"hint":"Find the obligation the shop still owes.","explanation":"The bill is money owed to a supplier. The cash and bikes are assets the shop owns."},
+    {"id":"v0.2-balance-sheet-2","prompt":"A cycle distributor has $70,000 in current assets, $45,000 in current liabilities and $15,000 in long-term debt. What is net working capital?","options":["$25,000","$10,000","$55,000"],"answer":0,"hint":"Use only items classified as current.","explanation":"Current assets minus current liabilities gives $70,000 − $45,000 = $25,000. The long-term debt falls outside this calculation."},
+    {"id":"v0.2-balance-sheet-3","prompt":"A helmet shop has $2,000 cash and $18,000 inventory. A $7,000 bill is due tomorrow. With no sales, borrowing or other inflows before then, what is the cash gap?","options":["$13,000 surplus","$7,000 short","$5,000 short"],"answer":2,"hint":"Count only what can pay the bill by tomorrow.","explanation":"Cash covers $2,000 of the $7,000 bill. The $18,000 of inventory cannot pay the remaining $5,000 before a sale."},
+    {"id":"v0.2-balance-sheet-4","prompt":"A nursery reclassifies $30,000 of debt from long-term to current as maturity approaches. With everything else fixed, what happens to net working capital?","options":["Rises $30,000","Falls $30,000","Stays unchanged"],"answer":1,"hint":"Follow the debt into the current liabilities bucket.","explanation":"Current liabilities rise by $30,000 while current assets stay fixed. Working capital falls by $30,000 even though total debt is unchanged."}
+  ]
+}

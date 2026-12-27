@@ -1,0 +1,9 @@
+{
+  "play": "Stamp envelopes with a delivery year and slide the required return up or down. Watch the present value on each stamp change, then line up yield pins by year.",
+  "cards": [
+    {"id":"v0.3-rates-yields-1","prompt":"A capsule pays $110 in one year. At a 10% required return, what is its value today?","options":["$99","$110","$100"],"answer":2,"hint":"Which amount grows to $110 after one year at 10%?","explanation":"$110 divided by 1.10 gives $100 today."},
+    {"id":"v0.3-rates-yields-2","prompt":"Two envelopes each promise $100, one in a year and one in ten years. When the same required return rises from 3% to 5%, which loses more in percentage terms today?","options":["The one-year envelope","The ten-year envelope","Both lose the same percentage"],"answer":1,"hint":"Count how often the higher discount rate applies.","explanation":"The later payment is discounted ten times. Its present value falls about 17.5%, compared with about 1.9% for the earlier payment."},
+    {"id":"v0.3-rates-yields-3","prompt":"The two-year yield is 5% and the ten-year yield is 4%. What is the ten-year yield minus the two-year yield?","options":["−1 percentage point","+1 percentage point","−20 percentage points"],"answer":0,"hint":"Keep the maturities in the order requested.","explanation":"4% minus 5% equals −1 percentage point. Here the longer maturity has the lower yield."},
+    {"id":"v0.3-rates-yields-4","prompt":"A ferry’s expected payment next year rises from $104 to $110. The required return rises from 4% to 10%. How does its present value change?","options":["It rises by $6","It drops by $6","It stays at $100"],"answer":2,"hint":"Discount each payment using its own rate.","explanation":"$104 divided by 1.04 and $110 divided by 1.10 both give $100. The larger payment offsets the rate rise."}
+  ]
+}

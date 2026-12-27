@@ -1,0 +1,9 @@
+{
+  "play": "Move earnings and multiple sliders to widen or narrow three projected price bands. Allocate 100 tickets across the shows and opt in to reveal a weighted midpoint once every ticket is accounted for.",
+  "cards": [
+    {"id":"v0.3-scenarios-1","prompt":"A cinema scenario assumes $2 earnings per share and a multiple of 8× to 12×. Which price range follows?","options":["$10 to $14","$16 to $24","$8 to $12"],"answer":1,"hint":"Apply the same earnings figure to both ends of the multiple range.","explanation":"$2 × 8 gives $16 and $2 × 12 gives $24. Both limits depend on the assumptions."},
+    {"id":"v0.3-scenarios-2","prompt":"A campsite model holds the multiple at 10×. Earnings per share rise from $3 in the base case to $4 in the optimistic case. How far apart are the price estimates?","options":["$1","$4","$10"],"answer":2,"hint":"Hold the multiple fixed and change only earnings.","explanation":"The two estimates are $30 and $40. The full $10 gap comes from the $1 earnings difference at 10×."},
+    {"id":"v0.3-scenarios-3","prompt":"Three mutually exclusive cases have weights of 25%, 55% and 30%. What should happen before showing a weighted midpoint?","options":["Ask the player to remove 10 percentage points","Silently rescale all weights","Treat the final case as 20% automatically"],"answer":0,"hint":"Add the tickets and check who gets to change the assumptions.","explanation":"The weights total 110%. The player must decide where to remove the extra 10 percentage points."},
+    {"id":"v0.3-scenarios-4","prompt":"A ferry model has ranges of $10–$20, $20–$30 and $30–$40 with weights of 20%, 50% and 30%. What is the weighted midpoint?","options":["$26","$25","$31"],"answer":0,"hint":"Find the center of each range, then apply its share of the tickets.","explanation":"The midpoints are $15, $25 and $35. Their weighted contributions are $3, $12.50 and $10.50, totaling $26 under this model."}
+  ]
+}

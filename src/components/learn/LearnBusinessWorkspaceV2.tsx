@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useState, type Ref } from 'react';
+import { GameLinks } from './games/GameLinks';
 import { LearnBusinessApplyV2 } from './LearnBusinessApplyV2';
 import { LearnBusinessConceptsV2 } from './LearnBusinessConceptsV2';
 import { LearnBusinessReplayV2 } from './LearnBusinessReplayV2';
@@ -17,9 +18,13 @@ import {
 type BusinessWorkspace = 'concepts' | 'lab' | 'replay' | 'apply';
 const progressKey = 'signal-learn-v0.2-progress';
 
-export const LearnBusinessWorkspaceV2 = ({ initialLesson }: { initialLesson?: string | null }) => {
+export const LearnBusinessWorkspaceV2 = ({ initialLesson, cashFlowRef }: { initialLesson?: string | null; cashFlowRef?: Ref<() => void> }) => {
     const [workspace, setWorkspace] = useState<BusinessWorkspace>('concepts');
     const [moduleId, setModuleId] = useState<LearnModuleIdV02>(() => learnModulesV02.find(module => module.id === initialLesson)?.id ?? 'revenue');
+    useImperativeHandle(cashFlowRef, () => () => {
+        setWorkspace('concepts');
+        setModuleId('cash-flow');
+    }, []);
     const [progressState, setProgressState] = useState<LearnProgressV02>(emptyLearnProgressV02);
     const [progressReady, setProgressReady] = useState(false);
 
@@ -71,6 +76,7 @@ export const LearnBusinessWorkspaceV2 = ({ initialLesson }: { initialLesson?: st
             ] as const).map(([id, label, note]) => <button key={id} type="button" aria-pressed={workspace === id} onClick={() => setWorkspace(id)} className={`min-h-11 min-w-[190px] shrink-0 rounded-[8px] border px-4 text-left ${workspace === id ? 'border-[var(--v7-accent)] bg-[var(--v7-accent-quiet)]' : 'border-[var(--v7-border)]'}`}><span className="block text-sm font-bold text-[var(--v7-text)]">{label}</span><span className="mt-0.5 block text-[11px] text-[var(--v7-text-muted)]">{note}</span></button>)}</nav>
 
             <div className="mt-5">
+                {workspace === 'concepts' && <GameLinks course="v0.2" topic={moduleId} />}
                 {workspace === 'concepts' ? <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)]"><aside className="min-w-0 rounded-[8px] border border-[var(--v7-border)] bg-[var(--v7-surface-quiet)] p-3 lg:self-start"><p className="px-2 pb-2 text-[11px] font-bold uppercase text-[var(--v7-text-muted)]">v0.2 path</p><div className="research-scrollbar flex gap-2 overflow-x-auto lg:grid lg:overflow-visible" aria-label="Business foundation modules">{learnModulesV02.map((module) => { const selected = module.id === moduleId; const done = completed.includes(module.id); return <button key={module.id} type="button" aria-pressed={selected} onClick={() => setModuleId(module.id)} className={`min-h-11 min-w-[190px] rounded-[8px] border px-3 py-2 text-left lg:min-w-0 ${selected ? 'border-[var(--v7-accent)] bg-[var(--v7-accent-quiet)]' : 'border-transparent hover:border-[var(--v7-border)]'}`}><span className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-[var(--v7-text)]">{module.eyebrow} - {module.title}</span><span aria-label={done ? 'Completed' : 'Not completed'} className={`h-2.5 w-2.5 shrink-0 rounded-full ${done ? 'bg-[var(--v7-accent)]' : 'border border-[var(--v7-border-strong)]'}`} /></span></button>; })}</div></aside><LearnBusinessConceptsV2 key={moduleId} moduleId={moduleId} completed={completed.includes(moduleId)} onComplete={toggleModule} /></div>
                     : workspace === 'lab' ? <LearnFinancialsLabV2 />
                         : workspace === 'replay' ? <LearnBusinessReplayV2 completedCaseIds={completedCases} onReflectionSave={saveReflection} />

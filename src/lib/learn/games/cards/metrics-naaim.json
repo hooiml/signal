@@ -1,0 +1,9 @@
+{
+  "play": "Seat fictional managers along an exposure scale. Slide a screen over the individual values to see how different groups can share a weekly average.",
+  "cards": [
+    {"id":"metrics-naaim-1","prompt":"What does NAAIM describe when Signal shows it as positioning context?","options":["A company’s earnings surprise","Surveyed managers’ reported equity exposure","The fraction of winning trades"],"answer":1,"hint":"The survey is about positioning.","explanation":"It averages reported US equity exposure among participating active managers. Signal assigns NAAIM zero weight in the current US composite."},
+    {"id":"metrics-naaim-2","prompt":"Two managers report 20% and 100% exposure. Give them equal weight. What goes on the card?","options":["60%","80%","120%"],"answer":0,"hint":"Divide the sum by the number of managers.","explanation":"(20 + 100) ÷ 2 = 60%. Neither manager has to sit at the average."},
+    {"id":"metrics-naaim-3","prompt":"The exposure slider reads +130%. Which interpretation fits the Learn exercise?","options":["The index rose 130%.","130% of managers answered.","Leveraged long exposure above 100%."],"answer":2,"hint":"The slider can extend past a fully invested position.","explanation":"This is an exposure scale. Values can go above 100% or below zero."},
+    {"id":"metrics-naaim-4","prompt":"Team A reports 60% and 60%. Team B reports −20% and 140%. What does the same 60% average hide?","options":["Both teams agree internally.","Team B has a wider spread.","Team A uses more leverage."],"answer":1,"hint":"Compare each pair before averaging.","explanation":"Team A has no spread. Team B spans 160 percentage points despite the same mean."}
+  ]
+}

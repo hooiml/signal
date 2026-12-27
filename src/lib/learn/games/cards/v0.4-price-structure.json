@@ -1,0 +1,9 @@
+{
+  "play": "Pin a label to an unmarked chart segment. Reveal the swing points and trace the path that supports the label.",
+  "cards": [
+    {"id":"v0.4-price-structure-1","prompt":"Peaks climb from 12 to 15 to 18. Dips climb from 9 to 11 to 14. What do you see?","options":["A range","An uptrend","A downtrend"],"answer":1,"hint":"Compare both the peaks and the dips.","explanation":"Each peak and each dip is higher than the one before it."},
+    {"id":"v0.4-price-structure-2","prompt":"Price bounces between 20 and 24 four times without leaving the band. Which label fits?","options":["A range","A breakout","A breakdown"],"answer":0,"hint":"Look for movement beyond either edge.","explanation":"Repeated turns at the same two boundaries trace a range."},
+    {"id":"v0.4-price-structure-3","prompt":"A close at 31 clears a 25–30 range. The next two closes are 29 and 28. What happened?","options":["A fresh breakdown","A sustained breakout","A failed breakout"],"answer":2,"hint":"Where did the later closes land?","explanation":"Price cleared 30 and then settled back inside the old range twice."},
+    {"id":"v0.4-price-structure-4","prompt":"Peaks fall from 45 to 41 and dips fall from 39 to 35. The last candle rises to 38. What still fits?","options":["A new uptrend","A downtrend","A flat range"],"answer":1,"hint":"Check whether the bounce has cleared the last peak.","explanation":"The bounce ends below 41. Both completed swings still point down."}
+  ]
+}

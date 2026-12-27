@@ -1,0 +1,9 @@
+{
+  "play": "Spread a studio's profit tokens across its share tiles. Change the tile count or remove a one-time gain and watch the amount on each tile change.",
+  "cards": [
+    {"id":"v0.1-eps-1","prompt":"A studio earns $18m for common shareholders. It averages 6m diluted shares. What is earnings per share (EPS)?","options":["$3","$6","$12"],"answer":0,"hint":"Share the earnings evenly across all the tiles.","explanation":"$18m divided by 6m shares gives $3 per share."},
+    {"id":"v0.1-eps-2","prompt":"A theatre earns $24m each year. Average diluted shares fall from 12m to 6m. Where does EPS land?","options":["$2","$1","$4"],"answer":2,"hint":"Keep the same profit and use the new share count.","explanation":"EPS rises from $24m ÷ 12m = $2 to $24m ÷ 6m = $4 even with flat profit."},
+    {"id":"v0.1-eps-3","prompt":"A music label earns $21m including a one-time $6m gain after tax. With 3m average diluted shares, what is EPS excluding that gain?","options":["$7","$5","$2"],"answer":1,"hint":"Remove the gain before dividing.","explanation":"The remaining $15m spread over 3m shares gives $5. Reported EPS including the gain is $7."},
+    {"id":"v0.1-eps-4","prompt":"A toy maker earns $20m. It ends the year with 12m shares, averages 8m basic shares and averages 10m diluted shares. What is diluted EPS?","options":["$2","$2.50","$1.67"],"answer":0,"hint":"Match the share count to both the year and the type of EPS.","explanation":"Use the diluted average for the whole year. $20m ÷ 10m gives $2."}
+  ]
+}

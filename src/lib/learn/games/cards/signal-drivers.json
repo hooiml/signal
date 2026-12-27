@@ -1,0 +1,9 @@
+{
+  "play": "Place the previous and current readings side by side. Stack the changes from each input and the neutral fallback, then reconcile them with the rounded headline.",
+  "cards": [
+    {"id":"signal-drivers-1","prompt":"Yesterday a source scored 60 at a 20% weight. Today it scores 75 at the same weight. How much did its contribution rise?","options":["15 points","12 points","3 points"],"answer":2,"hint":"Compare the two weighted contributions.","explanation":"75 × 0.20 minus 60 × 0.20 gives 15 − 12 = 3 points."},
+    {"id":"signal-drivers-2","prompt":"Two displayed driver changes are +6 and −4. Everything else is unchanged and there is no rounding difference. What is the net move?","options":["+2","+10","−2"],"answer":0,"hint":"One driver offsets part of the other.","explanation":"6 − 4 = 2. Adding the magnitudes would lose the directions."},
+    {"id":"signal-drivers-3","prompt":"An earlier score is visible but its input weights were never archived. What can you claim from the two headline scores alone?","options":["The exact cause of every point","The net move only","The old weights match today’s"],"answer":1,"hint":"Separate the total from the information required to reconstruct it.","explanation":"Subtracting comparable scores gives a net change. An exact component breakdown requires earlier component evidence."},
+    {"id":"signal-drivers-4","prompt":"Unrounded totals move from 60.4 to 60.6. Each displayed number rounds to the nearest integer. What move appears?","options":["0.2 points","0 points","1 point"],"answer":2,"hint":"Round the two totals separately.","explanation":"The displayed scores are 60 and 61. The small underlying change crossed a rounding boundary."}
+  ]
+}

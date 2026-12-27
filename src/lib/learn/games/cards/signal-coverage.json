@@ -1,0 +1,9 @@
+{
+  "play": "Compare observed weight with the neutral fallback. Restore a missing input and see how coverage and the score respond.",
+  "cards": [
+    {"id":"signal-coverage-1","prompt":"35% of configured weight is observed. How much uses the neutral fallback?","options":["35%","50%","65%"],"answer":2,"hint":"Observed and fallback weight together make up the full configuration.","explanation":"100% − 35% = 65%."},
+    {"id":"signal-coverage-2","prompt":"A missing input has 20% weight. How many points does its neutral baseline of 50 add?","options":["10","20","50"],"answer":0,"hint":"Multiply the share by the baseline.","explanation":"0.20 × 50 = 10 points of the total score."},
+    {"id":"signal-coverage-3","prompt":"A 20%-weight input returns with a score of 80. It previously used 50. All else stays fixed. What is the change before rounding?","options":["+16 points","+6 points","+30 points"],"answer":1,"hint":"Subtract the old contribution from the new one.","explanation":"The input now contributes 16 instead of 10. The net increase is 6 points."},
+    {"id":"signal-coverage-4","prompt":"A user turns off social scoring. What happens to the disabled input’s weight?","options":["It still contributes a score of 50.","The same weight becomes zero score points.","It is redistributed across the remaining inputs."],"answer":2,"hint":"Distinguish a source that remains configured from one the user removes.","explanation":"The fallback covers enabled inputs with missing data. Opting out removes the source from the configuration and scales the remaining weights."}
+  ]
+}

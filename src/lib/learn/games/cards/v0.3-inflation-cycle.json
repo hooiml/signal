@@ -1,0 +1,9 @@
+{
+  "play": "Route a release to the facts desk and its possible effects to the forecast desk. Pull the print lever to see which headlines survive a second look.",
+  "cards": [
+    {"id":"v0.3-inflation-cycle-1","prompt":"Annual inflation comes in at 3.4% against a 3.0% forecast. What surprise belongs on the news ticker?","options":["0.4 percentage points above forecast","0.4 percentage points below forecast","3.4 percentage points above forecast"],"answer":0,"hint":"Subtract the forecast from the release.","explanation":"3.4% minus 3.0% gives a positive surprise of 0.4 percentage points."},
+    {"id":"v0.3-inflation-cycle-2","prompt":"A basket costs $100 today. Annual inflation slows from 6% to 2% over the coming year. What does the basket cost in a year at that 2% rate?","options":["$98","$102","$94"],"answer":1,"hint":"Check the sign of the new inflation rate.","explanation":"A 2% increase adds $2 to $100. Prices can keep rising as inflation slows."},
+    {"id":"v0.3-inflation-cycle-3","prompt":"Hiring beats forecasts and traders now expect fewer rate cuts. Which headline captures both effects for a retailer?","options":["Higher sales are guaranteed","Borrowing costs must fall","Demand may rise while credit stays costly"],"answer":2,"hint":"Trace one effect through shoppers and one through lenders.","explanation":"More jobs could support spending. Fewer cuts could keep financing expensive. The net effect on the retailer is uncertain."},
+    {"id":"v0.3-inflation-cycle-4","prompt":"A factory survey uses 50 for no change. Its index dips from 56 to 52, with readings above 50 signaling expansion. What fits the new reading?","options":["A contraction of 4%","Expansion at a slower pace","No change in activity"],"answer":1,"hint":"Check the level against 50 as well as the direction of the move.","explanation":"The index is still above 50 but closer to it. Four index points do not measure a 4% drop in output."}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "play": "Stamp each evidence slip with the observation date and retrieval date. Route it to fresh, stale or unknown using the stated rule, then reveal the coverage note.",
+  "cards": [
+    {"id":"signal-freshness-1","prompt":"A feed was fetched today but gives no observation date. Which freshness label can you defend?","options":["Unknown","Fresh","Stale"],"answer":0,"hint":"A retrieval clock tells you when the page was read.","explanation":"The underlying observation could be older. Without its date the age cannot be verified."},
+    {"id":"signal-freshness-2","prompt":"A June 12 UTC snapshot uses a US put/call observation from June 8. The limit is four UTC calendar days. What is its status?","options":["Stale","Unknown","Fresh under this rule"],"answer":2,"hint":"Check whether age exceeds the limit or just reaches it.","explanation":"The age is exactly four calendar days. Signal marks US put/call stale only after day four."},
+    {"id":"signal-freshness-3","prompt":"The weekly US AAII survey has a 14-day limit. On June 20 its observation is dated June 5. What do you flag?","options":["Fresh because it is weekly","Stale by one day","No observation"],"answer":1,"hint":"Compute the UTC calendar-day difference.","explanation":"The observation is 15 calendar days old. That exceeds the configured limit by one day."},
+    {"id":"signal-freshness-4","prompt":"A snapshot for June 10 contains a row dated June 11. How should the freshness check handle it?","options":["Treat freshness as unknown.","Count it as extra fresh.","Mark it 24 hours stale."],"answer":0,"hint":"Could this observation have been known at the snapshot date?","explanation":"A date after the snapshot cannot support a valid age at that checkpoint."}
+  ]
+}

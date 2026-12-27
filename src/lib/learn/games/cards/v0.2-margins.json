@@ -1,0 +1,9 @@
+{
+  "play": "Slide ticket sales up and down while fixed costs stay pinned. Watch the profit bar and margin gauge respond separately, then switch venues to test a new cost mix.",
+  "cards": [
+    {"id":"v0.2-margins-1","prompt":"A theatre earns $12,000 in operating income on $60,000 in ticket sales. What is its operating margin?","options":["5%","80%","20%"],"answer":2,"hint":"How much operating income remains per dollar of sales?","explanation":"$12,000 ÷ $60,000 gives 20 cents per dollar, or 20%."},
+    {"id":"v0.2-margins-2","prompt":"A hall adds $10,000 in sales. Variable costs take 40% of those sales and fixed costs stay flat. How much extra operating income does it earn?","options":["$6,000","$4,000","$10,000"],"answer":0,"hint":"Work out how much of each extra dollar remains.","explanation":"Variable costs use $4,000. With fixed costs unchanged, the remaining $6,000 lifts operating income."},
+    {"id":"v0.2-margins-3","prompt":"A concert venue's sales rise from $100,000 to $150,000 and operating income rises from $20,000 to $24,000. What happens to operating margin?","options":["Rises 4 percentage points","Falls 4 percentage points","Stays at 20%"],"answer":1,"hint":"Divide each period's profit by its own sales.","explanation":"The margin shrinks from 20% to 16%. Operating income grew more slowly than sales."},
+    {"id":"v0.2-margins-4","prompt":"A climbing wall sells $50,000 of passes. Variable costs take half of sales and fixed costs are $20,000. Sales drop to $40,000 at the same cost rates. What happens to operating income?","options":["Falls to $4,000","Falls to a $5,000 loss","Falls to zero"],"answer":2,"hint":"Keep the fixed bill unchanged as sales shrink.","explanation":"At $50,000, half the sales less $20,000 leaves $5,000. At $40,000, the remaining half just covers fixed costs."}
+  ]
+}

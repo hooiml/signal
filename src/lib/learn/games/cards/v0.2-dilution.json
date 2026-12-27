@@ -1,0 +1,9 @@
+{
+  "play": "Deal new shares to staff and pull repurchased shares off the table. Toggle between the closing count and the year's average to see which one sets diluted EPS.",
+  "cards": [
+    {"id":"v0.2-dilution-1","prompt":"A design studio has 100 shares outstanding. It issues 25 new shares to staff. One founder keeps 10 shares. What percentage does the founder now own?","options":["10%","12.5%","8%"],"answer":2,"hint":"Keep the founder's shares fixed and update the total.","explanation":"The founder holds 10 of 125 shares. That is 8%, down from 10%."},
+    {"id":"v0.2-dilution-2","prompt":"A publisher starts with 50m shares, issues 6m to staff and buys back 4m. With no other changes, how many shares remain outstanding?","options":["52m","46m","60m"],"answer":0,"hint":"Put the issued shares in before taking the repurchased shares out.","explanation":"50m + 6m − 4m gives 52m. The buyback offsets only part of the new issue."},
+    {"id":"v0.2-dilution-3","prompt":"An app maker's net income and average diluted shares both rise 25% from positive starting values. How does diluted EPS change?","options":["Up 25%","Unchanged","Down 25%"],"answer":1,"hint":"Scale the top and bottom of the EPS fraction together.","explanation":"Both numbers grow by a factor of 1.25. The factors cancel when net income is divided by the share count."},
+    {"id":"v0.2-dilution-4","prompt":"A furniture firm has 8m shares for half the year and 12m for the other half, with no other dilution. Annual net income is $30m. What is diluted EPS?","options":["$2.50","$3.75","$3"],"answer":2,"hint":"Give the two half-year share counts equal weight.","explanation":"The weighted average is 10m shares. Dividing $30m by 10m gives $3 per share."}
+  ]
+}

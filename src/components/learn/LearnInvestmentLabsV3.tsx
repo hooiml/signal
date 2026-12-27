@@ -1,5 +1,7 @@
 'use client';
 
+import { GameLinks } from './games/GameLinks';
+
 import { useMemo, useState } from 'react';
 import {
     calculateMultipleBridgeV03,
@@ -33,6 +35,7 @@ const ValuationLab = ({ onComplete, initialMetric = 'ev-sales' }: Pick<Props, 'o
         <section>
             <p className="text-[11px] font-bold uppercase text-[var(--v7-accent)]">Valuation Lens</p>
             <h2 className="mt-2 text-xl font-bold text-[var(--v7-text)]">Choose evidence that fits the business.</h2>
+            {selectedMetric === 'fcf-yield' && <GameLinks course="metrics" topic="fcf-yield" />}
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <label className={fieldLabel}>Business type<select aria-label="Business type" className={numberInput} value={businessType} onChange={(event) => setBusinessType(event.target.value)}><option value="software">Asset-light software</option><option value="bank">Bank</option><option value="industrial">Industrial</option><option value="early-growth">Early growth</option></select></label>
                 <label className={fieldLabel}>Preferred metric<select aria-label="Preferred valuation metric" className={numberInput} value={selectedMetric} onChange={(event) => setSelectedMetric(event.target.value as ValuationMetricIdV03)}>{valuationMetricsV03.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>

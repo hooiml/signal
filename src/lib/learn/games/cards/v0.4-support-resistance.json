@@ -1,0 +1,9 @@
+{
+  "play": "Brush a band across repeated turns and pin a test to its edge. Reveal the next close to see whether the chosen rule held.",
+  "cards": [
+    {"id":"v0.4-support-resistance-1","prompt":"Three dips turn up at 99, 100 and 101. Which band covers all three turns most tightly?","options":["99–101","100–102","98–100"],"answer":0,"hint":"Find the lowest and highest turns.","explanation":"The turns span 99 through 101. A line at 100 would miss both outer turns."},
+    {"id":"v0.4-support-resistance-2","prompt":"Rallies repeatedly stall between 62 and 64. Price rises from 58 to 63. What is it testing?","options":["Support below 58","A break above 64","Resistance at 62–64"],"answer":2,"hint":"Mark where earlier rallies stopped.","explanation":"The new rise has reached the same area where earlier rises stalled."},
+    {"id":"v0.4-support-resistance-3","prompt":"A rule fails only on a close below 49. Price dips to 48 and closes at 50. What does the rule say?","options":["Failed at 48","Still intact","Failed at 50"],"answer":1,"hint":"Which part of the candle does the rule use?","explanation":"The low crossed 49, but the close at 50 stayed above it."},
+    {"id":"v0.4-support-resistance-4","prompt":"Price clears a 70–72 ceiling, returns from 76 to 71, then bounces to 75. Which mark fits the return?","options":["A retest from above","A new high at 71","A close below 70"],"answer":0,"hint":"Trace the direction of approach to the old ceiling.","explanation":"Price came down into the old resistance band and bounced there. This is one observed retest."}
+  ]
+}

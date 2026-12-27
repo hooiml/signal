@@ -1,0 +1,9 @@
+{
+  "play": "Pin an expectation to a calendar date, then lift the curtain on the result. Slide the event into the surprise, match or unresolved slot to reveal which forecast needs another look.",
+  "cards": [
+    {"id":"v0.3-catalysts-1","prompt":"A toy maker hopes to sell overseas. Which calendar event could directly change its legal ability to enter the new market?","options":["Its annual staff picnic","A rival’s results call","A ruling on its import licence"],"answer":2,"hint":"Which event can change permission to sell?","explanation":"The ruling could open or close access to the market. Sales would still depend on customer demand."},
+    {"id":"v0.3-catalysts-2","prompt":"A concert hall expected 400 season passes at launch and sold 460. How far above expectations were sales?","options":["15%","60%","13%"],"answer":0,"hint":"Compare the extra passes with the original expectation.","explanation":"The hall sold 60 extra passes. Dividing 60 by the expected 400 gives 15%."},
+    {"id":"v0.3-catalysts-3","prompt":"A scooter launch draws 2,000 orders, exactly as forecast and twice last year’s total. Which label fits the surprise against forecast?","options":["A 100% beat","A match","A 50% miss"],"answer":1,"hint":"Last year’s total and this year’s forecast answer different questions.","explanation":"Orders doubled from last year, but 2,000 actual orders minus 2,000 expected leaves zero surprise."},
+    {"id":"v0.3-catalysts-4","prompt":"A water filter wins approval, as expected. The business case now depends on households replacing cartridges twice a year. Which next event tests that assumption?","options":["A report on repeat cartridge purchases","A redesign of the filter box","The approval anniversary"],"answer":0,"hint":"Find the event that measures what customers do after purchase.","explanation":"Repeat purchases reveal how often households replace cartridges. Approval alone cannot establish recurring demand."}
+  ]
+}

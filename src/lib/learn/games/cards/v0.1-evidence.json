@@ -1,0 +1,9 @@
+{
+  "play": "Drag each newsroom clipping onto a source or mark it unverified. Flip the clipping to see which words the source supports and which need more evidence.",
+  "cards": [
+    {"id":"v0.1-evidence-1","prompt":"A ferry log shows 800 rides in May. Which headline can you print from the log alone?","options":["Fares attracted riders","May saw 800 rides","June will be busier"],"answer":1,"hint":"Look for a count the log actually records.","explanation":"The log counts rides. It gives no reason for them or forecast for June."},
+    {"id":"v0.1-evidence-2","prompt":"A museum director predicts 900 visitors next week. How should the desk label the 900?","options":["Recorded visits","Confirmed bookings","Management forecast"],"answer":2,"hint":"Check when the visits are supposed to happen.","explanation":"The director is estimating future attendance. A booking count would need a separate source."},
+    {"id":"v0.1-evidence-3","prompt":"A cinema cut ticket prices and attendance rose the week a blockbuster opened. What can the desk establish?","options":["Both events coincided","Lower prices caused the rise","The film caused the rise"],"answer":0,"hint":"Which explanation can you rule out from timing alone?","explanation":"Two things changed together. Comparing similar screenings at different prices could help separate their effects."},
+    {"id":"v0.1-evidence-4","prompt":"A gym says its new classes keep more members. It compares similar groups with and without the classes. Which record best tests the claim?","options":["New class signups","Renewal rates by group","Total membership this month"],"answer":1,"hint":"Follow existing members to the point when they can leave.","explanation":"Renewals measure whether people stay. Comparing similar groups helps separate retention from new signups."}
+  ]
+}

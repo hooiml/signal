@@ -1,0 +1,9 @@
+{
+  "play": "Pin a price and slide a dated earnings forecast underneath it. Flip between forecast editions to see the multiple change while the price stays put.",
+  "cards": [
+    {"id":"v0.1-forward-pe-1","prompt":"A drone maker trades at $60. Last year's EPS was $3 and next year's forecast is $5. What is next year's forward P/E?","options":["20×","12×","15×"],"answer":1,"hint":"Find the earnings figure for the requested year.","explanation":"$60 ÷ $5 gives 12×. Using last year's $3 would give a trailing 20×."},
+    {"id":"v0.1-forward-pe-2","prompt":"A sensor maker stays at $72 while its forecast EPS for the same year falls from $6 to $4. How does forward P/E move?","options":["12× to 18×","18× to 12×","Stays at 12×"],"answer":0,"hint":"Keep price fixed as projected earnings shrink.","explanation":"$72 ÷ $6 is 12× and $72 ÷ $4 is 18×. A forecast cut alone moved the multiple."},
+    {"id":"v0.1-forward-pe-3","prompt":"A robot maker trades at $45. Analysts forecast $3 EPS for year two but give no year-one estimate. What is the year-one forward P/E?","options":["15×","0×","Unavailable"],"answer":2,"hint":"Check the date on the forecast tile.","explanation":"The $3 forecast supports a year-two multiple. A missing year-one forecast leaves that ratio open."},
+    {"id":"v0.1-forward-pe-4","prompt":"A ferry builder trades at $84. Two forecasts for the same year put EPS at $4 and $7. What range do those scenarios imply for forward P/E?","options":["4× to 7×","12× to 21×","16× to 28×"],"answer":1,"hint":"Try each forecast separately at the same price.","explanation":"$84 ÷ $7 gives 12× and $84 ÷ $4 gives 21×. Both depend on forecasts that can change."}
+  ]
+}

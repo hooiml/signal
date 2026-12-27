@@ -1,0 +1,9 @@
+{
+  "play": "Stamp a management event onto a replay timeline while the original plan stays pinned. Uncover the outcome after judging whether the action followed the plan.",
+  "cards": [
+    {"id":"v0.4-trade-management-1","prompt":"A replay closes 15 of 40 shares and leaves 25 open. Which event stamp fits?","options":["Partial exit","Full exit","Hold"],"answer":0,"hint":"Check how much of the original position remains.","explanation":"The replay closed some shares and kept 25. That is a partial exit."},
+    {"id":"v0.4-trade-management-2","prompt":"The original plan lists a stop at 18. On bar four a planned rule moves it to 20. How should the journal record this?","options":["Replace 18 in the original","Append a stop adjustment","Append a new entry"],"answer":1,"hint":"Preserve what was known at the beginning.","explanation":"An adjustment records the new stop and reason while keeping the original 18 visible."},
+    {"id":"v0.4-trade-management-3","prompt":"A player widens a fixed stop out of fear despite a rule forbidding changes. The replay later wins. How should adherence be scored?","options":["Planned change","Evidence-based exception","Rule broken"],"answer":2,"hint":"Judge the reason at the time the stop moved.","explanation":"Fear prompted a change the original rule forbade. The later gain cannot change that decision."},
+    {"id":"v0.4-trade-management-4","prompt":"A plan says to exit after six bars if price stays under 55. All six closes are below 55. The player exits flat. How does the action score?","options":["Followed the time rule","Cancelled too early","Missed the time rule"],"answer":0,"hint":"Check both the elapsed bars and the price condition.","explanation":"Six bars passed and the price condition held. The flat result does not change adherence."}
+  ]
+}

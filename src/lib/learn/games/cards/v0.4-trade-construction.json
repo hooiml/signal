@@ -1,0 +1,9 @@
+{
+  "play": "Fit missing notes into a fictional replay plan. Reveal which fields are complete and whether the replay can advance with a trade or a reasoned No Trade.",
+  "cards": [
+    {"id":"v0.4-trade-construction-1","prompt":"A plan says the market is ranging, price is near the ceiling and a close above 30 would activate the idea. Which note is the trigger?","options":["Market is ranging","Near the ceiling","Close above 30"],"answer":2,"hint":"Look for the event that would activate the idea.","explanation":"The range sets context and the location describes the setup. A close above 30 is the stated event."},
+    {"id":"v0.4-trade-construction-2","prompt":"A mock long plan enters at 25, aims for 29 and says the idea fails below 23. Which number fills the invalidation box?","options":["29","23","25"],"answer":1,"hint":"Find the level that contradicts the idea.","explanation":"Below 23 the plan’s premise fails. The other numbers mark entry and target."},
+    {"id":"v0.4-trade-construction-3","prompt":"A No Trade card has context, setup, horizon and confidence. Its reason is blank. Which addition completes it in Learn?","options":["Trigger never appeared","Entry at 42","Size of 10 shares"],"answer":0,"hint":"What explains the decision to sit out?","explanation":"The missing trigger explains the choice. Learn accepts a reasoned No Trade without entry or size."},
+    {"id":"v0.4-trade-construction-4","prompt":"A replay plan has every required trade field except the time horizon. Which note fills that gap?","options":["Risk capped at $30","Confidence is 60%","Review after five bars"],"answer":2,"hint":"Look for a duration.","explanation":"Five bars sets a time boundary. Risk and confidence describe different parts of the plan."}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "play": "Change a fictional stock’s risk inputs and follow the effect on its trend and Discover rank scores.",
+  "cards": [
+    {"id":"signal-discovery-1","prompt":"The low-liquidity flag applies below $20m average daily dollar volume. A candidate reports exactly $20m. Does this flag fire?","options":["Yes","Only if its price rose","No"],"answer":2,"hint":"Look carefully at the word below.","explanation":"Exactly $20m is on the boundary. This particular flag requires less."},
+    {"id":"signal-discovery-2","prompt":"One discovery rule adds 30 risk points for thin liquidity and another adds 25 for an extreme daily move. Both apply and no others do. What is the risk score?","options":["55","25","30"],"answer":0,"hint":"Both flags contribute independently.","explanation":"30 + 25 = 55. This is a candidate risk score, separate from market sentiment."},
+    {"id":"signal-discovery-3","prompt":"A candidate has 70 trend points before the risk deduction. Under this scan rule, subtract 0.35 times a risk score of 40. What remains?","options":["30","56","84"],"answer":1,"hint":"Multiply 40 by 0.35 before subtracting.","explanation":"The deduction is 14 points. 70 − 14 = 56."},
+    {"id":"signal-discovery-4","prompt":"A stock has an 80 trend score and no usable business-quality evidence. What does Discover add to get its rank score?","options":["Nothing from either score.","All 80 trend points, plus neutral quality.","52 trend points, with quality unavailable."],"answer":2,"hint":"Apply the 65% trend weight and leave the missing quality share unallocated.","explanation":"80 × 0.65 = 52 points. Discover does not convert missing business evidence into neutral quality points. The market composite uses separate indicators."}
+  ]
+}

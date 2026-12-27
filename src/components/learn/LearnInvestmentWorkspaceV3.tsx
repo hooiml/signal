@@ -1,5 +1,7 @@
 'use client';
 
+import { GameLinks } from './games/GameLinks';
+
 import { useEffect, useMemo, useState } from 'react';
 import { LearnInvestmentApplyV3 } from './LearnInvestmentApplyV3';
 import { LearnInvestmentConceptsV3 } from './LearnInvestmentConceptsV3';
@@ -52,6 +54,7 @@ export const LearnInvestmentWorkspaceV3 = ({ initialMetric, initialLesson }: { i
         </section>
         <nav aria-label="Investment learning workspace" className="research-scrollbar mt-5 flex gap-2 overflow-x-auto pb-1">{workspaces.map(([id, label, note]) => <button key={id} type="button" aria-pressed={workspace === id} onClick={() => setWorkspace(id)} className={`min-h-11 min-w-[170px] shrink-0 rounded-[8px] border px-4 text-left ${workspace === id ? 'border-[var(--v7-accent)] bg-[var(--v7-accent-quiet)]' : 'border-[var(--v7-border)]'}`}><span className="block text-sm font-bold text-[var(--v7-text)]">{label}</span><span className="mt-0.5 block text-[11px] text-[var(--v7-text-muted)]">{note}</span></button>)}</nav>
         <div className="mt-5">
+            {workspace === 'concepts' && <GameLinks course="v0.3" topic={moduleId} />}
             {workspace === 'concepts' ? <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)]"><aside className="min-w-0 rounded-[8px] border border-[var(--v7-border)] bg-[var(--v7-surface-quiet)] p-3 lg:self-start"><p className="px-2 pb-2 text-[11px] font-bold uppercase text-[var(--v7-text-muted)]">v0.3 path</p><div className="research-scrollbar flex gap-2 overflow-x-auto lg:grid lg:max-h-[680px] lg:overflow-y-auto" aria-label="Investment analysis modules">{learnModulesV03.map((module) => { const selected = module.id === moduleId; const done = completed.includes(module.id); return <button key={module.id} type="button" aria-pressed={selected} onClick={() => setModuleId(module.id)} className={`min-h-11 min-w-[190px] rounded-[8px] border px-3 py-2 text-left lg:min-w-0 ${selected ? 'border-[var(--v7-accent)] bg-[var(--v7-accent-quiet)]' : 'border-transparent hover:border-[var(--v7-border)]'}`}><span className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-[var(--v7-text)]">{module.eyebrow} - {module.title}</span><span aria-label={done ? 'Completed' : 'Not completed'} className={`h-2.5 w-2.5 shrink-0 rounded-full ${done ? 'bg-[var(--v7-accent)]' : 'border border-[var(--v7-border-strong)]'}`} /></span></button>; })}</div></aside><LearnInvestmentConceptsV3 moduleId={moduleId} completed={completed.includes(moduleId)} onComplete={toggleModule} /></div> : null}
             {['valuation', 'macro', 'portfolio'].includes(workspace) ? <LearnInvestmentLabsV3 lab={workspace as InvestmentLabV3} initialMetric={initialMetric} onComplete={completeWorkspace} /> : null}
             <div className={['research', 'scenarios', 'journal'].includes(workspace) ? '' : 'hidden'}><LearnInvestmentResearchV3 view={['research', 'scenarios', 'journal'].includes(workspace) ? workspace as InvestmentResearchViewV3 : 'research'} onComplete={completeWorkspace} /></div>

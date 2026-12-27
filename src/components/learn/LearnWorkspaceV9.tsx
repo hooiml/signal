@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { GameLoader } from './games/GameLoader';
+import { PlayIcon } from './games/GameLinks';
+import gameStyles from './games/links.module.css';
 import { findGlossaryTerm, glossaryTerms, v10GlossaryTerms, type GlossaryTerm } from '@/lib/learn/glossary';
 import { parseLearnMetric } from '@/lib/learn/metric-links';
 import { isResearchCalendarDate, isResearchCalendarSymbol } from '@/lib/research/calendar-input';
@@ -45,12 +48,13 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
     const single = (key: string) => params.getAll(key).length === 1 ? params.get(key) : null;
     const ticker = single('ticker');
     const track = single('track');
-    const lessonId = v10 ? single('lesson') : null;
+    const lessonId = v10 || (track === 'v0.2' && single('lesson') === 'cash-flow') ? single('lesson') : null;
     const practice = track === 'v0.4' && single('exercise') === 'practice';
     const concept = parseLearnMetric(single('concept') ?? undefined);
     const term = findGlossaryTerm(single('term'), v10);
     const glossary = params.get('tab') === 'glossary' || params.has('term');
     const [query, setQuery] = useState('');
+    const overview = v10 && !glossary && !concept && !track;
     const searchInput = useRef<HTMLInputElement>(null);
     const learnHref = (options: Record<string, string> = {}) => href('learn', { ...(ticker && { ticker }), ...options });
     const courseParams: Record<string, string> = concept ? { concept } : track
@@ -80,6 +84,7 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
         <nav aria-label="Learn sections" className={styles.sections}>
             <Link href={learnHref(v10 ? {} : courseParams)} prefetch={false} aria-current={!glossary ? 'page' : undefined}>Courses</Link>
             <Link href={indexHref} prefetch={false} aria-current={glossary ? 'page' : undefined}>Glossary</Link>
+            {overview && <OverviewGames cashFlow={() => window.history.pushState(null, '', learnHref({ track: 'v0.2', lesson: 'cash-flow' }))} />}
         </nav>
         {glossary ? term ? (
             <section className={styles.term} aria-labelledby="glossary-term">
@@ -123,7 +128,7 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
                     })}
                 </div>}
             </section>
-        ) : v10 && !concept && !track ? <V10CourseOverview href={learnHref} /> : (
+        ) : overview ? <V10CourseOverview href={learnHref} /> : (
             <>
                 {reading ?? (lesson && <div className={styles.lessonReturn}>{openScreen(lesson)}</div>)}
                 {!concept && !track && <nav className={styles.tasks} aria-label="Start learning">
@@ -137,4 +142,12 @@ export function LearnWorkspaceV9({ href }: { href: V9Href }) {
             </>
         )}
     </div>;
+}
+
+function OverviewGames({ cashFlow }: { cashFlow: () => void }) {
+    const [game, launch] = useState<string | null>();
+    return <>
+        <button className={gameStyles.all} type="button" onClick={() => launch('library')}><PlayIcon />All games</button>
+        {game !== undefined && <GameLoader game={game} navigate={launch} cashFlow={cashFlow} />}
+    </>;
 }

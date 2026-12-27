@@ -1,0 +1,9 @@
+{
+  "play": "Drop an anchor on a candle and stack price tiles by volume. Earlier tiles fade and the weighted reference line redraws from the anchor.",
+  "cards": [
+    {"id":"v0.4-vwap-1","prompt":"A bar has high 15, low 9 and close 12. Which typical price does the lab put into VWAP?","options":["15","9","12"],"answer":2,"hint":"Give the high, low and close equal weight first.","explanation":"The typical price is (15 + 9 + 12) ÷ 3 = 12."},
+    {"id":"v0.4-vwap-2","prompt":"Two bars have typical prices of 10 and 14 with volumes of 1 and 3. Where is VWAP?","options":["13","12","11"],"answer":0,"hint":"Count one tile at 10 and three at 14.","explanation":"The weighted total is 10 + 42 = 52. Divide by 4 units of volume to get 13."},
+    {"id":"v0.4-vwap-3","prompt":"The anchor bar and the next bar both have zero volume. What does the lab show for VWAP across them?","options":["Zero","A gap","The last close"],"answer":1,"hint":"Check the denominator of the weighted average.","explanation":"Cumulative volume is zero, so there is no weighted price to plot yet."},
+    {"id":"v0.4-vwap-4","prompt":"Three equal-volume bars have typical prices 6, 12 and 18. An event anchors VWAP at the second bar. Where does the line end?","options":["12","18","15"],"answer":2,"hint":"Which prices remain after moving the anchor?","explanation":"Only 12 and 18 count. Their equal-weight mean is 15. Starting at the first bar would give 12."}
+  ]
+}

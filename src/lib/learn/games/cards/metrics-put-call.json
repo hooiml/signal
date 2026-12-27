@@ -1,0 +1,9 @@
+{
+  "play": "Route put and call tickets into separate counters. The ratio display pauses when the denominator disappears. Ask the learner what can still be reported.",
+  "cards": [
+    {"id":"metrics-put-call-1","prompt":"The desk counted 300 puts and 600 calls in one session. What is the put/call ratio?","options":["0.5","2.0","300"],"answer":0,"hint":"Put volume goes on top.","explanation":"300 ÷ 600 = 0.5 puts per call."},
+    {"id":"metrics-put-call-2","prompt":"Yesterday there were 400 puts and 800 calls. Today there are 400 puts and 400 calls. Why did the ratio rise?","options":["More puts traded.","Both volumes rose.","Fewer calls traded."],"answer":2,"hint":"Track the denominator.","explanation":"The ratio rose from 0.5 to 1 as calls halved, even though puts held steady."},
+    {"id":"metrics-put-call-3","prompt":"The counter shows 80 puts and zero calls. What should the ratio display?","options":["0","Undefined","80"],"answer":1,"hint":"Check the division before interpreting the result.","explanation":"80 divided by zero has no defined ratio. The raw volumes can still be shown."},
+    {"id":"metrics-put-call-4","prompt":"Another market logs 1,500 puts and 1,000 calls. Which claim survives an evidence check?","options":["Puts outnumbered calls by 50%.","The index must fall.","All the puts were bought to speculate."],"answer":0,"hint":"Volume records activity. Consider what it leaves out.","explanation":"1,500 ÷ 1,000 = 1.5. The volume alone cannot distinguish hedging from speculation."}
+  ]
+}

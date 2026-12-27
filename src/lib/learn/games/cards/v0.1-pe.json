@@ -1,0 +1,9 @@
+{
+  "play": "Feed a price tag and an annual earnings tile into the machine. Predict the reading, then swap one tile to see the dial move or flag an unusable comparison.",
+  "cards": [
+    {"id":"v0.1-pe-1","prompt":"A map publisher trades at $36 per share and earned $3 per share last year. What is its trailing P/E?","options":["9×","33×","12×"],"answer":2,"hint":"Count how many times the earnings fit into the price.","explanation":"$36 ÷ $3 gives 12 times the last year's earnings."},
+    {"id":"v0.1-pe-2","prompt":"Two printers each trade at $48. Ink earned $4 per share and Page earned $6 over the same year. Which has the lower P/E?","options":["Page","Ink","They tie"],"answer":0,"hint":"At the same price, compare the earnings behind each share.","explanation":"Page trades at 8× earnings and Ink at 12×. The same share price can give different multiples."},
+    {"id":"v0.1-pe-3","prompt":"A paper mill trades at $25 and lost $1 per share last year. What should a trailing P/E comparison show?","options":["25×","No meaningful P/E","0×"],"answer":1,"hint":"Does the mill have positive earnings to compare with price?","explanation":"A loss gives no positive earnings base. Taking the absolute value would hide that loss."},
+    {"id":"v0.1-pe-4","prompt":"A bus operator trades at 7× annual earnings and a rail line at 13×. What do those figures alone establish?","options":["The bus firm has less debt","The rail line will grow faster","Each dollar of bus earnings costs less"],"answer":2,"hint":"Read the units of the ratio before drawing a conclusion.","explanation":"The prices are $7 and $13 per dollar of earnings. Debt and future growth need separate evidence."}
+  ]
+}

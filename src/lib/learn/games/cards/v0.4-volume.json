@@ -1,0 +1,9 @@
+{
+  "play": "Pair each move with a matching volume baseline and fill a participation meter. Flip the price strip over to check what happened after the volume spike.",
+  "cards": [
+    {"id":"v0.4-volume-1","prompt":"A bar trades 600 shares against a usual 300 for that time slot. Where does the relative volume meter land?","options":["2×","0.5×","3×"],"answer":0,"hint":"Divide the observed count by the usual count.","explanation":"600 ÷ 300 = 2. Twice the usual volume traded."},
+    {"id":"v0.4-volume-2","prompt":"Two rallies each gain 3%. Volume is 900 versus a usual 600 for A and 500 versus 250 for B. Which rises more above its own norm in percentage terms?","options":["A","B","They tie"],"answer":1,"hint":"Compare ratios across the two rallies.","explanation":"A reaches 1.5× normal and B reaches 2×. B has the larger relative increase."},
+    {"id":"v0.4-volume-3","prompt":"Volume triples on a close above 40. The next bar closes back inside the old 36–40 range. Which caption survives?","options":["The break held","Participation fell on the break","Heavy volume, failed break"],"answer":2,"hint":"Separate activity on the first bar from the next close.","explanation":"The first bar drew triple the usual volume. The next close still returned to the range."},
+    {"id":"v0.4-volume-4","prompt":"The first 15 minutes trade 800 shares. Which baseline gives the fairest comparison for that opening burst?","options":["Past opening 15-minute bars","Past full-day totals","Past closing 15-minute bars"],"answer":0,"hint":"Match both duration and time of day.","explanation":"Past opening bars cover the same part of the session for the same length of time."}
+  ]
+}

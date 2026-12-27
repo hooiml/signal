@@ -1,0 +1,9 @@
+{
+  "play": "Set the starting line at last year's earnings and stretch a bar to this year's result. Switch between dollars and percentages to see when the rankings change.",
+  "cards": [
+    {"id":"v0.1-growth-1","prompt":"A climbing gym's annual EPS rises from $4 to $5. What is its growth rate?","options":["20%","125%","25%"],"answer":2,"hint":"Measure the increase against the starting amount.","explanation":"The $1 gain divided by the starting $4 is 25%."},
+    {"id":"v0.1-growth-2","prompt":"Two outfitters lift annual EPS by $1. Peak starts at $2 and Trail starts at $5. Who grows faster in percentage terms?","options":["Trail","Peak","They tie"],"answer":1,"hint":"Try the same increase on two different starting lines.","explanation":"Peak grows by $1 ÷ $2 = 50%. Trail grows by $1 ÷ $5 = 20%."},
+    {"id":"v0.1-growth-3","prompt":"A rink's annual EPS goes from zero to $0.80. How should you describe the change?","options":["Up $0.80, percentage undefined","Up 80%","Up 100%"],"answer":0,"hint":"Check what the growth formula would divide by.","explanation":"The dollar gain is clear. Dividing it by a starting value of zero gives no defined growth rate."},
+    {"id":"v0.1-growth-4","prompt":"A publisher's annual EPS jumps from $1 to $3, including a $2 per-share gain from selling its office. Excluding that gain, how much did EPS grow?","options":["200%","100%","0%"],"answer":2,"hint":"Take the office sale out of this year's result first.","explanation":"Removing $2 leaves $1, the same as last year. The sale accounts for the full increase."}
+  ]
+}

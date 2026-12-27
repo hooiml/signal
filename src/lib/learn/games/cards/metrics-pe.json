@@ -1,0 +1,9 @@
+{
+  "play": "Pin a consistent annual earnings period to a shop window. Swap price tags between fictional listings and predict how the price-to-earnings comparison changes.",
+  "cards": [
+    {"id":"metrics-pe-1","prompt":"A share costs $54 and earned $3 per share last year. What is its annual P/E?","options":["3×","51×","18×"],"answer":2,"hint":"How many $3 units fit in $54?","explanation":"54 ÷ 3 = 18 times the stated annual earnings."},
+    {"id":"metrics-pe-2","prompt":"The share price stays at $54 while annual earnings per share rise from $3 to $6. Which tag replaces 18×?","options":["9×","18×","36×"],"answer":0,"hint":"Keep the numerator fixed.","explanation":"54 ÷ 6 = 9. Doubling the denominator halves the multiple."},
+    {"id":"metrics-pe-3","prompt":"One tag uses reported annual earnings. Another uses next year’s forecast. What should you do before comparing them?","options":["Treat both as the same period.","Align the period and earnings basis.","Use whichever multiple is smaller."],"answer":1,"hint":"Read the small print under each denominator.","explanation":"A recorded result and an estimate answer different questions. Compare on a consistent basis."},
+    {"id":"metrics-pe-4","prompt":"A 2-for-1 split changes a $90 quote to $45 and split-adjusted EPS from $5 to $2.50. What happens to P/E?","options":["It doubles.","It halves.","It stays at 18×."],"answer":2,"hint":"Adjust price and earnings per share together.","explanation":"90 ÷ 5 and 45 ÷ 2.50 both equal 18."}
+  ]
+}

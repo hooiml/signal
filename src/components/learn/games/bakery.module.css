@@ -1,0 +1,548 @@
+.bakery {
+  --bakery-mono: "Cascadia Mono", Consolas, monospace;
+  color: var(--game-ink);
+  container-type: inline-size;
+}
+
+.bakery button {
+  cursor: pointer;
+}
+
+.bakery button:disabled {
+  cursor: default;
+}
+
+.bakery :is(button, h3):focus-visible {
+  outline: 2px solid var(--game-accent);
+  outline-offset: 3px;
+}
+
+.bakery svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+.layout,
+.shop,
+.answers {
+  display: grid;
+}
+
+.layout {
+  grid-template-columns: 1.07fr 1fr;
+  align-items: start;
+  gap: 24px;
+}
+
+.shop {
+  min-width: 0;
+  gap: 16px;
+}
+
+.scene {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #41463b;
+  border-radius: 18px;
+  background: #ecc68a;
+  box-shadow: var(--game-shadow);
+}
+
+.clock,
+.balanceHead,
+.ticketHead,
+.tag,
+.question,
+.link,
+.primary,
+.lesson,
+.footer {
+  display: flex;
+  align-items: center;
+}
+
+.clock {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  gap: 7px;
+  padding: 6px 9px;
+  border: 2px solid #493c32;
+  border-radius: 7px;
+  color: #473528;
+  background: #fff8dd;
+  box-shadow: 0 2px 0 #4f332849;
+  font: 700 14px var(--bakery-mono);
+}
+
+.clock svg {
+  color: #a04a1b;
+}
+
+.balancesCard,
+.ticket {
+  min-width: 0;
+  border: 1px solid var(--game-border);
+  border-radius: 18px;
+  background: var(--game-card);
+  box-shadow: var(--game-shadow);
+}
+
+.balancesCard {
+  padding: 16px 20px 20px;
+}
+
+.balanceHead,
+.ticketHead,
+.question {
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.balanceHead h3,
+.ledger h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.link,
+.lesson {
+  min-height: 34px;
+  gap: 6px;
+  color: var(--game-accent);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.link:enabled:hover,
+.lesson:hover {
+  text-decoration: underline;
+}
+
+.link:disabled {
+  opacity: .5;
+}
+
+.balances {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 9px 0 0;
+}
+
+.metric {
+  position: relative;
+  padding: 10px;
+  border: 1px solid var(--game-border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--game-card) 26%, var(--game-good));
+}
+
+.metric:nth-child(2) {
+  background: color-mix(in srgb, var(--game-card) 22%, var(--game-warn));
+}
+
+.metric:nth-child(3) {
+  background: color-mix(in srgb, var(--game-card) 91%, #8f73c3);
+}
+
+.metric dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.metric dd {
+  margin: 5px 0 0;
+  font: 700 29px/1.15 var(--bakery-mono);
+  letter-spacing: -.05em;
+}
+
+.metric .delta {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  margin: 0;
+  color: var(--game-muted);
+  font: 700 11px var(--bakery-mono);
+  letter-spacing: 0;
+}
+
+.token,
+.badge {
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.token {
+  width: 22px;
+  height: 22px;
+}
+
+.ledger {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--game-border);
+}
+
+.ledger table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.ledger :is(th, td) {
+  padding: 7px 2px;
+  border-bottom: 1px solid var(--game-border);
+  text-align: right;
+}
+
+.ledger :is(th, td):first-child {
+  text-align: left;
+}
+
+.ledger tbody th {
+  font-weight: 500;
+}
+
+.ledger td {
+  font-family: var(--bakery-mono);
+}
+
+.ledger p,
+.note,
+.footer {
+  color: var(--game-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.ledger p {
+  margin: 10px 0 0;
+}
+
+.ticket {
+  padding: 20px 24px 24px;
+}
+
+.ticketHead {
+  padding-bottom: 12px;
+  margin-bottom: 17px;
+  border-bottom: 2px dashed var(--game-border);
+}
+
+.tag {
+  gap: 7px;
+  color: var(--game-accent);
+  font: 700 12px/1.3 var(--bakery-mono);
+  text-transform: uppercase;
+  letter-spacing: .065em;
+}
+
+.title {
+  margin: 0;
+  font: 700 clamp(25px, 3.4cqi, 33px)/1.1 Georgia, "Times New Roman", serif;
+  letter-spacing: -.04em;
+}
+
+.copy {
+  margin: 9px 0 15px;
+  color: var(--game-muted);
+  font-size: 15px;
+  line-height: 1.48;
+}
+
+.copy strong {
+  color: var(--game-ink);
+}
+
+.question {
+  justify-content: flex-end;
+  min-height: 34px;
+  margin-bottom: 5px;
+}
+
+.question strong {
+  margin-right: auto;
+  font-size: 15px;
+}
+
+.answers {
+  gap: 9px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: .92fr repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px;
+}
+
+.row > span {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.pick,
+.option {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--game-border);
+  border-radius: 10px;
+  color: var(--game-ink);
+  background: var(--game-card);
+  box-shadow: var(--game-shadow);
+  font-weight: 650;
+}
+
+.pick {
+  min-height: 44px;
+  justify-content: center;
+  font-size: 13px;
+}
+
+.option {
+  gap: 11px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.option > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--game-border);
+  border-radius: 7px;
+  font: 700 14px var(--bakery-mono);
+}
+
+:is(.pick, .option):enabled:hover {
+  background: var(--game-soft);
+  border-color: var(--game-accent);
+}
+
+.pick[aria-pressed="true"],
+:is(.pick, .option)[data-state="right"] {
+  border-color: var(--game-button);
+  background: var(--game-good);
+  box-shadow: 0 1px 0 var(--game-button);
+}
+
+:is(.pick, .option)[data-state="wrong"] {
+  border-color: #b76d38;
+  background: var(--game-warn);
+  box-shadow: 0 1px 0 #b76d38;
+}
+
+.feedback:not(:empty) {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.43;
+}
+
+.feedback strong {
+  display: block;
+  margin-bottom: 3px;
+}
+
+.feedback[data-tone="success"] {
+  background: var(--game-good);
+}
+
+.feedback[data-tone="warning"] {
+  background: var(--game-warn);
+}
+
+.primary {
+  width: 100%;
+  min-height: 46px;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 17px;
+  border-radius: 11px;
+  background: var(--game-button);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.primary:hover {
+  filter: brightness(.92);
+}
+
+.lesson,
+.footer {
+  justify-content: center;
+  gap: 6px;
+  margin: 12px auto 0;
+}
+
+.ribbon {
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 14px;
+}
+
+.badge {
+  width: 65px;
+  height: 65px;
+}
+
+.center {
+  text-align: center;
+}
+
+.summary {
+  margin: 14px 0;
+  font-size: 14px;
+}
+
+.summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 9px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--game-border);
+}
+
+.summary dd {
+  margin: 0;
+  font: 700 14px var(--bakery-mono);
+}
+
+@container (max-width: 760px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 13px;
+    max-width: 620px;
+    margin-inline: auto;
+  }
+
+  .shop {
+    gap: 9px;
+  }
+
+  .scene canvas {
+    max-height: 230px;
+    object-fit: cover;
+  }
+
+  .balancesCard {
+    padding: 8px 11px 11px;
+  }
+
+  .ticket {
+    padding: 15px;
+  }
+}
+
+@container (max-width: 470px) {
+  .scene canvas {
+    max-height: 18dvh;
+    object-fit: cover;
+    object-position: center 62%;
+  }
+
+  .balancesCard { padding: 3px 8px 8px; }
+
+  .scene,
+  .balancesCard,
+  .ticket {
+    border-radius: 13px;
+  }
+
+  .clock {
+    inset: 7px auto auto 7px;
+    gap: 4px;
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+
+  .clock svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .balanceHead h3,
+  .link {
+    font-size: 13px;
+  }
+
+  .balances {
+    gap: 5px;
+    margin-top: 3px;
+  }
+
+  .metric {
+    padding: 5px;
+    border-radius: 8px;
+  }
+
+  .metric dt {
+    gap: 3px;
+    font-size: 11px;
+  }
+
+  .metric dd {
+    margin-top: 2px;
+    font-size: 21px;
+  }
+
+  .token {
+    width: 15px;
+    height: 15px;
+  }
+
+  .ticketHead {
+    margin-bottom: 12px;
+    padding-bottom: 7px;
+  }
+
+  .copy {
+    margin: 7px 0 9px;
+  }
+
+  .pick {
+    gap: 2px;
+  }
+
+  .pick svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+@container (max-width: 335px) {
+  .pick:not([data-state]) svg {
+    display: none;
+  }
+
+  .metric .token {
+    display: none;
+  }
+
+  .metric .delta {
+    position: static;
+    margin-top: 4px;
+  }
+}
+
+@media (max-height: 720px) {
+  .scene canvas {
+    max-height: 172px;
+    object-fit: cover;
+  }
+}

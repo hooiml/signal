@@ -1,0 +1,9 @@
+{
+  "play": "Stack capital blocks under two businesses and add the annual operating profit each earns after tax. Highlight only the new blocks to compare expansion returns with the original business.",
+  "cards": [
+    {"id":"v0.2-roic-1","prompt":"A workshop earns $15,000 in annual operating profit after tax on $100,000 of invested capital. What is its return on invested capital (ROIC)?","options":["6.7%","15%","85%"],"answer":1,"hint":"Measure the profit earned for every $100 invested.","explanation":"$15,000 ÷ $100,000 gives 15%, or $15 for each $100 of capital."},
+    {"id":"v0.2-roic-2","prompt":"Two workshops each add $12,000 of annual operating profit after tax. Loom invested $60,000 more and Dye invested $100,000 more. Which earned more per new dollar?","options":["Dye","They tie","Loom"],"answer":2,"hint":"Compare the extra profit with the extra capital at each workshop.","explanation":"Loom earns 20% on its new capital and Dye earns 12%. The same profit increase took fewer dollars at Loom."},
+    {"id":"v0.2-roic-3","prompt":"A mill earns $40,000 a year after tax from operations on $200,000 invested. A new line adds $5,000 a year on another $100,000. What return does the new line earn on its own?","options":["5%","15%","20%"],"answer":0,"hint":"Isolate the added capital and the profit it produced.","explanation":"$5,000 ÷ $100,000 gives 5%. The combined business earns 15%, and the original mill earned 20%."},
+    {"id":"v0.2-roic-4","prompt":"A cold store spends $80,000 on a room that opens next year. To measure the room's return in its first full year, what should you divide by $80,000?","options":["This year's company profit","Added operating profit after tax","Next year's total sales"],"answer":1,"hint":"Match the room's capital to its own profit over a full operating year.","explanation":"The room needs time to operate. Its added after-tax operating profit shows what the new $80,000 actually earned."}
+  ]
+}

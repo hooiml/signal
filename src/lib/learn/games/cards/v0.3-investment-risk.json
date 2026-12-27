@@ -1,0 +1,9 @@
+{
+  "play": "Route incident reports to a price chart, an order book or a balance sheet. Run the rescue drill to reveal the drawdown, cash shortfall or remaining owner value.",
+  "cards": [
+    {"id":"v0.3-investment-risk-1","prompt":"A share peaked at $80 and now trades at $60. How large is the drawdown from its peak?","options":["25%","20%","33.3%"],"answer":0,"hint":"Measure the fall against the starting peak.","explanation":"The drop is $20. Dividing $20 by $80 gives a 25% drawdown."},
+    {"id":"v0.3-investment-risk-2","prompt":"A collector needs cash today. A token last traded at $40, but the only current bid is $24. Which risk does this gap illustrate?","options":["Customer concentration","Liquidity risk","Rising loan payments"],"answer":1,"hint":"Think about the price available for an immediate sale.","explanation":"The only buyer offers $16 less than the last trade. The quoted history gives no guarantee of cash available today."},
+    {"id":"v0.3-investment-risk-3","prompt":"A share falls from $100 to $50, then rises 50% from that low. Where does it finish?","options":["$100","$50","$75"],"answer":2,"hint":"Apply the rebound to the lower starting amount.","explanation":"Half of $50 is $25. The rebound brings the price to $75, still 25% below the peak."},
+    {"id":"v0.3-investment-risk-4","prompt":"A boat rental firm owns $100 of boats and owes $80. The boats lose $15 in value and debt stays fixed. What fraction of the owners’ original equity is lost?","options":["25%","15%","75%"],"answer":2,"hint":"Subtract the fixed debt both before and after the loss.","explanation":"Equity falls from $20 to $5. A $15 loss on $20 of equity is 75%, even though the boats lost only 15%."}
+  ]
+}

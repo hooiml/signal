@@ -9,6 +9,14 @@ applicable harness, browser suites, and screenshot comparisons locally. See
 
 ## Standard Verification
 
+For [Learn games](learn-games.md), run `npm run check:pr`, `npm run harness`,
+the production build and a post-build typecheck. On the same local production
+server, set `SIGNAL_QA_URL` to the server origin and run `node scripts/learn-games-qa.mjs`,
+the embedded Learn and Glossary checks, `npm run qa:learn`, `npm run qa:learn-v0.2`,
+`npm run qa:learn-v0.3`, `npm run qa:learn-v0.4` and `npm run qa:learn-metric-links`.
+Pass `-- --base-url <origin>` to the npm browser suites on a non-default port.
+Use `SIGNAL_QA_OUTPUT_DIR` to redirect game screenshots from `work/learn-games-qa/`.
+
 ### V10 workspace
 
 Verify that `/` redirects to `/v10` with the full query intact and that `/v9` still opens the Phase 1–11 fallback directly.

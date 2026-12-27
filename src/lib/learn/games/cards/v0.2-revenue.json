@@ -1,0 +1,9 @@
+{
+  "play": "Build a sales bar from existing shops, newly acquired shops and currency effects. Peel off a layer to reveal how much growth remains on the same basis.",
+  "cards": [
+    {"id":"v0.2-revenue-1","prompt":"A florist sold $80,000 last spring and $100,000 this spring. What was year-over-year sales growth?","options":["20%","25%","80%"],"answer":1,"hint":"Use last spring as the starting point.","explanation":"The $20,000 gain divided by $80,000 is 25%."},
+    {"id":"v0.2-revenue-2","prompt":"A plant chain's sales rose from $50m to $65m. A newly bought chain contributed $10m this year. With no other changes in scope or currency, how fast did the original business grow?","options":["30%","20%","10%"],"answer":2,"hint":"Remove the purchased sales from this year's total first.","explanation":"Original shops sold $55m, up $5m from $50m. That is 10% growth."},
+    {"id":"v0.2-revenue-3","prompt":"A garden retailer sold $30m this spring, $18m last winter and $32m last spring. Which comparison best controls for its seasonal rush?","options":["Down $2m from last spring","Up $12m from winter","Up $2m from last spring"],"answer":0,"hint":"Match the growing season in both years.","explanation":"Spring sales fell from $32m to $30m. The winter comparison mixes a seasonal jump with the business trend."},
+    {"id":"v0.2-revenue-4","prompt":"An exporter reports sales up $9m. A favorable currency move added $11m, with no acquisitions. What happened to sales at unchanged exchange rates?","options":["Up $20m","Down $2m","Up $2m"],"answer":1,"hint":"Undo the currency boost in the reported change.","explanation":"The $9m rise includes an $11m lift. Removing it leaves a $2m decline."}
+  ]
+}

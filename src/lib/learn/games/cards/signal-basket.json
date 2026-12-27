@@ -1,0 +1,9 @@
+{
+  "play": "Fill a paper basket with observation slips as they arrive. Missing prices leave a gap in the tray. Compare the available results with the matching benchmark only when its prices exist.",
+  "cards": [
+    {"id":"signal-basket-1","prompt":"A three-name paper basket is due. Two prices have arrived and one is missing. Which status belongs on the basket?","options":["Partial","Resolved","Collecting before due date"],"answer":0,"hint":"Compare the number tracked with the number selected.","explanation":"The observation date has arrived but only two of three outcomes are available."},
+    {"id":"signal-basket-2","prompt":"The two available returns are +12% and −4%. A third outcome is missing. What is the average of the observed returns?","options":["+2.67%","+4%","+8%"],"answer":1,"hint":"Only two returns are known.","explanation":"(12 − 4) ÷ 2 = 4%. Keep the partial coverage visible rather than adding a made-up zero."},
+    {"id":"signal-basket-3","prompt":"The basket has an average return but the starting price for VOO is absent. What should the relative result show?","options":["Equal to the basket return","Zero","Unavailable"],"answer":2,"hint":"What return can you calculate for the benchmark?","explanation":"The relative calculation needs both returns. A missing entry price prevents a measured benchmark return."},
+    {"id":"signal-basket-4","prompt":"A different basket has two final returns of +6% and −2%. VOO returned −1% over the same interval. How far ahead or behind is the basket?","options":["3 percentage points ahead","1 percentage point ahead","2 percentage points behind"],"answer":0,"hint":"Average the two names first, then subtract the signed benchmark return.","explanation":"The average is +2%. Subtracting −1% gives a lead of 3 percentage points."}
+  ]
+}

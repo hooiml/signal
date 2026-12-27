@@ -1,6 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { GameLoader } from './games/GameLoader';
+import { GameLinks, LaunchGame, PlayIcon } from './games/GameLinks';
+import gameStyles from './games/links.module.css';
 import Link from 'next/link';
 import { LearnShellV8 } from './LearnShellV8';
 import { LearnMarketMetricLesson } from './LearnMarketMetricLesson';
@@ -40,6 +43,10 @@ type EmbeddedCourses = { track: string | null; lessonId?: string | null; practic
 
 export const LearnDashboardV1 = ({ initialConcept, embedded }: { initialConcept?: LearnMetric; embedded?: EmbeddedCourses }) => {
     const Content = embedded ? 'section' : 'main';
+    const [game, launch] = useState<string | null>();
+    const [startAtCashFlow, setStartAtCashFlow] = useState(false);
+    const cashFlowRef = useRef<() => void>(null);
+    const commandsRef = useRef<HTMLButtonElement>(null);
     const [standaloneRelease, setRelease] = useState(() => learnTrackFor(initialConcept));
     const release = embedded ? learnTrackFor(initialConcept, embedded.track) : standaloneRelease;
     const initialLesson = initialConcept ? undefined : embedded?.lessonId;
@@ -91,6 +98,12 @@ export const LearnDashboardV1 = ({ initialConcept, embedded }: { initialConcept?
     const completedCaseIds = progressState.reflections.map((item) => item.caseId);
 
     const commands = [
+        { id: 'learn-games', label: 'Open games', group: 'Learn', keywords: ['play bakery market practice'], run: () => {
+            requestAnimationFrame(() => {
+                commandsRef.current?.focus({ preventScroll: true });
+                launch('library');
+            });
+        } },
         { id: 'route-market', label: 'Go to Market', group: 'Route', run: () => window.location.assign('/main-v8') },
         { id: 'route-research', label: 'Go to Research', group: 'Route', run: () => window.location.assign('/research-v8') },
         { id: 'learn-trading', label: 'Open trading process', group: 'Learn', keywords: ['price structure risk expectancy replay'], run: () => setRelease('v0.4') },
@@ -102,7 +115,9 @@ export const LearnDashboardV1 = ({ initialConcept, embedded }: { initialConcept?
         { id: 'learn-replay', label: 'Open valuation Historical Replay', group: 'Learn', keywords: ['history hindsight'], run: () => { setRelease('v0.1'); setWorkspace('replay'); } },
     ] as const;
 
+    const allGames = <button className={gameStyles.all} type="button" onClick={() => launch('library')}><PlayIcon />All games</button>;
     const content = (
+        <LaunchGame.Provider value={launch}>
             <Content id="learn-content" tabIndex={-1} className={embedded ? 'min-w-0' : 'min-h-[calc(100dvh-132px)] bg-[var(--v7-surface)] px-4 py-5 sm:px-6 sm:py-6 lg:px-8'}>
                 <div className="mx-auto w-full max-w-[1180px] min-w-0">
                     {embedded ? (
@@ -127,10 +142,12 @@ export const LearnDashboardV1 = ({ initialConcept, embedded }: { initialConcept?
                                     {metricLessons.map(lesson => <Link key={lesson.id} href={lessonHref(lesson.id)} prefetch={false} aria-current={initialConcept === lesson.id ? 'page' : undefined}>{lesson.label}</Link>)}
                                 </nav>
                             </details>
+                            {allGames}
                         </div>
                     ) : <>
                         <nav className={styles.metrics} aria-label="Metric lessons">
                             {metricLessons.map(lesson => <Link key={lesson.id} href={lessonHref(lesson.id)} prefetch={false} aria-current={initialConcept === lesson.id ? 'page' : undefined}>{lesson.label}</Link>)}
+                            {allGames}
                         </nav>
                         <nav aria-label="Learn release" className="research-scrollbar mb-5 flex w-full gap-1 overflow-x-auto rounded-[8px] border border-[var(--v7-border)] bg-[var(--v7-surface-quiet)] p-1 sm:w-fit">
                             <button type="button" aria-pressed={release === 'v0.4'} onClick={() => setRelease('v0.4')} className={`min-h-10 shrink-0 rounded-[6px] px-4 text-sm font-semibold ${release === 'v0.4' ? 'bg-[var(--v7-surface)] text-[var(--v7-text)] shadow-sm' : 'text-[var(--v7-text-secondary)]'}`}>Trading process v0.4</button>
@@ -139,7 +156,7 @@ export const LearnDashboardV1 = ({ initialConcept, embedded }: { initialConcept?
                             <button type="button" aria-pressed={release === 'v0.1'} onClick={() => setRelease('v0.1')} className={`min-h-10 shrink-0 rounded-[6px] px-4 text-sm font-semibold ${release === 'v0.1' ? 'bg-[var(--v7-surface)] text-[var(--v7-text)] shadow-sm' : 'text-[var(--v7-text-secondary)]'}`}>Valuation foundations v0.1</button>
                         </nav>
                     </>}
-                    {release === 'market' ? <><h1 className="mb-4 text-2xl font-bold">Read market positioning in context.</h1><LearnMarketMetricLesson concept={initialConcept === 'naaim' ? 'naaim' : 'put-call'} /></> : release === 'v0.4' ? <LearnTradingWorkspaceV4 embedded={!!embedded} practice={embedded?.practice} initialModule={initialConcept === 'rsi' ? 'momentum' : initialLesson ?? undefined} /> : release === 'v0.3' ? <LearnInvestmentWorkspaceV3 initialLesson={initialLesson} initialMetric={initialConcept === 'fcf-yield' ? 'fcf-yield' : undefined} /> : release === 'v0.2' ? <LearnBusinessWorkspaceV2 initialLesson={initialLesson} /> : <div data-testid="learn-v0-1">
+                    {release === 'market' ? <><h1 className="mb-4 text-2xl font-bold">Read market positioning in context.</h1><LearnMarketMetricLesson concept={initialConcept === 'naaim' ? 'naaim' : 'put-call'} /></> : release === 'v0.4' ? <LearnTradingWorkspaceV4 embedded={!!embedded} practice={embedded?.practice} initialModule={initialConcept === 'rsi' ? 'momentum' : initialLesson ?? undefined} /> : release === 'v0.3' ? <LearnInvestmentWorkspaceV3 initialLesson={initialLesson} initialMetric={initialConcept === 'fcf-yield' ? 'fcf-yield' : undefined} /> : release === 'v0.2' ? <LearnBusinessWorkspaceV2 cashFlowRef={cashFlowRef} initialLesson={initialLesson ?? (startAtCashFlow ? 'cash-flow' : undefined)} /> : <div data-testid="learn-v0-1">
                     <section className="grid gap-5 border-b border-[var(--v7-border)] pb-5 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-end">
                         <div>
                             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--v7-accent)]">Signal Learn · v0.1</p>
@@ -167,6 +184,7 @@ export const LearnDashboardV1 = ({ initialConcept, embedded }: { initialConcept?
                     </nav>
 
                     <div className="mt-5">
+                        {workspace === 'learn' && <GameLinks course="v0.1" topic={moduleId} />}
                         {workspace === 'learn' ? (
                             <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
                                 <aside className="min-w-0 rounded-[11px] border border-[var(--v7-border)] bg-[var(--v7-surface-quiet)] p-3 lg:self-start">
@@ -193,8 +211,19 @@ export const LearnDashboardV1 = ({ initialConcept, embedded }: { initialConcept?
                     </div>}
                 </div>
             </Content>
+            {game !== undefined && <GameLoader game={game} navigate={launch} cashFlow={() => {
+                launch(null);
+                if (cashFlowRef.current) cashFlowRef.current();
+                else if (embedded) window.history.pushState(null, '', embedded.href({ track: 'v0.2', lesson: 'cash-flow' }));
+                else {
+                    setStartAtCashFlow(true);
+                    setRelease('v0.2');
+                }
+                requestAnimationFrame(() => document.getElementById('learn-content')?.focus());
+            }} />}
+        </LaunchGame.Provider>
     );
     return embedded ? content : (
-        <LearnShellV8 commands={commands} footer="Signal Learn · Evidence over shortcuts · Educational analysis, not investment advice">{content}</LearnShellV8>
+        <LearnShellV8 commands={commands} commandsRef={commandsRef} footer="Signal Learn · Evidence over shortcuts · Educational analysis, not investment advice">{content}</LearnShellV8>
     );
 };

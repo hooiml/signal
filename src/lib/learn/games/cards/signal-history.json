@@ -1,0 +1,9 @@
+{
+  "play": "Sort observations by their origin, select a horizon and rebuild a comparison from the underlying rows. Cover any outcome that has insufficient evidence.",
+  "cards": [
+    {"id":"signal-history-1","prompt":"A chart contains 12 observed scores and 9 reconstructed scores. How many remain with observed-only selected?","options":["21","12","9"],"answer":1,"hint":"Read the origin of each row.","explanation":"The filter keeps the 12 observed scores. The nine reconstructed rows stay out."},
+    {"id":"signal-history-2","prompt":"A zone shows 6 positive periods out of 10 comparable periods. What belongs in a historical caption?","options":["Tomorrow has 60% odds.","The score predicted six wins.","60% of those periods were positive."],"answer":2,"hint":"Keep the statement about the sample you counted.","explanation":"6 ÷ 10 = 60%. A historical fraction describes these observations."},
+    {"id":"signal-history-3","prompt":"Zone A outcomes are 1%, 2%, 3%. Zone B has a single outcome of 20%. What is the pooled median?","options":["2.5%","11%","6.5%"],"answer":0,"hint":"Place all four results in order and average the middle pair.","explanation":"The middle values are 2 and 3. Averaging the two separate zone medians would give 11% and change the question."},
+    {"id":"signal-history-4","prompt":"You have complete 7-day observations but no 30-day outcomes. What should the desk show?","options":["Reuse the 7-day result twice.","Show 7 days and mark 30 days unavailable.","Estimate a monthly rate by multiplying by four."],"answer":1,"hint":"Treat each horizon as a different evidence set.","explanation":"A measured short horizon can stand alone. The longer horizon still needs its own observations."}
+  ]
+}

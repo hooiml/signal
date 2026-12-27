@@ -20,6 +20,8 @@ finally {
 Write-Host "Map excludes temporary PowerShell startup profile files."
 & (Join-Path $PSScriptRoot "check-file-size.ps1")
 & (Join-Path $PSScriptRoot "check-learn-compiler.ps1")
+node (Join-Path $PSScriptRoot "learn-games-regression.mjs")
+if ($LASTEXITCODE -ne 0) { throw "Learn games regression failed with exit code $LASTEXITCODE" }
 & (Join-Path $PSScriptRoot "check-research.ps1")
 node (Join-Path $PSScriptRoot "earnings-ticket-regression.mjs")
 if ($LASTEXITCODE -ne 0) { throw "Earnings ticket regression failed with exit code $LASTEXITCODE" }

@@ -1,0 +1,9 @@
+{
+  "play": "Connect sales, profit, shares and cash tiles to light up two displays for P/E and free cash flow yield. Unplug an input or change a cost and trace which display responds.",
+  "cards": [
+    {"id":"v0.2-statement-connections-1","prompt":"A lamp maker sells $200m of goods at a 10% net margin. It averages 5m diluted shares. What EPS reaches the display?","options":["$4","$2","$40"],"answer":0,"hint":"Convert the sales margin into net income before using the shares.","explanation":"10% of $200m is $20m in net income. Dividing by 5m shares gives $4."},
+    {"id":"v0.2-statement-connections-2","prompt":"A lighting firm has $30m net income, 10m average diluted shares and a $45 share price. What trailing P/E follows from these inputs?","options":["10×","15×","1.5×"],"answer":1,"hint":"Link income to earnings per share, then bring in price.","explanation":"$30m ÷ 10m gives $3 EPS. The $45 price divided by $3 gives 15×."},
+    {"id":"v0.2-statement-connections-3","prompt":"A glassworks with $12m of free cash flow spends $6m more on equipment. Operating cash flow, positive EPS, price and share count stay fixed. What changes?","options":["Only P/E rises","Both ratios fall","Only free cash flow yield falls"],"answer":2,"hint":"Trace equipment spending into cash left over and check which inputs stayed fixed.","explanation":"Free cash flow halves to $6m at the same market value. Price and EPS still give the same P/E."},
+    {"id":"v0.2-statement-connections-4","prompt":"A tent maker has $18m operating cash flow, $6m capital spending and 5m shares at $30 each. What is its free cash flow yield?","options":["8%","12%","4%"],"answer":0,"hint":"Build free cash flow and total market value separately.","explanation":"Free cash flow is $12m and market value is $150m. Dividing $12m by $150m gives 8%."}
+  ]
+}

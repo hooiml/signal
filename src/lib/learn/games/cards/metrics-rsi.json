@@ -1,0 +1,9 @@
+{
+  "play": "Move a four-change window along the cat’s price chart. Cover the final reading until the player predicts how the balance of gains and losses changes.",
+  "cards": [
+    {"id":"metrics-rsi-1","prompt":"The lab compares total gains with total losses. Four closing-price changes are +3, −1, +2 and −2. What goes in the gains tray?","options":["2","5","8"],"answer":1,"hint":"Separate the up moves before adding.","explanation":"3 + 2 = 5 in the gains tray. Loss magnitudes total 3 in a separate tray."},
+    {"id":"metrics-rsi-2","prompt":"Across the window, gains total 6 and losses total 2 in magnitude. Use 100 × gains ÷ (gains + losses). What is RSI?","options":["25","50","75"],"answer":2,"hint":"Compare gains with all movement.","explanation":"100 × 6 ÷ 8 = 75. This describes the observed window."},
+    {"id":"metrics-rsi-3","prompt":"RSI stays above 70 for three sessions. Which note can the desk defend?","options":["Gains have dominated the recent window.","A fall is due tomorrow.","Exactly 70% of trades made money."],"answer":0,"hint":"What did you put into the formula?","explanation":"RSI summarises price changes. A strong reading can persist and gives no next-day deadline."},
+    {"id":"metrics-rsi-4","prompt":"A new window has gains of 4 and losses of 4 in magnitude. Where should the marker sit?","options":["0","50","100"],"answer":1,"hint":"Each side accounts for half of the movement.","explanation":"100 × 4 ÷ 8 = 50. Equal totals can include large moves."}
+  ]
+}

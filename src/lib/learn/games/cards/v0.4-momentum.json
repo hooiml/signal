@@ -1,0 +1,9 @@
+{
+  "play": "Match a price strip to a momentum reading. Uncover the two traces together and mark where they move in different directions.",
+  "cards": [
+    {"id":"v0.4-momentum-1","prompt":"Price moves from 50 to 55. What rate of change belongs under this move?","options":["+5%","+10%","+11%"],"answer":1,"hint":"Use the starting price as the denominator.","explanation":"The gain of 5 divided by 50 is 0.10, or 10%."},
+    {"id":"v0.4-momentum-2","prompt":"RSI reads 76, 79 and 81 as closes climb from 40 to 43 to 45. Which caption fits?","options":["An immediate reversal","A flat price range","Persistent strong momentum"],"answer":2,"hint":"Compare each high reading with the close beside it.","explanation":"The closes kept rising while RSI stayed above 70. A high reading alone did not time a reversal."},
+    {"id":"v0.4-momentum-3","prompt":"Three closes are 10, 12 and 11. Can the lab plot a three-period RSI yet?","options":["No, one more close is needed","Yes, it has three changes","Yes, the first change is zero"],"answer":0,"hint":"Count the gaps between closes.","explanation":"Three closes give two changes. Three changes require four closes."},
+    {"id":"v0.4-momentum-4","prompt":"Price peaks rise from 60 to 64 while RSI peaks fall from 75 to 68. Which pattern can you mark?","options":["Matching higher peaks","Diverging peaks","Matching lower peaks"],"answer":1,"hint":"Compare the direction of each pair of peaks.","explanation":"Price made a higher peak while RSI made a lower one. The divergence leaves the next move open."}
+  ]
+}

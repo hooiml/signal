@@ -1,0 +1,9 @@
+{
+  "play": "Give each included indicator one direction badge and a separate weight tile. Build an alignment count before revealing the weighted contribution.",
+  "cards": [
+    {"id":"signal-alignment-1","prompt":"Three of four included indicators match the composite direction. What is their alignment?","options":["75%","25%","It depends on their weights"],"answer":0,"hint":"One included indicator contributes one vote.","explanation":"3 ÷ 4 = 75% of included directions agree."},
+    {"id":"signal-alignment-2","prompt":"A Strongly positive input meets a Leaning positive composite in Momentum mode. How does it count for alignment?","options":["Half a match","A disagreement","A match"],"answer":2,"hint":"Compare directions before comparing intensity.","explanation":"Positive and strongly positive share the same broad direction."},
+    {"id":"signal-alignment-3","prompt":"Only one active source is present. What should the connected market screen say about agreement?","options":["It is perfect.","Agreement cannot be assessed.","It is zero."],"answer":1,"hint":"Can a second source confirm the first one?","explanation":"The interface requires at least two included inputs to describe agreement."},
+    {"id":"signal-alignment-4","prompt":"All three included indicators match the composite direction and together cover 60% of configured weight. Which statement fits?","options":["100% alignment and 60% coverage","60% alignment and 100% coverage","100% forecast accuracy"],"answer":0,"hint":"Count votes on one side and weights on the other.","explanation":"Three out of three directions match. The remaining 40% of configured weight is unobserved."}
+  ]
+}

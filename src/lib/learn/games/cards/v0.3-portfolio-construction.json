@@ -1,0 +1,9 @@
+{
+  "play": "Load holding tokens onto boats by business sector. Switch to a map of shared risks and send a storm across it to see how much of the cargo depends on one source of demand.",
+  "cards": [
+    {"id":"v0.3-portfolio-construction-1","prompt":"A model portfolio holds $30 in a hotel, $50 in a mill and $20 in cash. What is the hotel’s share of the whole portfolio?","options":["37.5%","50%","30%"],"answer":2,"hint":"Include all three piles when finding the total.","explanation":"The portfolio totals $100 including cash. The hotel accounts for $30 of $100, or 30%."},
+    {"id":"v0.3-portfolio-construction-2","prompt":"A hotel weighs 25%, a tour bus firm 15% and a museum operator 10%. All depend on visitors. How much weight do these three share?","options":["25%","50%","15%"],"answer":1,"hint":"Group the businesses by who spends money there.","explanation":"25% + 15% + 10% = 50%. One drop in tourism could affect all three businesses."},
+    {"id":"v0.3-portfolio-construction-3","prompt":"Eight of ten equally weighted companies rely on one port. Each belongs to a different industry. What share of the portfolio is exposed to a port closure?","options":["80%","10%","20%"],"answer":0,"hint":"Each company has the same weight even though the industry labels differ.","explanation":"Eight of ten equal positions represent 80%. The size of any loss would depend on how the closure affects each company."},
+    {"id":"v0.3-portfolio-construction-4","prompt":"A practice fund moves 10 percentage points from a drought-sensitive grower to an equally drought-sensitive orchard. What happens to the total weight tagged for drought?","options":["It falls by 10 points","It stays the same","It rises by 10 points"],"answer":1,"hint":"Check the tag on both sides of the transfer.","explanation":"One tagged holding loses 10 points and another gains 10. The total drought exposure by weight is unchanged."}
+  ]
+}

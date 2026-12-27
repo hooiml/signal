@@ -1,0 +1,123 @@
+.panel {
+    display: grid;
+    gap: .45rem;
+    padding: .65rem .75rem;
+    border: 1px solid var(--game-border);
+    border-radius: .75rem;
+    background: var(--game-card);
+    color: var(--game-ink);
+    color-scheme: inherit;
+}
+
+.label,
+.intro,
+.note {
+    margin: 0;
+    line-height: 1.35;
+}
+
+.label {
+    color: var(--game-accent);
+    font-size: .75rem;
+    font-weight: 750;
+}
+
+.intro,
+.note {
+    font-size: .8125rem;
+    color: var(--game-muted);
+}
+
+.controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+    gap: .35rem .6rem;
+}
+
+.control {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: .125rem .25rem;
+    min-width: 0;
+    font-size: .75rem;
+    font-weight: 650;
+    line-height: 1.25;
+}
+
+.inputValue {
+    color: var(--game-accent);
+    font-variant-numeric: tabular-nums;
+}
+
+.control input,
+.control select {
+    grid-column: 1 / -1;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 1.85rem;
+    margin: 0;
+    font: inherit;
+    accent-color: var(--game-accent);
+}
+
+.control select {
+    border: 1px solid var(--game-border);
+    border-radius: .4rem;
+    background: var(--game-soft);
+    color: var(--game-ink);
+    padding: .2rem .25rem;
+}
+
+.control :disabled {
+    opacity: .8;
+    cursor: default;
+}
+
+.control :focus-visible,
+.action:focus-visible {
+    outline: 2px solid var(--game-accent);
+    outline-offset: 2px;
+}
+
+.reading {
+    display: grid;
+    gap: .32rem;
+}
+
+.metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr));
+    gap: .3rem .6rem;
+    margin: 0;
+    padding: .4rem .5rem;
+    border-radius: .45rem;
+    background: var(--game-soft);
+    font-size: .75rem;
+    line-height: 1.3;
+}
+
+.metrics dt {
+    color: var(--game-muted);
+}
+
+.metrics dd {
+    margin: 0;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+}
+
+.action {
+    justify-self: start;
+    min-height: 2rem;
+    padding: .24rem .6rem;
+    border: 1px solid var(--game-border);
+    border-radius: .4rem;
+    background: var(--game-soft);
+    color: var(--game-ink);
+    font: inherit;
+    font-size: .8125rem;
+    font-weight: 700;
+    cursor: pointer;
+}

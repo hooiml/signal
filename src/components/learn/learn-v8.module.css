@@ -50,7 +50,7 @@
     .tasks p { width: 100%; }
 }
 .sections {
-    display: flex; gap: 20px; border-bottom: 1px solid var(--line); margin-bottom: 16px;
+    display: flex; flex-wrap: wrap; gap: 20px; border-bottom: 1px solid var(--line); margin-bottom: 16px;
 }
 .sections a {
     display: inline-flex; align-items: center; min-height: 44px; padding-inline: 2px;

@@ -1,0 +1,9 @@
+{
+  "play": "Place a hurdle at the forecast available before a result, then release the actual result onto the track. Toggle last year's marker to see how growth and surprise can point in opposite directions.",
+  "cards": [
+    {"id":"v0.1-expectations-1","prompt":"A festival expected 10,000 visitors and welcomed 11,000. How did attendance compare with the forecast?","options":["1,000 above","1,000 below","In line"],"answer":0,"hint":"Compare the gate count with the target.","explanation":"11,000 visitors minus 10,000 expected leaves 1,000 above forecast."},
+    {"id":"v0.1-expectations-2","prompt":"A park sold 60,000 passes last year. The forecast was 80,000 this year and it sold 75,000. Which result fits?","options":["Sales fell and missed","Sales grew and beat","Sales grew but missed"],"answer":2,"hint":"Use last year for growth and the forecast for surprise.","explanation":"Sales rose by 15,000 from last year and fell 5,000 short of the forecast."},
+    {"id":"v0.1-expectations-3","prompt":"A carrier was expected to lose $8m and reported a $5m loss. How did profit compare with expectations?","options":["$3m below","$3m above","$13m below"],"answer":1,"hint":"Place both losses on a number line below zero.","explanation":"A loss of $5m is $3m closer to zero than the expected $8m loss. The carrier still lost money."},
+    {"id":"v0.1-expectations-4","prompt":"A game studio's download forecast rose from 1m to 1.5m before launch. It recorded 1.2m. How did it do against the final pre-launch forecast?","options":["0.3m below","0.2m above","0.5m below"],"answer":0,"hint":"Pin the last forecast that existed before launch.","explanation":"Compare 1.2m with 1.5m. The studio missed by 0.3m despite clearing the earlier estimate."}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "play": "Fit whole share tiles into a fixed risk budget. Change the stop or slippage to resize the tiles and flag any input that makes the calculation invalid.",
+  "cards": [
+    {"id":"v0.4-position-sizing-1","prompt":"A practice account is $8,000 and the exercise sets risk at 0.5%. How large is the risk box?","options":["$400","$40","$80"],"answer":1,"hint":"Convert the percentage to a decimal before multiplying.","explanation":"$8,000 × 0.005 = $40 of allowed risk."},
+    {"id":"v0.4-position-sizing-2","prompt":"A mock long has $50 allowed risk, entry $20, stop $18 and $0.25 slippage per share. How many whole shares fit?","options":["25","23","22"],"answer":2,"hint":"Add slippage to the distance, then round the count down.","explanation":"Risk per share is $2.25. Taking 22 uses $49.50, while 23 would use $51.75."},
+    {"id":"v0.4-position-sizing-3","prompt":"A practice short enters at $30 with a stop at $29, $50 allowed risk and zero slippage. What does the calculator show?","options":["Invalid stop direction","50 shares","No room for one share"],"answer":0,"hint":"Which direction would move against a short?","explanation":"A short needs an invalidation above entry in this calculator. The $29 stop is below $30."},
+    {"id":"v0.4-position-sizing-4","prompt":"A mock long enters at $50 with $60 allowed risk and no slippage. Its stop moves from $48 to $47. What happens to the size?","options":["30 to 40 shares","30 to 20 shares","30 shares throughout"],"answer":1,"hint":"Recalculate the distance after moving the stop.","explanation":"Risk per share grows from $2 to $3. The counts are 60 ÷ 2 = 30 and 60 ÷ 3 = 20."}
+  ]
+}

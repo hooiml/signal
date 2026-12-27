@@ -1,0 +1,9 @@
+{
+  "play": "Scrub a replay up to a decision and lock unavailable evidence behind a gate. Advance one bar to expose the eligible fill, then subtract the test costs.",
+  "cards": [
+    {"id":"v0.4-backtesting-1","prompt":"A crossover first appears at the close of bar 8. Which entry does Strategy Lab use?","options":["Bar 8 open","Bar 9 open","Bar 8 close"],"answer":1,"hint":"When is the completed crossover first available?","explanation":"The signal needs bar 8 to finish. The model enters at the following open on bar 9."},
+    {"id":"v0.4-backtesting-2","prompt":"A test gains 1% before costs. Fees are 10 basis points and slippage is 15 basis points in total. What remains?","options":["0.85%","0.90%","0.75%"],"answer":2,"hint":"One hundred basis points equal one percentage point.","explanation":"The combined 25 basis points cost 0.25 percentage points. Subtracting from 1% leaves 0.75%."},
+    {"id":"v0.4-backtesting-3","prompt":"A candle closes at noon but its final close is stamped as known five minutes earlier. How does the lab handle this input?","options":["Rejects the run","Uses the earlier stamp","Skips just that candle"],"answer":0,"hint":"Could a final close have been known before the bar ended?","explanation":"The timestamp would let the test see the final price five minutes early. One such candle invalidates the run."},
+    {"id":"v0.4-backtesting-4","prompt":"A team builds a 2018 test using only firms that still exist in 2025. Which problem does that introduce?","options":["Missing trading costs","Survivorship bias","A short holding period"],"answer":1,"hint":"Think about which firms disappeared from the list.","explanation":"Firms that vanished after 2018 are excluded using information unavailable in 2018. That changes the historical sample."}
+  ]
+}

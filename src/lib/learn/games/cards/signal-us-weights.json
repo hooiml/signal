@@ -1,0 +1,9 @@
+{
+  "play": "Move US VIX through the 25–40 weight ramp. See how a missing social feed differs from a user opt-out.",
+  "cards": [
+    {"id":"signal-us-weights-1","prompt":"US VIX reads 25 and social scoring is enabled. What weight does VIX carry at the start of the ramp?","options":["40%","60%","25%"],"answer":0,"hint":"At 25, the ramp has added no extra VIX weight.","explanation":"With social enabled, VIX starts at 40%. Its weight increases above 25 and reaches 60% at 40."},
+    {"id":"signal-us-weights-2","prompt":"US VIX reads 34 and social scoring is enabled. The ramp is 60% complete. What weight does VIX carry?","options":["34%","60%","52%"],"answer":2,"hint":"Add 60% of the distance from the 40% baseline to the 60% cap.","explanation":"0.60 × (60% − 40%) adds 12 percentage points, for a VIX weight of 52%. The raw VIX reading controls the ramp."},
+    {"id":"signal-us-weights-3","prompt":"US VIX reaches 40. What happens to put/call and the AAII survey in the weighting formula?","options":["Both lose all weight.","Put/call stays active and AAII tapers.","AAII takes all non-VIX weight."],"answer":1,"hint":"The ramp keeps daily positioning in the score.","explanation":"VIX caps at 60%. Put/call keeps a positive weight and the slower AAII survey tapers while retaining weight."},
+    {"id":"signal-us-weights-4","prompt":"With US VIX at 24, social stays enabled but the feed has no usable reading. How many points does the missing 15% contribute before rounding?","options":["7.5","0","15"],"answer":0,"hint":"The missing configured share uses the neutral baseline of 50.","explanation":"0.15 × 50 = 7.5. A user opt-out instead removes the social weight and rescales the other inputs."}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "play": "Slide a frame over the closing prices and place the missing average dot. Toggle the lookback to see which closes leave the frame and how the line moves.",
+  "cards": [
+    {"id":"v0.4-moving-averages-1","prompt":"Closes are 8, 10 and 12. Where does the three-bar simple moving average land?","options":["8","12","10"],"answer":2,"hint":"Give each close equal weight.","explanation":"The three closes total 30. Dividing by 3 gives 10."},
+    {"id":"v0.4-moving-averages-2","prompt":"Closes are 10, 10, 10 and 18. How much higher is the two-bar SMA than the four-bar SMA?","options":["4","2","0"],"answer":1,"hint":"Average the last two, then all four.","explanation":"The short average is 28 ÷ 2 = 14. The long average is 48 ÷ 4 = 12. The gap is 2."},
+    {"id":"v0.4-moving-averages-3","prompt":"Only three closes are available for a five-bar EMA in the lab. What belongs on the chart?","options":["A gap","The latest close","A three-bar mean"],"answer":0,"hint":"Check how many closes the first full window needs.","explanation":"The lab seeds this EMA with the mean of five closes. Three cannot fill that window."},
+    {"id":"v0.4-moving-averages-4","prompt":"A three-bar EMA starts at 20. Its next update gives half the weight to a new close of 26. Where is the new dot?","options":["22","26","23"],"answer":2,"hint":"Move partway from the old dot toward the close.","explanation":"The gap is 6. Half the gap adds 3 to 20, giving 23."}
+  ]
+}

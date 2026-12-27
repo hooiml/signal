@@ -1,0 +1,9 @@
+{
+  "play": "Stack winning and losing tokens on opposite pans using their frequencies. Reveal the average per play and race two fictional records with different win rates.",
+  "cards": [
+    {"id":"v0.4-expectancy-1","prompt":"A game wins 1R half the time and loses 1R otherwise. What is the average per play?","options":["+0.5R","−0.5R","0R"],"answer":2,"hint":"Pair one typical win with one typical loss.","explanation":"Half of +1R and half of −1R cancel exactly."},
+    {"id":"v0.4-expectancy-2","prompt":"Four of ten plays win 3R each. Six lose 1R each. What is the average per play?","options":["+0.6R","+1.2R","−0.2R"],"answer":0,"hint":"Combine all ten results before dividing.","explanation":"The wins add 12R and losses take away 6R. That leaves 6R ÷ 10 = 0.6R."},
+    {"id":"v0.4-expectancy-3","prompt":"A game wins 80% of plays at +0.25R and loses the rest at −2R. What is its expectancy?","options":["+0.2R","−0.2R","0R"],"answer":1,"hint":"How much does the losing fifth subtract?","explanation":"0.8 × 0.25R − 0.2 × 2R = 0.2R − 0.4R = −0.2R."},
+    {"id":"v0.4-expectancy-4","prompt":"A wins 70% at +1R. B wins 40% at +3R. All other plays lose 1R. Which has higher expectancy?","options":["A","They tie","B"],"answer":2,"hint":"Subtract each game’s loss contribution from its win contribution.","explanation":"A averages 0.7 − 0.3 = 0.4R. B averages 1.2 − 0.6 = 0.6R."}
+  ]
+}

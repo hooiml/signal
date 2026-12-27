@@ -1,5 +1,7 @@
 'use client';
 
+import { GameLinks } from './games/GameLinks';
+
 import { useState } from 'react';
 
 type Concept = 'put-call' | 'naaim';
@@ -63,6 +65,7 @@ export function LearnMarketMetricLesson({ concept }: { readonly concept: Concept
             <h2 id="market-metric-lesson-title" className="mt-1 text-xl font-bold text-[var(--v7-text)]">{isPutCall ? 'Put/call volume ratio' : 'NAAIM Exposure Index'}</h2>
             <p className="mt-1 text-sm leading-6 text-[var(--v7-text-secondary)]">Illustrative exercise only. These controls do not show current market readings and are not a trading recommendation.</p>
         </div>
+        <GameLinks course="metrics" topic={concept} />
         <div className="mt-4">{isPutCall ? <PutCallLesson /> : <NaaimLesson />}</div>
         <div className="mt-5 border-t border-[var(--v7-border)] pt-3 text-xs leading-5 text-[var(--v7-text-muted)]">
             <span>Sources: </span><a className="font-semibold text-[var(--v7-accent)] underline underline-offset-2" href={isPutCall ? 'https://www.cboe.com/insights/posts/how-early-exercise-order-flow-impacts-equity-option-put-call-ratios' : 'https://naaim.org/programs/naaim-exposure-index/faqs/'} target="_blank" rel="noreferrer">{isPutCall ? 'Cboe on put/call ratios' : 'NAAIM Exposure Index FAQs'}</a>

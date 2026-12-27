@@ -1,0 +1,9 @@
+.links { display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; margin:0 0 16px; padding:10px 14px; border-radius:12px; background:var(--brand-soft); color:var(--ink); }
+.links span { font-weight:650; font-size:14px; }
+.links button, .all { display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:14px; font-weight:650; min-height:40px; padding:6px 12px; cursor:pointer; border-radius:9px; }
+.links button { background:var(--surface); color:var(--brand); border:1px solid var(--line); }
+.links button:hover { border-color:currentColor; }
+.links svg { flex-shrink:0; }
+.all { flex-shrink:0; background:var(--brand); color:var(--on-brand); margin:2px 0 6px auto; }
+.all:hover { background:var(--brand-hover); }
+@media(max-width:550px){ .links { padding:8px 10px; gap:6px; } .links span { width:100%; } .all { margin-left:0; } }

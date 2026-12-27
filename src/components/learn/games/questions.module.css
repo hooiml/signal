@@ -1,0 +1,497 @@
+.game {
+    --question-mono: 'Cascadia Mono', Consolas, monospace;
+    min-width: 0;
+    color: var(--game-ink);
+}
+
+.layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(16px, 2.4vw, 28px);
+    align-items: start;
+}
+
+.clues {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+}
+
+.progress {
+    margin: 0 0 16px auto;
+    width: min(100%, 224px);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.progress strong {
+    font-family: 'Cascadia Mono', Consolas, monospace;
+}
+
+.split,
+.ticketHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tracks {
+    display: flex;
+    gap: 5px;
+    margin-top: 6px;
+}
+
+.tracks span {
+    flex: 1;
+    height: 7px;
+    border-radius: 4px;
+    background: var(--game-border);
+}
+
+.tracks [data-step='done'] {
+    background: var(--game-accent);
+}
+
+.tracks [data-step='current'] {
+    background: repeating-linear-gradient(135deg, #f4c36d 0 5px, #eeb257 5px 9px);
+}
+
+.scene {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    border: 2px solid #394737;
+    border-radius: 18px;
+    background: #f4d9a5;
+    box-shadow: var(--game-shadow);
+}
+
+.clock {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    padding: 5px 9px;
+    border: 2px solid #493c32;
+    border-radius: 7px;
+    background: #fff8dd;
+    color: #473528;
+    box-shadow: 0 2px 0 #4f332849;
+    font: 700 0.8125rem var(--question-mono);
+}
+
+.figures,
+.ticket {
+    min-width: 0;
+    background: var(--game-card);
+    border: 1px solid var(--game-border);
+    border-radius: 17px;
+    box-shadow: var(--game-shadow);
+}
+
+.figures {
+    position: relative;
+    padding: 16px 18px;
+}
+
+.figures h3 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.balances {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 12px 0 0;
+}
+
+.balances > div {
+    padding: 10px;
+    border: 1px solid var(--game-border);
+    border-radius: 11px;
+    background: var(--game-good);
+}
+
+.balances > div:nth-child(2) {
+    background: var(--game-warn);
+}
+
+.balances > div:nth-child(3) {
+    background: color-mix(in srgb, var(--game-card) 91%, #9575be);
+}
+
+.balances dt {
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.balances dd {
+    margin: 4px 0 0;
+    font: 700 clamp(1.1rem, 2.2vw, 1.625rem)/1.15 var(--question-mono);
+    letter-spacing: -0.06em;
+    overflow-wrap: anywhere;
+}
+
+.ticket {
+    padding: clamp(16px, 2.4vw, 28px);
+}
+
+.ticketHead {
+    min-height: 39px;
+    margin-bottom: 18px;
+    padding-bottom: 10px;
+    border-bottom: 2px dashed var(--game-border);
+    color: var(--game-accent);
+    font: 700 0.75rem/1.3 var(--question-mono);
+    letter-spacing: 0.085em;
+    text-transform: uppercase;
+}
+
+.ticket h2 {
+    margin: 0;
+    font: 700 clamp(1.625rem, 3vw, 2rem)/1.1 Georgia, 'Times New Roman', serif;
+    letter-spacing: -0.035em;
+}
+
+.prompt {
+    margin: 10px 0 18px;
+    color: var(--game-muted);
+    line-height: 1.5;
+}
+
+.answers {
+    display: grid;
+    gap: 9px;
+}
+
+.option,
+.secondary,
+.primary {
+    display: flex;
+    width: 100%;
+    min-height: 46px;
+    align-items: center;
+    gap: 11px;
+    padding: 9px 12px;
+    border: 1px solid var(--game-border);
+    border-radius: 10px;
+    background: var(--game-card);
+    color: inherit;
+    box-shadow: 0 2px 0 var(--game-border);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.35;
+    cursor: pointer;
+}
+
+.option {
+    text-align: left;
+}
+
+.option:disabled {
+    cursor: default;
+}
+
+.option:enabled:hover,
+.secondary:hover {
+    background: var(--game-soft);
+}
+
+.letter {
+    display: grid;
+    flex: 0 0 28px;
+    min-height: 28px;
+    place-items: center;
+    border: 1px solid var(--game-border);
+    border-radius: 7px;
+    color: var(--game-muted);
+    font: 700 0.8125rem var(--question-mono);
+}
+
+.option[data-result='wrong'] {
+    border-color: #b9644b;
+    background: var(--game-warn);
+}
+
+.option[data-result='correct'] {
+    border-color: var(--game-accent);
+    background: var(--game-good);
+}
+
+.outcome {
+    margin-left: auto;
+    font-size: 1.25rem;
+    line-height: 1;
+}
+
+.primary,
+.secondary {
+    justify-content: center;
+    margin-top: 14px;
+    text-align: center;
+}
+
+.primary {
+    border-color: var(--game-button);
+    background: var(--game-button);
+    color: #fff;
+}
+
+.primary:hover {
+    filter: brightness(1.12);
+}
+
+.link {
+    display: inline-flex;
+    min-height: 40px;
+    align-items: center;
+    padding: 0 4px;
+    color: var(--game-accent);
+    font: 650 0.875rem/1.3 system-ui, sans-serif;
+    letter-spacing: 0;
+    text-transform: none;
+    cursor: pointer;
+}
+
+.link:hover,
+.link[aria-pressed='true'] {
+    text-decoration: underline;
+}
+
+.feedback:not(:empty) {
+    margin-top: 15px;
+    padding: 11px 13px;
+    border-radius: 10px;
+    background: var(--game-warn);
+    font-size: 0.875rem;
+    line-height: 1.45;
+}
+
+.feedback[data-solved='true']:not(:empty) {
+    background: var(--game-good);
+}
+
+.feedback strong {
+    display: block;
+    margin-bottom: 3px;
+}
+
+.status,
+.footer {
+    margin: 15px 0 0;
+    color: var(--game-muted);
+    font-size: 0.8125rem;
+}
+
+.footer,
+.recap {
+    text-align: center;
+}
+
+.recap p {
+    margin-top: 9px;
+}
+
+.medal {
+    display: grid;
+    width: 68px;
+    height: 68px;
+    place-items: center;
+    margin: 0 auto 12px;
+    border: 2px solid #d49a43;
+    border-radius: 50%;
+    background: var(--game-warn);
+    font: 700 1.375rem var(--question-mono);
+}
+
+.review {
+    margin-top: 18px;
+    padding: 0 12px;
+    border: 1px solid var(--game-border);
+    border-radius: 10px;
+    font-size: 0.875rem;
+}
+
+.review ol {
+    display: grid;
+    gap: 12px;
+    margin: 0 0 12px;
+    padding-left: 20px;
+}
+
+.review p {
+    margin: 2px 0 0;
+}
+
+.dial summary,
+.review summary {
+    display: list-item;
+    align-content: center;
+    min-height: 44px;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.dial summary {
+    position: absolute;
+    top: 6px;
+    right: 18px;
+    color: var(--game-accent);
+    font-size: 0.875rem;
+}
+
+.dialBody {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--game-border);
+    font-size: 0.875rem;
+}
+
+.dialBody p {
+    margin: 0;
+    color: var(--game-muted);
+}
+
+.dialBody label {
+    display: inline-block;
+    margin-top: 10px;
+    font-weight: 650;
+}
+
+.dialValue {
+    float: right;
+    margin-top: 10px;
+    font: 700 0.875rem var(--question-mono);
+}
+
+.slider {
+    display: block;
+    width: 100%;
+    min-height: 28px;
+    margin: 0;
+    accent-color: var(--game-accent);
+    cursor: pointer;
+}
+
+.band {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--game-muted);
+    font: 0.75rem var(--question-mono);
+}
+
+.readings {
+    display: grid;
+    gap: 1px;
+    margin: 12px 0;
+    border: 1px solid var(--game-border);
+    border-radius: 8px;
+    background: var(--game-border);
+    overflow: hidden;
+}
+
+.readings > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    background: var(--game-soft);
+}
+
+.readings dd {
+    text-align: right;
+    font-weight: 700;
+}
+
+.game :is(button, input, summary):focus-visible {
+    outline: 2px solid var(--game-accent);
+    outline-offset: 3px;
+}
+
+@media (max-width: 820px) {
+    .layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .clues {
+        gap: 10px;
+    }
+
+    .scene {
+        max-height: min(32dvh, 220px);
+    }
+
+    .scene canvas {
+        object-fit: cover;
+        object-position: center 62%;
+        max-height: min(32dvh, 220px);
+    }
+}
+
+@media (max-width: 540px) {
+    .progress {
+        margin-bottom: 10px;
+        width: 74px;
+        font-size: 0.75rem;
+    }
+
+    .progress .split { justify-content: flex-end; }
+    .progress .split span { position: absolute; clip-path: inset(50%); }
+    .tracks { gap: 3px; margin-top: 3px; }
+    .scene canvas { max-height: 18dvh; object-position: center 62%; }
+
+    .layout {
+        gap: 11px;
+    }
+
+    .scene {
+        border-radius: 13px;
+    }
+
+    .clock {
+        top: 7px;
+        left: 7px;
+        padding: 3px 6px;
+        font-size: 0.6875rem;
+    }
+
+    .figures {
+        padding: 8px 10px;
+    }
+
+    .figures h3 {
+        font-size: 0.875rem;
+    }
+
+    .balances {
+        gap: 5px;
+        margin-top: 6px;
+    }
+
+    .balances > div {
+        padding: 7px 6px;
+    }
+
+    .balances dt {
+        font-size: 0.75rem;
+    }
+
+    .dial summary {
+        top: 0;
+        right: 12px;
+        font-size: 0.8125rem;
+    }
+
+    .ticketHead {
+        margin-bottom: 12px;
+        padding-bottom: 5px;
+    }
+
+    .prompt {
+        margin: 8px 0 13px;
+        font-size: 0.9375rem;
+    }
+}

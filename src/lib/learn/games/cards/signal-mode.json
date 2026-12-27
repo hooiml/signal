@@ -1,0 +1,9 @@
+{
+  "play": "Hand one market printout to the Momentum and Contrarian editors. Match each headline to the editor, then move the score one point to test a boundary.",
+  "cards": [
+    {"id":"signal-mode-1","prompt":"The score is 39. What does Signal’s Momentum headline say?","options":["Neutral","Leaning negative","Strongly negative"],"answer":1,"hint":"The middle band begins at 40.","explanation":"39 sits in the 20–39 band, one point below Neutral."},
+    {"id":"signal-mode-2","prompt":"You move the dial to 40. Which pair of headlines appears?","options":["Both Neutral","Positive and negative","Both strongly positive"],"answer":0,"hint":"Look for the band the two modes share.","explanation":"Both modes display Neutral for 40 through 64."},
+    {"id":"signal-mode-3","prompt":"The raw score falls from 20 to 19. Which headline appears at 19 in Contrarian mode?","options":["Strongly negative","Neutral","Strongly positive"],"answer":2,"hint":"At low scores the two editors read the extremes in opposite directions.","explanation":"Contrarian treats extreme pessimism as potentially stretched. Below 20 its headline is Strongly positive."},
+    {"id":"signal-mode-4","prompt":"A new snapshot scores 85. Which pair is correct in Momentum, then Contrarian order?","options":["Leaning positive, Neutral","Strongly positive, Strongly negative","Strongly positive, Neutral"],"answer":1,"hint":"85 is the first point of the top tier.","explanation":"The same inputs give the same score in either mode. The two top-tier interpretations point in opposite directions."}
+  ]
+}

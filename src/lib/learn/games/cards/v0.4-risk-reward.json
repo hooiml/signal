@@ -1,0 +1,9 @@
+{
+  "play": "Set one token equal to the original planned risk. Exchange each gain or loss for signed tokens and line up outcomes from different plans.",
+  "cards": [
+    {"id":"v0.4-risk-reward-1","prompt":"One R equals $40 of planned risk. A fictional replay gains $80. How many R did it earn?","options":["+2R","+0.5R","+4R"],"answer":0,"hint":"Count how many $40 units fit into the gain.","explanation":"$80 ÷ $40 = +2R."},
+    {"id":"v0.4-risk-reward-2","prompt":"A mock long enters at 50 with a stop at 47 and target at 56. Ignoring costs, how much reward per unit of risk is planned?","options":["3R","2R","0.5R"],"answer":1,"hint":"Measure both distances from entry.","explanation":"The target is 6 away and the stop is 3 away. The ratio is 6 ÷ 3 = 2."},
+    {"id":"v0.4-risk-reward-3","prompt":"A replay planned to risk $60 but lost $90 after a gap. What goes in the outcome box?","options":["−1R","−0.67R","−1.5R"],"answer":2,"hint":"Keep the original risk as the unit even after the gap.","explanation":"−$90 ÷ $60 = −1.5R. The realized loss exceeded the planned amount."},
+    {"id":"v0.4-risk-reward-4","prompt":"Replay A gains $90 on $60 planned risk. B gains $80 on $40 planned risk. Which earned more R?","options":["B","A","They tie"],"answer":0,"hint":"Convert each gain using its own unit.","explanation":"A earned 90 ÷ 60 = 1.5R. B earned 80 ÷ 40 = 2R."}
+  ]
+}

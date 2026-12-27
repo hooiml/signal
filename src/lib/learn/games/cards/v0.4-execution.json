@@ -1,0 +1,9 @@
+{
+  "play": "Move a pretend order through the displayed quotes. Watch available shares disappear level by level and compare the average fill with the chart price.",
+  "cards": [
+    {"id":"v0.4-execution-1","prompt":"The bid is $9.95 and the ask is $10.05. How wide is the spread?","options":["$0.10","$0.05","$0.15"],"answer":0,"hint":"Measure the full gap between the quotes.","explanation":"$10.05 − $9.95 = $0.10."},
+    {"id":"v0.4-execution-2","prompt":"The chart last traded at $20. A mock market buy takes 10 shares from the only offer of 50 at $20.08. What is the fill per share?","options":["$20.00","$20.04","$20.08"],"answer":2,"hint":"Find the quote with shares available to the buyer.","explanation":"The offer covers all 10 shares at $20.08. The last chart print is eight cents lower."},
+    {"id":"v0.4-execution-3","prompt":"A buy limit is $12. The lowest offer stays at $12.10 until the order expires. What fills?","options":["All at $12","No shares","All at $12.10"],"answer":1,"hint":"Compare the maximum permitted price with the cheapest offer.","explanation":"Every offer is above the $12 cap, so the simulated order expires unfilled."},
+    {"id":"v0.4-execution-4","prompt":"A deep book fills 100 shares at $10. A thin book fills 40 at $10 and 60 at $10.20. How much extra does the thin fill cost in total?","options":["$12","$20","$8"],"answer":0,"hint":"Count only the shares filled at the higher price.","explanation":"The extra cost is 60 × $0.20 = $12. The average thin fill is $10.12."}
+  ]
+}

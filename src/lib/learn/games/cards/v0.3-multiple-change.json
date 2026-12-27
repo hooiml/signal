@@ -1,0 +1,9 @@
+{
+  "play": "Turn the earnings crank and the price multiple crank separately. Trace each move on a paper strip, then drop dividend coins into the return tray.",
+  "cards": [
+    {"id":"v0.3-multiple-change-1","prompt":"A kite company earns $3 per share. At 12 times earnings, what price does the machine print?","options":["$15","$4","$36"],"answer":2,"hint":"The multiple tells you how many copies of earnings to count.","explanation":"$3 × 12 gives $36 per share."},
+    {"id":"v0.3-multiple-change-2","prompt":"Earnings rise from $2 to $3 per share. The multiple stays at 10×. How far does the price move?","options":["Up $10","Up $1","Up $30"],"answer":0,"hint":"Print a price at each end of the move.","explanation":"The price rises from $20 to $30. The $1 earnings gain adds $10 at 10×."},
+    {"id":"v0.3-multiple-change-3","prompt":"A mill’s earnings per share rise from $5 to $7 as its multiple slips from 30× to 20×. What happens to price?","options":["It gains $40","It loses $10","It gains $10"],"answer":1,"hint":"Use the matching multiple for each date.","explanation":"The old price was $5 × 30 = $150. The new price is $7 × 20 = $140. The lower multiple outweighs earnings growth."},
+    {"id":"v0.3-multiple-change-4","prompt":"A share starts at $50, ends at $48 and pays a $3 cash dividend. What is the total return before fees and taxes?","options":["−4%","6%","2%"],"answer":2,"hint":"Combine the price change and cash received before dividing by the starting price.","explanation":"The $2 price loss and $3 dividend leave a $1 gain. That is 2% of $50."}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "play": "Build Malaysia’s score from four inputs. Change one reading at a time to see how its weight affects the total.",
+  "cards": [
+    {"id":"signal-my-weights-1","prompt":"With news enabled, Malaysia weights KLCI trend at 35%, Bursa breadth at 20% and news at 15%. What weight remains for currency volatility?","options":["15%","30%","35%"],"answer":1,"hint":"The four configured weights add to 100%.","explanation":"100 − 35 − 20 − 15 = 30%. The US AAII survey has zero Malaysia weight."},
+    {"id":"signal-my-weights-2","prompt":"Malaysia news sentiment scores 60 and carries 15% weight. How many points does it contribute?","options":["60","15","9"],"answer":2,"hint":"Multiply the score by 0.15.","explanation":"60 × 0.15 = 9 points."},
+    {"id":"signal-my-weights-3","prompt":"Malaysia’s currency volatility proxy rises above 25 scaled model points. What happens to configured weights?","options":["Malaysia keeps its weighting formula.","The US VIX ramp raises the volatility weight.","The news input drops out."],"answer":0,"hint":"The VIX stress ramp belongs to the US scoring model.","explanation":"The smooth volatility ramp applies to US VIX. Malaysia uses its own weights for KLCI trend, currency volatility, Bursa breadth and news."},
+    {"id":"signal-my-weights-4","prompt":"Malaysia scores are KLCI trend 80, currency volatility 40, Bursa breadth 50 and news 60. All are included. What is the total?","options":["60","59","67"],"answer":1,"hint":"Use 35%, 30%, 20% and 15%, respectively.","explanation":"28 + 12 + 10 + 9 = 59. All configured inputs have readings."}
+  ]
+}

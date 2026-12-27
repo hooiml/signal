@@ -1,0 +1,9 @@
+{
+  "play": "Guide a sales total down a staircase, dropping each cost at the step where it belongs. Move a cost to a different step and see which subtotals change.",
+  "cards": [
+    {"id":"v0.2-income-statement-1","prompt":"A costume shop records $90,000 in sales and $54,000 in cost of goods sold. What is gross profit?","options":["$36,000","$54,000","$144,000"],"answer":0,"hint":"Start with sales and remove the cost of the goods sold.","explanation":"$90,000 minus $54,000 leaves $36,000 before operating expenses."},
+    {"id":"v0.2-income-statement-2","prompt":"A prop maker has $70,000 gross profit, $25,000 operating expenses and $5,000 interest expense. What is operating income?","options":["$40,000","$45,000","$65,000"],"answer":1,"hint":"Stop at the step before financing costs.","explanation":"$70,000 minus $25,000 gives $45,000. Interest enters after operating income."},
+    {"id":"v0.2-income-statement-3","prompt":"A stage company reclassifies $4,000 of operating expenses as cost of sales. Total costs and sales stay fixed. What happens to gross profit and operating income?","options":["Both fall","Only operating income falls","Only gross profit falls"],"answer":2,"hint":"Trace where the same $4,000 leaves the staircase.","explanation":"Gross profit falls $4,000. Operating expenses also fall $4,000, leaving operating income unchanged."},
+    {"id":"v0.2-income-statement-4","prompt":"A luggage maker has $50m operating income, $10m interest, a 25% tax rate on pretax profit and 10m average diluted shares. With no other items, what is EPS?","options":["$4","$3","$3.75"],"answer":1,"hint":"Subtract interest before calculating tax, then split the remainder.","explanation":"Pretax profit is $40m. Tax takes $10m, leaving $30m for 10m shares, or $3 each."}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "play": "Take capital spending out of the operating cash pile, then spread the remainder across market value. Change the market value while keeping the business figures fixed.",
+  "cards": [
+    {"id":"metrics-fcf-yield-1","prompt":"Operating cash is $140m, capital spending $40m and market value $2,000m. What is annual free cash flow yield?","options":["5%","7%","2%"],"answer":0,"hint":"Subtract capital spending before dividing.","explanation":"($140m − $40m) ÷ $2,000m = 5%."},
+    {"id":"metrics-fcf-yield-2","prompt":"Annual free cash flow remains $100m. Market value falls from $2,000m to $1,250m. What changes?","options":["Cash generated doubles.","Yield rises to 8%.","Yield falls to 4%."],"answer":1,"hint":"Only the denominator moved.","explanation":"100 ÷ 1,250 = 8%. The business generated the same amount in both examples."},
+    {"id":"metrics-fcf-yield-3","prompt":"A company has a 6% free cash flow yield. No dividend is declared. What cash payout can the yield alone establish?","options":["6% of market value","Half of free cash flow","No specific payout"],"answer":2,"hint":"Who decides whether to distribute cash?","explanation":"Cash available after spending can be retained. The ratio alone specifies no distribution."},
+    {"id":"metrics-fcf-yield-4","prompt":"A company reports $24m in free cash flow but market value is missing. What should the lab show for yield?","options":["Unavailable","0%","24%"],"answer":0,"hint":"Which number belongs under the division line?","explanation":"A market value is required to scale the cash figure. A missing denominator cannot support a yield."}
+  ]
+}

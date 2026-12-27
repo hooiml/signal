@@ -1,0 +1,9 @@
+{
+  "play": "Nudge a lookback dial one step in each direction and uncover neighboring results. Switch the sample to see which apparent wins survive a change of conditions.",
+  "cards": [
+    {"id":"v0.4-robustness-1","prompt":"A test uses a 12-bar lookback. Which pair checks the nearest settings on both sides?","options":["11 and 13","10 and 14","12 and 13"],"answer":0,"hint":"Move the dial one step each way.","explanation":"11 and 13 are each one bar from 12, in opposite directions."},
+    {"id":"v0.4-robustness-2","prompt":"Lookbacks of 9, 10 and 11 bars earn −2R, +8R and −3R on the same sample. What stands out?","options":["A steady gain","Stable losses","A fragile peak"],"answer":2,"hint":"Compare the middle result with both neighbors.","explanation":"Moving just one bar either way turns the gain into a loss. The peak is highly sensitive to the setting."},
+    {"id":"v0.4-robustness-3","prompt":"A team tries 200 settings and reports only the winner on those same candles. What makes the result hard to trust?","options":["Too few settings","Selection by repeated testing","An untouched test sample"],"answer":1,"hint":"How many chances did luck have to produce a winner?","explanation":"Choosing the highest of 200 results on the same data can reward chance. No independent check has happened yet."},
+    {"id":"v0.4-robustness-4","prompt":"A rule was tuned only on rising markets. Which check most directly tests whether it transfers to falling markets?","options":["Freeze it and test unseen declines","Retune it on every decline","Repeat the original rising sample"],"answer":0,"hint":"Change the market conditions while keeping the rule fixed.","explanation":"Unseen declines test the original rule in a different market. Retuning would change the rule being tested."}
+  ]
+}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
 import { CommandPaletteV6, type AppCommandV6 } from '@/components/v6/CommandPaletteV6';
 import { setV8ThemeChoice } from '@/components/shared/ThemeControl';
 import { V8Settings } from '@/components/shared/Settings';
@@ -15,8 +15,8 @@ function subscribeTheme(notify: () => void) {
 }
 const readTheme = (): 'dark' | 'light' => document.documentElement.dataset.v8Theme === 'dark' ? 'dark' : 'light';
 
-export function LearnShellV8({ children, commands, footer }: {
-    children: ReactNode; commands: readonly AppCommandV6[]; footer: ReactNode;
+export function LearnShellV8({ children, commands, footer, commandsRef }: {
+    children: ReactNode; commands: readonly AppCommandV6[]; footer: ReactNode; commandsRef?: Ref<HTMLButtonElement>;
 }) {
     const [paletteOpen, setPaletteOpen] = useState(false);
     const theme = useSyncExternalStore(subscribeTheme, readTheme, (): 'light' => 'light');
@@ -33,7 +33,7 @@ export function LearnShellV8({ children, commands, footer }: {
             <nav aria-label="Primary"><a href="/main-v8">Market</a><a href="/research-v8">Research</a><a href="/learn" aria-current="page">Learn</a></nav>
             <V8Settings />
         </header>
-        <div className={styles.utility}><span>Learn · Understand the evidence</span><button type="button" onClick={() => setPaletteOpen(true)} aria-label="Open command palette">Commands <kbd>Ctrl K</kbd></button></div>
+        <div className={styles.utility}><span>Learn · Understand the evidence</span><button ref={commandsRef} type="button" onClick={() => setPaletteOpen(true)} aria-label="Open command palette">Commands <kbd>Ctrl K</kbd></button></div>
         {children}
         <footer className={styles.footer}>{footer}</footer>
         <CommandPaletteV6 commands={allCommands} theme={theme} open={paletteOpen} onOpenChange={setPaletteOpen} />

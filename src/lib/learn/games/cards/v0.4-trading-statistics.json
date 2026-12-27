@@ -1,0 +1,9 @@
+{
+  "play": "Lay out outcome tiles and trace the running total. Pin a peak and a later trough to reveal the largest drop hiding behind the final score.",
+  "cards": [
+    {"id":"v0.4-trading-statistics-1","prompt":"Four results are +2R, −1R, +1R and −1R. What is the win rate?","options":["25%","75%","50%"],"answer":2,"hint":"Count positive results before considering their size.","explanation":"Two of four results are positive. That is 2 ÷ 4 = 50%."},
+    {"id":"v0.4-trading-statistics-2","prompt":"A run has 9R in gross wins and 6R in gross losses. What is its profit factor?","options":["1.5","3","0.67"],"answer":0,"hint":"Divide total gains by the magnitude of total losses.","explanation":"9 ÷ 6 = 1.5. The difference of 3R is net gain."},
+    {"id":"v0.4-trading-statistics-3","prompt":"A test records +1R, +2R and +1R with no losses. What profit factor can the lab report?","options":["4","Undefined","0"],"answer":1,"hint":"Check what belongs below the division line.","explanation":"Gross losses total zero. The lab returns no ratio because division by zero is undefined."},
+    {"id":"v0.4-trading-statistics-4","prompt":"Running totals in R start at 0. A goes 4, 1, 5 and B goes 2, 1, 5. Both finish at 5. Which has the deeper drawdown?","options":["B by 1R","They tie","A by 2R"],"answer":2,"hint":"Measure each decline from its earlier peak.","explanation":"A falls from 4 to 1, a 3R drop. B falls from 2 to 1, a 1R drop. The difference is 2R."}
+  ]
+}

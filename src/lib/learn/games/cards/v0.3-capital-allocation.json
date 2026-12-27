@@ -1,0 +1,9 @@
+{
+  "play": "Slide a fixed stack of coins between projects, buybacks and loan payments. Flip over a price or deadline card and see which commitments the remaining coins still cover.",
+  "cards": [
+    {"id":"v0.3-capital-allocation-1","prompt":"A printer spends $60 buying back shares at $6 each. How many shares can it retire before fees?","options":["6","10","54"],"answer":1,"hint":"Split the budget into equal piles at the stated price.","explanation":"$60 divided by $6 retires 10 shares."},
+    {"id":"v0.3-capital-allocation-2","prompt":"A board estimates each share is worth $12. It can repurchase shares at $8 or $16. Which price is below that estimate, and by how much?","options":["$8 by $4","$16 by $4","$8 by $8"],"answer":0,"hint":"Compare the repurchase price with the board’s estimate.","explanation":"$12 minus $8 leaves a $4 gap. At $16 the firm pays $4 above its estimate, which could itself be wrong."},
+    {"id":"v0.3-capital-allocation-3","prompt":"A factory has $90 in cash, an $80 loan due tomorrow and no incoming funds. A discounted buyback costs $30. What gap would it leave at repayment?","options":["$10","$30","$20"],"answer":2,"hint":"Set aside the repurchase cash before checking the bill.","explanation":"$90 minus $30 leaves $60. The factory would be $20 short of its $80 payment despite the discount."},
+    {"id":"v0.3-capital-allocation-4","prompt":"A shop has $100 left after bills. A new sign returns just $2 a year. A loan can be repaid for $100 to save $7 a year. Which adds more annual cash, and by how much?","options":["Repayment by $5","The sign by $2","Repayment by $7"],"answer":0,"hint":"Compare the two annual changes on the same $100 budget.","explanation":"Saving $7 beats earning $2 by $5 per year under these assumptions. The comparison covers annual cash only."}
+  ]
+}

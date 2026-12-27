@@ -1,0 +1,9 @@
+{
+  "play": "Fit a numerator and denominator into a broken gauge. Turn the dial to reveal the ratio and flip the gauge over to see what it misses.",
+  "cards": [
+    {"id":"v0.3-valuation-metrics-1","prompt":"A toy maker has $60m in equity market value and $20m in annual sales. What is its price-to-sales ratio?","options":["0.33×","3×","40×"],"answer":1,"hint":"How many dollars of market value correspond to one dollar of sales?","explanation":"$60m divided by $20m gives 3×. The gauge says nothing about profit per sale."},
+    {"id":"v0.3-valuation-metrics-2","prompt":"Two ferry operators have similar margins but different debt loads. Which sales ratio includes debt in its top number?","options":["Price to sales","Sales per share","Enterprise value to sales"],"answer":2,"hint":"Who besides shareholders has a claim on the business?","explanation":"Enterprise value includes debt and subtracts cash in this model. Both operators can then be compared on the same basis."},
+    {"id":"v0.3-valuation-metrics-3","prompt":"A studio has a $40m market value and zero free cash flow. What should the price-to-free-cash-flow gauge show?","options":["Unavailable","0×","40×"],"answer":0,"hint":"Check the bottom number before dividing.","explanation":"Dividing $40m by zero gives no usable multiple. A zero reading would suggest a valid calculation."},
+    {"id":"v0.3-valuation-metrics-4","prompt":"A small bank has $50m in common book equity and an $80m market value. Which reading compares price with its accounting equity?","options":["Price to book of 0.625×","Price to book of 1.6×","Price to sales of 1.6×"],"answer":1,"hint":"Book equity and sales measure different things.","explanation":"$80m divided by $50m gives 1.6× book value. The quality of the bank’s loans still matters."}
+  ]
+}

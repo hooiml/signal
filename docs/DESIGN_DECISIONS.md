@@ -1,5 +1,12 @@
 # Signal design decisions
 
+## Learn games
+
+| Decision | Alternative | Why | Trade-off | Version and evidence |
+| --- | --- | --- | --- | --- |
+| Open practice over the current lesson. Keep a searchable **All games** library in Learn. | Navigate to a separate games page. | Learners can test a concept and return to their edited example without losing their place. | Games have no shareable URL. | [28 December 2026 · Learn games](learn-games.md) |
+| Save game rounds locally and keep lesson completion manual. | Keep attempts only while the page is open. | Learners can return to a case and retry mistakes without changing a journal or marking a lesson complete. | Results belong to the browser profile and do not sync across devices. | [28 December 2026 · Progress checks](../scripts/harness/learn-games-regression.mjs) |
+
 ## Discover, Research and Portfolio in V10.109–V10.117
 
 | Decision | Alternative | Why | Trade-off | Version and evidence |

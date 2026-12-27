@@ -1,0 +1,178 @@
+.panel {
+    display: grid;
+    min-width: 0;
+    gap: .45rem;
+    padding: .65rem .75rem;
+    border: 1px solid var(--game-border);
+    border-radius: .75rem;
+    background: var(--game-card);
+    color: var(--game-ink);
+}
+
+.panel h3,
+.panel p {
+    margin: 0;
+    line-height: 1.35;
+    font-size: .8125rem;
+}
+
+.panel h3 {
+    color: var(--game-accent);
+    font-size: .75rem;
+    font-weight: 750;
+}
+
+.panel p {
+    color: var(--game-muted);
+}
+
+.controls,
+.metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+    gap: .35rem .6rem;
+}
+
+.controls label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    min-width: 0;
+    align-items: baseline;
+    gap: .1rem .25rem;
+    font-size: .75rem;
+    font-weight: 650;
+    line-height: 1.25;
+}
+
+.inputValue {
+    color: var(--game-accent);
+    font-variant-numeric: tabular-nums;
+}
+
+.controls :is(input, select) {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+    min-height: 2rem;
+    margin: 0;
+    accent-color: var(--game-accent);
+    font: inherit;
+}
+
+.controls select {
+    border: 1px solid var(--game-border);
+    border-radius: .4rem;
+    background: var(--game-soft);
+    color: var(--game-ink);
+    padding: .15rem .25rem;
+    text-overflow: ellipsis;
+}
+
+.controls :disabled {
+    opacity: .8;
+}
+
+.controls :focus-visible,
+.reveal:focus-visible {
+    outline: 2px solid var(--game-accent);
+    outline-offset: 2px;
+}
+
+.figure {
+    padding: .35rem .45rem;
+    border: 1px solid var(--game-border);
+    border-radius: .45rem;
+}
+
+.figure ol {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: .2rem;
+    padding: 0;
+    margin: .25rem 0 0;
+    list-style: none;
+}
+
+.figure li {
+    display: grid;
+    flex: 1 1 1.85rem;
+    min-width: 0;
+    gap: .1rem;
+    padding: 0 .1rem;
+    color: var(--game-muted);
+    text-align: center;
+    font-size: .6875rem;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.figure li > span:first-child {
+    display: block;
+    border-radius: .18rem .18rem 0 0;
+    border: 1px solid var(--game-border);
+    background: var(--game-soft);
+}
+
+.figure li[data-marked] {
+    font-weight: 750;
+}
+
+.figure li[data-marked] > span:first-child {
+    border-color: var(--game-accent);
+    background: var(--game-good);
+}
+
+.figure li[data-faded] > span:first-child {
+    border-style: dashed;
+    background: transparent;
+}
+
+.metrics {
+    margin: 0;
+    padding: .35rem .45rem;
+    border-radius: .45rem;
+    background: var(--game-soft);
+    font-size: .75rem;
+    line-height: 1.25;
+}
+
+.metrics dt {
+    color: var(--game-muted);
+}
+
+.metrics dd {
+    margin: .125rem 0 0;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+}
+
+.metrics + p {
+    margin-top: .35rem;
+}
+
+.reveal {
+    justify-self: start;
+    min-height: 2rem;
+    padding: .15rem .55rem;
+    border: 1px solid var(--game-border);
+    border-radius: .45rem;
+    background: var(--game-soft);
+    color: var(--game-accent);
+    font-size: .75rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.reveal:hover {
+    background: var(--game-good);
+}
+
+.sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
