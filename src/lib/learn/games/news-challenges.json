@@ -1,0 +1,38 @@
+[
+  {
+    "id": "news-headline",
+    "title": "Rewrite the headline",
+    "description": "Keep, qualify or reject each claim before the story runs.",
+    "sources": [["US-2025-04-09"], ["MY-2025-04-10"], ["US-2025-04-04"], ["US-2022-09-13"]]
+  },
+  {
+    "id": "news-clock",
+    "title": "Beat the clock",
+    "description": "Build a timeline and spot the clue that arrived too late.",
+    "sources": [["MY-2024-08-05", "US-2024-08-05"], ["MY-2025-04-07", "US-2025-04-04"], ["MY-2025-04-10", "US-2025-04-09"], ["US-2025-02-27", "US-2025-01-27"]]
+  },
+  {
+    "id": "news-question",
+    "title": "Spend one question",
+    "description": "Open one file. Decide what the evidence still leaves unanswered.",
+    "sources": [["US-2023-03-13"], ["US-2025-01-27"], ["US-2025-02-27"], ["MY-2025-04-07"]]
+  },
+  {
+    "id": "news-rebuild",
+    "title": "Rebuild the score",
+    "description": "Move missing inputs and find the threshold for a new reading.",
+    "sources": [["US-2020-03-16"], ["US-2020-03-23"], ["US-2024-08-05"], ["MY-2025-04-10"]]
+  },
+  {
+    "id": "news-rates",
+    "title": "Follow the rates",
+    "description": "Trace a policy decision through yields, loans and earnings.",
+    "sources": [["US-2022-09-13"], ["US-2024-09-18"], ["MY-2025-07-09"], ["US-2020-03-16"]]
+  },
+  {
+    "id": "news-benchmark",
+    "title": "Pick the benchmark",
+    "description": "Choose a fair starting price, period or group before measuring a move.",
+    "sources": [["MY-2024-09-09"], ["US-2025-02-27"], ["MY-2025-04-07"], ["MY-2024-09-09"]]
+  }
+]

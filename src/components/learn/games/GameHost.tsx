@@ -10,6 +10,9 @@ import { CommitteeGame } from './CommitteeGame';
 import { GameLibrary, titles } from './GameLibrary';
 import { QuestionGame, RoundProgress } from './QuestionGame';
 import { PackGame } from './PackGame';
+import { newsCases, newsChallenges } from '@/lib/learn/games/news';
+import { NewsLibrary, NewsReplay } from './NewsReplay';
+import { NewsChallenge } from './NewsChallenge';
 import styles from './games.module.css';
 
 function readBook() {
@@ -91,6 +94,9 @@ function GameScreen({ game, book, navigate, cashFlow, temporary, reset, sound, t
         heading.current?.closest('dialog')?.scrollTo(0, 0);
     }, [progress.turn]);
     const library = game === 'library';
+    const news = game === 'news';
+    const replay = newsCases.find(item => item.id === game);
+    const format = newsChallenges.find(item => item.id === game);
     const deskIndex = deskIds.findIndex(id => id === game);
     const desk = deskRounds[deskIndex];
     const pack = packs.find(item => item.id === game);
@@ -99,22 +105,25 @@ function GameScreen({ game, book, navigate, cashFlow, temporary, reset, sound, t
     const shared = { progress, onChange, playSound, onContinue: nextId ? () => navigate(nextId) : undefined };
 
     return <>
-        <header className={styles.toolbar}>
+        <header className={styles.toolbar} data-news-round={Boolean(replay || format)}>
             <button type="button" aria-label="Back to lesson" onClick={() => navigate(null)}>← Back<span className={styles.longLabel}> to lesson</span></button>
             {!library && <button type="button" onClick={() => navigate('library')}>All games</button>}
+            {(replay || format) && <button type="button" onClick={() => navigate('news')}>News Replay</button>}
             <div className={styles.tools}>
                 <button type="button" aria-pressed={sound} onClick={toggleSound}>Sound {sound ? 'on' : 'off'}</button>
                 <button type="button" aria-expanded={panel === 'help'} onClick={() => show(panel === 'help' ? null : 'help')}>Help</button>
-                {(!library || Object.keys(book.rounds).length > 0) && <button type="button" aria-expanded={panel === 'reset'}
+                {!news && (!library || Object.keys(book.rounds).length > 0) && <button type="button" aria-expanded={panel === 'reset'}
                     onClick={() => show(panel === 'reset' ? null : 'reset')}>{library ? 'Clear progress' : 'Restart'}</button>}
             </div>
         </header>
         <div className={styles.content}>
             {temporary && <p role="status">Storage unavailable. Progress is temporary in this tab.</p>}
             {panel === 'help' && <div className={styles.notice}>
-                {game === 'bakery' ? 'Predict how cash, profit and bank debt move. Check all three, then post the receipt. Undo takes you back one receipt.'
+                {news || replay ? 'Choose once at each step. The outcome opens after three decisions. The score uses one historical input for practice. Each case explains what was missing.'
+                    : format ? 'Complete four challenges. A missed attempt counts once. Revisit your reasoning and try again.' + (game === 'news-question' ? ' The file you open stays locked. Choosing a weaker source costs your first try.' : '')
+                    : game === 'bakery' ? 'Predict how cash, profit and bank debt move. Check all three, then post the receipt. Undo takes you back one receipt.'
                     : 'Explore the example, then choose an answer. Hints are free. Retry a missed question to continue. First try counts answers solved before a wrong submission.'}
-                {' '}Progress saves on this browser. Escape returns to your lesson. Examples use fictional data.
+                {' '}Progress saves on this browser. Escape returns to your lesson.
             </div>}
             {panel === 'reset' && <div className={styles.notice}>
                 {library ? 'Clear all game rounds and achievements on this browser? Course progress stays intact.' : 'Start this round over? Your best result stays saved.'}
@@ -125,12 +134,15 @@ function GameScreen({ game, book, navigate, cashFlow, temporary, reset, sound, t
             </div>}
             <div className={styles.heading}>
                 <div>
-                    <small className={styles.kicker}>{desk ? 'The Market Desk' : pack?.label ?? 'Signal Learn'}</small>
+                    <small className={styles.kicker}>{replay ? replay.desk : format ? 'News Replay · Challenge' : desk ? 'The Market Desk' : pack?.label ?? 'Signal Learn'}</small>
                     <h2 id="game-title" tabIndex={-1} ref={heading}>{titles.get(game)}</h2>
                 </div>
-                {!library && <RoundProgress progress={progress} length={gameSizes.get(game)!} />}
+                {!library && !news && <RoundProgress progress={progress} length={gameSizes.get(game)!} />}
             </div>
             {library && <GameLibrary book={book} open={navigate} />}
+            {news && <NewsLibrary book={book} open={navigate} />}
+            {replay && <NewsReplay key={progress.turn} {...shared} item={replay} open={navigate} />}
+            {format && <NewsChallenge key={progress.turn} {...shared} format={format} open={navigate} />}
             {game === 'bakery' && <BakeryGame key={progress.turn} {...shared} onLesson={cashFlow} />}
             {game === 'committee' && <CommitteeGame key={progress.turn} {...shared} />}
             {desk && <>

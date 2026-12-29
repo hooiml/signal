@@ -1,0 +1,1977 @@
+[
+  {
+    "id": "US-2025-04-09",
+    "market": "US",
+    "date": "2025-04-09",
+    "title": "The 9.52% rally",
+    "desk": "Relief or recovery?",
+    "headline": "On 9 April 2025 the US announced a 90-day pause in higher rates for many trading partners. The S&P 500 jumped 9.52%. Your editor wants to run “Risk is over.”",
+    "observations": [
+      [
+        "S&P 500  ·  +9.52%",
+        "4982.77 → 5456.90"
+      ],
+      [
+        "VIX  ·  implied volatility",
+        "52.33 → 33.62"
+      ],
+      [
+        "10-year Treasury yield",
+        "4.26% → 4.34%"
+      ]
+    ],
+    "previous": 21,
+    "score": 32,
+    "weight": 0.544956862745098,
+    "input": 16.75,
+    "when": "2025-04-10  ·  US close",
+    "outcome": "S&P 500 closed at 5268.05 (-3.46%). VIX rose to 40.72.",
+    "questions": [
+      {
+        "prompt": "What would you check before approving that headline?",
+        "options": [
+          {
+            "text": "Did the pause erase every duty? Assume it did.",
+            "feedback": "Policy shortcut"
+          },
+          {
+            "text": "Did expected volatility settle as quickly as prices rebounded?",
+            "feedback": "Test the claim"
+          },
+          {
+            "text": "Was the rally green? That settles the risk question.",
+            "feedback": "Price alone"
+          }
+        ],
+        "answer": 1,
+        "explanation": "The 10% rate remained for many partners and China was treated separately. A sharp upward move can still happen in an unsettled market."
+      },
+      {
+        "prompt": "Which headline fits both the score and the rally?",
+        "options": [
+          {
+            "text": "Stress eased sharply but remained elevated.",
+            "feedback": "Level and direction"
+          },
+          {
+            "text": "The score turned positive with the index.",
+            "feedback": "Wrong band"
+          },
+          {
+            "text": "The replay worsened as stocks jumped.",
+            "feedback": "Wrong direction"
+          }
+        ],
+        "answer": 0,
+        "explanation": "The reading rose 11 points to 32, still below 40. The VIX fell substantially but closed at 33.62. Price tells you the move, VIX adds context about uncertainty."
+      },
+      {
+        "prompt": "Your editor asks if other indicators confirm the relief. What’s missing?",
+        "options": [
+          {
+            "text": "Same-day put/call data and the latest available AAII survey.",
+            "feedback": "Independent checks"
+          },
+          {
+            "text": "A second chart of the same index return.",
+            "feedback": "Duplicate evidence"
+          },
+          {
+            "text": "Tomorrow’s closing prices for today’s report.",
+            "feedback": "Look-ahead"
+          }
+        ],
+        "answer": 0,
+        "explanation": "Only VIX contributed observed data. The remaining weight uses 50 as a placeholder. A source with a later release time cannot confirm today’s view."
+      },
+      {
+        "prompt": "What can the next day’s drop establish?",
+        "options": [
+          {
+            "text": "A reading of 32 always predicts a sell-off.",
+            "feedback": "One-case rule"
+          },
+          {
+            "text": "The original rally never happened.",
+            "feedback": "Rewrite history"
+          },
+          {
+            "text": "Relief and residual risk coexisted. One case cannot prove forecasting power.",
+            "feedback": "Reasoning"
+          }
+        ],
+        "answer": 2,
+        "explanation": "Both closes count. The cautious interpretation was justified by the evidence available on 9 April, regardless of the next move."
+      }
+    ],
+    "refs": [
+      [
+        "White House · 9 Apr 2025",
+        "https://www.whitehouse.gov/presidential-actions/2025/04/modifying-reciprocal-tariff-rates-to-reflect-trading-partner-retaliation-and-alignment/"
+      ],
+      [
+        "S&P 500 closes · FRED",
+        "https://fred.stlouisfed.org/data/SP500"
+      ],
+      [
+        "Cboe VIX closes · FRED",
+        "https://fred.stlouisfed.org/data/VIXCLS"
+      ],
+      [
+        "US 10-year Treasury · FRED",
+        "https://fred.stlouisfed.org/data/DGS10"
+      ]
+    ],
+    "related": "MY-2025-04-10",
+    "cutoff": "US close · ET",
+    "zone": "America/New_York",
+    "observationSources": [
+      1,
+      2,
+      3
+    ],
+    "track": "v0.4",
+    "lesson": "volatility",
+    "lessonLabel": "Volatility and ATR"
+  },
+  {
+    "id": "MY-2025-04-10",
+    "market": "MY",
+    "date": "2025-04-10",
+    "title": "Relief reaches Bursa",
+    "desk": "Cross-border desk",
+    "headline": "After the US tariff pause, the KLCI closed 4.47% higher on 10 April 2025. Reported gainers outnumbered decliners 1,075 to 183.",
+    "observations": [
+      [
+        "KLCI  ·  close",
+        "1463.13"
+      ],
+      [
+        "Daily change",
+        "+4.47%"
+      ]
+    ],
+    "previous": null,
+    "score": 68,
+    "weight": 0.35,
+    "input": 100,
+    "when": "11 Apr 2025 · 9:10 am MYT",
+    "outcome": "KLCI traded at 1,437.18, down 1.77% from Thursday’s close.",
+    "questions": [
+      {
+        "prompt": "Which comparison respects the sequence of trading?",
+        "options": [
+          {
+            "text": "Use the US 11 April close to explain 10 April.",
+            "feedback": "Look-ahead"
+          },
+          {
+            "text": "US 9 April close, then Bursa 10 April close.",
+            "feedback": "Chronology"
+          },
+          {
+            "text": "US 10 April close caused the Bursa close that same day.",
+            "feedback": "Later session"
+          }
+        ],
+        "answer": 1,
+        "explanation": "The US 9 April session had ended before Bursa traded on 10 April. Sequence permits a comparison but cannot prove causation."
+      },
+      {
+        "prompt": "What does the reading of 68 add to the headline?",
+        "options": [
+          {
+            "text": "It means 68% of Bursa stocks rose.",
+            "feedback": "Wrong denominator"
+          },
+          {
+            "text": "It shows where the local move lands with missing inputs held neutral.",
+            "feedback": "Model context"
+          },
+          {
+            "text": "It independently confirms the KLCI move.",
+            "feedback": "Double counting"
+          }
+        ],
+        "answer": 1,
+        "explanation": "This replay uses the KLCI move itself. Count it once. The gainers and decliners are separate context for participation."
+      },
+      {
+        "prompt": "US replay 32, Malaysia replay 68. Which comparison is fair?",
+        "options": [
+          {
+            "text": "Malaysia was exactly 36 points safer.",
+            "feedback": "False precision"
+          },
+          {
+            "text": "The higher score proves a better future return.",
+            "feedback": "Forecast error"
+          },
+          {
+            "text": "US volatility was elevated while the local index rebounded.",
+            "feedback": "Different inputs"
+          }
+        ],
+        "answer": 2,
+        "explanation": "The US case uses VIX, the Malaysian one uses KLCI trend. They cover different inputs at different times."
+      },
+      {
+        "prompt": "What can you safely write about the 11 April quote?",
+        "options": [
+          {
+            "text": "The session finished 1.77% lower.",
+            "feedback": "Open vs close"
+          },
+          {
+            "text": "The full prior gain disappeared.",
+            "feedback": "Check levels"
+          },
+          {
+            "text": "The index was lower at 9:10 am. The close was still unknown.",
+            "feedback": "Intraday only"
+          }
+        ],
+        "answer": 2,
+        "explanation": "A morning snapshot cannot establish a full-day return. The reading also remained above the 9 April close."
+      }
+    ],
+    "refs": [
+      [
+        "Bernama via Malay Mail · 10 Apr",
+        "https://www.malaymail.com/news/money/2025/04/10/bursa-malaysia-ends-447pc-up-fuelled-by-us-tariff-relief-and-regional-optimism/172619"
+      ],
+      [
+        "White House · 9 Apr 2025",
+        "https://www.whitehouse.gov/presidential-actions/2025/04/modifying-reciprocal-tariff-rates-to-reflect-trading-partner-retaliation-and-alignment/"
+      ],
+      [
+        "Malay Mail · 11 Apr, morning",
+        "https://www.malaymail.com/news/money/2025/04/11/tariff-whiplash-hits-bursa-klci-drops-26-points-at-open/172653"
+      ]
+    ],
+    "related": "US-2025-04-09",
+    "cutoff": "Bursa close · MYT",
+    "zone": "Asia/Kuala_Lumpur",
+    "observationSources": [
+      0,
+      0
+    ],
+    "track": "v0.3",
+    "lesson": "catalysts",
+    "lessonLabel": "Catalysts"
+  },
+  {
+    "id": "US-2025-04-04",
+    "market": "US",
+    "date": "2025-04-04",
+    "title": "A tariff shock",
+    "desk": "Policy desk",
+    "headline": "The US order announced 2 April 2025 set a 10% baseline tariff and separate rates for many trading partners, with exceptions and different effective dates. It is now Friday, 4 April.",
+    "observations": [
+      [
+        "S&P 500  ·  -5.97%",
+        "5396.52 → 5074.08"
+      ],
+      [
+        "VIX  ·  implied volatility",
+        "30.02 → 45.31"
+      ],
+      [
+        "10-year Treasury yield",
+        "4.06% → 4.01%"
+      ]
+    ],
+    "previous": 38,
+    "score": 22,
+    "weight": 0.6,
+    "input": 2.79,
+    "when": "2025-04-07  ·  US close",
+    "outcome": "S&P 500 closed at 5062.25 (-0.23%).",
+    "questions": [
+      {
+        "prompt": "What should an importer check first?",
+        "options": [
+          {
+            "text": "Product, origin, exclusions and effective date.",
+            "feedback": "Exposure"
+          },
+          {
+            "text": "Apply the highest rate to every shipment.",
+            "feedback": "Blanket assumption"
+          },
+          {
+            "text": "Assume every announced duty already applied on Friday.",
+            "feedback": "Date error"
+          }
+        ],
+        "answer": 0,
+        "explanation": "The timing and scope determine which costs are actually exposed. A headline rate alone cannot price a shipment."
+      },
+      {
+        "prompt": "Why did VIX receive a larger share?",
+        "options": [
+          {
+            "text": "The tariff rate became a new score component.",
+            "feedback": "Wrong input"
+          },
+          {
+            "text": "At 45.31 it exceeded the model’s stress threshold.",
+            "feedback": "Weight cap"
+          },
+          {
+            "text": "A 5.97% index fall directly sets the weight.",
+            "feedback": "Wrong trigger"
+          }
+        ],
+        "answer": 1,
+        "explanation": "VIX drives both its own normalized score and the weight assigned to it. Its share reached the 60% ceiling."
+      },
+      {
+        "prompt": "How could you check whether options traders also sought protection?",
+        "options": [
+          {
+            "text": "Inspect the same session’s put/call data with volume context.",
+            "feedback": "Missing input"
+          },
+          {
+            "text": "Count the VIX reading twice.",
+            "feedback": "Double counting"
+          },
+          {
+            "text": "Use the ten-year yield as the put/call ratio.",
+            "feedback": "Different markets"
+          }
+        ],
+        "answer": 0,
+        "explanation": "A put/call ratio adds a different options measure. Volume and positioning matter because puts can also be sold."
+      },
+      {
+        "prompt": "What did Monday’s small move show?",
+        "options": [
+          {
+            "text": "The tariff schedule was cancelled.",
+            "feedback": "Unsupported inference"
+          },
+          {
+            "text": "A stressed score does not specify tomorrow’s move size.",
+            "feedback": "Magnitude"
+          },
+          {
+            "text": "A score of 22 predicts a 22% loss.",
+            "feedback": "Unit error"
+          }
+        ],
+        "answer": 1,
+        "explanation": "The next close was only slightly lower. A score is a summary of conditions, with no fixed conversion into a return."
+      }
+    ],
+    "refs": [
+      [
+        "White House · 2 Apr 2025",
+        "https://www.whitehouse.gov/presidential-actions/2025/04/regulating-imports-with-a-reciprocal-tariff-to-rectify-trade-practices-that-contribute-to-large-and-persistent-annual-united-states-goods-trade-deficits/"
+      ],
+      [
+        "S&P 500 closes · FRED",
+        "https://fred.stlouisfed.org/data/SP500"
+      ],
+      [
+        "Cboe VIX closes · FRED",
+        "https://fred.stlouisfed.org/data/VIXCLS"
+      ],
+      [
+        "US 10-year Treasury · FRED",
+        "https://fred.stlouisfed.org/data/DGS10"
+      ]
+    ],
+    "related": "MY-2025-04-07",
+    "cutoff": "US close · ET",
+    "zone": "America/New_York",
+    "observationSources": [
+      1,
+      2,
+      3
+    ],
+    "track": "v0.3",
+    "lesson": "investment-risk",
+    "lessonLabel": "Investment risk"
+  },
+  {
+    "id": "MY-2025-04-07",
+    "market": "MY",
+    "date": "2025-04-07",
+    "title": "The selling spreads",
+    "desk": "Breadth detective",
+    "headline": "On 7 April 2025 the KLCI sold off amid tariff concerns. Bursa reported 1,296 decliners and 122 gainers.",
+    "observations": [
+      [
+        "KLCI  ·  close",
+        "1443.80"
+      ],
+      [
+        "Daily change",
+        "-4.01%"
+      ]
+    ],
+    "previous": null,
+    "score": 33,
+    "weight": 0.35,
+    "input": 2,
+    "when": "9 Apr 2025 · close",
+    "outcome": "The KLCI closed at 1,400.59, down from 1,443.80 on Monday.",
+    "questions": [
+      {
+        "prompt": "Among gainers and decliners, roughly what share fell?",
+        "options": [
+          {
+            "text": "91%.",
+            "feedback": "Right denominator"
+          },
+          {
+            "text": "9%.",
+            "feedback": "Counted gainers"
+          },
+          {
+            "text": "More than 100%.",
+            "feedback": "Ratio vs share"
+          }
+        ],
+        "answer": 0,
+        "explanation": "Divide 1,296 by 1,418. This excludes unchanged stocks, so label the denominator clearly."
+      },
+      {
+        "prompt": "Can those counts fill the missing breadth input?",
+        "options": [
+          {
+            "text": "Yes. Any market-wide sample is interchangeable.",
+            "feedback": "Sample mismatch"
+          },
+          {
+            "text": "Yes. Use the KLCI percentage as a count.",
+            "feedback": "Wrong units"
+          },
+          {
+            "text": "No. Signal needs the stocks it monitors.",
+            "feedback": "Universe check"
+          }
+        ],
+        "answer": 2,
+        "explanation": "The exchange counts are useful confirmation of widespread selling. They do not tell us the exact split in Signal’s monitored universe."
+      },
+      {
+        "prompt": "Another bad day in August also scored 33. How could you distinguish them?",
+        "options": [
+          {
+            "text": "Assume both drops were identical.",
+            "feedback": "Clipped input"
+          },
+          {
+            "text": "Infer that both shocks had the same cause.",
+            "feedback": "Different events"
+          },
+          {
+            "text": "Compare raw returns and supporting indicators.",
+            "feedback": "Check the floor"
+          }
+        ],
+        "answer": 2,
+        "explanation": "Both moves push the simplified input to zero. Raw KLCI moves, breadth and currency context retain distinctions the rounded number loses."
+      },
+      {
+        "prompt": "How should the later observation be labelled?",
+        "options": [
+          {
+            "text": "An intraday low on 7 April.",
+            "feedback": "Wrong timestamp"
+          },
+          {
+            "text": "Two sessions later, on 9 April.",
+            "feedback": "Correct window"
+          },
+          {
+            "text": "The next session after 7 April.",
+            "feedback": "Skipped a day"
+          }
+        ],
+        "answer": 1,
+        "explanation": "The reported 1,400.59 was Wednesday’s close. It gives a two-session comparison with Monday, not a one-day return."
+      }
+    ],
+    "refs": [
+      [
+        "The Star · 7 Apr",
+        "https://www.thestar.com.my/business/business-news/2025/04/07/monday-mayhem-fbm-klci-crashes-over-60-points-to-16-month-low"
+      ],
+      [
+        "White House · 2 Apr 2025",
+        "https://www.whitehouse.gov/presidential-actions/2025/04/regulating-imports-with-a-reciprocal-tariff-to-rectify-trade-practices-that-contribute-to-large-and-persistent-annual-united-states-goods-trade-deficits/"
+      ],
+      [
+        "Bernama via Malay Mail · 10 Apr",
+        "https://www.malaymail.com/news/money/2025/04/10/bursa-malaysia-ends-447pc-up-fuelled-by-us-tariff-relief-and-regional-optimism/172619"
+      ]
+    ],
+    "related": "US-2025-04-04",
+    "cutoff": "Bursa close · MYT",
+    "zone": "Asia/Kuala_Lumpur",
+    "observationSources": [
+      0,
+      0
+    ],
+    "track": "v0.4",
+    "lesson": "volume",
+    "lessonLabel": "Volume and participation"
+  },
+  {
+    "id": "US-2025-01-27",
+    "market": "US",
+    "date": "2025-01-27",
+    "title": "DeepSeek shakes the chip trade",
+    "desk": "Company vs market",
+    "headline": "On 27 January 2025 reports about DeepSeek’s AI model raised questions about future spending on computing power. NVIDIA shares fell roughly 17%.",
+    "observations": [
+      [
+        "S&P 500  ·  -1.46%",
+        "6101.24 → 6012.28"
+      ],
+      [
+        "VIX  ·  implied volatility",
+        "14.85 → 17.90"
+      ]
+    ],
+    "previous": 65,
+    "score": 61,
+    "weight": 0.47058823529411764,
+    "input": 73.43,
+    "when": "2025-01-28  ·  US close",
+    "outcome": "S&P 500 closed at 6067.70 (+0.92%).",
+    "questions": [
+      {
+        "prompt": "What should you check before calling it a market-wide crash?",
+        "options": [
+          {
+            "text": "A broad index and how many stocks declined.",
+            "feedback": "Breadth"
+          },
+          {
+            "text": "Only the largest chip stock’s return.",
+            "feedback": "Single name"
+          },
+          {
+            "text": "How often the company trended online.",
+            "feedback": "Attention"
+          }
+        ],
+        "answer": 0,
+        "explanation": "One large company can move an index, but the index and its members may tell very different stories."
+      },
+      {
+        "prompt": "What changed when you zoomed out?",
+        "options": [
+          {
+            "text": "The index matched NVIDIA’s 17% fall.",
+            "feedback": "Scale error"
+          },
+          {
+            "text": "The replay stayed above 65.",
+            "feedback": "Threshold missed"
+          },
+          {
+            "text": "The index fell far less and the replay moved into neutral.",
+            "feedback": "Scope"
+          }
+        ],
+        "answer": 2,
+        "explanation": "The S&P 500 fell 1.46%. A move from 65 to 61 crossed a band boundary with just four points of change."
+      },
+      {
+        "prompt": "Which evidence could test the demand concern?",
+        "options": [
+          {
+            "text": "Another quote about model popularity.",
+            "feedback": "Popularity proxy"
+          },
+          {
+            "text": "The VIX close alone.",
+            "feedback": "Market proxy"
+          },
+          {
+            "text": "Chip orders and customers’ spending guidance.",
+            "feedback": "Business evidence"
+          }
+        ],
+        "answer": 2,
+        "explanation": "Orders and budgets address demand more directly. A volatility gauge cannot measure how many chips customers will buy."
+      },
+      {
+        "prompt": "What remains unresolved after an index bounce?",
+        "options": [
+          {
+            "text": "Whether NVIDIA fell on Monday.",
+            "feedback": "Already reported"
+          },
+          {
+            "text": "Future spending on AI infrastructure.",
+            "feedback": "Demand still open"
+          },
+          {
+            "text": "Whether the index rose the next day.",
+            "feedback": "Already observed"
+          }
+        ],
+        "answer": 1,
+        "explanation": "A next-day rebound settles a question about the index. The customer spending thesis needs business data."
+      }
+    ],
+    "refs": [
+      [
+        "Reuters via StreetInsider · 27 Jan",
+        "https://www.streetinsider.com/Reuters/Nasdaq%2Bfutures%2Btumble%2Bas%2BChinas%2BAI%2Bpush%2Brattles%2BBig%2BTech/24248539.html"
+      ],
+      [
+        "S&P 500 closes · FRED",
+        "https://fred.stlouisfed.org/data/SP500"
+      ],
+      [
+        "Cboe VIX closes · FRED",
+        "https://fred.stlouisfed.org/data/VIXCLS"
+      ]
+    ],
+    "related": "US-2025-02-27",
+    "cutoff": "US close · ET",
+    "zone": "America/New_York",
+    "observationSources": [
+      1,
+      2
+    ],
+    "track": "v0.3",
+    "lesson": "narrative-evidence",
+    "lessonLabel": "Narrative evidence"
+  },
+  {
+    "id": "US-2025-02-27",
+    "market": "US",
+    "date": "2025-02-27",
+    "title": "A $39 billion quarter",
+    "desk": "Earnings detective",
+    "headline": "On 26 February 2025 NVIDIA reported quarterly revenue of $39.3bn, including $35.6bn from Data Center. The quarter ended 26 January. Review the next session.",
+    "observations": [
+      [
+        "S&P 500  ·  -1.59%",
+        "5956.06 → 5861.57"
+      ],
+      [
+        "VIX  ·  implied volatility",
+        "19.10 → 21.13"
+      ],
+      [
+        "10-year Treasury yield",
+        "4.25% → 4.29%"
+      ]
+    ],
+    "previous": 59,
+    "score": 56,
+    "weight": 0.47058823529411764,
+    "input": 61.74,
+    "when": "2025-02-28  ·  US close",
+    "outcome": "S&P 500 closed at 5954.50 (+1.59%).",
+    "questions": [
+      {
+        "prompt": "What does 35.6 divided by 39.3 measure?",
+        "options": [
+          {
+            "text": "The annual revenue growth rate.",
+            "feedback": "Prior year missing"
+          },
+          {
+            "text": "Data Center’s share of revenue, about 91%.",
+            "feedback": "Revenue mix"
+          },
+          {
+            "text": "The company’s profit margin.",
+            "feedback": "Costs missing"
+          }
+        ],
+        "answer": 1,
+        "explanation": "These are two revenue figures for the same period. The release separately reported 78% annual growth in total revenue."
+      },
+      {
+        "prompt": "What can you infer from the 27 February replay?",
+        "options": [
+          {
+            "text": "The company lost three points of market share.",
+            "feedback": "No competitor data"
+          },
+          {
+            "text": "Broad implied volatility rose, softening the reading.",
+            "feedback": "Correct scope"
+          },
+          {
+            "text": "NVIDIA revenue fell three percent.",
+            "feedback": "Score vs accounts"
+          }
+        ],
+        "answer": 1,
+        "explanation": "The three-point move comes from VIX in this exercise. It contains no company revenue or market-share input."
+      },
+      {
+        "prompt": "How would you test whether the quarter beat expectations?",
+        "options": [
+          {
+            "text": "Compare sales against the Market Pulse score.",
+            "feedback": "Wrong units"
+          },
+          {
+            "text": "Compare the January quarter with a future forecast only.",
+            "feedback": "Wrong period"
+          },
+          {
+            "text": "Compare against pre-release estimates for that quarter.",
+            "feedback": "Comparable baseline"
+          }
+        ],
+        "answer": 2,
+        "explanation": "A growth rate compares two reported periods. A surprise compares the reported result with an earlier estimate of the same period."
+      },
+      {
+        "prompt": "Equal percentage moves down and up. Back to the start?",
+        "options": [
+          {
+            "text": "Exactly flat.",
+            "feedback": "Added returns"
+          },
+          {
+            "text": "Above the start because the gain came last.",
+            "feedback": "Order bias"
+          },
+          {
+            "text": "Slightly below the start.",
+            "feedback": "Compounding"
+          }
+        ],
+        "answer": 2,
+        "explanation": "The rally began from a lower base. The index ended at 5,954.50 compared with 5,956.06 before the drop."
+      }
+    ],
+    "refs": [
+      [
+        "NVIDIA · FY2025 results",
+        "https://investor.nvidia.com/news/press-release-details/2025/NVIDIA-Announces-Financial-Results-for-Fourth-Quarter-and-Fiscal-2025/"
+      ],
+      [
+        "S&P 500 closes · FRED",
+        "https://fred.stlouisfed.org/data/SP500"
+      ],
+      [
+        "Cboe VIX closes · FRED",
+        "https://fred.stlouisfed.org/data/VIXCLS"
+      ],
+      [
+        "US 10-year Treasury · FRED",
+        "https://fred.stlouisfed.org/data/DGS10"
+      ]
+    ],
+    "related": "US-2025-01-27",
+    "cutoff": "US close · ET",
+    "zone": "America/New_York",
+    "observationSources": [
+      1,
+      2,
+      3
+    ],
+    "track": "v0.2",
+    "lesson": "revenue",
+    "lessonLabel": "Revenue"
+  },
+  {
+    "id": "MY-2024-08-05",
+    "market": "MY",
+    "date": "2024-08-05",
+    "title": "Two markets, one Monday",
+    "desk": "Time-zone challenge",
+    "headline": "At the 5 August 2024 Bursa close the KLCI had fallen 74.57 points. An editor asks for a comparison with the US session.",
+    "observations": [
+      [
+        "KLCI  ·  close",
+        "1536.48"
+      ],
+      [
+        "Daily change",
+        "-4.63%"
+      ]
+    ],
+    "previous": null,
+    "score": 33,
+    "weight": 0.35,
+    "input": 0,
+    "when": "6 Aug 2024 · close",
+    "outcome": "KLCI rose 2.47% to 1,574.39. Of its members, 28 rose and one declined.",
+    "questions": [
+      {
+        "prompt": "What US close could you use at that moment?",
+        "options": [
+          {
+            "text": "Friday, 2 August, labelled as the previous US session.",
+            "feedback": "Time zones"
+          },
+          {
+            "text": "Monday, 5 August, already final in New York.",
+            "feedback": "Future close"
+          },
+          {
+            "text": "Tuesday, 6 August, to align the report.",
+            "feedback": "Future session"
+          }
+        ],
+        "answer": 0,
+        "explanation": "Bursa closed before Monday’s US regular session began. Matching calendar dates would introduce information from the future."
+      },
+      {
+        "prompt": "Why is the reading 33 after a drop this large?",
+        "options": [
+          {
+            "text": "The trend input hit zero, with 65% of weight filled at neutral.",
+            "feedback": "Missing data"
+          },
+          {
+            "text": "Exactly 33% of stocks finished higher.",
+            "feedback": "No breadth data"
+          },
+          {
+            "text": "There was a 33% chance of further losses.",
+            "feedback": "Not a probability"
+          }
+        ],
+        "answer": 0,
+        "explanation": "The simplified trend input bottoms out at zero. The other 65% contributes 32.5 points, rounded to 33."
+      },
+      {
+        "prompt": "Which evidence would add a different local perspective?",
+        "options": [
+          {
+            "text": "A second copy of the closing index chart.",
+            "feedback": "Same observation"
+          },
+          {
+            "text": "A dated ringgit quote and breadth for Signal’s tracked stocks.",
+            "feedback": "Local evidence"
+          },
+          {
+            "text": "The same index loss expressed in points.",
+            "feedback": "Same observation"
+          }
+        ],
+        "answer": 1,
+        "explanation": "A currency move and participation across stocks answer different questions. Converting a percentage into points adds no source."
+      },
+      {
+        "prompt": "28 KLCI constituents gained the following day. Was the loss erased?",
+        "options": [
+          {
+            "text": "Yes. A 2.47% gain exceeds a 4.63% fall.",
+            "feedback": "Check the base"
+          },
+          {
+            "text": "No. Broad participation still left the index below 1,611.05.",
+            "feedback": "Breadth vs level"
+          },
+          {
+            "text": "Yes. A majority of gainers guarantees recovery.",
+            "feedback": "Count vs size"
+          }
+        ],
+        "answer": 1,
+        "explanation": "Many stocks can rise together without recovering the lost ground. The rebound closed at 1,574.39."
+      }
+    ],
+    "refs": [
+      [
+        "The Star · 5 Aug",
+        "https://www.thestar.com.my/business/business-news/2024/08/05/black-monday-hits-bursa-fbm-klci-dives-74-points-short-selling-suspended-ringgit-surges"
+      ],
+      [
+        "The Star · 6 Aug",
+        "https://www.thestar.com.my/business/business-news/2024/08/06/bursa-malaysia-bounces-back-with-fbm-klci-up-3791-points"
+      ]
+    ],
+    "related": "US-2024-08-05",
+    "cutoff": "Bursa close · MYT",
+    "zone": "Asia/Kuala_Lumpur",
+    "observationSources": [
+      0,
+      0
+    ],
+    "track": "v0.4",
+    "lesson": "backtesting",
+    "lessonLabel": "Backtesting fundamentals"
+  },
+  {
+    "id": "US-2024-08-05",
+    "market": "US",
+    "date": "2024-08-05",
+    "title": "Which VIX goes on file?",
+    "desk": "Timestamp challenge",
+    "headline": "On 5 August 2024 an early VIX reading near 65 made headlines. Your assignment is to file a US end-of-day replay.",
+    "observations": [
+      [
+        "S&P 500  ·  -3.00%",
+        "5346.56 → 5186.33"
+      ],
+      [
+        "VIX  ·  implied volatility",
+        "23.39 → 38.57"
+      ],
+      [
+        "10-year Treasury yield",
+        "3.80% → 3.78%"
+      ]
+    ],
+    "previous": 51,
+    "score": 25,
+    "weight": 0.5876627450980392,
+    "input": 8.1,
+    "when": "2024-08-06  ·  US close",
+    "outcome": "S&P 500 closed at 5240.03 (+1.04%).",
+    "questions": [
+      {
+        "prompt": "Which observation belongs in this file?",
+        "options": [
+          {
+            "text": "The 5 August VIX closing observation.",
+            "feedback": "Match the cutoff"
+          },
+          {
+            "text": "The most dramatic number reported.",
+            "feedback": "Peak selection"
+          },
+          {
+            "text": "Tuesday’s calmer reading.",
+            "feedback": "Future information"
+          }
+        ],
+        "answer": 0,
+        "explanation": "Daily replays must use the same observation window across sessions. Intraday stress deserves a separate annotation."
+      },
+      {
+        "prompt": "Did volatility reach the maximum weight at the close?",
+        "options": [
+          {
+            "text": "Almost. It was below the 40 threshold.",
+            "feedback": "Weight ramp"
+          },
+          {
+            "text": "Yes. The early spike fixes the weight all day.",
+            "feedback": "Stale peak"
+          },
+          {
+            "text": "No. VIX always has a fixed 40% share.",
+            "feedback": "Wrong configuration"
+          }
+        ],
+        "answer": 0,
+        "explanation": "The closing reading of 38.57 gets about 58.8% in this configuration. The maximum is 60% at 40 or above."
+      },
+      {
+        "prompt": "Can this score identify forced trading as the cause?",
+        "options": [
+          {
+            "text": "Yes. A lower yield identifies every trade.",
+            "feedback": "Weak proxy"
+          },
+          {
+            "text": "No. That would require evidence on positions and flows.",
+            "feedback": "Causal limit"
+          },
+          {
+            "text": "Yes. A low reading identifies the sellers.",
+            "feedback": "Missing identities"
+          }
+        ],
+        "answer": 1,
+        "explanation": "VIX describes implied volatility. It cannot identify who closed positions. Later analysis belongs in the debrief."
+      },
+      {
+        "prompt": "How should a later study of the spike be used?",
+        "options": [
+          {
+            "text": "To replace the recorded closing value.",
+            "feedback": "Wrong series"
+          },
+          {
+            "text": "As hindsight, clearly dated after the decision.",
+            "feedback": "Source timing"
+          },
+          {
+            "text": "As evidence the player knew at the time.",
+            "feedback": "Look-ahead"
+          }
+        ],
+        "answer": 1,
+        "explanation": "A later study can explain trading mechanics. Keep it separate from the evidence available at the close."
+      }
+    ],
+    "refs": [
+      [
+        "Cboe · August 2024 review",
+        "https://cdn.cboe.com/resources/vix/VIX-Decomposition-2025-08-01.pdf#page=1"
+      ],
+      [
+        "BIS · VIX spike analysis",
+        "https://www.bis.org/publications/bulletin-95-anatomy-vix-spike-august-2024"
+      ],
+      [
+        "S&P 500 closes · FRED",
+        "https://fred.stlouisfed.org/data/SP500"
+      ],
+      [
+        "Cboe VIX closes · FRED",
+        "https://fred.stlouisfed.org/data/VIXCLS"
+      ],
+      [
+        "US 10-year Treasury · FRED",
+        "https://fred.stlouisfed.org/data/DGS10"
+      ]
+    ],
+    "related": "MY-2024-08-05",
+    "cutoff": "US close · ET",
+    "zone": "America/New_York",
+    "observationSources": [
+      2,
+      3,
+      4
+    ],
+    "track": "v0.4",
+    "lesson": "volatility",
+    "lessonLabel": "Volatility and ATR"
+  },
+  {
+    "id": "MY-2024-09-09",
+    "market": "MY",
+    "date": "2024-09-09",
+    "title": "99 Speed Mart’s debut",
+    "desk": "IPO detective",
+    "headline": "On 9 September 2024, 99 Speed Mart debuted on Bursa. IPO buyers paid RM1.65, the opening price was RM1.85 and the close was RM1.88.",
+    "observations": [
+      [
+        "KLCI  ·  close",
+        "1651.49"
+      ],
+      [
+        "Daily change",
+        "-0.10%"
+      ]
+    ],
+    "previous": null,
+    "score": 50,
+    "weight": 0.35,
+    "input": 49,
+    "when": "23 Dec 2024 · index change",
+    "outcome": "99 Speed Mart’s entry into the KLCI took effect on 23 December.",
+    "questions": [
+      {
+        "prompt": "You bought at the open. What was your return at the close before costs?",
+        "options": [
+          {
+            "text": "About 12.12%.",
+            "feedback": "Offer to open"
+          },
+          {
+            "text": "About 1.62%.",
+            "feedback": "Use your entry"
+          },
+          {
+            "text": "About 13.94%.",
+            "feedback": "IPO buyer’s price"
+          }
+        ],
+        "answer": 1,
+        "explanation": "RM0.03 divided by RM1.85 gives about 1.62%. The larger headline gain used the offer price."
+      },
+      {
+        "prompt": "Why can a strong debut coexist with a neutral score?",
+        "options": [
+          {
+            "text": "The score uses the IPO discount.",
+            "feedback": "Incorrect input"
+          },
+          {
+            "text": "Neutral means every share was flat.",
+            "feedback": "Aggregation error"
+          },
+          {
+            "text": "The exercise follows the broader KLCI.",
+            "feedback": "Different universe"
+          }
+        ],
+        "answer": 2,
+        "explanation": "The KLCI slipped about 0.10%. The IPO’s individual move and the market index measure different things."
+      },
+      {
+        "prompt": "Before claiming the stock lifted the KLCI, what would you verify?",
+        "options": [
+          {
+            "text": "Whether the IPO attracted attention.",
+            "feedback": "Popularity"
+          },
+          {
+            "text": "Constituent status and weight on the date.",
+            "feedback": "Membership"
+          },
+          {
+            "text": "How many stores it had.",
+            "feedback": "Business scale"
+          }
+        ],
+        "answer": 1,
+        "explanation": "A listed company must be part of the index to contribute directly. Use membership records effective on the event date."
+      },
+      {
+        "prompt": "Can December’s index membership be applied to September?",
+        "options": [
+          {
+            "text": "Yes. Listed stocks enter immediately.",
+            "feedback": "Listing vs index"
+          },
+          {
+            "text": "Yes. Today’s membership works for every date.",
+            "feedback": "Survivorship bias"
+          },
+          {
+            "text": "No. That would rewrite the historical basket.",
+            "feedback": "Effective date"
+          }
+        ],
+        "answer": 2,
+        "explanation": "Index membership changed later. Rebuilding September with December’s basket would import future information."
+      }
+    ],
+    "refs": [
+      [
+        "Malay Mail · IPO open",
+        "https://www.malaymail.com/news/money/2024/09/09/in-southeast-asias-biggest-ipo-since-july-99-speed-mart-debuts-at-rm185-per-share-12pc-higher-than-rm165-offering/149783"
+      ],
+      [
+        "The Edge via KLSE Screener · close",
+        "https://www.klsescreener.com/v2/news/view/1388701/99-speed-mart-up-12-on-debut-following-malaysia-s-largest-ipo-in-seven-years"
+      ],
+      [
+        "The Edge · KLCI on 9 Sep",
+        "https://theedgemalaysia.com/node/726064"
+      ],
+      [
+        "The Edge · index inclusion",
+        "https://theedgemalaysia.com/node/739425"
+      ]
+    ],
+    "related": "US-2025-02-27",
+    "cutoff": "Bursa close · MYT",
+    "zone": "Asia/Kuala_Lumpur",
+    "observationSources": [
+      2,
+      2
+    ],
+    "track": "v0.4",
+    "lesson": "execution",
+    "lessonLabel": "Liquidity and execution"
+  },
+  {
+    "id": "MY-2025-07-09",
+    "market": "MY",
+    "date": "2025-07-09",
+    "title": "A cut and a split market",
+    "desk": "Bank Negara desk",
+    "headline": "On 9 July 2025 Bank Negara Malaysia cut the overnight policy rate by 25 basis points to 2.75%. Bursa recorded 560 gainers and 371 decliners.",
+    "observations": [
+      [
+        "KLCI  ·  close",
+        "1529.24"
+      ],
+      [
+        "Daily change",
+        "-0.06%"
+      ]
+    ],
+    "previous": null,
+    "score": 50,
+    "weight": 0.35,
+    "input": 49,
+    "when": "4 Sep 2025 · next policy decision",
+    "outcome": "Bank Negara kept the OPR at 2.75%.",
+    "questions": [
+      {
+        "prompt": "What was the previous policy rate?",
+        "options": [
+          {
+            "text": "3.00%.",
+            "feedback": "Basis points"
+          },
+          {
+            "text": "2.50%.",
+            "feedback": "Reversed direction"
+          },
+          {
+            "text": "27.75%.",
+            "feedback": "Wrong units"
+          }
+        ],
+        "answer": 0,
+        "explanation": "A 25 basis point cut is 0.25 percentage points. Add it back to reconstruct the old rate."
+      },
+      {
+        "prompt": "How could the KLCI slip even with more winners?",
+        "options": [
+          {
+            "text": "Every stock has equal weight in the KLCI.",
+            "feedback": "Weighting error"
+          },
+          {
+            "text": "The index and exchange counts have different members and weights.",
+            "feedback": "Index mechanics"
+          },
+          {
+            "text": "All gainers must have been index constituents.",
+            "feedback": "Wrong universe"
+          }
+        ],
+        "answer": 1,
+        "explanation": "A few influential shares can offset many smaller gains. A neutral trend replay can conceal a split market."
+      },
+      {
+        "prompt": "To assess a bank’s exposure, which evidence would you seek?",
+        "options": [
+          {
+            "text": "How quickly loan and deposit rates reset.",
+            "feedback": "Repricing"
+          },
+          {
+            "text": "The number of Bursa winners alone.",
+            "feedback": "Too broad"
+          },
+          {
+            "text": "An assumption that every bank loses equally.",
+            "feedback": "Business mix"
+          }
+        ],
+        "answer": 0,
+        "explanation": "Interest income and funding costs can adjust at different speeds. Their relative timing matters for margins."
+      },
+      {
+        "prompt": "What does September’s decision say about July’s cut?",
+        "options": [
+          {
+            "text": "The KLCI score determined the central bank vote.",
+            "feedback": "Wrong mechanism"
+          },
+          {
+            "text": "The next decision held the rate. A sequence of cuts was never certain.",
+            "feedback": "Check next decision"
+          },
+          {
+            "text": "July guaranteed another equal cut.",
+            "feedback": "Extrapolation"
+          }
+        ],
+        "answer": 1,
+        "explanation": "The next decision was a hold. The score describes market conditions and cannot establish the future policy path."
+      }
+    ],
+    "refs": [
+      [
+        "Bank Negara · 9 Jul 2025",
+        "https://www.bnm.gov.my/-/monetary-policy-statement-09072025"
+      ],
+      [
+        "The Star · 9 Jul",
+        "https://www.thestar.com.my/business/business-news/2025/07/09/fbm-klci-ends-lower-as-banking-stocks-slip-after-opr-cut"
+      ],
+      [
+        "Bank Negara · OPR decisions",
+        "https://www.bnm.gov.my/our-roles/monetary-stability/overnight-policy-rate/opr-decisions-statements/"
+      ]
+    ],
+    "related": "US-2024-09-18",
+    "cutoff": "Bursa close · MYT",
+    "zone": "Asia/Kuala_Lumpur",
+    "observationSources": [
+      1,
+      1
+    ],
+    "track": "v0.3",
+    "lesson": "rates-yields",
+    "lessonLabel": "Rates and yields"
+  },
+  {
+    "id": "US-2024-09-18",
+    "market": "US",
+    "date": "2024-09-18",
+    "title": "A cut at one end",
+    "desk": "Yield detective",
+    "headline": "On 18 September 2024 the Fed cut the federal funds target by half a percentage point to 4.75–5.00%.",
+    "observations": [
+      [
+        "S&P 500  ·  -0.29%",
+        "5634.58 → 5618.26"
+      ],
+      [
+        "VIX  ·  implied volatility",
+        "17.61 → 18.23"
+      ],
+      [
+        "10-year Treasury yield",
+        "3.65% → 3.70%"
+      ]
+    ],
+    "previous": 61,
+    "score": 61,
+    "weight": 0.47058823529411764,
+    "input": 72.35,
+    "when": "2024-09-19  ·  US close",
+    "outcome": "S&P 500 closed at 5713.64 (+1.70%).",
+    "questions": [
+      {
+        "prompt": "Which number must fall by 50 basis points?",
+        "options": [
+          {
+            "text": "Every mortgage quote.",
+            "feedback": "Lender pricing"
+          },
+          {
+            "text": "The Fed’s target range bounds.",
+            "feedback": "Policy lever"
+          },
+          {
+            "text": "The ten-year Treasury yield.",
+            "feedback": "Different maturity"
+          }
+        ],
+        "answer": 1,
+        "explanation": "Longer rates reflect expected future rates and additional risks. Lenders can also change their margins."
+      },
+      {
+        "prompt": "Which combination actually appeared?",
+        "options": [
+          {
+            "text": "Long yields fell by half a point.",
+            "feedback": "Assumed pass-through"
+          },
+          {
+            "text": "The score rose by 50 points.",
+            "feedback": "Units mixed"
+          },
+          {
+            "text": "Long yields rose, while the rounded score held steady.",
+            "feedback": "Read both"
+          }
+        ],
+        "answer": 2,
+        "explanation": "The ten-year yield rose five basis points. A small increase in VIX did not move the rounded replay out of 61."
+      },
+      {
+        "prompt": "What would test whether the decision surprised markets?",
+        "options": [
+          {
+            "text": "Tomorrow’s news recap used as today’s expectation.",
+            "feedback": "Hindsight"
+          },
+          {
+            "text": "Rate expectations recorded just before the statement.",
+            "feedback": "Baseline"
+          },
+          {
+            "text": "The announced target by itself.",
+            "feedback": "No comparison"
+          }
+        ],
+        "answer": 1,
+        "explanation": "A surprise is measured against the expectation people had beforehand. A big change can already be priced in."
+      },
+      {
+        "prompt": "What does the reversal teach?",
+        "options": [
+          {
+            "text": "The policy announcement happened a day later.",
+            "feedback": "Check timestamp"
+          },
+          {
+            "text": "A score of 61 guarantees gains tomorrow.",
+            "feedback": "Prediction trap"
+          },
+          {
+            "text": "The observation window changes the price story.",
+            "feedback": "Time horizon"
+          }
+        ],
+        "answer": 2,
+        "explanation": "Stocks dipped on announcement day and rose the next day. Choosing one window after the fact can distort the story."
+      }
+    ],
+    "refs": [
+      [
+        "Federal Reserve · 18 Sep 2024",
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20240918a.htm"
+      ],
+      [
+        "S&P 500 closes · FRED",
+        "https://fred.stlouisfed.org/data/SP500"
+      ],
+      [
+        "Cboe VIX closes · FRED",
+        "https://fred.stlouisfed.org/data/VIXCLS"
+      ],
+      [
+        "US 10-year Treasury · FRED",
+        "https://fred.stlouisfed.org/data/DGS10"
+      ]
+    ],
+    "related": "MY-2025-07-09",
+    "cutoff": "US close · ET",
+    "zone": "America/New_York",
+    "observationSources": [
+      1,
+      2,
+      3
+    ],
+    "track": "v0.3",
+    "lesson": "rates-yields",
+    "lessonLabel": "Rates and yields"
+  },
+  {
+    "id": "US-2023-03-13",
+    "market": "US",
+    "date": "2023-03-13",
+    "title": "Who was rescued?",
+    "desk": "Bank run desk",
+    "headline": "After Silicon Valley Bank failed, US authorities announced on 12 March 2023 that depositors would have access to all their money on Monday.",
+    "observations": [
+      [
+        "S&P 500  ·  -0.15%",
+        "3861.59 → 3855.76"
+      ],
+      [
+        "VIX  ·  implied volatility",
+        "24.80 → 26.52"
+      ],
+      [
+        "10-year Treasury yield",
+        "3.70% → 3.55%"
+      ]
+    ],
+    "previous": 48,
+    "score": 45,
+    "weight": 0.4837019607843137,
+    "input": 39.65,
+    "when": "2023-03-14  ·  US close",
+    "outcome": "S&P 500 closed at 3919.29 (+1.65%).",
+    "questions": [
+      {
+        "prompt": "Which claim could you publish from the announcement?",
+        "options": [
+          {
+            "text": "All unsecured creditors were protected.",
+            "feedback": "Overgeneralization"
+          },
+          {
+            "text": "Depositors could access funds on Monday.",
+            "feedback": "Read the terms"
+          },
+          {
+            "text": "Shareholders were guaranteed their investment.",
+            "feedback": "Wrong claimant"
+          }
+        ],
+        "answer": 1,
+        "explanation": "Authorities explicitly excluded shareholders and certain unsecured debtholders. A deposit and a share are different claims."
+      },
+      {
+        "prompt": "The broad index barely moved. What else changed?",
+        "options": [
+          {
+            "text": "VIX rose and the ten-year yield fell 15 basis points.",
+            "feedback": "Cross-check"
+          },
+          {
+            "text": "A flat index means volatility was unchanged.",
+            "feedback": "Index blind spot"
+          },
+          {
+            "text": "Treasury yields rose 15 basis points.",
+            "feedback": "Direction error"
+          }
+        ],
+        "answer": 0,
+        "explanation": "The move from 3.70% to 3.55% provides context for a softer score. The broad index can hide sector stress."
+      },
+      {
+        "prompt": "To assess another bank, what would you request first?",
+        "options": [
+          {
+            "text": "Its uninsured deposits and immediately available liquidity.",
+            "feedback": "Direct evidence"
+          },
+          {
+            "text": "A second chart of the S&P 500.",
+            "feedback": "Too broad"
+          },
+          {
+            "text": "A weekly survey of retail investors alone.",
+            "feedback": "Wrong question"
+          }
+        ],
+        "answer": 0,
+        "explanation": "Deposit mix tells you how much funding could be vulnerable. Liquid resources show what the bank can meet quickly."
+      },
+      {
+        "prompt": "What did the index rebound tell you about SVB shareholders?",
+        "options": [
+          {
+            "text": "They were covered by the policy after all.",
+            "feedback": "Policy confusion"
+          },
+          {
+            "text": "Their shares earned the index return.",
+            "feedback": "Index mismatch"
+          },
+          {
+            "text": "It did not establish any recovery for them.",
+            "feedback": "Scope"
+          }
+        ],
+        "answer": 2,
+        "explanation": "An index close cannot change the legal terms of a resolution or price a specific claim."
+      }
+    ],
+    "refs": [
+      [
+        "Treasury, Fed and FDIC · 12 Mar 2023",
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20230312b.htm"
+      ],
+      [
+        "S&P 500 closes · FRED",
+        "https://fred.stlouisfed.org/data/SP500"
+      ],
+      [
+        "Cboe VIX closes · FRED",
+        "https://fred.stlouisfed.org/data/VIXCLS"
+      ],
+      [
+        "US 10-year Treasury · FRED",
+        "https://fred.stlouisfed.org/data/DGS10"
+      ]
+    ],
+    "related": "MY-2025-07-09",
+    "cutoff": "US close · ET",
+    "zone": "America/New_York",
+    "observationSources": [
+      1,
+      2,
+      3
+    ],
+    "track": "v0.2",
+    "lesson": "debt-resilience",
+    "lessonLabel": "Debt and resilience"
+  },
+  {
+    "id": "US-2022-09-13",
+    "market": "US",
+    "date": "2022-09-13",
+    "title": "The cheaper petrol puzzle",
+    "desk": "Inflation detective",
+    "headline": "US inflation figures released 13 September 2022 showed gasoline down 10.6% in August. Overall prices were 8.3% higher than a year earlier.",
+    "observations": [
+      [
+        "S&P 500  ·  -4.32%",
+        "4110.41 → 3932.69"
+      ],
+      [
+        "VIX  ·  implied volatility",
+        "23.87 → 27.27"
+      ],
+      [
+        "10-year Treasury yield",
+        "3.37% → 3.42%"
+      ]
+    ],
+    "previous": 50,
+    "score": 43,
+    "weight": 0.49017254901960783,
+    "input": 36.7,
+    "when": "2022-09-14  ·  US close",
+    "outcome": "S&P 500 closed at 3946.01 (+0.34%).",
+    "questions": [
+      {
+        "prompt": "Can both statements be true?",
+        "options": [
+          {
+            "text": "Yes. The basket and comparison period differ.",
+            "feedback": "Match periods"
+          },
+          {
+            "text": "No. Gasoline is the whole inflation basket.",
+            "feedback": "Narrow basket"
+          },
+          {
+            "text": "No. Both figures measure the same month-on-month move.",
+            "feedback": "Wrong window"
+          }
+        ],
+        "answer": 0,
+        "explanation": "One comparison covers a month of gasoline prices. The other covers a year of the full basket."
+      },
+      {
+        "prompt": "The index dropped over 4%. What did the score do?",
+        "options": [
+          {
+            "text": "It rose because gasoline became cheaper.",
+            "feedback": "Wrong input"
+          },
+          {
+            "text": "It weakened within the neutral band.",
+            "feedback": "Band vs movement"
+          },
+          {
+            "text": "It entered the strongly negative band.",
+            "feedback": "Check thresholds"
+          }
+        ],
+        "answer": 1,
+        "explanation": "50 to 43 is a meaningful change even though both belong to the same band. CPI does not directly enter this exercise."
+      },
+      {
+        "prompt": "Core prices rose 0.6% in August. Which note fits the rate evidence?",
+        "options": [
+          {
+            "text": "The ten-year yield rose five basis points amid persistent price pressure.",
+            "feedback": "Unit check"
+          },
+          {
+            "text": "The yield climbed five percentage points.",
+            "feedback": "100× unit error"
+          },
+          {
+            "text": "The yield fell as gasoline got cheaper.",
+            "feedback": "Check direction"
+          }
+        ],
+        "answer": 0,
+        "explanation": "3.42% less 3.37% equals 0.05 percentage points. The move is consistent with rate concerns, but does not isolate a cause."
+      },
+      {
+        "prompt": "Did the next session erase the sell-off?",
+        "options": [
+          {
+            "text": "Yes. The score was neutral.",
+            "feedback": "No return implied"
+          },
+          {
+            "text": "No. The close remained well below 4,110.41.",
+            "feedback": "Compare levels"
+          },
+          {
+            "text": "Yes. Any green day erases a red day.",
+            "feedback": "Direction alone"
+          }
+        ],
+        "answer": 1,
+        "explanation": "A small rebound left a large gap. A neutral band can coexist with substantial price moves."
+      }
+    ],
+    "refs": [
+      [
+        "BLS · August 2022 CPI",
+        "https://www.bls.gov/news.release/archives/cpi_09132022.htm"
+      ],
+      [
+        "S&P 500 closes · FRED",
+        "https://fred.stlouisfed.org/data/SP500"
+      ],
+      [
+        "Cboe VIX closes · FRED",
+        "https://fred.stlouisfed.org/data/VIXCLS"
+      ],
+      [
+        "US 10-year Treasury · FRED",
+        "https://fred.stlouisfed.org/data/DGS10"
+      ]
+    ],
+    "related": "US-2024-09-18",
+    "cutoff": "US close · ET",
+    "zone": "America/New_York",
+    "observationSources": [
+      1,
+      2,
+      3
+    ],
+    "track": "v0.3",
+    "lesson": "inflation-cycle",
+    "lessonLabel": "Inflation and cycle"
+  },
+  {
+    "id": "US-2020-03-16",
+    "market": "US",
+    "date": "2020-03-16",
+    "title": "Emergency Sunday",
+    "desk": "Policy desk",
+    "headline": "On 15 March 2020 the Fed cut its overnight target to 0–0.25%. You’re writing Monday’s closing brief.",
+    "observations": [
+      [
+        "S&P 500  ·  -11.98%",
+        "2711.02 → 2386.13"
+      ],
+      [
+        "VIX  ·  implied volatility",
+        "57.83 → 82.69"
+      ],
+      [
+        "10-year Treasury yield",
+        "0.94% → 0.73%"
+      ]
+    ],
+    "previous": 20,
+    "score": 20,
+    "weight": 0.6,
+    "input": 0.01,
+    "when": "2020-03-17  ·  US close",
+    "outcome": "S&P 500 closed at 2529.19 (+6.00%).",
+    "questions": [
+      {
+        "prompt": "What changed for certain?",
+        "options": [
+          {
+            "text": "The target for overnight borrowing fell.",
+            "feedback": "Policy rate"
+          },
+          {
+            "text": "Companies could borrow at zero.",
+            "feedback": "Borrower risk"
+          },
+          {
+            "text": "The Fed set ten-year yields to zero.",
+            "feedback": "Wrong maturity"
+          }
+        ],
+        "answer": 0,
+        "explanation": "The target applies to the federal funds rate. Other loans include different terms and credit risks."
+      },
+      {
+        "prompt": "VIX jumped. Why did the score stay at 20?",
+        "options": [
+          {
+            "text": "The raw VIX reading stayed flat.",
+            "feedback": "Read both closes"
+          },
+          {
+            "text": "The score ignores readings over 40.",
+            "feedback": "Weight vs input"
+          },
+          {
+            "text": "The volatility input was already near its floor.",
+            "feedback": "Saturation"
+          }
+        ],
+        "answer": 2,
+        "explanation": "VIX weight stops rising at 60%. Both normalized readings are close to zero, so the 40% neutral portion supplies almost all 20 points."
+      },
+      {
+        "prompt": "Which evidence helps distinguish cheaper financing from a healthy business?",
+        "options": [
+          {
+            "text": "The lower ten-year Treasury yield alone.",
+            "feedback": "Borrower mismatch"
+          },
+          {
+            "text": "The rounded score a second time.",
+            "feedback": "Duplicate evidence"
+          },
+          {
+            "text": "How much cash the business has to cover bills.",
+            "feedback": "Liquidity"
+          }
+        ],
+        "answer": 2,
+        "explanation": "A lower government yield cannot pay a company’s bills. Cash reserves and obligations speak directly to survival."
+      },
+      {
+        "prompt": "Did the rebound recover the prior Friday’s level?",
+        "options": [
+          {
+            "text": "Yes. A flat score implies unchanged prices.",
+            "feedback": "Different measures"
+          },
+          {
+            "text": "No. It ended below 2,711.02.",
+            "feedback": "Check levels"
+          },
+          {
+            "text": "Yes. The rebound cancels Monday’s drop.",
+            "feedback": "Different bases"
+          }
+        ],
+        "answer": 1,
+        "explanation": "A gain starts from a smaller base after a loss. Compare the closing levels before calling a full recovery."
+      }
+    ],
+    "refs": [
+      [
+        "Federal Reserve · 15 Mar 2020",
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20200315a.htm"
+      ],
+      [
+        "S&P 500 closes · FRED",
+        "https://fred.stlouisfed.org/data/SP500"
+      ],
+      [
+        "Cboe VIX closes · FRED",
+        "https://fred.stlouisfed.org/data/VIXCLS"
+      ],
+      [
+        "US 10-year Treasury · FRED",
+        "https://fred.stlouisfed.org/data/DGS10"
+      ]
+    ],
+    "related": "US-2020-03-23",
+    "cutoff": "US close · ET",
+    "zone": "America/New_York",
+    "observationSources": [
+      1,
+      2,
+      3
+    ],
+    "track": "v0.2",
+    "lesson": "cash-flow",
+    "lessonLabel": "Cash flow and FCF"
+  },
+  {
+    "id": "US-2020-03-23",
+    "market": "US",
+    "date": "2020-03-23",
+    "title": "An open-ended backstop",
+    "desk": "Policy desk",
+    "headline": "On 23 March 2020 the Fed pledged to buy Treasuries and agency mortgage-backed securities in amounts needed for markets to function.",
+    "observations": [
+      [
+        "S&P 500  ·  -2.93%",
+        "2304.92 → 2237.40"
+      ],
+      [
+        "VIX  ·  implied volatility",
+        "66.04 → 61.59"
+      ],
+      [
+        "10-year Treasury yield",
+        "0.92% → 0.76%"
+      ]
+    ],
+    "previous": 20,
+    "score": 20,
+    "weight": 0.6,
+    "input": 0.19,
+    "when": "2020-03-24  ·  US close",
+    "outcome": "S&P 500 closed at 2447.33 (+9.38%).",
+    "questions": [
+      {
+        "prompt": "What is the closest test of the policy’s immediate aim?",
+        "options": [
+          {
+            "text": "Did all listed companies become profitable?",
+            "feedback": "Earnings lag"
+          },
+          {
+            "text": "Can bond buyers and sellers trade more easily?",
+            "feedback": "Market function"
+          },
+          {
+            "text": "Did retailers increase sales that day?",
+            "feedback": "Operating demand"
+          }
+        ],
+        "answer": 1,
+        "explanation": "The announcement addressed trading conditions in specific debt markets. Look at bid–ask spreads and liquidity there."
+      },
+      {
+        "prompt": "VIX eased. Why is the reading still so low?",
+        "options": [
+          {
+            "text": "The index fell, which directly subtracts points.",
+            "feedback": "Wrong input"
+          },
+          {
+            "text": "A reading above 60 still reflects extreme stress.",
+            "feedback": "Level vs direction"
+          },
+          {
+            "text": "Any decline in VIX should push the score above 50.",
+            "feedback": "Direction only"
+          }
+        ],
+        "answer": 1,
+        "explanation": "The index is context here. VIX fell from a very high base and the transformed input stayed close to zero."
+      },
+      {
+        "prompt": "Choose a defensible closing line.",
+        "options": [
+          {
+            "text": "The Fed now guarantees corporate revenue.",
+            "feedback": "Wrong mandate"
+          },
+          {
+            "text": "The score rules out a near-term rally.",
+            "feedback": "Forecast error"
+          },
+          {
+            "text": "Support is in place. A recovery in profits still needs evidence.",
+            "feedback": "Separate claims"
+          }
+        ],
+        "answer": 2,
+        "explanation": "A policy response, financing conditions and business revenue are three separate claims. The score measures current stress."
+      },
+      {
+        "prompt": "What did the next close establish?",
+        "options": [
+          {
+            "text": "Every score of 20 signals a rally.",
+            "feedback": "Tiny sample"
+          },
+          {
+            "text": "Corporate sales rose by 9.38%.",
+            "feedback": "Wrong measure"
+          },
+          {
+            "text": "Stocks can rebound sharply from a stressed reading.",
+            "feedback": "One observation"
+          }
+        ],
+        "answer": 2,
+        "explanation": "One rebound shows what was possible. Measuring how often it happens requires many independent observations."
+      }
+    ],
+    "refs": [
+      [
+        "Federal Reserve · 23 Mar 2020",
+        "https://www.federalreserve.gov/newsevents/pressreleases/monetary20200323b.htm"
+      ],
+      [
+        "S&P 500 closes · FRED",
+        "https://fred.stlouisfed.org/data/SP500"
+      ],
+      [
+        "Cboe VIX closes · FRED",
+        "https://fred.stlouisfed.org/data/VIXCLS"
+      ],
+      [
+        "US 10-year Treasury · FRED",
+        "https://fred.stlouisfed.org/data/DGS10"
+      ]
+    ],
+    "related": "US-2020-03-16",
+    "cutoff": "US close · ET",
+    "zone": "America/New_York",
+    "observationSources": [
+      1,
+      2,
+      3
+    ],
+    "track": "v0.3",
+    "lesson": "rates-yields",
+    "lessonLabel": "Rates and yields"
+  }
+]

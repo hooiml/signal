@@ -51,7 +51,46 @@ for (const { cards } of deskRounds) for (const card of cards) {
     assert.equal(card.notes.length, card.options.length);
 }
 const { emptyRound, gameSizes, parseGameBook, updateGame } = load('games/progress');
-assert.equal(gameSizes.size, 65);
+const cases = JSON.parse(readFileSync(path.join(root, 'games/news-cases.json'), 'utf8'));
+const formats = JSON.parse(readFileSync(path.join(root, 'games/news-challenges.json'), 'utf8'));
+assert.equal(cases.length, 15);
+assert.equal(formats.length, 6);
+assert.equal(gameSizes.size, 86);
+const byId = new Map(cases.map(c => [c.id, c]));
+const { normalizeV220Vix, getUsV220Weights } = load('../market-score-v220');
+const decisions = new Set();
+for (const c of cases) {
+    assert.equal(c.id, c.market + '-' + c.date);
+    assert.ok(byId.has(c.related) && c.id !== c.related);
+    assert.ok(c.headline && c.outcome && c.when && c.refs.length >= 2);
+    assert.ok(c.cutoff && c.zone && packs.some(p => p.course === c.track && p.topic === c.lesson));
+    assert.equal(c.observationSources.length, c.observations.length);
+    assert.ok(c.observationSources.every(i => c.refs[i]));
+    for (const [name, url] of c.refs) assert.ok(name && new URL(url).protocol === 'https:');
+    assert.equal(c.questions.length, 4);
+    for (const q of c.questions) {
+        assert.ok(q.explanation && q.prompt && q.options[q.answer]);
+        assert.equal(new Set(q.options.map(o => o.text)).size, 3);
+        assert.ok(q.options.every(o => o.text && o.feedback));
+        decisions.add(q.prompt);
+    }
+    if (c.market === 'US') {
+        const [before, close] = c.observations[1][1].split(' → ').map(Number);
+        assert.equal(c.weight, getUsV220Weights(close, false).vix);
+        assert.equal(c.input, normalizeV220Vix(close));
+        assert.equal(c.previous, Math.round(50 + (normalizeV220Vix(before) - 50) * getUsV220Weights(before, false).vix));
+    } else {
+        const change = parseFloat(c.observations[1][1]);
+        assert.equal(c.input, Math.round(Math.min(100, Math.max(0, 50 + change * 12))));
+        assert.equal(c.weight, .35);
+    }
+    assert.equal(c.score, Math.round(c.input * c.weight + (1 - c.weight) * 50));
+}
+assert.equal(decisions.size, 60);
+for (const format of formats) {
+    assert.equal(format.sources.length, 4);
+    for (const ids of format.sources) assert.ok(ids.length && ids.every(id => byId.has(id)));
+}
 const restore = rounds => parseGameBook(JSON.stringify({ version: 1, rounds })).rounds;
 const first = emptyRound();
 for (const invalid of [null, '{', 'null', '{"version":2,"rounds":{}}', 'x'.repeat(64001)]) {
@@ -63,16 +102,27 @@ assert.deepEqual(restore({
     bakery: { ...first, pick: 64 }, 'metrics-rsi': { ...first, solved: true }, 'metrics-pe': { ...first, index: 4 },
 }), {});
 assert.equal(restore({ bakery: { ...first, missed: [3], pick: 63 } }).bakery.pick, 63);
+assert.deepEqual(restore({
+    'US-2025-04-09': { ...first, index: 2, decisions: [1] },
+    'MY-2025-04-10': { ...first, index: 4, best: 4 },
+    'news-question': { ...first, solved: true },
+}), {});
+assert.equal(restore({ 'news-question': { ...first, pick: 2, missed: [0] } })['news-question'].pick, 2);
+const replay = cases[0];
+const wrong = (replay.questions[0].answer + 1) % 3;
+const locked = { ...first, pick: wrong, solved: true, missed: [0], decisions: [wrong] };
+assert.deepEqual(restore({ [replay.id]: locked })[replay.id].decisions, [wrong]);
 assert.deepEqual(restore({ committee: { ...first, pitch: 0, decisions: [2, 1, 2] } }).committee.decisions, [2, 1, 2]);
 let book = updateGame({ rounds: {} }, 'bakery', { ...first, index: 1 });
 for (const [id, length] of gameSizes) {
-    const extra = id === 'committee' ? { pitch: 1, decisions: [0, 1, 2] } : {};
+    const extra = id === 'committee' ? { pitch: 1, decisions: [0, 1, 2] }
+        : byId.has(id) ? { decisions: byId.get(id).questions.map((q, i) => i ? q.answer : (q.answer + 1) % 3) } : {};
     book = updateGame(book, id, { ...first, ...extra, index: length, missed: [0] });
     assert.equal(restore(book.rounds)[id].best, length - 1);
     book = updateGame(book, id, first, true);
     assert.equal(book.rounds[id].turn, 1);
     assert.equal(book.rounds[id].best, length - 1);
 }
-assert.equal(Object.keys(restore(book.rounds)).length, 65);
+assert.equal(Object.keys(restore(book.rounds)).length, 86);
 assert.equal(book.rounds.bakery.best, 5);
-console.log('Learn games passed. 60 mapped packs, 240 unique cards, 18 desk cases and 65 independent rounds.');
+console.log('Learn games passed. 60 mapped packs, 240 cards, 18 desk questions, 15 news cases, 6 challenges and 86 independent rounds.');

@@ -1,0 +1,122 @@
+.observations {
+    margin: 12px 0;
+    display: grid;
+    gap: 8px;
+}
+
+.observations > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding-block: 5px;
+    border-bottom: 1px solid var(--game-border);
+}
+
+.observations dd {
+    margin: 0;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.sliderLabel,
+.simulation {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+}
+
+.slider {
+    display: block;
+    width: 100%;
+    min-height: 36px;
+    margin: 0;
+    accent-color: var(--game-accent);
+}
+
+.choices {
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    margin: 0 0 12px;
+}
+
+.choices legend {
+    padding: 0;
+    margin-bottom: 6px;
+    font-weight: 700;
+}
+
+.choice,
+.stepOptions button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid var(--game-border);
+    border-radius: 8px;
+    background: var(--game-card);
+    color: var(--game-ink);
+    text-align: left;
+}
+
+.choice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.choice input {
+    flex: none;
+    margin: 0;
+    accent-color: var(--game-accent);
+}
+
+.choice:has(input:checked) {
+    border-color: var(--game-accent);
+    background: var(--game-good);
+}
+
+.choice:has(input:not(:disabled)),
+.stepOptions button:not(:disabled),
+.undo:not(:disabled) {
+    cursor: pointer;
+}
+
+.choice:has(input:focus-visible),
+.stepOptions button:focus-visible,
+.undo:focus-visible,
+.slider:focus-visible {
+    outline: 2px solid var(--game-accent);
+    outline-offset: 2px;
+}
+
+.chain {
+    display: grid;
+    gap: 4px;
+    margin: 8px 0 12px;
+    padding-left: 24px;
+    list-style: decimal;
+}
+
+.chain li {
+    padding: 3px 6px;
+    border-bottom: 1px dashed var(--game-border);
+}
+
+.stepOptions button:disabled {
+    opacity: .65;
+}
+
+.undo {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 6px;
+    color: inherit;
+    text-decoration: underline;
+}
+
+.undo:disabled {
+    opacity: .65;
+}

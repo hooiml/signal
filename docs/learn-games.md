@@ -9,7 +9,28 @@ Open **All games** at the top of Learn or use **Open games** in Commands. Each o
 - **60 topic games** cover valuation (6), business (9), investing (14), trading (16), market metrics (5) and Inside Signal (10). Each has a separate practice example and four questions. Changing the practice inputs leaves the question figures fixed.
 - **The committee meeting** asks you to prioritize three companies and spend one follow-up question. Defend a claim, identify an unknown, set a review condition, explain what the two unopened files limit, then amend the brief. All research priorities are allowed.
 
-All cases are illustrative. The practice tools use local examples. The games do not place orders, write to research, submit journals, create baskets or request live market data.
+The original games use illustrative examples. News Replay uses dated observations. The games do not place orders, write to research, submit journals, create baskets or request live market data.
+
+## News Replay
+
+Open **All games → News Replay** in Learn, search the game library or start from a related lesson. The collection contains 10 US and five Malaysian cases. Each has four decisions. The first opens the score panel. The third unlocks the outcome and source links. Each choice locks once, including mistakes. Finish the fourth decision to review the record, try a related case or open today’s Market Pulse in a separate tab.
+
+Each [case](../src/lib/learn/games/news-cases.json) carries its market, local session date, observations, outcome window and source links. The daily series are retrospective and may include revisions. Later reports belong to the review. Market dates do not guarantee that a data provider had published its final figures at the closing bell.
+
+The teaching scores were calculated with Signal at `59ed758`. No archived Signal readings were retrieved. US scores use closing VIX with social disabled and put/call and AAII missing. Malaysia uses the KLCI daily fallback without a 52-week range. Only the trend weight of 35% has data. Currency stress, tracked breadth and enabled news sentiment are missing. Market-wide counts cannot replace tracked breadth. Neutral filling assigns 50 to missing weight. The slider varies that assumption without modifying the case. Weights measure input coverage. Forecast accuracy and indicator agreement cannot be inferred from one source.
+
+The [six challenges](../src/lib/learn/games/news-challenges.json) each have four puzzles. Players can correct mistakes and keep their best first-try total.
+
+| Challenge | Task |
+| --- | --- |
+| Rewrite the headline | Keep, qualify or reject three claims and compare the edited headline. |
+| Beat the clock | Order four observations and discard one that arrived too late. |
+| Spend one question | Open one evidence file and identify what remains unknown. A weak file choice costs the first try. |
+| Rebuild the score | Move the missing-input average to find a precise score threshold. |
+| Follow the rates | Build a four-step chain and choose evidence that tests it. |
+| Pick the benchmark | Choose an entry price, universe or date and the matching result. |
+
+The 21 new rounds use the existing version 1 progress key. Case decisions and the current opened evidence file survive reopening. Unsubmitted edits, timeline slots and simulations reset. Existing best scores and achievements remain separate. When changing the content, preserve case IDs, answer positions and puzzle order or migrate saved progress. Check each price, observation period, link and later outcome against its original source before release. Run the game regression and browser checks below.
 
 ## Progress
 

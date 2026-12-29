@@ -6,6 +6,8 @@
 | --- | --- | --- | --- | --- |
 | Open practice over the current lesson. Keep a searchable **All games** library in Learn. | Navigate to a separate games page. | Learners can test a concept and return to their edited example without losing their place. | Games have no shareable URL. | [28 December 2026 · Learn games](learn-games.md) |
 | Save game rounds locally and keep lesson completion manual. | Keep attempts only while the page is open. | Learners can return to a case and retry mistakes without changing a journal or marking a lesson complete. | Results belong to the browser profile and do not sync across devices. | [28 December 2026 · Progress checks](../scripts/harness/learn-games-regression.mjs) |
+| Keep News Replay in the lesson dialog and lock each decision before showing later evidence. | Reveal the full timeline upfront. | Learners can compare their reasoning with the outcome without hindsight affecting their earlier answers. | Changing an answer requires restarting the round. | [29 December 2026 · News Replay](learn-games.md#news-replay) |
+| Use dated market observations and label the single-input score exercise, including missing weight. | Display a historical score without a verified archive. | The exercise separates what was measured from what the model assumes. | The exercise cannot establish indicator agreement or validate forecasts. | [Case bank](../src/lib/learn/games/news-cases.json) |
 
 ## Discover, Research and Portfolio in V10.109–V10.117
 

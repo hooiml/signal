@@ -108,6 +108,124 @@ try {
         }
         await page.setViewportSize({ width: 1280, height: 900 });
     });
+    await scenario('News Replay cases, locked decisions, linked lessons and six challenge formats', async () => {
+        const news = JSON.parse(await readFile(path.join(root, 'src/lib/learn/games/news-cases.json'), 'utf8'));
+        const go = name => button(dialog, name).click();
+        const back = () => go('News Replay');
+        const search = dialog.getByRole('searchbox', { name: 'Search games' });
+        await search.fill('DeepSeek');
+        assert.ok(await game('US-2025-01-27').isVisible());
+        await search.clear();
+        await launch('news');
+        await go('Malaysia');
+        assert.equal(await dialog.locator('[data-game-id^="MY-"]').count(), 5);
+        assert.equal(await dialog.locator('[data-game-id^="US-"]').count(), 0);
+        await go('All');
+        assert.equal(await dialog.locator('[data-game-id]').count(), 21);
+        await bounds('News library');
+        await screenshot('news-library.png');
+        const option = i => dialog.locator('[data-replay-option="' + i + '"]');
+        const score = dialog.getByTestId('replay-score');
+        const outcome = dialog.getByTestId('replay-outcome');
+        for (const [n, c] of news.entries()) {
+            await launch(c.id);
+            for (const [j, q] of c.questions.entries()) {
+                await option(0).waitFor();
+                assert.equal(await outcome.count(), Number(j === 3), c.id + ' reveal');
+                assert.equal(await score.count(), Number(j > 0), c.id + ' evidence');
+                if (j === 1 && n === 0) {
+                    const before = await score.innerText();
+                    assert.match(before, /21 → 32/);
+                    await screenshot('news-evidence.png');
+                    await dialog.getByText('How the score works', { exact: false }).click();
+                    const slider = dialog.getByRole('slider');
+                    await slider.press('End');
+                    assert.match(await dialog.locator('output').innerText(), /Hypothetical score · 55/);
+                    assert.equal(await score.innerText(), before);
+                }
+                if (j === 1 && n === 1) {
+                    await page.setViewportSize({ width: 375, height: 812 });
+                    await bounds('News mobile evidence');
+                    await screenshot('news-mobile.png');
+                    await page.setViewportSize({ width: 1280, height: 900 });
+                }
+                const miss = n === 0 && j === 0;
+                await option(miss ? (q.answer + 1) % 3 : q.answer).click();
+                assert.equal(await option(0).isDisabled(), true);
+                if (miss) {
+                    await back(); await launch(c.id);
+                    assert.ok(await option(0).isDisabled());
+                    assert.match(await dialog.getByRole('status').innerText(), /Best answer/);
+                }
+                await dialog.getByRole('button', { name: /^(Open Market Pulse|Test the evidence|Reveal what happened|See my results)/ }).click();
+            }
+            await dialog.getByText((n ? 4 : 3) + ' / 4 decisions correct').waitFor();
+            assert.equal(await dialog.locator('a[href^="/v10?"]').filter({ hasText: 'Lesson' }).count(), 1);
+            assert.ok((await dialog.getByRole('link', { name: /Market Pulse/ }).getAttribute('href')).includes('market=' + c.market));
+            assert.equal(await dialog.locator('a[href^="https://"]').count(), c.refs.length);
+            if (!n) {
+                await dialog.getByRole('button', { name: /^Compare/ }).click();
+                await dialog.getByRole('heading', { name: 'Relief reaches Bursa' }).waitFor();
+            }
+            await back();
+        }
+        const formats = ['headline', 'clock', 'question', 'rebuild', 'rates', 'benchmark'];
+        for (const [f, mode] of formats.entries()) {
+            await launch('news-' + mode);
+            for (let j = 0; j < 4; j++) {
+                if (j === 0) {
+                    await page.setViewportSize({ width: 320, height: 800 });
+                    await bounds(mode + ' mobile');
+                    await screenshot('news-' + mode + '-mobile.png');
+                    await page.setViewportSize({ width: 1280, height: 900 });
+                    await bounds(mode + ' desktop');
+                }
+                if (mode === 'headline') {
+                    const verdicts = ['KQR', 'RKQ', 'QKR', 'QRK'][j];
+                    for (const [i, mark] of [...verdicts].entries()) {
+                        const name = { K: 'Keep', Q: 'Qualify', R: 'Reject' }[mark];
+                        await dialog.getByTestId('editorial-clause-' + i).getByRole('radio', { name }).check();
+                    }
+                    await go('Check headline');
+                } else if (mode === 'clock') {
+                    const order = ['31420', '14032', '24031', '13042'][j];
+                    for (const [i, slot] of [...order].entries()) {
+                        await dialog.getByTestId(i === 4 ? 'editorial-discard' : 'editorial-clock-' + i).selectOption(slot);
+                    }
+                    await go('Check timeline');
+                } else if (mode === 'question') {
+                    const file = [1, 0, 2, 1][j];
+                    await dialog.getByTestId('editorial-file-' + file).click();
+                    if (!j) {
+                        await back(); await launch('news-question');
+                        assert.equal(await dialog.getByTestId('editorial-file-0').getAttribute('aria-disabled'), 'true');
+                        assert.equal(await dialog.getByTestId('editorial-file-1').getAttribute('aria-pressed'), 'true');
+                    }
+                    await dialog.getByTestId('editorial-unknown-' + [1, 2, 0, 2][j]).click();
+                } else if (mode === 'rebuild') {
+                    if (!j) await go('Check score');
+                    await dialog.getByRole('slider').fill(String([99, 48, 85, 45][j]));
+                    await go('Check score');
+                } else if (mode === 'rates') {
+                    for (const value of ['1302', '2031', '3201', '1023'][j]) await dialog.locator('[data-news-rate-step="' + value + '"]').click();
+                    await dialog.locator('[data-news-rate-evidence="' + [1, 2, 0, 1][j] + '"]').check();
+                    await go('Check chain');
+                } else {
+                    for (const [kind, value] of [['comparison', [1, 2, 0, 1][j]], ['result', [2, 1, 0, 2][j]]]) {
+                        await dialog.locator('[data-news-benchmark-' + kind + '="' + value + '"]').check();
+                    }
+                    await go('Check benchmark');
+                }
+                await go(j === 3 ? 'See my results →' : 'Next challenge →');
+            }
+            await dialog.getByText('Challenge complete', { exact: true }).waitFor();
+            assert.match(await dialog.innerText(), mode === 'rebuild' ? /First try · 3 \/ 4/ : /First try · 4 \/ 4/);
+            if (f < formats.length - 1) await back();
+        }
+        await library();
+        assert.match(await dialog.innerText(), /✓ News analyst/);
+        assert.match(await dialog.innerText(), /✓ Evidence editor/);
+    });
     await scenario('bakery validation, hint, retry, resume and storage isolation', async () => {
         const before = await page.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => /^signal-learn-v0\.[1-4]-progress$/.test(k))));
         await page.evaluate(() => { localStorage.setItem('signal-v8-theme-v1', 'light'); document.documentElement.setAttribute('data-v8-theme', 'light'); });

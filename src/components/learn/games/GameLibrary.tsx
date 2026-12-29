@@ -3,11 +3,13 @@ import packs from '@/lib/learn/games/packs.json';
 import { deskRounds } from '@/lib/learn/games/desk';
 import { deskIds, gameSizes, type GameBook } from '@/lib/learn/games/progress';
 import { GameArt } from './GameArt';
+import { newsCases, newsChallenges } from '@/lib/learn/games/news';
 import { groups, PlayIcon } from './GameLinks';
 import styles from './games.module.css';
 
 export const titles = new Map([
-    ['library', 'All games'], ['bakery', 'Friday at the Bakery'], ['committee', 'The committee meeting'],
+    ['library', 'All games'], ['news', 'News Replay'], ['bakery', 'Friday at the Bakery'], ['committee', 'The committee meeting'],
+    ...[...newsCases, ...newsChallenges].map(item => [item.id, item.title]),
     ...deskRounds.map((round, i) => [deskIds[i], round.title]),
     ...packs.map(pack => [pack.id, pack.title]),
 ] as [string, string][]);
@@ -15,6 +17,10 @@ export const titles = new Map([
 export function GameLibrary({ book, open }: { book: GameBook; open: (id: string) => void }) {
     const [course, filter] = useState('');
     const [text, search] = useState('');
+    const query = text.trim().toLowerCase();
+    const newsMatches = query && !course ? [...newsCases, ...newsChallenges].filter(item =>
+        ['News Replay', item.title, ...('market' in item ? [item.market, item.date, item.headline, item.desk] : [item.description])]
+            .some(value => value.toLowerCase().includes(query))) : [];
     const matches = packs.filter(pack => (!course || pack.course === course)
         && [pack.title, pack.label, pack.topic, groups[pack.course as keyof typeof groups]]
             .some(value => value.toLowerCase().includes(text.trim().toLowerCase())));
@@ -24,6 +30,8 @@ export function GameLibrary({ book, open }: { book: GameBook; open: (id: string)
         ['Bakery closer', done('bakery')], ['Desk regular', deskIds.every(done)],
         ...Object.entries(groups).map(([key, label]) => [label, packs.filter(p => p.course === key).every(p => done(p.id))] as const),
         ['Committee chair', done('committee')],
+        ['News analyst', newsCases.every(item => done(item.id))],
+        ['Evidence editor', newsChallenges.every(item => done(item.id))],
     ] as const;
     const resume = book.last && book.rounds[book.last].index !== gameSizes.get(book.last) ? book.last
         : Object.keys(book.rounds).find(id => book.rounds[id].index !== gameSizes.get(id));
@@ -38,7 +46,7 @@ export function GameLibrary({ book, open }: { book: GameBook; open: (id: string)
 
     return <>
         <div className={styles.subtitle}>
-            <span>Short games with fictional cases. Take a hint or try again anytime.</span>
+            <span>Practise with short examples or investigate a real market event.</span>
             {resume && <button type="button" className={styles.resume} onClick={() => open(resume)}><PlayIcon />Continue · {titles.get(resume)}</button>}
         </div>
         <div className={styles.features}>
@@ -53,6 +61,10 @@ export function GameLibrary({ book, open }: { book: GameBook; open: (id: string)
                 </span>
             </div>
         </div>
+        <button type="button" data-game-id="news" className={styles.newsLink} onClick={() => open('news')}>
+            <span><small>US &amp; Malaysia · 15 real cases · 6 challenges</small><strong>News Replay →</strong></span>
+            <span>Test the headline against Market Pulse before revealing what happened next.</span>
+        </button>
         <div className={styles.blockTitle}>
             <h3>Topic games <small>{count} / {packs.length} complete</small></h3>
             <input type="search" aria-label="Search games" placeholder="Search games or topics" value={text} onChange={event => search(event.target.value)} />
@@ -62,13 +74,17 @@ export function GameLibrary({ book, open }: { book: GameBook; open: (id: string)
                 <button key={key} type="button" aria-pressed={course === key} onClick={() => filter(key)}>{label}</button>)}
         </div>
         <div className={styles.grid}>
+            {newsMatches.map(item => <button type="button" data-game-id={item.id} key={item.id} onClick={() => open(item.id)}>
+                <small>News Replay · {'market' in item ? item.market + ' · ' + item.date : 'Challenge'}</small>
+                <strong>{item.title}</strong><span><PlayIcon />{status(item.id, 'Play')}</span>
+            </button>)}
             {matches.map(pack => <button type="button" data-game-id={pack.id} key={pack.id} onClick={() => open(pack.id)}>
                 <small>{groups[pack.course as keyof typeof groups]} · {pack.label}</small>
                 <strong>{pack.title}</strong>
                 <span><PlayIcon />{status(pack.id, '4 questions')}</span>
             </button>)}
         </div>
-        {!matches.length && <p role="status">No matching games. <button type="button" className={styles.link} onClick={() => { filter(''); search(''); }}>Show all games</button></p>}
+        {!matches.length && !newsMatches.length && <p role="status">No matching games. <button type="button" className={styles.link} onClick={() => { filter(''); search(''); }}>Show all games</button></p>}
         <button className={styles.finale} type="button" data-game-id="committee" onClick={() => open('committee')}>
             <small>Final challenge · {status('committee', '3 companies')}</small>
             <strong>The committee meeting →</strong>Spend one follow-up question, defend your brief and revise it as evidence arrives.
