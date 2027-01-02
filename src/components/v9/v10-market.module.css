@@ -43,7 +43,7 @@
 .refreshStatus[role="alert"] { border-color: var(--caution); }
 .refreshStatus p { margin: 0; }
 .refreshStatus small { display: block; color: var(--muted); font-size: .78rem; }
-.refreshStatus button { margin-inline-start: auto; min-height: 44px; min-width: 44px; color: var(--link); font-weight: 600; }
+.refreshStatus button { flex-shrink: 0; margin-inline-start: auto; min-height: 44px; min-width: 44px; color: var(--link); font-weight: 600; }
 .pendingEvidence { display: grid; align-items: center; width: 100%; grid-template-rows: 68px 98px; }
 .pendingEvidence > span { width: 55%; }
 .pendingEvidence > div {
