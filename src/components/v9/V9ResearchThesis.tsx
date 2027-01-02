@@ -69,6 +69,10 @@ export function V9ResearchThesis({
         editNote, handleSaveNote, keepNoteDraft, discardNote,
     } = guestNote;
     const showNoteConflict = dirtyNote && conflictingNote !== null;
+    const hasSavedNote = Boolean(savedRecord?.notes.trim());
+    const noteStatus = v10
+        ? (hasSavedNote ? 'Note saved in this browser.' : 'No note saved.')
+        : saveStatus || `${noteDraft.length}/5000`;
     const thesisFields = ownerRecord ? [
         ['Why interested', ownerRecord.whyInterested], ['Bull case', ownerRecord.bullCase],
         ['Bear case', ownerRecord.bearCase], ['Thesis invalidation', ownerRecord.thesisBreak],
@@ -89,10 +93,12 @@ export function V9ResearchThesis({
             <div className={styles.sectionHead}>
                 <div>
                     <h2>{v10 ? 'My research' : 'Your Thesis & Note'}</h2>
-                    {(!v10 || !ownerRecord) && <p>{owner ? 'Owner workspace record' : workspace === 'guest' ? 'Saved locally in this browser' : 'Loading saved research…'}</p>}
+                    {(!v10 || (!ownerRecord && workspace !== 'guest')) && (
+                        <p>{owner ? 'Owner workspace record' : workspace === 'guest' ? 'Saved locally in this browser' : 'Loading saved research…'}</p>
+                    )}
                 </div>
                 {v10 && ownerRecord ? <Link href={panelHref('review')} className={styles.textLink}>Review →</Link>
-                    : savedRecord && <span className={styles.toneBadge} data-tone="up">Saved</span>}
+                    : savedRecord && <span className={styles.toneBadge} data-tone="up">{v10 ? 'On Watchlist' : 'Saved'}</span>}
             </div>
             {owner ? (
                 <div style={{ display: 'grid', gap: 12 }}>
@@ -162,8 +168,9 @@ export function V9ResearchThesis({
                         </div>
                     )}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                        <span role={saveError ? 'alert' : 'status'} style={{ fontSize: 12, color: saveError ? 'var(--down)' : 'var(--muted)' }}>
-                            {saveError || (dirtyNote ? `Unsaved changes · ${noteDraft.length}/5000` : saveStatus || `${noteDraft.length}/5000`)}
+                        <span style={{ fontSize: 12, color: saveError ? 'var(--down)' : 'var(--muted)' }}>
+                            <span role={saveError ? 'alert' : 'status'}>{saveError || (dirtyNote ? 'Unsaved changes' : noteStatus)}</span>
+                            {!saveError && dirtyNote && ` · ${noteDraft.length}/5000`}
                         </span>
                         {showNoteConflict && <button type="button" className={styles.ghostBtn} disabled={saving} onClick={keepNoteDraft}>Keep my draft</button>}
                         {dirtyNote && <button type="button" className={styles.ghostBtn} disabled={saving} onClick={discardNote}>
@@ -175,7 +182,7 @@ export function V9ResearchThesis({
                     </div>
                 </div>
             )}
-            {v10 && savedRecord && (Boolean(savedRecord.notes.trim()) || thesisFields.length > 0 || assumptions.length > 0
+            {v10 && savedRecord && (hasSavedNote || thesisFields.length > 0 || assumptions.length > 0
                 || !!ownerRecord?.reviewHistory.length) && <section className={refinementStyles.thesis} aria-labelledby="v10-thesis-developments">
                 <h3 id="v10-thesis-developments">Developments to review</h3>
                 <p>{developments ? prompts.join(' ') : ownerRecord?.reviewHistory.length

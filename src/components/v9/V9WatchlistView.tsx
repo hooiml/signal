@@ -251,9 +251,6 @@ export function V9WatchlistView({
                 <V10WatchlistIcon name="clock" />{records ? dueRecords.length + ' due this week' : 'Review queue'}
             </Link> : <span className={v10Styles.reviewCue}>{records ? 'Saved on this device' : 'Saved research'}</span>}
             <div className={v10Styles.toolbarActions}>
-                {findStock && (health || !empty) && <button type="button" className={`${v10Styles.outlined} ${v10Styles.findStocks}`} onClick={findStock}>
-                    <V10WatchlistIcon name="search" /><span>Find stocks</span>
-                </button>}
                 <button type="button" className={v10Styles.outlined} aria-haspopup="dialog" disabled={!lists.ready}
                     onClick={() => openLists(null)}><V10WatchlistIcon name="folder" />Manage lists</button>
             </div>

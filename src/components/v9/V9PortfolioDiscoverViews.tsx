@@ -185,6 +185,7 @@ export function V9PortfolioView({
                     onRetryQuotes={quoteBatch.retry}
                     onOpen={onOpenStock}
                     editDeviceHoldings={v10 && workspace === 'guest'}
+                    guestBookmarks={workspace === 'guest'}
                     onMatchHolding={v10 && workspace !== 'checking' ? matchHolding : undefined}
                 />
             )}

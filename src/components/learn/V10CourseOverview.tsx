@@ -56,12 +56,15 @@ export function V10CourseOverview({ href }: { href: (params: Record<string, stri
     const resume = tracks.find(course => course.track === progress?.lastCourse && course.next)
         ?? tracks.find(course => course.next && course.completed.length)
         ?? tracks.find(course => course.next) ?? tracks[0];
+    const firstVisit = !tracks.some(course => course.completed.length || course.track === progress?.lastCourse);
 
     return <section className={styles.courseOverview} aria-labelledby="courses-title">
         <div className={styles.courseResume}>
-            <h1 id="courses-title">{resume.next ? 'Continue learning' : 'Review your lessons'}</h1>
+            <h1 id="courses-title">{firstVisit ? 'Start learning' : resume.next ? 'Continue learning' : 'Review your lessons'}</h1>
             <p>{resume.title} · {resume.lesson.title}</p>
-            <Link href={href({ track: resume.track, lesson: resume.lesson.id })} prefetch={false}>{resume.next ? 'Open next lesson' : 'Review lesson'}</Link>
+            <Link href={href({ track: resume.track, lesson: resume.lesson.id })} prefetch={false}>
+                {firstVisit ? 'Start first lesson' : resume.next ? 'Open next lesson' : 'Review lesson'}
+            </Link>
         </div>
         <h2>Course progress</h2>
         <div className={styles.courseTracks}>

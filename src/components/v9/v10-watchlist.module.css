@@ -267,8 +267,6 @@
 }
 @media (max-width: 600px) {
     .toolbar { min-height: 44px; margin-bottom: 10px; }
-    .toolbar .findStocks { position: relative; min-width: 44px; }
-    .toolbar .findStocks span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .toolbarActions { gap: 5px; flex-wrap: nowrap; }
     .toolbarActions .outlined { min-height: 44px; }
     .nav { justify-content: space-between; gap: 4px; margin-bottom: 10px; padding-inline: 10px; }

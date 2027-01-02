@@ -20,7 +20,8 @@ import styles from './v9-daily-brief.module.css';
 
 const published = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-function BriefSummary({ signal, brief, snapshotDate }: { signal: MarketSignal; brief: MarketBrief; snapshotDate?: string }) {
+function BriefSummary({ signal, brief, snapshotDate, utcDay }: { signal: MarketSignal; brief: MarketBrief; snapshotDate?: string; utcDay?: string }) {
+    const age = utcDay && snapshotDate ? (Date.parse(utcDay) - Date.parse(snapshotDate)) / 86_400_000 : 0;
     const hasAssessment = brief.status !== 'unavailable';
     const mode = signal.mode === 'standard' ? 'Momentum' : 'Contrarian';
     const reason = brief.reasons[0];
@@ -33,7 +34,8 @@ function BriefSummary({ signal, brief, snapshotDate }: { signal: MarketSignal; b
         <section className={styles.lead}>
             <div className={styles.meta}>
                 <span>{mode}</span>
-                <span>{snapshotDate ? <>Snapshot · <time dateTime={snapshotDate}>{marketTimestampLabel(snapshotDate)}</time> UTC</>
+                <span>{snapshotDate ? <>{utcDay ? 'Score as of ' : 'Snapshot · '}<time dateTime={snapshotDate}>{marketTimestampLabel(snapshotDate)}</time> UTC
+                    {age > 0 && ` · ${age} ${age === 1 ? 'day' : 'days'} ago`}</>
                     : 'Snapshot date unavailable'}</span>
             </div>
             <h3 className={styles.reading}>{hasAssessment ? <>
@@ -125,7 +127,7 @@ export function V9BriefContent({ market, day, ready, slot, workspace, evidence, 
     return <>
         <div ref={content} className={styles.body} key={market} tabIndex={0}>
             {!ready || !day || loading ? <p role="status">Loading market brief…</p>
-                : reading && brief ? <BriefSummary signal={reading.signal} brief={brief} snapshotDate={snapshotDate} />
+                : reading && brief ? <BriefSummary signal={reading.signal} brief={brief} snapshotDate={snapshotDate} utcDay={enhancements && workspace.utcDay} />
                     : <div role="alert"><p>The latest brief is unavailable.</p>
                         <button type="button" onClick={retry}>Try again</button></div>}
             <BriefAttention key={`${workspace.access}:${day}:${workspace.utcDay}`} {...workspace}

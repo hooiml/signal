@@ -101,11 +101,11 @@
 .moves:hover { border-color: var(--brand); }
 .metric > span:first-child, .moveTitle { font-size: 13px; font-weight: 620; color: var(--ink); }
 .moveTitle small, .new { color: var(--link); font-weight: 580; }
-.moveTitle { display: flex; gap: 5px; justify-content: space-between; align-items: baseline; }
+.moveTitle { display: flex; flex-wrap: wrap; gap: 2px 8px; justify-content: space-between; align-items: baseline; }
 .moveTitle small { font-size: 12px; }
-.quiet, .highlights { min-height: 34px; margin-block: auto; }
-.quiet { display: grid; align-content: center; }
-.highlights { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; }
+.historyMeta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-inline-start: auto; }
+.historyMeta > .warning { font-size: 12px; font-weight: 550; }
+.highlights { min-height: 34px; margin-block: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; }
 .highlights > span { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 5px; text-align: center; }
 .highlights > span + span { border-inline-start: 1px solid var(--line); }
 .highlights b { color: var(--ink); }
@@ -126,6 +126,7 @@
 .sheetBody p, .sheetBody details { margin: 8px 0; }
 .sheetBody summary { cursor: pointer; }
 .ranking > [data-testid="discover-filter-bar"] { margin: 0; padding: 0 18px 10px; }
+.ranking > [data-testid="discover-filter-bar"] > button[aria-haspopup="dialog"] { margin-inline-start: 0; }
 .groups {
     position: sticky;
     top: var(--top);

@@ -195,8 +195,12 @@ function Tiles({ rows, dailyChanges, list, generatedAt, onPreview, group }: Prop
 export function V10DiscoveryHeatmap(props: Props) {
     const [open, setOpen] = useState(false);
     const { group, rows, dailyChanges, generatedAt } = props;
-    return <details className={ui.map} onToggle={event => setOpen(event.currentTarget.open)}>
-        <summary>Sector heatmap <span>{group} · {rows.length} {rows.length === 1 ? 'stock' : 'stocks'}</span></summary>
+    return <details className={ui.map} open={open}>
+        <summary onClick={event => {
+            // Commit the disclosure and its contents together before another control measures the list.
+            event.preventDefault();
+            setOpen(value => !value);
+        }}>Sector heatmap <span>{group} · {rows.length} {rows.length === 1 ? 'stock' : 'stocks'}</span></summary>
         {open && (dailyChanges
             ? <Tiles key={JSON.stringify([group, generatedAt, rows.map(row => row.symbol)])} {...props} dailyChanges={dailyChanges} />
             : <p>Heatmap unavailable. This scan has no verified US quote session.</p>)}

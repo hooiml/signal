@@ -11,6 +11,8 @@ import ui from './v10-scan.module.css';
 
 type Changes = ReturnType<typeof discoveryRankChanges>;
 
+export const historySaveWarning = 'Could not confirm that this scan was saved to Discovery history.';
+
 export function RankMove({ move }: { move?: NonNullable<Changes>[number] }) {
     if (!move) return null;
     const { previousRank, currentRank, change } = move;
@@ -143,7 +145,13 @@ export function V10ScanSummary({ data, early, rows, activeGroup, moves, details,
             </div>}
         </div>
         <Disclosure title="Recent rank changes" className={ui.moves} trigger={<>
-            <span className={ui.moveTitle}>Recent rank changes <small>History ›</small></span>
+            <span className={ui.moveTitle}>
+                Recent rank changes
+                <span className={ui.historyMeta}>
+                    {data.warnings.includes(historySaveWarning) && <span className={ui.warning} title={historySaveWarning}>History save unconfirmed</span>}
+                    <small>History ›</small>
+                </span>
+            </span>
             {reason ? <span className={ui.quiet}>{reason}</span> : <span className={ui.highlights}>{moves?.slice(0, 3).map(move =>
                 <span key={move.symbol}><b>{move.symbol}</b><span>{move.previousRank ? '#'+move.previousRank : '—'} → #{move.currentRank}</span><RankMove move={move} /></span>)}</span>}
         </>}>

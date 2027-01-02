@@ -7,7 +7,7 @@ import { marketIndicatorClock } from '@/lib/market-indicator-clock';
 import { marketReadingLabel } from '@/lib/market-display';
 import { formatRawValue } from '@/components/v2/cockpit-utils';
 import { fullDate, indicatorReadingLabel, indicatorStatus } from './MarketConnectedData';
-import { socialSourceSummaries } from './MarketCoverage';
+import { socialSourceSummaries, socialSourcesDisconnected } from './MarketCoverage';
 import base from './market.module.css';
 import styles from './market-connected.module.css';
 import { inputImpact } from './market-last-visit';
@@ -374,8 +374,11 @@ export function MarketIndicatorEvidence({ signal, inputKeys, configured, freshne
             {compactCards && missing.map(key => {
                 const configuredPct = (configured[key] ?? 0) * 100;
                 const disabled = (key === 'social' || key === 'news') && !sourceEnabled;
-                const sources = key === 'social' && !disabled ? socialSourceSummaries(signal.metadata.source_availability) : [];
-                const schedule = marketIndicatorClock(signal, key, freshnessReference).release?.expectation;
+                const availability = signal.metadata.source_availability;
+                const sources = key === 'social' && !disabled ? socialSourceSummaries(availability, !!onReviewEvidence) : [];
+                const disconnected = key === 'social' && socialSourcesDisconnected(availability);
+                const schedule = disconnected && onReviewEvidence ? 'No social sources connected'
+                    : marketIndicatorClock(signal, key, freshnessReference).release?.expectation;
                 const sourceDetailsId = `${detailsId}-${key}-source`;
                 const scoringDetailsId = `${detailsId}-${key}-scoring`;
                 return (

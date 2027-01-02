@@ -87,7 +87,7 @@ export function QuarterlySummary({ slot, symbol }: {
         <span>{quarter} · Year over year</span>
         {(['sales', 'margin'] as const).map(metric => {
             const value = changes[metric];
-            const text = value === null ? 'Unknown' : reading(value, metric);
+            const text = value === null ? `No ${slot.fiscalPeriod} comparison` : reading(value, metric);
             return <button key={metric} type="button" aria-haspopup="dialog"
                 aria-label={`${labels[metric]} ${text}, ${quarter} year over year`}
                 onClick={event => setSelected({ metric, opener: event.currentTarget })}>

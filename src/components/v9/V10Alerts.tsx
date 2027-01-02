@@ -48,13 +48,14 @@ export function V10Alerts({ records, watchlistUnavailable, portfolioHoldings, wo
     const saved = savedRead.current?.data;
     const trackedResult = trackedCheckRequested ? trackedCheck?.data : null;
     const trackedError = trackedCheckRequested ? trackedCheck?.error : '';
+    const checkingTracked = trackedCheckRequested && !trackedCheck;
     const savedStatus = watchlistUnavailable ? 'Saved listing coverage unavailable'
         : records === null ? 'Loading saved listings…'
             : saved ? `${saved.monitoredCount} of ${monitored.length} saved listings checked`
                 : savedRead.current?.error ? 'Saved check failed' : monitored.length ? 'Checking saved listings…' : '0 saved listings';
     const trackedStatus = trackedResult ? `${trackedResult.monitoredCount} of ${tracked.length} tracked listings checked`
         : trackedError ? 'Tracked check failed'
-            : trackedCheckRequested ? 'Checking tracked listings…'
+            : checkingTracked ? 'Checking tracked listings…'
                 : tracked.length ? `${tracked.length} tracked · check needed` : '0 tracked listings';
 
     function selectSource(next: Source) {
@@ -63,6 +64,20 @@ export function V10Alerts({ records, watchlistUnavailable, portfolioHoldings, wo
     }
 
     const matchesMarket = (item: { market: ResearchMarket }) => market === 'all' || item.market === market;
+    const trackedInScope = showTracked ? tracked.filter(matchesMarket).length : 0;
+    const trackedAwaiting = trackedInScope > 0 && !trackedCheckRequested;
+    const trackedPartial = trackedResult && trackedResult.monitoredCount < tracked.length;
+    const savedPartial = showSaved && saved && saved.monitoredCount < monitored.length;
+    const incomplete = (showSaved && (watchlistUnavailable || savedRead.current?.error || savedPartial))
+        || (trackedInScope > 0 && (trackedAwaiting || checkingTracked || trackedError || trackedPartial));
+    const checkTracked = tracked.length > 0 && <button type="button" className={legacy.secondary}
+        aria-disabled={checkingTracked || undefined} onClick={() => {
+            if (checkingTracked) return;
+            setCheckedTracked(tracked);
+            retryTracked();
+        }}>
+        {checkingTracked ? 'Checking tracked stocks…' : trackedError ? 'Retry tracked check' : 'Check tracked stocks'}
+    </button>;
     const savedInScope = (item: { symbol: string; market: ResearchMarket }) => showSaved && matchesMarket(item)
         && listingKeys.has(researchListingKey(item.market, item.symbol));
     const queue = new Map<string, ResearchAlert>();
@@ -135,7 +150,14 @@ export function V10Alerts({ records, watchlistUnavailable, portfolioHoldings, wo
             <div className={styles.panelHead}><h3>Review queue <small>{visible.length}</small></h3>
                 <Link href={href('discover', { discover: 'calendar' })}>Calendar</Link></div>
             {showSaved && savedRead.current?.error && <p role="alert">{savedRead.current.error} <button type="button" onClick={savedRead.retry}>Retry saved check</button></p>}
-            {showTracked && trackedError && <p role="alert">{trackedError}</p>}
+            {savedPartial && <p role="status">Some saved listings could not be checked. <button type="button" onClick={savedRead.retry}>Retry saved check</button></p>}
+            {trackedInScope > 0 && <div className={styles.trackedCheck}>
+                {trackedAwaiting && <p role="status">{trackedInScope} tracked {trackedInScope === 1 ? 'stock is' : 'stocks are'} awaiting a check.</p>}
+                {checkingTracked && <p role="status">Checking tracked listings…</p>}
+                {trackedError && <p role="alert">Tracked alerts are unavailable. {trackedError}</p>}
+                {trackedPartial && <p role="status">Some tracked stocks could not be checked. Coverage may be incomplete for this selection.</p>}
+                {checkTracked}
+            </div>}
             {visible.length ? <ul className={styles.queue}>
                 {visible.map(alert => {
                     const rule = alert.structuredTrigger?.rule.id;
@@ -148,11 +170,10 @@ export function V10Alerts({ records, watchlistUnavailable, portfolioHoldings, wo
                             : <button type="button" onClick={() => onSelect(alert.symbol, alert.market)}>{label}</button>}
                     </li>;
                 })}
-            </ul> : <p>
-                {showSaved && !watchlistUnavailable && (records === null || (monitored.length > 0 && !savedRead.current)) ? 'Checking saved listings…'
-                    : showTracked && trackedCheckRequested && !trackedCheck ? 'Checking tracked listings…'
-                        : 'No alerts reported in this selection.'}
-            </p>}
+            </ul> : showSaved && !watchlistUnavailable && (records === null || (monitored.length > 0 && !savedRead.current))
+                ? <p>Checking saved listings…</p>
+                : !incomplete &&
+                    <p>No alerts reported in this selection.</p>}
             {showSaved && records?.length === 0 && !watchlistUnavailable && findStock && <button type="button"
                 className={legacy.secondary} onClick={findStock}>Search stocks to save</button>}
             {workspace === 'owner' && firstSaved && (filter === 'all' || filter === 'rules') && <details className={styles.coverage}>
@@ -176,10 +197,7 @@ export function V10Alerts({ records, watchlistUnavailable, portfolioHoldings, wo
                 <button type="button" className={legacy.secondary} aria-label={`Stop tracking ${listing.symbol} (${listing.market})`}
                     onClick={() => tracking?.toggle(listing)}>Stop tracking</button>
             </div>)}
-            {tracked.length > 0 && <button type="button" className={legacy.secondary} disabled={trackedCheckRequested && !trackedCheck}
-                onClick={() => { setCheckedTracked(tracked); retryTracked(); }}>
-                {trackedCheckRequested && !trackedCheck ? 'Checking…' : 'Check tracked stocks'}
-            </button>}
+            {trackedInScope === 0 && checkTracked}
         </section>
     </div>;
 }

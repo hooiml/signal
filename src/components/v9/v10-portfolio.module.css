@@ -51,6 +51,7 @@
     align-items: stretch;
     gap: 14px;
 }
+.overview.singleCurrency { grid-template-columns: minmax(0, 1fr); }
 .book, .freshness, .tableCard, .accounts {
     min-width: 0;
     border: 1px solid var(--line);
@@ -83,7 +84,7 @@
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
 }
-.gain { font-size: 12px; color: var(--muted); }
+.gain { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .holdings [data-tone=up] { color: var(--up); }
 .holdings [data-tone=down] { color: var(--down); }
 .allocation { margin: 13px 0 11px; color: var(--muted); font-size: 12px; }
@@ -96,9 +97,14 @@
 .allocation ul { display: flex; flex-wrap: wrap; gap: 2px 9px; padding: 0; margin: 0; list-style: none; color: var(--ink); }
 .allocation li:not(.unpriced)::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--allocation-color); }
 .cash { margin-top: auto; padding-top: 9px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.singleCurrency .gain + .cash { margin-top: 10px; }
 .cash b { color: var(--ink); text-align: right; overflow-wrap: anywhere; }
+.pricingIssues { display: grid; gap: 6px; margin: 9px 0; color: var(--muted); font-size: 12px; }
+.pricingIssues > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.pricingIssues p { margin: 0; }
 .freshness header a { display: grid; place-items: center; min-width: 34px; min-height: 34px; font-size: 21px; color: var(--signal-mark); text-decoration: none; }
 .freshness p { margin: 4px 0 12px; color: var(--muted); font-size: 13px; }
+.freshness p:last-child { margin-bottom: 0; }
 .freshnessCurrency { margin-bottom: 10px; font-size: 12px; }
 .freshnessCurrency strong { color: var(--signal-mark); font-size: 15px; }
 .track { height: 6px; margin-bottom: 0; }
@@ -238,10 +244,10 @@
     .subnav { display: flex; flex-wrap: wrap; justify-content: space-between; }
     .subnav > a { min-height: 44px; }
     .book { min-height: 194px; padding: 11px 10px; }
+    .singleCurrency .book { min-height: 0; }
     .book header { display: block; margin-bottom: 1px; }
     .book header h2 { margin-bottom: 2px; font-size: 13px; }
-    .book .gain > span { display: none; }
-    .book .gain > span:only-child { display: inline; }
+    .singleCurrency .book header { display: flex; }
     .allocation { margin-top: 9px; font-size: 11px; }
     .allocation ul { column-gap: 5px; }
     .cash, .book header { font-size: 11px; }

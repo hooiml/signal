@@ -319,7 +319,8 @@ export function V9PulseFooter({ signal, verified, social, loading, error, onRetr
     const tier = simulation ? tierForMarketScore(simulation.score, signal.mode) : 'neutral';
     const tone = tier.includes('buy') ? 'up' : tier.includes('sell') ? 'down' : 'neutral';
     return <div className={`${styles.stageFoot} ${v10 ? v10Styles.stageFoot : ''}`}>
-        {loading ? <p className={styles.refreshNote} role="status">Refreshing market data. The previous reading remains visible with its original date.</p>
+        {v10 && (loading || error) ? null
+            : loading ? <p className={styles.refreshNote} role="status">Refreshing market data. The previous reading remains visible with its original date.</p>
             : error ? <div className={styles.refreshNote} role="alert"><p><b>Refresh failed.</b> {error} Displaying the previous reading.</p><button type="button" className={styles.link} onClick={onRetry}>Retry</button></div>
             : waterfall ? <details className={v10Styles.movers}>
                 <summary>{!waterfall.complete ? 'Score change · Incomplete'

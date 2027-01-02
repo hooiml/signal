@@ -19,6 +19,8 @@ Use `SIGNAL_QA_OUTPUT_DIR` to redirect game screenshots from `work/learn-games-q
 
 ### V10 workspace
 
+With `SIGNAL_QA_URL` set to the loopback production origin, run `node scripts/v10-refinements-qa.mjs` for phone and desktop keyboard focus, score refresh and retry, daily brief dates, guest note states, Watchlist search, Learn and Settings. Run `node scripts/v10-portfolio-states-qa.mjs` for Watchlist matching, quote failure and recovery, guest review context and gains at the 600 px breakpoint.
+
 Verify that `/` redirects to `/v10` with the full query intact and that `/v9` still opens the Phase 1–11 fallback directly.
 With `SIGNAL_QA_URL` pointing at a loopback production build, run
 `node scripts/v9-pr4-discover-qa.mjs --v10` for the V10 matrix and the same command without flags for V9.

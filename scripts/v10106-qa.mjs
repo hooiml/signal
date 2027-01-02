@@ -50,7 +50,7 @@ async function run(browser, width, theme) {
         const gap = state === 'gaps';
         const quarter = gap ? 'Q4 FY2026' : 'Q1 FY2027';
         assert.equal(await group.locator(':scope > span').innerText(), quarter + ' · Year over year');
-        assert.deepEqual(await group.locator('strong').allTextContents(), gap ? ['Unknown', 'Unknown'] : ['+10%', '-20 pp']);
+        assert.deepEqual(await group.locator('strong').allTextContents(), gap ? ['No Q4 comparison', 'No Q4 comparison'] : ['+10%', '-20 pp']);
         assert.ok(await group.evaluate(el => {
             const bounds = el.getBoundingClientRect();
             const outer = el.parentElement.getBoundingClientRect();

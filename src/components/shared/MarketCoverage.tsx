@@ -49,18 +49,22 @@ export const overallReadingText = (text: string) => text
 
 type SourceAvailability = NonNullable<MarketSignal['metadata']['source_availability']>;
 
-export function socialSourceSummaries(availability?: SourceAvailability): string[] {
+export function socialSourcesDisconnected(availability?: SourceAvailability) {
+    return availability?.reddit?.status === 'unconfigured' && availability.stocktwits?.status === 'disabled';
+}
+
+export function socialSourceSummaries(availability?: SourceAvailability, plainLanguage = false): string[] {
     const { reddit, stocktwits } = availability ?? {};
     return [
-        reddit && `Reddit: ${reddit.status === 'unconfigured' ? 'OAuth is not configured' : reddit.status === 'no-results' ? 'no usable posts' : `${reddit.count} posts returned`}`,
-        stocktwits && `StockTwits: ${stocktwits.status === 'disabled' ? 'disabled by configuration' : stocktwits.status === 'no-results' ? 'no usable messages' : `${stocktwits.count} messages returned`}`,
+        reddit && `Reddit: ${reddit.status === 'unconfigured' ? (plainLanguage ? 'not connected' : 'OAuth is not configured') : reddit.status === 'no-results' ? 'no usable posts' : `${reddit.count} posts returned`}`,
+        stocktwits && `StockTwits: ${stocktwits.status === 'disabled' ? (plainLanguage ? 'not enabled' : 'disabled by configuration') : stocktwits.status === 'no-results' ? 'no usable messages' : `${stocktwits.count} messages returned`}`,
     ].filter((value): value is string => !!value);
 }
 
-export function missingInputExplanation(key: string, sourceEnabled: boolean, availability?: SourceAvailability) {
+export function missingInputExplanation(key: string, sourceEnabled: boolean, availability?: SourceAvailability, plainLanguage = false) {
     if ((key === 'social' || key === 'news') && !sourceEnabled) return 'This input is switched off. Turn it on in the market controls to request current evidence.';
     if (key === 'social') {
-        const sources = socialSourceSummaries(availability);
+        const sources = socialSourceSummaries(availability, plainLanguage);
         return `${sources.length ? `${sources.join('; ')}. ` : ''}Social input is enabled, but the current response contains no usable sentiment observation. A missing reading is not neutral sentiment.`;
     }
     if (key === 'news') return availability?.news

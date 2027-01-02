@@ -42,6 +42,7 @@ async function run(browser, width, theme, index) {
                 scans++;
                 const fixture = structuredClone(ideaFixture);
                 if (stale) fixture.data.generatedAt = '2026-11-26T01:00:00Z';
+                fixture.data.warnings.push('Could not confirm that this scan was saved to Discovery history.');
                 return route.fulfill({ json: fixture });
             }
             if (url.pathname.startsWith('/api/research/symbol/')) {
@@ -65,7 +66,10 @@ async function run(browser, width, theme, index) {
         assert.equal(await page.locator('html').getAttribute('data-v8-theme'), theme);
         assert.equal(scans, 1);
         assert.equal(await table.locator('[data-scan-row]').count(), 3);
+        assert.equal(await scan.getByText('History save unconfirmed', { exact: true }).count(), 1);
+        assert.equal(await page.getByText('Could not confirm that this scan was saved to Discovery history.', { exact: true }).count(), 0);
         assert.equal(await journal.evaluate(el => el.parentElement.open), false);
+        await page.screenshot({ path: output + '/' + label + '-summary.png' });
         const journalBox = await journal.boundingBox(), tableBox = await table.boundingBox();
         assert.ok(width === 375 ? journalBox.y > tableBox.y + tableBox.height : journalBox.y < tableBox.y);
         const compact = await showMore.isVisible();
@@ -75,6 +79,14 @@ async function run(browser, width, theme, index) {
             assert.equal(await link('emerging').isVisible(), true);
             assert.equal(await link('quality').isVisible(), false);
             assert.equal(await link('improving').isVisible(), false);
+        }
+        const filters = page.getByTestId('discover-filter-bar');
+        if (width === 768) {
+            await filters.getByRole('button', { name: /^(More filters|Filters)/ }).click();
+            await page.getByRole('spinbutton', { name: 'Minimum score' }).fill('80');
+            await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
+            await table.locator('[data-scan-row="CAT"]').waitFor({ state: 'hidden' });
+            assert.equal(await table.locator('[data-scan-row]').count(), 2);
         }
         await scan.getByRole('button', { name: /^Stocks ranked/ }).press('Enter');
         await page.getByRole('dialog', { name: 'How ranking works' }).getByText('Original ranks stay visible after filtering.').waitFor();
@@ -86,9 +98,13 @@ async function run(browser, width, theme, index) {
         await page.waitForFunction(() => {
             const group = document.activeElement?.getBoundingClientRect();
             const row = document.querySelector('[data-scan-row]')?.getBoundingClientRect();
-            return group && row && group.top >= 0 && row.top >= group.bottom - 1 && row.bottom <= innerHeight;
+            const navigation = document.querySelector('nav[aria-label="Mobile navigation"]')?.getBoundingClientRect();
+            const viewportBottom = navigation?.height ? navigation.top : innerHeight;
+            return group && row && group.top >= 0 && row.top >= group.bottom - 1 && row.bottom <= viewportBottom;
         });
+        await page.screenshot({ path: output + '/' + label + '-rankings.png' });
         await heatmap.press('Enter');
+        if (width === 768) await filters.getByRole('button', { name: 'Remove Score ≥ 80', exact: true }).click();
         if (compact) await showMore.press('Enter');
         assert.ok(await panel.evaluate(root => {
             const box = root.getBoundingClientRect();

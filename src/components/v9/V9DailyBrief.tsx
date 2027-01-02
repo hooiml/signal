@@ -55,7 +55,7 @@ export function V9DailyBrief({ market, onChange, config, ready, online, pulse, o
         {market && <div className={styles.sheet}>
             <header>
                 <div className={styles.heading}>
-                    <div><small>{day && dateLabel.format(new Date(day + 'T12:00:00+08:00'))} · MYT</small>
+                    <div><small>{enhancements && 'Brief for '}{day && dateLabel.format(new Date(day + 'T12:00:00+08:00'))} · MYT</small>
                         <h2 id="daily-brief-title">Daily market brief</h2></div>
                     <ActionIconButton icon="close" label="Close daily market brief" onClick={closeBrief} />
                 </div>

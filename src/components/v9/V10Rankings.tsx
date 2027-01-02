@@ -28,7 +28,7 @@ import { V10StockMap } from './V10StockMap';
 import { V10TrendingIdeas } from './V10TrendingIdeas';
 import { outsideIdeaPeers } from './v1067-idea-peer';
 import { V10QualityPullbacks } from './V10QualityPullbacks';
-import { V10ScanSummary, V10ScanSummarySkeleton, RankMove } from './V10ScanSummary';
+import { V10ScanSummary, V10ScanSummarySkeleton, RankMove, historySaveWarning } from './V10ScanSummary';
 import loading from './v9-loading.module.css';
 import compareUi from './discovery-comparison.module.css';
 import ui from './v10-scan.module.css';
@@ -249,7 +249,7 @@ export function V10Rankings({ list, params, scan, data, status, mobile, saved, o
     function showRankings() {
         bar.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
         // Expanded sector or pullback details can separate the sticky groups from the list.
-        (rankedList.current ?? firstRow.current)?.scrollIntoView({ block: 'start' });
+        (rankedList.current ?? firstRow.current)?.scrollIntoView({ block: 'start', behavior: 'instant' });
     }
     async function save(symbol: string, name: string) {
         if (!onSave || busy || savedSet.has(symbol)) return;
@@ -266,7 +266,7 @@ export function V10Rankings({ list, params, scan, data, status, mobile, saved, o
     }
     const compareLabel = picks.length ? `Compare (${picks.length})` : 'Compare';
     const comparison = !recovery && (pending
-        ? <button type="button" className={compareUi.open} title="Available when the scan finishes" disabled>{compareLabel}</button>
+        ? <button type="button" className={compareUi.open} aria-haspopup="dialog" title="Available when the scan finishes" disabled>{compareLabel}</button>
         : <DiscoveryCandidateComparison rows={options} data={data} earningsPending={scan.earningsPending}
             list={key} filters={filters} savedSymbols={savedSet} onSave={onSave} label={compareLabel} />);
     return <div className={ui.scan} ref={scanRoot}>
@@ -431,7 +431,7 @@ export function V10Rankings({ list, params, scan, data, status, mobile, saved, o
                 </> : <span>Choose one more stock</span>}
             </div>}
         </section>
-        {data.warnings.filter(w => !isEarningsWarning(w)).map(w => <p key={w}>{w}</p>)}
+        {data.warnings.filter(w => w !== historySaveWarning && !isEarningsWarning(w)).map(w => <p key={w}>{w}</p>)}
         <V9DiscoverQuickPeekDrawer list={key} generatedAt={peek?.generatedAt} row={current} recovery={recovery}
             v10Evidence researchOrigin={originProps} rankingVersion={peek?.rankingVersion}
             ranking={currentRanked ? rankContext(currentRanked) : peek?.ranking}

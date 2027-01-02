@@ -416,7 +416,7 @@ function V10ResearchActivity({ hasCalendar, earningsSupported, record, ownerReco
             </Link> : <p>No entry or invalidation price saved.</p>}
         </div>}
         {show('Notes') && <div className={researchStyles.activityRow}>
-            <h3>Research note</h3>
+            <h3>{note ? 'Saved research note' : 'Research note'}</h3>
             {note ? <a href="#v10-my-research" className={researchStyles.activityExcerpt}>{note}</a> : <p>No research note saved.</p>}
         </div>}
     </section>;

@@ -23,18 +23,27 @@ const signed = (value: number) => (value < 0 ? '−' : '+') + amount.format(Math
 const tone = (value: number) => value < 0 ? 'down' : 'up';
 const currencyValue = (currency: string, value: number) => currency + ' ' + amount.format(value);
 
-function CurrencyCard({ summary, rows, pending, failed, hasCash }: {
+function CurrencyCard({ summary, rows, recordsStatus, quoteStatus, hasCash, onMatchQuote, onRetryQuotes }: {
     readonly hasCash: boolean;
     readonly summary: PortfolioActualCurrencySummary;
     readonly rows: readonly PortfolioReconciledHolding[];
-    readonly pending: boolean;
-    readonly failed: boolean;
+    readonly recordsStatus?: HoldingsResearchReadinessContext['recordsStatus'];
+    readonly quoteStatus?: V9QuoteBatchStatus;
+    readonly onMatchQuote?: (row: PortfolioReconciledHolding) => void;
+    readonly onRetryQuotes?: () => void;
 }) {
     const { currency, knownMarketValue: value, cashBalance, missingMarketValues } = summary;
 
+    const heading = useRef<HTMLHeadingElement>(null);
     const priced = rows.filter(row => row.marketValue !== null);
     const cost = priced.reduce((total, row) => total + row.costBasis, 0);
     const gain = value - cost;
+    const unmatched = recordsStatus === 'ready' ? rows.filter(row => row.unpricedReason === 'unmatched-listing') : [];
+    const firstUnmatched = unmatched[0];
+    const needsQuote = rows.some(row => row.unpricedReason === 'missing-quote');
+    const checking = recordsStatus === 'loading' || (needsQuote && quoteStatus === 'loading');
+    const quoteFailed = needsQuote && quoteStatus === 'error';
+    const watchlistFailed = recordsStatus === 'error';
     const weights = new Map<string, { symbol: string; value: number }>();
     for (const { holding, marketValue } of priced) {
         const key = holding.market + ':' + holding.symbol;
@@ -43,8 +52,8 @@ function CurrencyCard({ summary, rows, pending, failed, hasCash }: {
     const allocations = [...weights.entries()];
     return <section className={styles.book} data-testid={'holdings-currency-' + currency}>
         <header>
-            <h2>{currency}</h2>
-            <span>{rows.length === 0 ? 'Cash only' : pending ? 'Checking prices…' : failed ? 'Prices unavailable' : priced.length + ' of ' + rows.length + ' priced'}</span>
+            <h2 ref={heading} tabIndex={-1}>{currency}</h2>
+            <span>{rows.length === 0 ? 'Cash only' : checking ? 'Checking prices…' : priced.length + ' of ' + rows.length + ' priced'}</span>
         </header>
         <strong className={styles.value}>{priced.length ? currencyValue(currency, value) : currency + ' —'}</strong>
         <div className={styles.gain}>{priced.length ? <>
@@ -57,6 +66,22 @@ function CurrencyCard({ summary, rows, pending, failed, hasCash }: {
             <ul>{allocations.map(([key, allocation]) => <li key={key}>{allocation.symbol} {share.format(allocation.value / value)}</li>)}
                 {missingMarketValues > 0 && <li className={styles.unpriced}>{missingMarketValues} unpriced</li>}
             </ul>
+        </div>}
+        {rows.length > 0 && (watchlistFailed || quoteFailed || firstUnmatched) && <div className={styles.pricingIssues}>
+            {watchlistFailed && <p>Watchlist could not be loaded for pricing.</p>}
+            {quoteFailed && <div>
+                <p>Quote request failed.</p>
+                {onRetryQuotes && <button type="button" className={styles.openUnpriced} onClick={() => {
+                    heading.current?.focus({ preventScroll: true });
+                    onRetryQuotes();
+                }}>Retry quotes</button>}
+            </div>}
+            {firstUnmatched && <div>
+                <p>{unmatched.length === 1 ? `${firstUnmatched.holding.symbol} needs a Watchlist match for quotes.`
+                    : `${unmatched.length} holdings need a Watchlist match for quotes.`}</p>
+                {onMatchQuote && <button type="button" className={styles.openUnpriced} aria-haspopup="dialog"
+                    onClick={() => onMatchQuote(firstUnmatched)}>Match {firstUnmatched.holding.symbol} for pricing</button>}
+            </div>}
         </div>}
         <div className={styles.cash}><span>Cash</span><b>{hasCash ? currencyValue(currency, cashBalance) : 'Not recorded'}</b></div>
     </section>;
@@ -96,12 +121,13 @@ function AccountBreakdown({ rows, cashBalances }: {
     </section>;
 }
 
-export function V10Holdings({ rows, summaries, snapshot, readiness, quotes, quoteStatus, unpricedOnly, href, onOpen,
-    onEdit, onMatch, evidence, children, byStock }: {
+export function V10Holdings({ rows, summaries, snapshot, readiness, guestBookmarks, quotes, quoteStatus, unpricedOnly, href, onOpen,
+    onEdit, onMatch, onRetryQuotes, evidence, children, byStock }: {
     readonly rows: readonly PortfolioReconciledHolding[];
     readonly summaries: readonly PortfolioActualCurrencySummary[];
     readonly snapshot: PortfolioHoldingsSnapshot;
     readonly readiness?: HoldingsResearchReadinessContext;
+    readonly guestBookmarks: boolean;
     readonly quotes?: ReadonlyMap<string, ResearchSnapshot['quote']>;
     readonly quoteStatus?: V9QuoteBatchStatus;
     readonly unpricedOnly: boolean;
@@ -109,6 +135,7 @@ export function V10Holdings({ rows, summaries, snapshot, readiness, quotes, quot
     readonly onOpen: (symbol: string, market: ResearchMarket) => void;
     readonly onEdit?: SaveHolding;
     readonly onMatch?: MatchHolding;
+    readonly onRetryQuotes?: () => void;
     readonly evidence: (row: PortfolioReconciledHolding) => ReactNode;
     readonly children: ReactNode;
     readonly byStock: (positions: readonly PortfolioReconciledHolding[], positionAction: (row: PortfolioReconciledHolding) => ReactNode) => ReactNode;
@@ -138,30 +165,34 @@ export function V10Holdings({ rows, summaries, snapshot, readiness, quotes, quot
     const pending = readiness?.recordsStatus === 'loading' || quoteStatus === 'loading';
     const failed = readiness?.recordsStatus === 'error' || quoteStatus === 'error';
     const shown = (unpricedOnly ? pending ? [] : missing : rows).filter(row => currency === 'all' || currency === row.holding.currency);
-    const coverage = readiness && !pending && !failed ? portfolioResearchReadiness(rows, readiness.utcDay) : [];
+    const coverage = readiness && !guestBookmarks && !pending && !failed ? portfolioResearchReadiness(rows, readiness.utcDay) : [];
     const missingSymbols = [...new Set(missing.map(({ holding }) => holding.symbol))];
     const manageHref = href('portfolio', { tab: 'manage' }) + (onEdit ? '#portfolio-import-title' : '');
 
     return <section className={styles.holdings} aria-labelledby="research-holdings-title">
-        {!unpricedOnly && <div className={styles.overview}>
+        {!unpricedOnly && <div className={`${styles.overview}${summaries.length === 1 ? ` ${styles.singleCurrency}` : ''}`}>
             {summaries.map(summary => <CurrencyCard key={summary.currency} summary={summary}
                 hasCash={cashBalances.some(balance => balance.currency === summary.currency)}
-                rows={rows.filter(row => row.holding.currency === summary.currency)} pending={pending} failed={failed} />)}
+                rows={rows.filter(row => row.holding.currency === summary.currency)} recordsStatus={readiness?.recordsStatus}
+                quoteStatus={quoteStatus} onRetryQuotes={onRetryQuotes}
+                onMatchQuote={onMatch ? row => openPosition(row, 'match') : undefined} />)}
             <section className={styles.freshness} aria-labelledby="portfolio-freshness-title">
                 <header><h2 id="portfolio-freshness-title">Review freshness</h2>
                     <a href="#portfolio-holdings-evidence" aria-label="Open portfolio evidence">›</a>
                 </header>
-                <p>Share of priced value reviewed and current</p>
-                <div className={styles.freshnessGrid}>
-                    {coverage.map(({ currency: code, current, pricedValue }) => {
-                        const ratio = pricedValue > 0 ? current / pricedValue : null;
-                        return <div className={styles.freshnessCurrency} key={code}>
-                            <div><b>{code}</b><strong>{ratio === null ? 'Unavailable' : share.format(ratio)}</strong></div>
-                            <div className={styles.track} aria-hidden="true">{ratio !== null && <span style={{ width: ratio * 100 + '%' }} />}</div>
-                        </div>;
-                    })}
-                </div>
-                {!coverage.length && <p>{pending ? 'Checking review coverage…' : failed ? 'Review coverage unavailable' : 'No priced holdings'}</p>}
+                {guestBookmarks ? <p>Guest Watchlist bookmarks have no review schedule or review history.</p> : <>
+                    <p>Share of priced value reviewed and current</p>
+                    <div className={styles.freshnessGrid}>
+                        {coverage.map(({ currency: code, current, pricedValue }) => {
+                            const ratio = pricedValue > 0 ? current / pricedValue : null;
+                            return <div className={styles.freshnessCurrency} key={code}>
+                                <div><b>{code}</b><strong>{ratio === null ? 'Unavailable' : share.format(ratio)}</strong></div>
+                                <div className={styles.track} aria-hidden="true">{ratio !== null && <span style={{ width: ratio * 100 + '%' }} />}</div>
+                            </div>;
+                        })}
+                    </div>
+                    {!coverage.length && <p>{pending ? 'Checking review coverage…' : failed ? 'Review coverage unavailable' : 'No priced holdings'}</p>}
+                </>}
             </section>
         </div>}
         {!unpricedOnly && <V10AccountValuation key={snapshot.updatedAt} rows={rows} snapshot={snapshot} pending={pending} failed={failed} />}
@@ -195,6 +226,9 @@ export function V10Holdings({ rows, summaries, snapshot, readiness, quotes, quot
                         const { symbol, market, currency: code, quantity, averageCost, accountLabel } = holding;
                         const gain = marketValue !== null ? marketValue - row.costBasis : null;
                         const move = currentPrice === null ? undefined : quotes?.get(market + ':' + symbol)?.dailyChangePercent;
+                        const priceStatus = readiness?.recordsStatus === 'error' ? 'Watchlist unavailable'
+                            : readiness?.recordsStatus === 'loading' || (quoteStatus === 'loading' && row.researchRecord) ? 'Checking…'
+                                : quoteStatus === 'error' && row.unpricedReason === 'missing-quote' ? 'Quote request failed' : 'Unpriced';
                         const detailsId = portfolioHoldingIdentity(holding);
                         return <tr key={detailsId}>
                             <th scope="row">
@@ -206,7 +240,7 @@ export function V10Holdings({ rows, summaries, snapshot, readiness, quotes, quot
                                 </button>
                             </th>
                             <td><strong>{shares.format(quantity)}</strong><small>Avg {amount.format(averageCost)}</small></td>
-                            <td>{currentPrice === null ? <span className={styles.unpriced}>{pending && row.researchRecord ? 'Checking…' : 'Unpriced'}</span> : <>
+                            <td>{currentPrice === null ? <span className={styles.unpriced}>{priceStatus}</span> : <>
                                 <strong>{amount.format(currentPrice)}</strong>
                                 {typeof move === 'number' && Number.isFinite(move) && <small data-tone={tone(move)}>{signed(move)}%</small>}
                             </>}</td>
@@ -216,7 +250,7 @@ export function V10Holdings({ rows, summaries, snapshot, readiness, quotes, quot
                             </> : row.unpricedReason === 'unmatched-listing' && onMatch && !pending
                                 ? <button type="button" className={styles.openUnpriced} aria-haspopup="dialog"
                                     onClick={() => openPosition(row, 'match')}>Match quote</button>
-                                : <span className={styles.unpriced}>Unpriced</span>}</td>
+                                : <span className={styles.unpriced}>{priceStatus}</span>}</td>
                             <td>{positionAction(row)}</td>
                         </tr>;
                     })}</tbody>

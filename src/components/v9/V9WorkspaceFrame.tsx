@@ -105,6 +105,23 @@ export function V9WorkspaceFrame({
     const v10 = useV10();
     const { compact } = useMarketDensity(v10);
     const topbar = useRef<HTMLElement>(null);
+    const mobileNav = useRef<HTMLElement>(null);
+
+    function keepFocusVisible(target: HTMLElement) {
+        if (!target.matches(':focus-visible') || target.closest('dialog, [popover]')) return;
+        // A section jump or user scroll after focus takes precedence over this adjustment.
+        const focusScroll = window.scrollY;
+        requestAnimationFrame(() => {
+            const nav = mobileNav.current;
+            if (document.activeElement !== target || window.scrollY !== focusScroll || !nav?.offsetHeight) return;
+            const bounds = target.getBoundingClientRect();
+            const bottom = nav.getBoundingClientRect().top - 8;
+            const top = (topbar.current?.getBoundingClientRect().bottom ?? 0) + 8;
+            if (bounds.height > bottom - top) return;
+            const shift = bounds.bottom > bottom ? bounds.bottom - bottom : Math.min(0, bounds.top - top);
+            if (shift) window.scrollBy({ top: shift, behavior: 'instant' });
+        });
+    }
     useEffect(() => {
         const header = topbar.current;
         const column = header?.parentElement;
@@ -451,10 +468,12 @@ export function V9WorkspaceFrame({
                     </div>
                 </header>
 
-                <main className={styles.pageContent}><V9FindStock.Provider value={findStock}>{children}</V9FindStock.Provider></main>
+                <main className={styles.pageContent} onFocus={v10 ? event => keepFocusVisible(event.target) : undefined}>
+                    <V9FindStock.Provider value={findStock}>{children}</V9FindStock.Provider>
+                </main>
             </div>
 
-            <nav className={styles.mobileNav} aria-label="Mobile navigation">
+            <nav ref={mobileNav} className={styles.mobileNav} aria-label="Mobile navigation">
                 {navItems.map(item => (
                     <button
                         key={item.id}

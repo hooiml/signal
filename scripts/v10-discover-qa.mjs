@@ -201,7 +201,20 @@ export async function checkV10Discover({ base, setupContext, assertNoOverflow, o
             await assertNoOverflow(page, label + ' rank history');
             await page.keyboard.press('Escape');
             const price = row('AAPL').locator('[data-scan-price]');
-            // A raw coordinate click can otherwise land on the fixed phone navigation.
+            // A scroll after keyboard focus returns from the history dialog must win over
+            // the workspace's next-frame adjustment for the fixed navigation.
+            if (width === 375) {
+                const shift = await price.evaluate(async el => {
+                    const trigger = document.activeElement;
+                    trigger.blur();
+                    trigger.focus({ preventScroll: true });
+                    el.scrollIntoView({ block: 'center', behavior: 'instant' });
+                    const initial = el.getBoundingClientRect().top;
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                    return Math.abs(el.getBoundingClientRect().top - initial);
+                });
+                assert.ok(shift <= 1, 'Intentional scroll to the stock price is preserved');
+            }
             await price.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
             const box = await price.boundingBox();
             assert.ok(await price.evaluate(el => {
@@ -279,12 +292,15 @@ export async function checkV10Discover({ base, setupContext, assertNoOverflow, o
     for (const [width, theme] of [[375, 'dark'], [1280, 'light']]) {
         const { page, context, requests } = await setupContext({ width, theme, height: width === 375 ? 812 : 900, owner: true });
         try {
+            let trackedChecks = 0;
             await page.route('**/api/research/alerts', route => {
                 const [listing, ...other] = route.request().postDataJSON();
                 if (listing?.symbol !== 'COST' || other.length) return route.fallback();
+                trackedChecks++;
+                if (trackedChecks === 1) return route.fulfill({ json: { success: false } });
                 return route.fulfill({ json: { success: true, data: {
-                    generatedAt: new Date().toISOString(), monitoredCount: 1, warnings: [], triggerCoverage: [],
-                    alerts: [{ id: 'tracked-cost-risk', symbol: 'COST', market: 'US', kind: 'market-condition',
+                    generatedAt: new Date().toISOString(), monitoredCount: trackedChecks === 2 ? 0 : 1, warnings: [], triggerCoverage: [],
+                    alerts: trackedChecks <= 3 ? [] : [{ id: 'tracked-cost-risk', symbol: 'COST', market: 'US', kind: 'market-condition',
                         severity: 'risk', title: 'Price below average', detail: 'Tracked market condition.', structuredTrigger: null }],
                 } } });
             });
@@ -300,7 +316,34 @@ export async function checkV10Discover({ base, setupContext, assertNoOverflow, o
             await tab('Alerts').click();
             const alerts = page.getByTestId('v10-alerts');
             const queue = alerts.getByRole('region', { name: 'Review queue' });
-            await alerts.getByRole('button', { name: 'Check tracked stocks' }).click();
+            const listings = alerts.getByRole('combobox', { name: 'Listings', exact: true });
+            const check = queue.getByRole('button', { name: 'Check tracked stocks', exact: true });
+            const noAlerts = queue.getByText('No alerts reported in this selection.', { exact: true });
+            await check.waitFor();
+            assert.equal(trackedChecks, 0);
+            await page.screenshot({ path: `${output}/v10-alerts-awaiting-${width}-${theme}.png` });
+            if (width === 375) {
+                const nav = await page.getByRole('navigation', { name: 'Mobile navigation' }).boundingBox();
+                const checkBox = await check.boundingBox();
+                const chips = alerts.getByRole('group', { name: 'Filter alerts by severity or rules' });
+                const tops = await chips.getByRole('button').evaluateAll(items => items.map(el => el.getBoundingClientRect().top));
+                assert.equal(tops.length, 5);
+                assert.ok(tops[0] === tops[2] && tops[2] < tops[3] && tops[3] === tops[4], 'Rules shares the second row');
+                assert.ok(checkBox.y >= 0 && checkBox.y + checkBox.height <= nav.y, 'The alert check fits above mobile navigation');
+            }
+            await listings.selectOption('tracked');
+            await queue.getByText('1 tracked stock is awaiting a check.', { exact: true }).waitFor();
+            assert.equal(await noAlerts.count(), 0);
+            await check.click();
+            await queue.getByRole('alert').filter({ hasText: 'Tracked alerts are unavailable.' }).waitFor();
+            assert.equal(await noAlerts.count(), 0);
+            await queue.getByRole('button', { name: 'Retry tracked check', exact: true }).click();
+            await queue.getByText(/Some tracked stocks could not be checked/).waitFor();
+            assert.equal(await noAlerts.count(), 0);
+            await check.click();
+            await noAlerts.waitFor();
+            await listings.selectOption('all');
+            await check.click();
             const tracked = queue.getByText('COST · US · Price below average', { exact: true });
             await tracked.waitFor();
             assert.match(await queue.locator('li').first().innerText(), /Price below average/);

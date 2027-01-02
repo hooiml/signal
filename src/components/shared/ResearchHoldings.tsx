@@ -84,6 +84,7 @@ export function ResearchHoldingsV8({
     quoteStatus,
     onRetryQuotes,
     editDeviceHoldings = false,
+    guestBookmarks = false,
     onMatchHolding,
     readiness,
     unpricedOnly = false,
@@ -95,6 +96,7 @@ export function ResearchHoldingsV8({
     readonly quoteStatus?: V9QuoteBatchStatus;
     readonly onRetryQuotes?: () => void;
     readonly editDeviceHoldings?: boolean;
+    readonly guestBookmarks?: boolean;
     readonly onMatchHolding?: MatchHolding;
     readonly unpricedOnly?: boolean;
     readonly readiness?: HoldingsResearchReadinessContext;
@@ -181,14 +183,14 @@ export function ResearchHoldingsV8({
         const evidence = (row: PortfolioReconciledHolding) =>
             <HoldingQuoteEvidence row={row} recordsAvailable={records !== null} quoteStatus={quoteStatus} />;
         return <V10Holdings key={String(editDeviceHoldings)} rows={reconciled} summaries={summaries} readiness={readiness}
-            snapshot={snapshot} onEdit={editDeviceHoldings ? editHolding : undefined}
+            snapshot={snapshot} guestBookmarks={guestBookmarks} onEdit={editDeviceHoldings ? editHolding : undefined}
             onMatch={readiness?.recordsStatus === 'ready' ? onMatchHolding : undefined}
-            quotes={quotes} quoteStatus={quoteStatus} unpricedOnly={unpricedOnly} href={v9Href} onOpen={onOpen}
+            quotes={quotes} quoteStatus={quoteStatus} onRetryQuotes={onRetryQuotes} unpricedOnly={unpricedOnly} href={v9Href} onOpen={onOpen}
             evidence={evidence} byStock={(positions, positionAction) => <HoldingsByStock rows={positions}
                 recordsAvailable={records !== null} quoteStatus={quoteStatus} positionAction={positionAction} />}>
             <div className={styles.valueMetadata}>{snapshotDetails}</div>
             {!unpricedOnly && <>
-                {readiness && <V9HoldingsResearchReadiness rows={reconciled} quoteStatus={quoteStatus} {...readiness} />}
+                {readiness && !guestBookmarks && <V9HoldingsResearchReadiness rows={reconciled} quoteStatus={quoteStatus} {...readiness} />}
                 <V9ImportHealth snapshot={snapshot} previous={state.previous} invalidPrevious={state.invalidPrevious} rows={reconciled} now={now}
                     pricing={readiness?.recordsStatus === 'error' || quoteStatus === 'error' ? 'error'
                         : !records || quoteStatus === 'loading' ? 'loading' : 'ready'} />

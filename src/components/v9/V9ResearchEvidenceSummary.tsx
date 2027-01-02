@@ -191,7 +191,8 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
         const annual = periods.length === 1 ? periods[0] : undefined;
         const period = fundamentals.reportingPeriod ? financialPeriodLabel(fundamentals.reportingPeriod) : null;
         const hasGaps = Boolean(comparisonGap || limitations.length || snapshot.warnings.length);
-        const revenue = assessment.findings.find(finding => finding.metric === 'revenueGrowthPercent');
+        const annualRevenueGrowth = assessment.findings.some(finding => finding.metric === 'revenueGrowthPercent')
+            ? fundamentals.revenueGrowthPercent : null;
         const balance = balanceSheetCushion(fundamentals);
         const cushion = balance ? cashDebtDisplay(balance.netCash, balance.currency) : null;
         const cashFlow = assessment.findings.find(finding => finding.metric === 'freeCashFlow');
@@ -222,7 +223,9 @@ export function V9ResearchEvidenceSummary({ snapshot, instrument, now, earnings,
         const destination = snapshot.quarterlyTrend ? 'v10-quarterly-trend'
             : reversals.length ? 'v10-quarter-vs-year' : 'v10-latest-quarter';
         const summaryRows = [
-            ['Business quality', revenue?.text ?? (assessment.applicable ? assessment.headline : assessment.summary), financialsHref],
+            ['Business quality', annualRevenueGrowth !== null
+                ? `Annual revenue growth ${financialPercentage(annualRevenueGrowth)} YoY`
+                : assessment.applicable ? assessment.headline : assessment.summary, financialsHref],
             ['Valuation', multiples.length ? multiples.join(' · ') : valuation.label, valuationHref],
             ['Momentum', momentum.label, technicalsHref],
             ['Financial health', health, financialsHref],

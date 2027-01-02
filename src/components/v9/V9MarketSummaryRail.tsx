@@ -108,6 +108,7 @@ export function V9MarketSummaryRail({
     signal,
     referenceDate,
     receivedAt,
+    refreshStatus,
     comparisonNotice,
     briefAction,
     upcomingEvents,
@@ -123,6 +124,7 @@ export function V9MarketSummaryRail({
     readonly signal: MarketSignal;
     readonly referenceDate?: string;
     readonly receivedAt?: string;
+    readonly refreshStatus?: ReactNode;
     readonly comparisonNotice?: string | null;
     readonly briefAction: ReactNode;
     readonly upcomingEvents: ReactNode;
@@ -218,7 +220,7 @@ export function V9MarketSummaryRail({
                 </div>
             )}
             {v10 && <div className={v10Styles.coverageCopy}>{inputCount} used
-                {partitionAvailable && fallbackPct > 0 && ` · ${Number(fallbackPct.toFixed(1))}% fallback`}
+                {partitionAvailable && fallbackPct > 0 && ` · ${Number(fallbackPct.toFixed(1))}% fallback (neutral)`}
                 {partitionAvailable && stalePct > 0 && ` · ${Number(stalePct.toFixed(1))}% stale`}
                 {!sourceStatus && !fallbackLabel && coverage.configuredWeightsVerified && partitionAvailable && stalePct === 0 && fallbackPct === 0 && ' · All available'}
             </div>}
@@ -237,7 +239,7 @@ export function V9MarketSummaryRail({
                 {v10 && !unavailable && !comparisonNotice && change && <button type="button" className={v10Styles.delta}
                     data-direction={change.delta < 0 ? 'down' : change.delta > 0 ? 'up' : undefined}
                     aria-label={`Score ${signed(change.delta, 1)} points since ${marketTimestampLabel(change.previous_date)}. Review score drivers.`}
-                    onClick={onOpenDrivers}>{signed(change.delta, 0)} pts</button>}
+                    onClick={onOpenDrivers}>{signed(change.delta, 0)} {Math.abs(change.delta) === 1 ? 'pt' : 'pts'}</button>}
                 <details className={pulseStyles.sentimentInfo}>
                     <summary aria-label="Model version info">ⓘ</summary>
                     <div>
@@ -248,6 +250,7 @@ export function V9MarketSummaryRail({
                     </div>
                 </details>
             </header>
+            {refreshStatus}
             {unavailable && <><strong>{badge}</strong>{reasons.length > 0 && <ul className={styles.v9BriefLine}>{reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}</>}
             {unavailable ? (
                 snapshotDay && currentScore !== null && <p className={styles.v9ScoreSub}>Calculated daily score <strong data-testid="connected-score">{Math.round(currentScore)}</strong>/100 · <time dateTime={snapshotDay}>{marketTimestampLabel(snapshotDay)}</time></p>

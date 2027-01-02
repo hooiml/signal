@@ -195,6 +195,19 @@ export function V9MarketView({
                 signal={railSignal}
                 referenceDate={referenceDate}
                 receivedAt={refreshedAt}
+                refreshStatus={v10 && online && (loading || error) ? (
+                    <div className={v10Styles.refreshStatus} role={loading ? 'status' : 'alert'}>
+                        <p><b>{loading ? 'Refreshing…' : 'Refresh failed.'}</b> Showing the previous reading.
+                            {!loading && error && <small>{error}</small>}
+                            {retained && <small>{retained}</small>}
+                        </p>
+                        <button type="button" aria-disabled={loading} aria-busy={loading} onClick={() => {
+                            if (loading) return;
+                            document.getElementById('v10-market-reading')?.focus({ preventScroll: true });
+                            onReload();
+                        }}>{loading ? 'Updating…' : 'Retry'}</button>
+                    </div>
+                ) : null}
                 comparisonNotice={comparisonNotice}
                 briefAction={briefAction}
                 upcomingEvents={upcomingEvents}

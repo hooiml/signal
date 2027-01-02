@@ -1,5 +1,14 @@
 # Signal design decisions
 
+## V10 production review
+
+| Decision | Alternative | Why | Trade-off | Version and evidence |
+| --- | --- | --- | --- | --- |
+| Keep the previous score, its date and Retry together during refresh failures. Show the brief date in MYT and the score date in UTC. | Put the failure under the chart. | A phone user can see whether the displayed reading is current. | The warning takes space when a request fails. | V10 · [Market and keyboard checks](../scripts/v10-refinements-qa.mjs) |
+| Separate Watchlist membership from note status. Label annual growth and missing quarterly comparisons. | Show Saved for the listing above a draft and Unknown for a missing figure. | A saved listing can have unsaved text. An annual figure cannot fill a missing quarter. | Period labels may wrap. | V10 · [Research checks](../scripts/v10106-qa.mjs) |
+| Show quote matching and retry in the currency summary and explain guest review limits. | Send readers to Portfolio evidence to diagnose a missing price. | An unmatched holding needs a Watchlist entry before a quote request can run. | Matching still requires confirmation. | V10 · [Portfolio checks](../scripts/v10-portfolio-states-qa.mjs) |
+| Put the tracked check beside the queue and the history warning beside History. Render heatmap contents when opening the disclosure. | Put status below the results and populate the expanded area later. | Unchecked stocks differ from a completed check with zero alerts. Rankings need their final position before a jump. | A long heatmap adds work when opened. | V10 · [Discover checks](../scripts/v10-discover-qa.mjs) and [rank jumps](../scripts/v1050-qa.mjs) |
+
 ## Learn games
 
 | Decision | Alternative | Why | Trade-off | Version and evidence |

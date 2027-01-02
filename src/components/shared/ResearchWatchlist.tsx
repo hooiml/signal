@@ -122,7 +122,7 @@ export function ResearchWatchlistV8({
             {status}
             {!!records?.length && <>
             <div className={watchlistV10.fields}>
-                <label>Filter saved listings<span className={watchlistV10.searchField}><V10WatchlistIcon name="search" />
+                <label>Filter saved stocks<span className={watchlistV10.searchField}><V10WatchlistIcon name="search" />
                     <input type="search" value={query} onChange={event => onQuery(event.target.value)} placeholder="Ticker or name" />
                 </span></label>
                 <label>List<select value={queue ? 'due' : v10.listId} onChange={event => v10.onList(event.target.value)}>

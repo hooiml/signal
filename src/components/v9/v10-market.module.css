@@ -28,6 +28,22 @@
 .tickerDetail button:disabled { opacity: .6; }
 
 .market .sentiment { padding: 14px 20px 10px; }
+.refreshStatus {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 6px 10px;
+    text-align: start;
+    font-size: .84rem;
+    line-height: 1.45;
+    background: var(--surface);
+    border-inline-start: 3px solid var(--line);
+}
+.refreshStatus[role="alert"] { border-color: var(--caution); }
+.refreshStatus p { margin: 0; }
+.refreshStatus small { display: block; color: var(--muted); font-size: .78rem; }
+.refreshStatus button { margin-inline-start: auto; min-height: 44px; min-width: 44px; color: var(--link); font-weight: 600; }
 .pendingEvidence { display: grid; align-items: center; width: 100%; grid-template-rows: 68px 98px; }
 .pendingEvidence > span { width: 55%; }
 .pendingEvidence > div {

@@ -62,18 +62,18 @@ assert.deepEqual(figures(counterpoint), [
     'Sales growth +39.25%, Q1 FY2027 year over year', 'Operating margin change -9.7 pp, Q1 FY2027 year over year',
 ]);
 assert.deepEqual(figures(latest(pair => { pair.current.operatingIncome = null; })), [
-    'Sales growth +10%, Q1 FY2027 year over year', 'Operating margin change Unknown, Q1 FY2027 year over year',
+    'Sales growth +10%, Q1 FY2027 year over year', 'Operating margin change No Q1 comparison, Q1 FY2027 year over year',
 ]);
 assert.deepEqual(figures(latest(pair => { pair.current.revenue = 180; pair.current.operatingIncome = 36; })), [
     'Sales growth 0%, Q1 FY2027 year over year', 'Operating margin change 0 pp, Q1 FY2027 year over year',
 ]);
 for (const edit of [pair => { pair.prior = null; }, pair => { pair.prior.revenue = 0; }]) {
     assert.deepEqual(figures(latest(edit)), [
-        'Sales growth Unknown, Q1 FY2027 year over year', 'Operating margin change Unknown, Q1 FY2027 year over year',
+        'Sales growth No Q1 comparison, Q1 FY2027 year over year', 'Operating margin change No Q1 comparison, Q1 FY2027 year over year',
     ]);
 }
 assert.deepEqual(figures(render('gaps')), [
-    'Sales growth Unknown, Q4 FY2026 year over year', 'Operating margin change Unknown, Q4 FY2026 year over year',
+    'Sales growth No Q4 comparison, Q4 FY2026 year over year', 'Operating margin change No Q4 comparison, Q4 FY2026 year over year',
 ], 'Do not fill an annual-only Q4 with an earlier quarter or annual results');
 const invalid = render('full', data => { data.quarterlyTrend.quarters.at(-1).comparison.current.revenue++; });
 for (const html of [invalid, render('legacy')]) {

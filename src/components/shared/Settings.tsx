@@ -146,7 +146,7 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
                 <button type="button" aria-label="Go to data and export" onClick={() => jumpTo(dataHeading.current)}>Data and export</button>
             </div>}
             <section className={styles.section} aria-label="Appearance">
-                <h3>Appearance</h3><p>Auto follows your device.</p>
+                <h3>Appearance</h3><p>Auto follows your device.{v10 && ' Appearance changes apply immediately.'}</p>
                 <V8ThemeControl />
                 {v10 && open && <V10MarketDensity />}
             </section>
@@ -161,7 +161,7 @@ export function V8Settings({ hasUnsavedGuestNotes = false, onDefaultsSaved, owne
                 {v10 && <label className={styles.check}><input type="checkbox" checked={news}
                     onChange={event => { setNews(event.target.checked); setSaved(''); }} />Include news in the Malaysia score</label>}
                 {preferenceError && <p role="alert">{preferenceError}</p>}
-                <div><button className={styles.primary} type="button" onClick={saveDefaults}>Save defaults</button></div>
+                <div><button className={styles.primary} type="button" onClick={saveDefaults}>{v10 ? 'Save market defaults' : 'Save defaults'}</button></div>
                 {saved && <p role="status">{saved}</p>}
             </section>
             {open && workspacePreferences}

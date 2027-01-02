@@ -442,6 +442,7 @@ export function DiscoveryScanFilters({ label, children, mobileCount, coverage, p
         <DiscoveryScreenRules filters={filters} setFilters={setFilters} opener={opener}
             preview={previewGroup && { ...previewGroup, scan, savedSymbols }}
             mobileCount={mobile ? chips.length - Number(filters.sector !== 'all') : undefined} />
+        {v10 && children}
         {/* Keep the dialog in place on rotation. Moving an open native dialog drops its modal state. */}
         <SavedFilters {...controls} />
         {chips.length > 0 && <div className={v10 ? activeStyles.row : discover.activeFilters}
@@ -463,9 +464,9 @@ export function DiscoveryScanFilters({ label, children, mobileCount, coverage, p
         {filters.hideSaved && scan.watchlistStatus !== 'ready' && <small className={discover.filterHint}>
             {scan.watchlistStatus === 'error' ? 'Watchlist unavailable.' : 'Loading watchlist…'} Saved stocks may still appear.</small>}
         {mobile && coverage}
-        <div className={discover.listHeading}>
+        {(mobile || !v10) && <div className={discover.listHeading}>
             {mobile && <h3>{mobileCount} {mobileCount === 1 ? 'stock' : 'stocks'} shown</h3>}
-            {children}
-        </div>
+            {!v10 && children}
+        </div>}
     </div>;
 }

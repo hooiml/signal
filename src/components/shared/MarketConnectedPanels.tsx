@@ -1,6 +1,7 @@
 'use client';
 
 import { ActionIconButton } from '@/components/ActionIconButton';
+import { useV10 } from '@/components/v9/v9-navigation';
 import { useMemo, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { getIndicatorBaseWeights, INDICATOR_REGISTRY } from '@/lib/indicator-registry';
 import { simulateMarketScore } from '@/lib/market-sensitivity';
@@ -9,7 +10,7 @@ import { marketIndicatorClock } from '@/lib/market-indicator-clock';
 import { formatRawValue, getIndicatorCadence } from '@/components/v2/cockpit-utils';
 import type { IndicatorData, MarketSignal } from '@/lib/types/signal-v2';
 import styles from './market.module.css';
-import { missingInputExplanation, newsEvidenceText } from './MarketCoverage';
+import { missingInputExplanation, newsEvidenceText, socialSourcesDisconnected } from './MarketCoverage';
 import { BnmReadings } from './BnmReadings';
 import { MetricGlossary } from './MetricGlossary';
 import { metricForIndicator } from '@/lib/learn/metric-links';
@@ -210,7 +211,7 @@ function IndicatorHistory({ groups, state, onRetry, unit }: { groups: readonly (
     </section>;
 }
 
-function IndicatorClockDetails({ clock }: { clock: ReturnType<typeof marketIndicatorClock> }) {
+function IndicatorClockDetails({ clock, disconnected }: { disconnected?: boolean; clock: ReturnType<typeof marketIndicatorClock> }) {
     return <>
         <dl className={`${styles.keyValues} ${styles.observationTimes}`}>
             <div><dt>Observed</dt><dd>{clock.observedAt ? marketTimestampLabel(clock.observedAt) : 'Observation time unknown'}</dd></div>
@@ -219,14 +220,15 @@ function IndicatorClockDetails({ clock }: { clock: ReturnType<typeof marketIndic
         </dl>
         {clock.ageFraction !== null && <meter className={styles.indicatorAgeMeter} aria-label="Age against freshness limit" value={clock.ageFraction} data-stale={clock.stale} />}
         {clock.limitLabel && <p className={styles.muted}>Freshness limit: {clock.limitLabel}. Age is assessed at the current reading.</p>}
-        <p><strong>{clock.release?.expectation ?? 'Release schedule unverified'}</strong></p>
-        {clock.release && <p className={styles.muted}>{clock.release.detail}{' '}
+        <p><strong>{disconnected ? 'No social sources connected' : clock.release?.expectation ?? 'Release schedule unverified'}</strong></p>
+        {!disconnected && clock.release && <p className={styles.muted}>{clock.release.detail}{' '}
             {clock.release.sourceUrl && <a className={styles.textButton} href={clock.release.sourceUrl} target="_blank" rel="noreferrer">Source schedule</a>}
         </p>}
     </>;
 }
 
 export function ConnectedIndicator({ signal, indicatorKey, onClose, history, historyState, onRetryHistory, sourceEnabled = true, advanced = false, freshnessReference, showFreshnessClock }: ConnectedIndicatorProps) {
+    const v10 = useV10();
     const indicator = signal.components[indicatorKey];
     const driver = signal.metadata.score_drivers?.find((item) => item.key === indicatorKey);
     const registry = INDICATOR_REGISTRY[indicatorKey];
@@ -250,10 +252,11 @@ export function ConnectedIndicator({ signal, indicatorKey, onClose, history, his
         return <>
             <div className={styles.railHeading}><span className={styles.eyebrow}>Indicator detail</span><ActionIconButton icon="close" label="Close indicator detail" className={styles.closeButton} onClick={onClose} /></div>
             <h2><MetricGlossary metric={metricForIndicator(indicatorKey)}>{registry?.displayName ?? indicatorKey}</MetricGlossary></h2>
-            <Unavailable title={(indicatorKey === 'social' || indicatorKey === 'news') && !sourceEnabled ? 'Input switched off' : 'Current value unavailable'} detail={missingInputExplanation(indicatorKey, sourceEnabled, sourceAvailability)} />
+            <Unavailable title={(indicatorKey === 'social' || indicatorKey === 'news') && !sourceEnabled ? 'Input switched off' : 'Current value unavailable'} detail={missingInputExplanation(indicatorKey, sourceEnabled, sourceAvailability, v10)} />
             <dl className={styles.keyValues}><div><dt>Configured model weight</dt><dd>{finiteNumber(configuredWeight) && configuredWeight > 0 ? `${(configuredWeight * 100).toFixed(1)}% · held as neutral reserve` : 'No configured scoring weight'}</dd></div></dl>
             {indicatorKey === 'news' && newsEvidence && <p className={styles.muted}>{newsEvidenceText(newsEvidence)}</p>}
-            {clock ? <IndicatorClockDetails clock={clock} /> : <p className={styles.muted}>The current raw value, normalized score and observation date remain unavailable.</p>}
+            {clock ? <IndicatorClockDetails clock={clock} disconnected={v10 && indicatorKey === 'social' && sourceEnabled && socialSourcesDisconnected(sourceAvailability)} />
+                : <p className={styles.muted}>The current raw value, normalized score and observation date remain unavailable.</p>}
             {rawHistory.length > 0 && <p className={styles.muted}>Historical readings only · these snapshots do not supply a current value.</p>}
             {historyPanel}<p className={styles.muted}>Review source coverage for the existing model’s missing-input accounting.</p>
         </>;

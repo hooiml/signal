@@ -542,7 +542,7 @@ export function V9Workspace({ savedPulses: archive }: WorkspaceProps) {
                     </Link>}
                     {returnScan && <Link className={styles.textLink} href={href('discover')} scroll={false}>{returnScan.discover.discover === 'alerts' ? 'Return to Alerts' : 'Return to filtered scan'}</Link>}
                     {v10 ? showingWatchlist && <details className={styles.lookupPanel} id="company-search">
-                        <summary>Find a stock by company name or ticker</summary>
+                        <summary>Search all stocks</summary>
                         <ResearchSecurityLookup key={market} initialMarket={market} onSelect={openListing} inferBursaTicker />
                     </details> : <ResearchSecurityLookup key={market} initialMarket={market} onSelect={openListing} inferBursaTicker />}
                 </div>}

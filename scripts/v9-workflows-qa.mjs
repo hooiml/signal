@@ -22,7 +22,7 @@ export async function runWorkflows({ setup, scenario, base, output }) {
                 await page.goto(watchlistUrl);
                 const watchlist = page.getByRole('region', { name: 'Watchlist', exact: true });
                 await watchlist.getByRole('heading', { name: 'Your watchlist is empty.' }).waitFor();
-                assert.equal(await watchlist.getByRole('searchbox', { name: 'Filter saved listings' }).count(), 0);
+                assert.equal(await watchlist.getByRole('searchbox', { name: 'Filter saved stocks' }).count(), 0);
                 assert.equal(await watchlist.getByRole('combobox').count(), 0);
                 assert.equal(await watchlist.getByRole('heading', { name: 'Compare watchlist stocks' }).count(), 0);
                 await watchlist.getByRole('button', { name: 'Manage lists' }).waitFor();
@@ -53,7 +53,7 @@ export async function runWorkflows({ setup, scenario, base, output }) {
                     records: ['AAPL', 'MSFT'].map(symbol => ({ symbol, market: 'US', companyName: symbol, notes: '' })),
                 })));
                 await page.goto(watchlistUrl);
-                await watchlist.getByRole('searchbox', { name: 'Filter saved listings' }).waitFor();
+                await watchlist.getByRole('searchbox', { name: 'Filter saved stocks' }).waitFor();
                 await watchlist.getByRole('heading', { name: 'Compare watchlist stocks' }).waitFor();
                 assert.equal(await watchlist.getByTestId('watchlist-row').count(), 2);
                 if (width > 900) {
